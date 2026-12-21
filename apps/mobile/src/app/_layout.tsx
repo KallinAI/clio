@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useColorScheme } from "react-native";
 import { useSyncTriggers } from "@/capture/hooks";
 import { authClient } from "@/lib/auth";
@@ -21,8 +21,14 @@ export default function RootLayout() {
   const { data: session, isPending } = authClient.useSession();
   const loggedIn = Boolean(session);
 
+  // Only the first login check holds the app back. The check runs again every time
+  // you come back to the page, and blanking the app then would rebuild the login
+  // screen and lose the code step while you were fetching the code from your email.
+  const [checked, setChecked] = useState(false);
   useEffect(() => {
-    if (!isPending) SplashScreen.hideAsync();
+    if (isPending) return;
+    setChecked(true);
+    SplashScreen.hideAsync();
   }, [isPending]);
 
   useSyncTriggers(loggedIn);
@@ -37,7 +43,7 @@ export default function RootLayout() {
     if (!loggedIn) queryClient.clear();
   }, [loggedIn]);
 
-  if (isPending) return null;
+  if (!checked) return null;
 
   return (
     <QueryClientProvider client={queryClient}>

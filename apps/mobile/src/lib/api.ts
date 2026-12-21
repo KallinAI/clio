@@ -11,7 +11,11 @@ export class ApiError extends Error {
   }
 }
 
-export const UNREACHABLE = "Could not reach the server. Check that Tailscale is on.";
+// The phone app reaches the server over Tailscale. The browser page does not need it.
+export const UNREACHABLE =
+  Platform.OS === "web"
+    ? "Could not reach the server. Check your connection and try again."
+    : "Could not reach the server. Check that Tailscale is on.";
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let response: Response;

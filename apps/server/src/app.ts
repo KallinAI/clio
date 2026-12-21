@@ -155,9 +155,24 @@ export function createApp({ db, auth, env, onRecordingStored }: AppDeps) {
   if (env.WEB_DIR) {
     const root = resolve(env.WEB_DIR);
     const indexPath = resolve(root, "index.html");
-    app.use("/*", serveStatic({ root }));
+    // The script files are named after their contents, so a browser may keep them for good.
+    // The page that names them must be checked for a newer copy every time, or a browser
+    // can go on showing the app from before the last deploy.
+    app.use(
+      "/*",
+      serveStatic({
+        root,
+        onFound: (path, c) => {
+          c.header("cache-control", path.includes("/_expo/static/") ? "public, max-age=31536000, immutable" : "no-cache");
+        },
+      }),
+    );
     // Any other path belongs to the app's own router, so it gets the app shell.
-    app.get("/*", (c) => (existsSync(indexPath) ? c.html(readFileSync(indexPath, "utf8")) : c.notFound()));
+    app.get("/*", (c) => {
+      if (!existsSync(indexPath)) return c.notFound();
+      c.header("cache-control", "no-cache");
+      return c.html(readFileSync(indexPath, "utf8"));
+    });
   }
 
   return app;

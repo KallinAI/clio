@@ -10,7 +10,9 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { UNREACHABLE } from "@/lib/api";
 import { authClient } from "@/lib/auth";
+import { forgetPendingLogin, readPendingLogin, rememberPendingLogin } from "@/lib/pendingLogin";
 import { space, type Theme, useTheme } from "@/lib/theme";
 
 type Step = "email" | "code";
@@ -18,8 +20,10 @@ type Step = "email" | "code";
 export default function LoginScreen() {
   const theme = useTheme();
   const styles = makeStyles(theme);
-  const [step, setStep] = useState<Step>("email");
-  const [email, setEmail] = useState("");
+  // If a code was asked for a moment ago, open on the code step: you are probably back from your email.
+  const [waitingFor] = useState(() => readPendingLogin());
+  const [step, setStep] = useState<Step>(waitingFor ? "code" : "email");
+  const [email, setEmail] = useState(waitingFor ?? "");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -34,9 +38,10 @@ export default function LoginScreen() {
     const { error } = await authClient.emailOtp.sendVerificationOtp({ email: cleanEmail, type: "sign-in" });
     setBusy(false);
     if (error) {
-      setProblem(error.status ? (error.message ?? "Could not send a code.") : "Could not reach the server. Check that Tailscale is on.");
+      setProblem(error.status ? (error.message ?? "Could not send a code.") : UNREACHABLE);
       return;
     }
+    rememberPendingLogin(cleanEmail);
     setCode("");
     setStep("code");
   }
@@ -48,7 +53,8 @@ export default function LoginScreen() {
     const { error } = await authClient.signIn.emailOtp({ email: cleanEmail, otp: code });
     setBusy(false);
     // On success the session changes and the app moves on by itself.
-    if (error) setProblem(error.status ? "That code did not work. Check it, or ask for a new one." : "Could not reach the server. Check that Tailscale is on.");
+    if (error) setProblem(error.status ? "That code did not work. Check it, or ask for a new one." : UNREACHABLE);
+    else forgetPendingLogin();
   }
 
   return (
@@ -98,6 +104,7 @@ export default function LoginScreen() {
               <Button label="Log in" onPress={logIn} disabled={code.length < 6} busy={busy} theme={theme} />
               <Pressable
                 onPress={() => {
+                  forgetPendingLogin();
                   setStep("email");
                   setProblem(null);
                 }}
