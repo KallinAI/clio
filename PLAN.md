@@ -27,7 +27,7 @@ There are two modes of use, and they live on different devices:
 | Framework | React Native with Expo, in TypeScript | One codebase gives the Android app, the iPhone app and the browser page; same language as the server |
 | Desktop | Browser build of the same app, nightly session and imports only | No browsing screens needed there at first |
 | Server | TypeScript on Node, Postgres, Docker Compose on the media server | Matches the existing stacks on that machine |
-| Access | The desktop page is public on its own address, behind login by emailed code with sign-up off. The phone app reaches the server over Tailscale | Changed on 2026-12-21 so the log opens in any browser. It was Tailscale only before |
+| Access | One public address for the desktop page and the phone app, behind login by emailed code with sign-up off | Changed on 2026-12-21 so the log opens in any browser and the phone needs no Tailscale. It was Tailscale only before |
 | Photos | Immich photos are referenced, not copied; anything captured in the app is also kept as an upload | The phone backs up to Immich, but a match is never guaranteed |
 | Location | Photo GPS plus a location stamp on quick notes when available | No background tracking to build |
 | Place names | Your own words and your own GPS; saved places are reused by proximity; outside lookups are optional | Google restricts storing its names and addresses |
@@ -60,12 +60,12 @@ The four choices that were open when this plan was first written are settled: th
 ## 4. Architecture
 
 ```
-Phone app (Android, later iPhone) ─ HTTPS over Tailscale ─┐
-                                                          ├─ API server ─┬─ Postgres (+ pgvector)
-Desktop browser ─ HTTPS ─ Caddy (public address, login) ──┘              ├─ files: uploads, share snapshots
-                                                                         ├─ background jobs
-Share viewers ─ HTTPS ─ Caddy ─ static snapshot folders (phase 6)        ├─ connectors: Immich, calendar, ...
-                                                                         └─ models: local GPU or cloud
+Phone app (Android, later iPhone) ──┐
+                                    ├─ HTTPS ─ Caddy (public address) ─ API server ─┬─ Postgres (+ pgvector)
+Desktop browser ────────────────────┘                                              ├─ files: uploads, share snapshots
+                                                                                   ├─ background jobs
+Share viewers ─ HTTPS ─ Caddy ─ static snapshot folders (phase 6)                  ├─ connectors: Immich, calendar, ...
+                                                                                   └─ models: local GPU or cloud
 ```
 
 ### Where it runs
@@ -81,10 +81,10 @@ A home server, called the media server here, as observed on 2026-12-21:
 
 ### Reachability
 
-- **Phone app:** the API listens on localhost only. Tailscale Serve publishes it to the tailnet with HTTPS, which Android requires. The phone and both laptops are already on the tailnet. The Android app file is handed out only there.
-- **Desktop page:** since 2026-12-21 the browser app and the API it uses are also public on their own subdomain. Caddy forwards that address to the server over a private Docker network; the server still publishes no port to the internet itself. Everything except the login page needs a login.
+- **One public address:** since 2026-12-21 the browser app, the phone app and the API they use share one public subdomain. Caddy forwards it to the server over a private Docker network; the server publishes no port to the internet itself. Everything except the login page and the Android app file needs a login.
+- **Tailnet address:** how it started, and still there. The API listens on localhost and Tailscale Serve publishes it to the tailnet with HTTPS. Only a phone that still has the first build of the app uses it.
 - **What protects the public address:** sign-up is off, so only accounts made in advance can log in. Login is by a code or link emailed to the account's address, and login mail is never sent to an address without an account. One caller gets five code requests and ten guesses in five minutes, one inbox gets five login mails in fifteen minutes, and a code dies after three wrong guesses. CrowdSec sits in front of Caddy. Uploaded files are never served as web pages.
-- **Shares:** when sharing ships in phase 6, Caddy serves the published snapshot folders on their own public subdomain. They are static files with no cookies and no connection to the logged-in app. They are the only thing readable without a login.
+- **Shares:** when sharing ships in phase 6, Caddy serves the published snapshot folders on their own public subdomain. They are static files with no cookies and no connection to the logged-in app. They are the only records readable without a login.
 - **Public sign-up:** a separate security review before it is ever turned on.
 
 ### Code layout

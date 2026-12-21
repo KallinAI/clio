@@ -14,6 +14,7 @@ beforeAll(async () => {
   mkdirSync(join(folder, "_expo/static/js/web"), { recursive: true });
   writeFileSync(join(folder, "index.html"), "<!doctype html><title>Log My Life</title>");
   writeFileSync(join(folder, "_expo/static/js/web/app-0123abcd.js"), "console.log('app')");
+  writeFileSync(join(folder, "log-my-life.apk"), "not really an app");
   t = await createTestContext({ WEB_DIR: folder });
 });
 afterAll(async () => {
@@ -35,6 +36,15 @@ describe("the browser app", () => {
     const res = await t.app.request("/_expo/static/js/web/app-0123abcd.js");
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+  });
+
+  it("hands out the Android app file as a download a phone can install, never a stale one", async () => {
+    const res = await t.app.request("/log-my-life.apk");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("application/vnd.android.package-archive");
+    expect(res.headers.get("content-disposition")).toContain("attachment");
+    expect(res.headers.get("cache-control")).toBe("no-cache");
+    expect(await res.text()).toBe("not really an app");
   });
 
   it("still answers API paths as the API, not with the page", async () => {

@@ -164,6 +164,11 @@ export function createApp({ db, auth, env, onRecordingStored }: AppDeps) {
         root,
         onFound: (path, c) => {
           c.header("cache-control", path.includes("/_expo/static/") ? "public, max-age=31536000, immutable" : "no-cache");
+          // The Android app file. Its proper type makes a phone offer to install it once it is downloaded.
+          if (path.endsWith(".apk")) {
+            c.header("content-type", "application/vnd.android.package-archive");
+            c.header("content-disposition", 'attachment; filename="log-my-life.apk"');
+          }
         },
       }),
     );
