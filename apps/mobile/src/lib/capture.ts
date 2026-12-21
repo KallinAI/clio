@@ -2,7 +2,7 @@
 export const CAPTURE_KINDS = ["note", "photo", "voice"] as const;
 export type CaptureKind = (typeof CAPTURE_KINDS)[number];
 
-export const APP_SCHEME = "logmylife";
+export const APP_SCHEME = "clio";
 
 const LABELS: Record<CaptureKind, string> = { note: "Note", photo: "Photo", voice: "Voice" };
 

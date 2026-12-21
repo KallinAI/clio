@@ -10,7 +10,7 @@ import { type Mailer, SendThrottle } from "./mail.ts";
 import { findUserByEmail } from "./users.ts";
 
 /** The app's deep-link scheme. The phone app identifies itself with it when logging in. */
-export const APP_SCHEME = "logmylife";
+export const APP_SCHEME = "clio";
 
 const DAY = 60 * 60 * 24;
 
