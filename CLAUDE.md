@@ -54,6 +54,8 @@ ssh media-server 'cd ~/log-my-life && ./restore-test.sh'
 - A config plugin option set to `false` can remove a permission for the whole app. `expo-image-picker` with `cameraPermission: false` strips the camera permission that `expo-camera` needs. After changing plugins, read the permissions in the generated `AndroidManifest.xml`.
 - Links into the app: `logmylife://capture?kind=...` (widget and quick-add notification) and shares from other apps, which `src/app/+native-intent.ts` sends to `src/app/share.tsx`.
 - On the emulator, `uiautomator dump` waits for the screen to stop changing, so it stalls on the recording and playback screens. Use a screenshot or coordinates there.
+- A file with a phone version (`name.native.ts`) cannot share code by importing `./name`: on the phone that import is the phone file itself, and the type check does not notice. Put the shared part in a file with no per-platform versions (see `src/lib/pendingLoginFormat.ts`).
+- The login check runs again every time the app or page comes back into view, and while logged out it reports "loading" again. Screens must not be taken down on that (`src/app/_layout.tsx` waits only for the first check), or a half-finished login loses its place.
 - User-facing text: plain words, no jargon. Say what happened and what to do.
 
 ## Deployment
