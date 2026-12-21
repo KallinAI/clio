@@ -1,10 +1,10 @@
 import Storage from "expo-sqlite/kv-store";
-import { formatPendingLogin, parsePendingLogin } from "./pendingLogin";
+import { formatPendingLogin, PENDING_LOGIN_KEY as KEY, parsePendingLogin } from "./pendingLoginFormat";
 
-/** Phone version: kept in the app's own storage, so it survives Android closing the app while you read your email. */
-const KEY = "lml.pendingLogin";
-
-export { CODE_LIFETIME_MS, formatPendingLogin, parsePendingLogin } from "./pendingLogin";
+/**
+ * Phone version of pendingLogin: kept in the app's own storage, so the code
+ * screen survives Android closing the app while you read your email.
+ */
 
 export function readPendingLogin(now = Date.now()): string | null {
   try {
