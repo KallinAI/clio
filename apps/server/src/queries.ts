@@ -1,4 +1,4 @@
-import { type EntryDTO, type EntryLinkDTO, formatPartialDate, type ThingDTO, type ThingKind } from "@lml/schema";
+import { type EntryDTO, type EntryLinkDTO, formatPartialDate, type ThingDTO, type ThingKind } from "@clio/schema";
 import { and, asc, desc, eq, exists, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Db } from "./db/client.ts";

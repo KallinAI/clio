@@ -1,5 +1,5 @@
 {
-  "name": "@lml/mobile",
+  "name": "@clio/mobile",
   "version": "0.0.0",
   "main": "index.ts",
   "dependencies": {
@@ -7,7 +7,7 @@
     "@better-auth/expo": "^1.7.31",
     "@better-auth/utils": "^0.5.3",
     "@better-fetch/fetch": "1.3.3",
-    "@lml/schema": "workspace:*",
+    "@clio/schema": "workspace:*",
     "@tanstack/react-query": "^5.108.9",
     "better-auth": "^1.7.31",
     "better-call": "~1.4.6",

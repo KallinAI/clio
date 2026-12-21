@@ -10,11 +10,11 @@ let t: TestContext;
 let folder: string;
 
 beforeAll(async () => {
-  folder = mkdtempSync(join(tmpdir(), "lml-web-"));
+  folder = mkdtempSync(join(tmpdir(), "clio-web-"));
   mkdirSync(join(folder, "_expo/static/js/web"), { recursive: true });
-  writeFileSync(join(folder, "index.html"), "<!doctype html><title>Log My Life</title>");
+  writeFileSync(join(folder, "index.html"), "<!doctype html><title>Clio</title>");
   writeFileSync(join(folder, "_expo/static/js/web/app-0123abcd.js"), "console.log('app')");
-  writeFileSync(join(folder, "log-my-life.apk"), "not really an app");
+  writeFileSync(join(folder, "clio.apk"), "not really an app");
   t = await createTestContext({ WEB_DIR: folder });
 });
 afterAll(async () => {
@@ -27,7 +27,7 @@ describe("the browser app", () => {
     for (const path of ["/", "/index.html", "/capture", "/some/page/of/the/app"]) {
       const res = await t.app.request(path);
       expect(res.status, path).toBe(200);
-      expect(await res.text(), path).toContain("Log My Life");
+      expect(await res.text(), path).toContain("Clio");
       expect(res.headers.get("cache-control"), path).toBe("no-cache");
     }
   });
@@ -39,7 +39,7 @@ describe("the browser app", () => {
   });
 
   it("hands out the Android app file as a download a phone can install, never a stale one", async () => {
-    const res = await t.app.request("/log-my-life.apk");
+    const res = await t.app.request("/clio.apk");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("application/vnd.android.package-archive");
     expect(res.headers.get("content-disposition")).toContain("attachment");

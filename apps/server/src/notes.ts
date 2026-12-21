@@ -13,7 +13,7 @@ import {
   type NoteStatus,
   type NoteUploadResult,
   noteUpload,
-} from "@lml/schema";
+} from "@clio/schema";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db } from "./db/client.ts";

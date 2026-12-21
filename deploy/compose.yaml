@@ -1,6 +1,6 @@
-# The Log My Life stack on the media server. Lives in ~/log-my-life with a .env beside it.
+# The Clio stack on the media server. Lives in ~/clio with a .env beside it.
 # The app is published on localhost only; Tailscale Serve makes it reachable on the tailnet.
-name: log-my-life
+name: clio
 
 services:
   db:
@@ -22,7 +22,7 @@ services:
     build:
       context: ./src
       dockerfile: deploy/Dockerfile
-    image: log-my-life-app
+    image: clio-app
     restart: unless-stopped
     depends_on:
       db:
@@ -33,7 +33,7 @@ services:
       AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env}
       TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-}
       SMTP_URL: ${SMTP_URL:-}
-      MAIL_FROM: ${MAIL_FROM:-Log My Life <login@localhost>}
+      MAIL_FROM: ${MAIL_FROM:-Clio <login@localhost>}
       TEST_ACCOUNT_EMAILS: ${TEST_ACCOUNT_EMAILS:-}
       WEB_DIR: /app/web
       UPLOADS_DIR: /data/uploads

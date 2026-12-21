@@ -10,7 +10,7 @@ import { loadEnv } from "../src/env.ts";
 import { MemoryMailer } from "../src/mail.ts";
 
 const ADMIN_URL = process.env.TEST_DATABASE_ADMIN_URL ?? "postgres://lml:lml@127.0.0.1:54329/postgres";
-export const BASE_URL = "https://lml.test";
+export const BASE_URL = "https://clio.test";
 
 /** A throwaway database with the real migrations applied, plus the app wired to it. */
 export async function createTestContext(settings: Record<string, string> = {}) {
@@ -22,7 +22,7 @@ export async function createTestContext(settings: Record<string, string> = {}) {
 
   const url = new URL(ADMIN_URL);
   url.pathname = `/${name}`;
-  const uploadsDir = await mkdtemp(join(tmpdir(), "lml-uploads-"));
+  const uploadsDir = await mkdtemp(join(tmpdir(), "clio-uploads-"));
   const env = loadEnv({
     NODE_ENV: "test",
     DATABASE_URL: url.toString(),

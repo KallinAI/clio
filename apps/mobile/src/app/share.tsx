@@ -132,7 +132,7 @@ export default function ShareScreen() {
         </View>
       ) : nothing ? (
         <View style={styles.center}>
-          <Text style={styles.muted}>Nothing was shared. Use Share in another app and pick Log My Life.</Text>
+          <Text style={styles.muted}>Nothing was shared. Use Share in another app and pick Clio.</Text>
           <BigButton label="Close" onPress={close} />
         </View>
       ) : !shared ? (

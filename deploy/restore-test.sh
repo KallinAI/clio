@@ -2,7 +2,7 @@
 # Proves the latest backup can be restored: loads it into a brand-new database,
 # starts a brand-new app container on it with the backed-up key material, and
 # compares what came back with the live system. Touches nothing in the live stack.
-# Run on the media server from ~/log-my-life:  ./restore-test.sh
+# Run on the media server from ~/clio:  ./restore-test.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -16,7 +16,7 @@ latest="$(ls -1d "$BACKUP_DIR"/data/20*Z 2>/dev/null | tail -1 || true)"
 echo "Testing backup: $latest"
 (cd "$latest" && sha256sum --check --quiet SHA256SUMS) && echo "checksums ok"
 
-id="lml-restore-$$"
+id="clio-restore-$$"
 net="$id-net"; dbc="$id-db"; appc="$id-app"
 work="$(mktemp -d)"
 cleanup() {
@@ -45,7 +45,7 @@ backup_secret="$(setting AUTH_SECRET "$BACKUP_DIR/keys/env")"
 docker run -d --name "$appc" --network "$net" \
   -e DATABASE_URL=postgres://lml:restore-test@db:5432/lml \
   -e BASE_URL=http://localhost:8787 -e AUTH_SECRET="$backup_secret" \
-  log-my-life-app > /dev/null
+  clio-app > /dev/null
 ok=""
 for _ in $(seq 1 30); do
   if docker exec "$appc" node -e "fetch('http://127.0.0.1:8787/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" 2>/dev/null; then ok=1; break; fi

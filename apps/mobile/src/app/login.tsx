@@ -61,7 +61,7 @@ export default function LoginScreen() {
     <SafeAreaView style={styles.screen}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.center}>
         <View style={styles.card}>
-          <Text style={styles.title}>Log My Life</Text>
+          <Text style={styles.title}>Clio</Text>
 
           {step === "email" ? (
             <>

@@ -1,4 +1,4 @@
-import type { EntryLinkDTO, ThingDTO } from "@lml/schema";
+import type { EntryLinkDTO, ThingDTO } from "@clio/schema";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 

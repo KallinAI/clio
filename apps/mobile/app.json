@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Log My Life",
-    "slug": "log-my-life",
+    "name": "Clio",
+    "slug": "clio",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -42,7 +42,7 @@
           "widgets": [
             {
               "name": "QuickCapture",
-              "label": "Log My Life",
+              "label": "Clio",
               "description": "Jot a note, photo or voice memo",
               "minWidth": "250dp",
               "minHeight": "40dp",

@@ -1,6 +1,6 @@
-# Log My Life: build plan
+# Clio: build plan
 
-Working title. Planning finished 2026-12-21 and revised the same day after an outside review. Phases 0 and 1 are built; the later phases are planned.
+Named for Clio, the Greek Muse of history. It was called Log My Life while it was planned and first built. Planning finished 2026-12-21 and was revised the same day after an outside review. Phases 0 and 1 are built; the later phases are planned.
 
 ## 1. What this is
 
@@ -74,7 +74,7 @@ A home server, called the media server here, as observed on 2026-12-21:
 
 - Linux Mint 22.3, 4-core i5-3570K, 31 GB RAM, RTX 3060 with 12 GB.
 - About 800 GB free on each of the system disk, the main data disk and the backup disk.
-- Docker Compose stacks in `~/immich` and `~/media-stack`. This app becomes a third stack, `~/log-my-life`.
+- Docker Compose stacks in `~/immich` and `~/media-stack`. This app becomes a third stack, `~/clio`.
 - Caddy on ports 80 and 443 already serves other public sites, with CrowdSec in front. Immich is not public.
 - The CPU has AVX but not AVX2. Use Node, not Bun, and check any tool that ships prebuilt binaries.
 - No local model runtime is installed yet.

@@ -5,7 +5,7 @@ import {
   parsePartialDate,
   ROLE_TARGET_KINDS,
   type ThingKind,
-} from "@lml/schema";
+} from "@clio/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { entries, entryLinks, importBatches, taggings, tags, thingIds, things } from "../db/schema.ts";

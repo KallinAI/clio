@@ -1,4 +1,4 @@
-import type { EntryDTO, NoteChange, NoteDTO, NoteUpload, NoteUploadResult, ThingDTO } from "@lml/schema";
+import type { EntryDTO, NoteChange, NoteDTO, NoteUpload, NoteUploadResult, ThingDTO } from "@clio/schema";
 import { Platform } from "react-native";
 import { sessionHeaders } from "./auth";
 import { API_URL } from "./config";

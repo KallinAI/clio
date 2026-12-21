@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { MAX_UPLOAD_BYTES, type MeDTO, noteChange, noteStatus, noteUpload, thingKind } from "@lml/schema";
+import { MAX_UPLOAD_BYTES, type MeDTO, noteChange, noteStatus, noteUpload, thingKind } from "@clio/schema";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { createMiddleware } from "hono/factory";
@@ -167,7 +167,7 @@ export function createApp({ db, auth, env, onRecordingStored }: AppDeps) {
           // The Android app file. Its proper type makes a phone offer to install it once it is downloaded.
           if (path.endsWith(".apk")) {
             c.header("content-type", "application/vnd.android.package-archive");
-            c.header("content-disposition", 'attachment; filename="log-my-life.apk"');
+            c.header("content-disposition", 'attachment; filename="clio.apk"');
           }
         },
       }),

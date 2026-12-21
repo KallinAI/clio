@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import type { NoteDTO } from "@lml/schema";
+import type { NoteDTO } from "@clio/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AlsoLogMailer, MemoryMailer, SendThrottle } from "../src/mail.ts";
 import { createUser } from "../src/users.ts";

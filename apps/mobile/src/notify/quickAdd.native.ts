@@ -53,7 +53,7 @@ async function show(): Promise<void> {
   await Notifications.scheduleNotificationAsync({
     identifier: ID,
     content: {
-      title: "Log My Life",
+      title: "Clio",
       body: "Jot a note, photo or voice memo",
       categoryIdentifier: CATEGORY,
       sticky: true,
@@ -76,7 +76,7 @@ export async function turnQuickAddOn(): Promise<{ ok: true } | { ok: false; reas
   if (!permission.granted) {
     return {
       ok: false,
-      reason: "Notifications are turned off for Log My Life. Turn them on in the phone's settings, under Notifications.",
+      reason: "Notifications are turned off for Clio. Turn them on in the phone's settings, under Notifications.",
     };
   }
   await Storage.setItem(SETTING, "on");

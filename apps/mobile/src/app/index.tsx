@@ -1,4 +1,4 @@
-import type { EntryDTO, ThingDTO } from "@lml/schema";
+import type { EntryDTO, ThingDTO } from "@clio/schema";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "expo-router";
 import { useEffect, useState } from "react";

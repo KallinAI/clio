@@ -4,7 +4,7 @@
  * in its own file because on the phone "./pendingLogin" means the phone version,
  * so that file cannot import the browser one.
  */
-export const PENDING_LOGIN_KEY = "lml.pendingLogin";
+export const PENDING_LOGIN_KEY = "clio.pendingLogin";
 
 /** A code works for this long, so there is no point showing the code screen after it. */
 export const CODE_LIFETIME_MS = 10 * 60 * 1000;

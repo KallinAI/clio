@@ -7,7 +7,7 @@ import {
   THING_KINDS,
   TRANSCRIPT_STATES,
   type LinkDetail,
-} from "@lml/schema";
+} from "@clio/schema";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,

@@ -79,7 +79,7 @@ export function createAuth(deps: { db: Db; env: Env; mailer: Mailer; log?: (line
           if (type !== "sign-in") return;
           await sendLoginMail({
             to: email,
-            subject: `${otp} is your Log My Life code`,
+            subject: `${otp} is your Clio code`,
             text: `Your login code is ${otp}\n\nIt works for 10 minutes. If you did not ask for it, ignore this message.`,
           });
         },
@@ -91,7 +91,7 @@ export function createAuth(deps: { db: Db; env: Env; mailer: Mailer; log?: (line
         async sendMagicLink({ email, url }) {
           await sendLoginMail({
             to: email,
-            subject: "Your Log My Life login link",
+            subject: "Your Clio login link",
             text: `Open this link to log in:\n\n${url}\n\nIt works for 10 minutes. If you did not ask for it, ignore this message.`,
           });
         },

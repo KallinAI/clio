@@ -1,4 +1,4 @@
-import type { MediaUploadResult, NoteUpload } from "@lml/schema";
+import type { MediaUploadResult, NoteUpload } from "@clio/schema";
 import * as Crypto from "expo-crypto";
 import { Directory, File, Paths, UploadType } from "expo-file-system";
 import * as SQLite from "expo-sqlite";

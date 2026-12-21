@@ -1,4 +1,4 @@
-import type { NoteLocation } from "@lml/schema";
+import type { NoteLocation } from "@clio/schema";
 import * as Location from "expo-location";
 
 /**

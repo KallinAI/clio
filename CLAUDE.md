@@ -1,12 +1,12 @@
-# Log My Life
+# Clio
 
-A personal life log: people, places, meals, media, with quick capture on the phone and a nightly review. `PLAN.md` is the source of truth for scope, vocabulary and build phases. Read its phase section before starting work on that phase.
+A personal life log: people, places, meals, media, with quick capture on the phone and a nightly review. It was called Log My Life until 2026-12-21, and two things keep that name on purpose (see Conventions). `PLAN.md` is the source of truth for scope, vocabulary and build phases. Read its phase section before starting work on that phase.
 
 ## Layout
 
-- `packages/schema` (`@lml/schema`): record definitions shared by server and app. Zod schemas, the backfill file format, response shapes. Ships TypeScript source, no build step.
-- `apps/server` (`@lml/server`): Hono API on Node 24, Drizzle on Postgres, Better Auth. Bundled with esbuild.
-- `apps/mobile` (`@lml/mobile`): Expo SDK 58 app (Expo Router). One codebase for Android, later iPhone, and the browser build the server hosts.
+- `packages/schema` (`@clio/schema`): record definitions shared by server and app. Zod schemas, the backfill file format, response shapes. Ships TypeScript source, no build step.
+- `apps/server` (`@clio/server`): Hono API on Node 24, Drizzle on Postgres, Better Auth. Bundled with esbuild.
+- `apps/mobile` (`@clio/mobile`): Expo SDK 58 app (Expo Router). One codebase for Android, later iPhone, and the browser build the server hosts.
 - `deploy/`: Dockerfile, Compose stack, backup and restore-test scripts for the media server.
 - `fixtures/sample.jsonl`: small sample in the backfill format.
 
@@ -19,11 +19,11 @@ pnpm db:dev                      # local Postgres (Docker) on 127.0.0.1:54329
 pnpm dev:server                  # API on http://localhost:8787, reads ./.env
 pnpm typecheck                   # all packages
 pnpm test                        # all packages; server tests need the local Postgres running
-pnpm --filter @lml/server db:generate          # new migration after editing src/db/schema.ts
-pnpm --filter @lml/server user:create <email> [name]
-pnpm --filter @lml/server fixture:load <file> --email <owner> [--dry-run]
-pnpm --filter @lml/mobile web                  # browser app with live reload on :8081
-pnpm --filter @lml/mobile build:web            # browser build into apps/mobile/dist
+pnpm --filter @clio/server db:generate          # new migration after editing src/db/schema.ts
+pnpm --filter @clio/server user:create <email> [name]
+pnpm --filter @clio/server fixture:load <file> --email <owner> [--dry-run]
+pnpm --filter @clio/mobile web                  # browser app with live reload on :8081
+pnpm --filter @clio/mobile build:web            # browser build into apps/mobile/dist
 scripts/deploy.sh                # send server and browser build to the media server, restart
 scripts/android-install.sh       # build the Android app and install it on a connected phone
 scripts/login-code.sh            # login code from the server log, for when the email could not be sent
@@ -34,8 +34,8 @@ scripts/android-install.sh --e2e # emulator-only app that talks to that throwawa
 On the server the same tools run inside the container:
 
 ```bash
-ssh media-server 'cd ~/log-my-life && docker compose exec app node dist/cli/create-user.js <email> [name]'
-ssh media-server 'cd ~/log-my-life && ./restore-test.sh'
+ssh media-server 'cd ~/clio && docker compose exec app node dist/cli/create-user.js <email> [name]'
+ssh media-server 'cd ~/clio && ./restore-test.sh'
 ```
 
 ## Conventions
@@ -56,16 +56,17 @@ ssh media-server 'cd ~/log-my-life && ./restore-test.sh'
 - On the emulator, `uiautomator dump` waits for the screen to stop changing, so it stalls on the recording and playback screens. Use a screenshot or coordinates there.
 - A file with a phone version (`name.native.ts`) cannot share code by importing `./name`: on the phone that import is the phone file itself, and the type check does not notice. Put the shared part in a file with no per-platform versions (see `src/lib/pendingLoginFormat.ts`).
 - The login check runs again every time the app or page comes back into view, and while logged out it reports "loading" again. Screens must not be taken down on that (`src/app/_layout.tsx` waits only for the first check), or a half-finished login loses its place.
+- Two leftovers of the old name stay as they are. The Android app's id (`games.vanillak.logmylife`) and its link scheme (`logmylife://`): changing them would make the phone treat the app as a different one. The database's name and user (`lml`), with the names built on it (`lml-dev`, `lml_test_...`, `lml_e2e`): renaming a live database buys nothing. Everything a person sees says Clio.
 - User-facing text: plain words, no jargon. Say what happened and what to do.
 
 ## Deployment
 
-- Media server: `ssh media-server` (Tailscale). Stack lives in `~/log-my-life`. Data and backups are on separate disks, in the folders `DATA_DIR` and `BACKUP_DIR` name in the server's `.env`.
-- One address for everything: `https://log.vanillak.games`. The browser page uses it, and so does the phone app (`EXPO_PUBLIC_API_URL` in `apps/mobile/.env.production.local`, read when the app is built). Caddy forwards that name to `log-my-life:8787` over the Docker network named in `PROXY_NETWORK`. `deploy/compose.proxy.yaml` joins the app to that network and is switched on by `COMPOSE_FILE` in the server's `.env`. `BASE_URL` is the public address.
+- Media server: `ssh media-server` (Tailscale). Stack lives in `~/clio`. Data and backups are on separate disks, in the folders `DATA_DIR` and `BACKUP_DIR` name in the server's `.env`.
+- One address for everything: `https://clio.vanillak.games`. The browser page uses it, and so does the phone app (`EXPO_PUBLIC_API_URL` in `apps/mobile/.env.production.local`, read when the app is built). Caddy forwards that name to `clio:8787` over the Docker network named in `PROXY_NETWORK`. The first address, `log.vanillak.games`, answers the same way and is in `TRUSTED_ORIGINS`, so an app built before the rename keeps working. `deploy/compose.proxy.yaml` joins the app to that network and is switched on by `COMPOSE_FILE` in the server's `.env`. `BASE_URL` is the public address.
 - The tailnet address still works: the app listens on `127.0.0.1:8790` and Tailscale Serve publishes that on port 8443. It is in `TRUSTED_ORIGINS`. Phones that still have the first build of the app use it.
-- Other stacks on that machine (`~/immich`, `~/media-stack`, Caddy) are not part of this project. Leave them alone. The three things this project has there, all in `~/media-stack`: one `log.vanillak.games` site block at the end of `caddy/Caddyfile`, that name in the DDNS container's domain list, and a "Log My Life" group on the home dashboard (`homepage/services.yaml`, with its layout in `homepage/settings.yaml`). The Caddyfile is mounted as a single file, so edit it in place (never replace the file), then `docker exec caddy caddy validate` and `caddy reload`.
+- Other stacks on that machine (`~/immich`, `~/media-stack`, Caddy) are not part of this project. Leave them alone. The three things this project has there, all in `~/media-stack`: one site block for `clio.vanillak.games` and `log.vanillak.games` at the end of `caddy/Caddyfile`, those two names in the DDNS container's domain list, and a "Life Log" group on the home dashboard (`homepage/services.yaml`, with its layout in `homepage/settings.yaml`). The Caddyfile is mounted as a single file, so edit it in place (never replace the file), then `docker exec caddy caddy validate` and `caddy reload`.
 - The login page is on the internet, so keep what guards it (`apps/server/src/auth.ts`, tests in `test/public.test.ts`): no sign-up, login mail only to addresses that have an account, a limit per caller and per inbox, three guesses per code. Uploads are never served as web pages.
-- The Android app file is `https://log.vanillak.games/log-my-life.apk`, linked from the home dashboard (`home.vanillak.games`). `scripts/deploy.sh` publishes whatever `scripts/android-install.sh --build` last produced. It holds no secrets: the server address and the code are public anyway.
+- The Android app file is `https://clio.vanillak.games/clio.apk`, linked from the home dashboard (`home.vanillak.games`). `scripts/deploy.sh` publishes whatever `scripts/android-install.sh --build` last produced. It holds no secrets: the server address and the code are public anyway.
 - Test in the test account, never in the real one. Its address is in `TEST_ACCOUNT_EMAILS` in the server's `.env`; login mail for it is also printed to the app's log, so a check can log in without an inbox. It holds the records from `fixtures/sample.jsonl`. `deploy/set-setting.py NAME=value` changes a setting in the server's `.env` that is not a secret.
 - Voice notes are transcribed by the `whisper` service in the stack (speaches, pinned by digest in `deploy/compose.yaml`, on the graphics card shared with Immich). It is reachable only from the app container. Its model lives in `models` under `DATA_DIR`; `scripts/deploy.sh` downloads it when missing. Settings: `TRANSCRIBE_URL`, `TRANSCRIBE_MODEL`, `TRANSCRIBE_PROMPT`. Without `TRANSCRIBE_URL` (local development) recordings are kept and wait.
 - Login codes are emailed through Resend over SMTP (`SMTP_URL`, `MAIL_FROM` in the server's `.env`, sender on the verified domain `vanillak.games`). `deploy/set-mail.py` on the server rewrites those two lines from standard input. If a send fails, the reason and the code go to the app's log.

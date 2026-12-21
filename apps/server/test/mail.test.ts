@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FallbackMailer, type Mail, type Mailer, MemoryMailer } from "../src/mail.ts";
 
-const mail: Mail = { to: "owner@example.com", subject: "123456 is your Log My Life code", text: "Your login code is 123456" };
+const mail: Mail = { to: "owner@example.com", subject: "123456 is your Clio code", text: "Your login code is 123456" };
 
 function failing(message: string): Mailer {
   return {

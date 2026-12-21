@@ -1,5 +1,5 @@
 {
-  "name": "log-my-life",
+  "name": "clio",
   "private": true,
   "packageManager": "pnpm@10.33.0",
   "engines": { "node": ">=24" },
@@ -7,6 +7,6 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "db:dev": "docker compose -f compose.dev.yaml up -d",
-    "dev:server": "pnpm --filter @lml/server dev"
+    "dev:server": "pnpm --filter @clio/server dev"
   }
 }

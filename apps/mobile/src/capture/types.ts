@@ -1,4 +1,4 @@
-import type { MediaKind, NoteLocation } from "@lml/schema";
+import type { MediaKind, NoteLocation } from "@clio/schema";
 
 /** A file fresh from the camera, recorder or picker. It may sit in cache storage, which the system can clear. */
 export interface CapturedFile {

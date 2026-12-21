@@ -1,4 +1,4 @@
-import type { NoteLocation } from "@lml/schema";
+import type { NoteLocation } from "@clio/schema";
 
 /** The browser version adds no location. The phone version is location.native.ts. */
 export async function currentLocation(): Promise<NoteLocation | null> {

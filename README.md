@@ -1,4 +1,4 @@
-# Log My Life
+# Clio
 
 A personal life log that you host yourself. During the day you jot quick notes on your phone: a line of text, a photo, a voice note. Each evening you go through the day, and it becomes records of who you saw, where you went, what you ate, and what you watched and read.
 
@@ -7,7 +7,7 @@ It is meant to answer two questions at any time:
 - When did I last see Grandma?
 - Where have I eaten, what did I have, and how does it rank against everything else?
 
-"Log My Life" is a working title.
+It is named for Clio, the Greek Muse of history: the one who keeps the record of what happened, and a daughter of Memory.
 
 ## Status
 
@@ -56,9 +56,9 @@ cp .env.example .env                 # then set AUTH_SECRET: openssl rand -hex 3
 pnpm db:dev                          # Postgres in Docker on 127.0.0.1:54329
 pnpm dev:server                      # API on http://localhost:8787
 
-pnpm --filter @lml/server user:create you@example.com "Your name"
-pnpm --filter @lml/server fixture:load fixtures/sample.jsonl --email you@example.com
-pnpm --filter @lml/mobile web        # browser app on http://localhost:8081
+pnpm --filter @clio/server user:create you@example.com "Your name"
+pnpm --filter @clio/server fixture:load fixtures/sample.jsonl --email you@example.com
+pnpm --filter @clio/mobile web        # browser app on http://localhost:8081
 ```
 
 Until `SMTP_URL` is set, login codes are printed to the server's log instead of emailed. Without `TRANSCRIBE_URL`, recordings are kept and wait for a speech service.
@@ -73,7 +73,7 @@ pnpm test                            # the server tests need the local Postgres 
 `deploy/compose.yaml` runs four containers: Postgres, the server (which also serves the browser app), the speech service, and a nightly backup. The speech service expects an NVIDIA graphics card.
 
 1. On the server, run `deploy/server-init.sh` once with `BASE_URL`, `DATA_DIR` and `BACKUP_DIR` set. It writes a `.env` with fresh secrets and creates the data folders. (The first `scripts/deploy.sh` run puts the script there.)
-2. From your computer, `scripts/deploy.sh` copies the code over SSH and restarts the stack. It uses the SSH host `media-server` unless `LML_HOST` says otherwise.
+2. From your computer, `scripts/deploy.sh` copies the code over SSH and restarts the stack. It uses the SSH host `media-server` unless `CLIO_HOST` says otherwise.
 3. Make your account: `docker compose exec app node dist/cli/create-user.js you@example.com "Your name"`.
 4. `scripts/android-install.sh` builds the Android app and installs it on a connected phone.
 

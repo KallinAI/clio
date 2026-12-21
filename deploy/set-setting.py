@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sets plain (not secret) settings in the stack's .env. Run on the server, in ~/log-my-life.
+"""Sets plain (not secret) settings in the stack's .env. Run on the server, in ~/clio.
 
   python3 set-setting.py NAME=value [NAME=value ...]
 

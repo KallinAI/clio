@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { MediaUploadResult, NoteDTO, NoteUploadResult } from "@lml/schema";
+import type { MediaUploadResult, NoteDTO, NoteUploadResult } from "@clio/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { media, notes } from "../src/db/schema.ts";
 import { createUser } from "../src/users.ts";

@@ -118,8 +118,8 @@ export function VoiceCapture({ onDone }: { onDone: () => void }) {
         <>
           <Text style={[styles.explain, { color: theme.text }]}>
             {canAsk
-              ? "Log My Life needs the microphone to record voice notes."
-              : "The microphone is turned off for Log My Life. Turn it on in the phone's settings, under Permissions."}
+              ? "Clio needs the microphone to record voice notes."
+              : "The microphone is turned off for Clio. Turn it on in the phone's settings, under Permissions."}
           </Text>
           {canAsk ? (
             <BigButton label="Allow microphone" onPress={again} />

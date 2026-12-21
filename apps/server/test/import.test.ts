@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { EntryDTO, ThingDTO } from "@lml/schema";
+import type { EntryDTO, ThingDTO } from "@clio/schema";
 import { count } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { entries, entryLinks, things } from "../src/db/schema.ts";

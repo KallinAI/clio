@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Sends the current code to the media server and restarts the stack.
 #   scripts/deploy.sh            server and, if built, the browser app and the Android app file
-# The browser app is whatever is in apps/mobile/dist (make it with: pnpm --filter @lml/mobile build:web).
+# The browser app is whatever is in apps/mobile/dist (make it with: pnpm --filter @clio/mobile build:web).
 # The Android app file is whatever scripts/android-install.sh --build last produced.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-HOST="${LML_HOST:-media-server}"
-DIR="log-my-life"
+HOST="${CLIO_HOST:-media-server}"
+DIR="clio"
 
 ssh "$HOST" "mkdir -p ~/$DIR/src ~/$DIR/web"
 
@@ -26,16 +26,16 @@ rsync -az deploy/compose.yaml deploy/compose.proxy.yaml deploy/backup.sh deploy/
 ssh "$HOST" "cd ~/$DIR && mkdir -p \"\$(grep -E '^DATA_DIR=' .env | tail -1 | cut -d= -f2-)/models\""
 
 if [ -f apps/mobile/dist/index.html ]; then
-  rsync -az --delete --exclude='/log-my-life.apk' apps/mobile/dist/ "$HOST:$DIR/web/"
+  rsync -az --delete --exclude='/clio.apk' apps/mobile/dist/ "$HOST:$DIR/web/"
   echo "browser app sent"
 else
   echo "no browser build in apps/mobile/dist; skipped"
 fi
 
 # The Android app file, so the phone can download and install it from the server.
-APK=apps/mobile/build/log-my-life.apk
+APK=apps/mobile/build/clio.apk
 if [ -f "$APK" ]; then
-  rsync -az "$APK" "$HOST:$DIR/web/log-my-life.apk"
+  rsync -az "$APK" "$HOST:$DIR/web/clio.apk"
   echo "Android app sent"
 fi
 

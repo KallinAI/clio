@@ -4,8 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-DATA_DIR="${DATA_DIR:-/mnt/main/personal/log-my-life}"
-BACKUP_DIR="${BACKUP_DIR:-/mnt/backup/log-my-life}"
+DATA_DIR="${DATA_DIR:-/mnt/main/personal/clio}"
+BACKUP_DIR="${BACKUP_DIR:-/mnt/backup/clio}"
 
 mkdir -p web "$DATA_DIR/db" "$DATA_DIR/uploads" "$DATA_DIR/models" "$BACKUP_DIR"
 chmod 700 "$DATA_DIR" "$BACKUP_DIR"
@@ -16,7 +16,7 @@ else
   : "${BASE_URL:?Set BASE_URL to the address the app will be opened at}"
   umask 077
   cat > .env <<ENV
-# Secrets for the Log My Life stack. Backed up nightly to $BACKUP_DIR/keys/env.
+# Secrets for the Clio stack. Backed up nightly to $BACKUP_DIR/keys/env.
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 AUTH_SECRET=$(openssl rand -hex 32)
 BASE_URL=$BASE_URL
@@ -30,7 +30,7 @@ BACKUP_HOUR_UTC=9
 KEEP_DAYS=14
 # Fill these in to email login codes. Until then codes are printed to the app's log.
 SMTP_URL=
-MAIL_FROM=Log My Life <login@localhost>
+MAIL_FROM=Clio <login@localhost>
 TRUSTED_ORIGINS=
 ENV
   echo "wrote .env"

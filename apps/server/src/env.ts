@@ -14,7 +14,7 @@ const envSchema = z.object({
   TRUSTED_ORIGINS: z.string().default(""),
   /** For example smtp://user:pass@host:587. Without it, login codes are printed to the server log. */
   SMTP_URL: z.string().optional(),
-  MAIL_FROM: z.string().default("Log My Life <login@localhost>"),
+  MAIL_FROM: z.string().default("Clio <login@localhost>"),
   /**
    * Accounts used for testing, comma separated. Their login mail is also printed to the server log,
    * so automated checks can log in without anyone's inbox.

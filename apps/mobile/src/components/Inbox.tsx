@@ -1,4 +1,4 @@
-import type { NoteDTO } from "@lml/schema";
+import type { NoteDTO } from "@clio/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";

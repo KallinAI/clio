@@ -15,7 +15,7 @@ await build({
   format: "esm",
   target: "node24",
   packages: "external",
-  alias: { "@lml/schema": "../../packages/schema/src/index.ts" },
+  alias: { "@clio/schema": "../../packages/schema/src/index.ts" },
   sourcemap: true,
   logLevel: "info",
 });

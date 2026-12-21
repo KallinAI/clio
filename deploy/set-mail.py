@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Points the stack's login emails at Resend. Run on the media server, in ~/log-my-life.
+"""Points the stack's login emails at Resend. Run on the media server, in ~/clio.
 
 Reads two lines on standard input, so nothing secret appears in a command line:
   line 1: the Resend API key
@@ -25,7 +25,7 @@ if not re.fullmatch(r"[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+", sender):
 # Resend's mail server: the user name is always "resend" and the password is the API key.
 settings = {
     "SMTP_URL": f"smtps://resend:{quote(key, safe='')}@smtp.resend.com:465",
-    "MAIL_FROM": f"Log My Life <{sender}>",
+    "MAIL_FROM": f"Clio <{sender}>",
 }
 
 with open(".env") as current:
