@@ -84,7 +84,3 @@ If you make the login page public, these are what guard it:
 - Sign-up is off. Only accounts you created can log in, and login mail is never sent to an address without an account.
 - One caller gets five code requests and ten guesses in five minutes. One inbox gets five login mails in fifteen minutes. A code stops working after three wrong guesses.
 - Uploaded files are never served as web pages.
-
-## Built with Claude
-
-This project is planned and written together with [Claude Code](https://claude.com/claude-code). `CLAUDE.md` holds the working notes it reads at the start of each session.
