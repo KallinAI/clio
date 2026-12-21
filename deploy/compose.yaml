@@ -1,0 +1,88 @@
+# The Log My Life stack on the media server. Lives in ~/log-my-life with a .env beside it.
+# The app is published on localhost only; Tailscale Serve makes it reachable on the tailnet.
+name: log-my-life
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lml
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: lml
+    volumes:
+      - ${DATA_DIR:?set DATA_DIR in .env}/db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lml -d lml"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  app:
+    build:
+      context: ./src
+      dockerfile: deploy/Dockerfile
+    image: log-my-life-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://lml:${POSTGRES_PASSWORD}@db:5432/lml
+      BASE_URL: ${BASE_URL:?set BASE_URL in .env}
+      AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-Log My Life <login@localhost>}
+      TEST_ACCOUNT_EMAILS: ${TEST_ACCOUNT_EMAILS:-}
+      WEB_DIR: /app/web
+      UPLOADS_DIR: /data/uploads
+      TRANSCRIBE_URL: http://whisper:8000/v1
+      TRANSCRIBE_MODEL: ${TRANSCRIBE_MODEL:-Systran/faster-whisper-large-v3}
+    volumes:
+      - ./web:/app/web:ro
+      - ${DATA_DIR}/uploads:/data/uploads
+    ports:
+      - "127.0.0.1:${APP_PORT:-8790}:8787"
+
+  # Turns voice notes into words on the graphics card. Reachable only by the app, inside this stack.
+  # The model is loaded when a recording arrives and let go after five idle minutes, because
+  # Immich uses the same card. deploy.sh downloads the model the first time.
+  whisper:
+    # speaches, pinned to the build that was tested on this machine (its CPU has no AVX2).
+    image: ghcr.io/speaches-ai/speaches@sha256:6ec12ebf890a17e0d4b242a8ba9e0eb1fb836e60e8a3c857aea9838d541579ac
+    restart: unless-stopped
+    environment:
+      ENABLE_UI: "false"
+      LOG_LEVEL: info
+      STT_MODEL_TTL: "300"
+    volumes:
+      - ${DATA_DIR}/models:/home/ubuntu/.cache/huggingface/hub
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  backup:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    user: "${BACKUP_UID:-1000}:${BACKUP_GID:-1000}"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: lml
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: lml
+      BACKUP_HOUR_UTC: ${BACKUP_HOUR_UTC:-9}
+      KEEP_DAYS: ${KEEP_DAYS:-14}
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - ./.env:/keys/env:ro
+      - ${BACKUP_DIR:?set BACKUP_DIR in .env}:/backups
+      - ${DATA_DIR}/uploads:/data/uploads:ro
+    entrypoint: ["/bin/bash", "/backup.sh", "loop"]

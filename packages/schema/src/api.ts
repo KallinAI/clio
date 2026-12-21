@@ -1,0 +1,45 @@
+import type { DatePrecision } from "./dates.ts";
+import type { LinkDetail, LinkRole } from "./links.ts";
+import type { ThingKind } from "./things.ts";
+
+/** Shapes the server returns and the app reads. */
+
+export const ENTRY_STATUSES = ["proposed", "confirmed"] as const;
+export type EntryStatus = (typeof ENTRY_STATUSES)[number];
+
+export interface ThingSummary {
+  id: string;
+  kind: ThingKind;
+  name: string;
+}
+
+export interface ThingDTO extends ThingSummary {
+  aliases: string[];
+  data: Record<string, unknown>;
+  /** For a dish: the place it belongs to. */
+  place: ThingSummary | null;
+}
+
+export interface EntryLinkDTO {
+  role: LinkRole;
+  detail: LinkDetail;
+  thing: ThingSummary;
+}
+
+export interface EntryDTO {
+  id: string;
+  /** Shown at its own precision: "2019", "2019-05" or "2019-05-14". */
+  date: string;
+  precision: DatePrecision;
+  title: string | null;
+  body: string | null;
+  status: EntryStatus;
+  links: EntryLinkDTO[];
+  tags: string[];
+}
+
+export interface MeDTO {
+  id: string;
+  email: string;
+  name: string;
+}

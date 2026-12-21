@@ -1,0 +1,17 @@
+# Optional. Lets a reverse proxy that runs in another Compose stack on the same machine
+# reach the app by the name "log-my-life" on port 8787, so the app can have a public address.
+# Turn it on in .env:
+#   COMPOSE_FILE=compose.yaml:compose.proxy.yaml
+#   PROXY_NETWORK=<the proxy's Docker network>
+services:
+  app:
+    networks:
+      default:
+      proxy:
+        aliases:
+          - log-my-life
+
+networks:
+  proxy:
+    name: ${PROXY_NETWORK:?set PROXY_NETWORK in .env}
+    external: true

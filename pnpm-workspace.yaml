@@ -1,0 +1,14 @@
+packages:
+  - apps/*
+  - packages/*
+
+onlyBuiltDependencies:
+  - esbuild
+
+# The server and the phone app both use @better-auth/expo. Without this the server would
+# share the phone app's copy and pull Expo and React Native into its image.
+dedupePeerDependents: false
+
+# Peers are listed explicitly per app. With automatic peers, optional peers found anywhere
+# in the workspace get attached everywhere (the server would install React Native).
+autoInstallPeers: false

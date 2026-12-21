@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+.git
+.env
+**/.env*
+data
+*.md
+# The server image needs only the phone app's package list, so the lockfile checks out.
+apps/mobile/*
+!apps/mobile/package.json

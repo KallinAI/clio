@@ -1,0 +1,343 @@
+import {
+  DATE_PRECISIONS,
+  ENTRY_STATUSES,
+  LINK_ROLES,
+  MEDIA_KINDS,
+  NOTE_STATUSES,
+  THING_KINDS,
+  TRANSCRIPT_STATES,
+  type LinkDetail,
+} from "@lml/schema";
+import { sql } from "drizzle-orm";
+import {
+  type AnyPgColumn,
+  bigint,
+  boolean,
+  check,
+  date,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () =>
+  timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+const inList = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(", "));
+
+// ---------------------------------------------------------------------------
+// Login tables. Their shape is dictated by Better Auth; do not rename fields.
+// ---------------------------------------------------------------------------
+
+export const user = pgTable("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const session = pgTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    token: text("token").notNull().unique(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (t) => [index("session_user_idx").on(t.userId)],
+);
+
+export const account = pgTable(
+  "account",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("account_user_idx").on(t.userId)],
+);
+
+export const verification = pgTable(
+  "verification",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("verification_identifier_idx").on(t.identifier)],
+);
+
+// ---------------------------------------------------------------------------
+// Provenance: where a record came from. Owner + source + source_id identifies
+// an imported record across imports.
+// ---------------------------------------------------------------------------
+
+export const importBatches = pgTable("import_batches", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ownerId: text("owner_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  source: text("source").notNull(),
+  filename: text("filename"),
+  counts: jsonb("counts").$type<Record<string, number>>().notNull().default({}),
+  createdAt: createdAt(),
+});
+
+const provenance = () => ({
+  source: text("source").notNull().default("manual"),
+  sourceId: text("source_id"),
+  importBatchId: uuid("import_batch_id").references(() => importBatches.id, { onDelete: "set null" }),
+});
+
+// ---------------------------------------------------------------------------
+// Catalog
+// ---------------------------------------------------------------------------
+
+export const things = pgTable(
+  "things",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: THING_KINDS }).notNull(),
+    name: text("name").notNull(),
+    aliases: text("aliases")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+    /** Only for a dish: the place it belongs to. Part of the dish's identity. */
+    placeId: uuid("place_id").references((): AnyPgColumn => things.id, { onDelete: "restrict" }),
+    ...provenance(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("things_owner_kind_idx").on(t.ownerId, t.kind),
+    uniqueIndex("things_source_identity_idx")
+      .on(t.ownerId, t.source, t.sourceId)
+      .where(sql`${t.sourceId} is not null`),
+    check("things_kind_check", sql`${t.kind} in (${inList(THING_KINDS)})`),
+    check("things_place_only_for_dish", sql`${t.placeId} is null or ${t.kind} = 'dish'`),
+  ],
+);
+
+export const thingIds = pgTable(
+  "thing_ids",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    thingId: uuid("thing_id")
+      .notNull()
+      .references(() => things.id, { onDelete: "cascade" }),
+    /** Which outside catalog: tmdb, isbn13, immich_person and so on. */
+    source: text("source").notNull(),
+    externalId: text("external_id").notNull(),
+  },
+  (t) => [
+    uniqueIndex("thing_ids_unique_idx").on(t.thingId, t.source, t.externalId),
+    index("thing_ids_lookup_idx").on(t.source, t.externalId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Log
+// ---------------------------------------------------------------------------
+
+export const entries = pgTable(
+  "entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** Local date. For month or year precision this is the first day of the period. */
+    day: date("day", { mode: "string" }).notNull(),
+    datePrecision: text("date_precision", { enum: DATE_PRECISIONS }).notNull().default("day"),
+    startsAt: timestamp("starts_at", { withTimezone: true }),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    timezone: text("timezone"),
+    title: text("title"),
+    body: text("body"),
+    /** Only confirmed entries are part of the log. Proposed ones are suggestions. */
+    status: text("status", { enum: ENTRY_STATUSES }).notNull().default("confirmed"),
+    ...provenance(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("entries_owner_day_idx").on(t.ownerId, t.day),
+    uniqueIndex("entries_source_identity_idx")
+      .on(t.ownerId, t.source, t.sourceId)
+      .where(sql`${t.sourceId} is not null`),
+    check("entries_precision_check", sql`${t.datePrecision} in (${inList(DATE_PRECISIONS)})`),
+    check("entries_status_check", sql`${t.status} in (${inList(ENTRY_STATUSES)})`),
+  ],
+);
+
+export const entryLinks = pgTable(
+  "entry_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    entryId: uuid("entry_id")
+      .notNull()
+      .references(() => entries.id, { onDelete: "cascade" }),
+    thingId: uuid("thing_id")
+      .notNull()
+      .references(() => things.id, { onDelete: "restrict" }),
+    role: text("role", { enum: LINK_ROLES }).notNull(),
+    detail: jsonb("detail").$type<LinkDetail>().notNull().default({}),
+    position: integer("position").notNull().default(0),
+  },
+  (t) => [
+    index("entry_links_entry_idx").on(t.entryId),
+    index("entry_links_thing_idx").on(t.thingId, t.role),
+    check("entry_links_role_check", sql`${t.role} in (${inList(LINK_ROLES)})`),
+    // A "with" link must say how you were with the person.
+    check("entry_links_with_has_medium", sql`${t.role} <> 'with' or ${t.detail} ? 'medium'`),
+  ],
+);
+
+export const tags = pgTable(
+  "tags",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+  },
+  (t) => [uniqueIndex("tags_owner_name_idx").on(t.ownerId, t.name)],
+);
+
+export const taggings = pgTable(
+  "taggings",
+  {
+    tagId: uuid("tag_id")
+      .notNull()
+      .references(() => tags.id, { onDelete: "cascade" }),
+    targetType: text("target_type", { enum: ["entry", "thing"] }).notNull(),
+    targetId: uuid("target_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tagId, t.targetType, t.targetId] }),
+    index("taggings_target_idx").on(t.targetType, t.targetId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Quick capture. The phone makes up client_id, so a repeated upload of the same
+// note or file is recognized and stored once.
+// ---------------------------------------------------------------------------
+
+export const notes = pgTable(
+  "notes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id").notNull(),
+    capturedAt: timestamp("captured_at", { withTimezone: true }).notNull(),
+    /** Timezone name where it was captured, so the local day can be worked out later. */
+    timezone: text("timezone").notNull(),
+    lat: doublePrecision("lat"),
+    lng: doublePrecision("lng"),
+    accuracyM: doublePrecision("accuracy_m"),
+    text: text("text"),
+    status: text("status", { enum: NOTE_STATUSES }).notNull().default("inbox"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("notes_owner_client_idx").on(t.ownerId, t.clientId),
+    index("notes_owner_status_idx").on(t.ownerId, t.status, t.capturedAt),
+    check("notes_status_check", sql`${t.status} in (${inList(NOTE_STATUSES)})`),
+    check("notes_location_check", sql`(${t.lat} is null) = (${t.lng} is null)`),
+  ],
+);
+
+export const media = pgTable(
+  "media",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id").notNull(),
+    /** Uploads are never deleted with their note; the link is just dropped. */
+    noteId: uuid("note_id").references(() => notes.id, { onDelete: "set null" }),
+    kind: text("kind", { enum: MEDIA_KINDS }).notNull(),
+    mimeType: text("mime_type").notNull(),
+    /** Size the phone declared. A file of any other size is refused. */
+    byteSize: bigint("byte_size", { mode: "number" }).notNull(),
+    /** Checksum the phone declared, when it sent one. */
+    declaredSha256: text("declared_sha256"),
+    durationMs: integer("duration_ms"),
+    /** Order within the note, as the phone listed them. */
+    position: integer("position").notNull().default(0),
+    /** Set together once the file is safely on disk: checksum, path under the uploads folder, time. */
+    sha256: text("sha256"),
+    path: text("path"),
+    storedAt: timestamp("stored_at", { withTimezone: true }),
+    /** Filled in when the same photo is found in Immich. The upload is kept either way. */
+    immichAssetId: text("immich_asset_id"),
+    /** Recordings only. Set to waiting when the file is stored; the transcription worker takes it from there. */
+    transcriptState: text("transcript_state", { enum: TRANSCRIPT_STATES }).notNull().default("none"),
+    transcript: text("transcript"),
+    /** Tries that reached the speech service and were turned down. */
+    transcriptAttempts: integer("transcript_attempts").notNull().default(0),
+    /** Not before this time. Also how a try that died mid-way gets picked up again. */
+    transcriptNextAt: timestamp("transcript_next_at", { withTimezone: true }),
+    transcriptError: text("transcript_error"),
+    transcriptModel: text("transcript_model"),
+    transcribedAt: timestamp("transcribed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("media_owner_client_idx").on(t.ownerId, t.clientId),
+    index("media_note_idx").on(t.noteId),
+    index("media_transcript_waiting_idx").on(t.transcriptNextAt).where(sql`${t.transcriptState} = 'waiting'`),
+    check("media_kind_check", sql`${t.kind} in (${inList(MEDIA_KINDS)})`),
+    check("media_transcript_state_check", sql`${t.transcriptState} in (${inList(TRANSCRIPT_STATES)})`),
+    check(
+      "media_stored_check",
+      sql`(${t.storedAt} is null and ${t.path} is null and ${t.sha256} is null) or (${t.storedAt} is not null and ${t.path} is not null and ${t.sha256} is not null)`,
+    ),
+  ],
+);

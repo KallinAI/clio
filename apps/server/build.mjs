@@ -1,0 +1,21 @@
+import { build } from "esbuild";
+
+// One self-contained file per entry point. Packages from npm stay external and
+// are installed in the image; the shared record definitions are bundled in.
+await build({
+  entryPoints: {
+    index: "src/index.ts",
+    "cli/migrate": "src/cli/migrate.ts",
+    "cli/create-user": "src/cli/create-user.ts",
+    "cli/load-fixture": "src/cli/load-fixture.ts",
+  },
+  outdir: "dist",
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  target: "node24",
+  packages: "external",
+  alias: { "@lml/schema": "../../packages/schema/src/index.ts" },
+  sourcemap: true,
+  logLevel: "info",
+});

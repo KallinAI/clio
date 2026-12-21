@@ -1,0 +1,611 @@
+# Log My Life: build plan
+
+Working title. Planning finished 2026-12-21 and revised the same day after an outside review. Phases 0 and 1 are built; the later phases are planned.
+
+## 1. What this is
+
+A personal life log. During the day you jot quick notes on your phone. Each evening you write or talk through the day, the app asks follow-up questions, and the result becomes structured records: who you saw, where you went, what you ate, what you watched and read. You can then search, rank and share them.
+
+It must always be able to answer the two questions that started it:
+
+- When did I last see Grandma?
+- Where have I eaten, what did I have, and how does it rank against everything else?
+
+There are two modes of use, and they live on different devices:
+
+| Mode | Where | What |
+|---|---|---|
+| Adding, during the day | Phone | Quick notes: text, photo, voice |
+| Adding, at night | Desktop browser (phone also works) | The nightly session |
+| Viewing and sharing | Phone | Timeline, people, places, lists, search, shares |
+
+## 2. Decisions
+
+| Area | Decision | Reason |
+|---|---|---|
+| Phone | A real app, Android first, iPhone later | The phone is where you view, share and jot; a web app has no widget and weak iPhone support |
+| Framework | React Native with Expo, in TypeScript | One codebase gives the Android app, the iPhone app and the browser page; same language as the server |
+| Desktop | Browser build of the same app, nightly session and imports only | No browsing screens needed there at first |
+| Server | TypeScript on Node, Postgres, Docker Compose on the media server | Matches the existing stacks on that machine |
+| Access | The desktop page is public on its own address, behind login by emailed code with sign-up off. The phone app reaches the server over Tailscale | Changed on 2026-12-21 so the log opens in any browser. It was Tailscale only before |
+| Photos | Immich photos are referenced, not copied; anything captured in the app is also kept as an upload | The phone backs up to Immich, but a match is never guaranteed |
+| Location | Photo GPS plus a location stamp on quick notes when available | No background tracking to build |
+| Place names | Your own words and your own GPS; saved places are reused by proximity; outside lookups are optional | Google restricts storing its names and addresses |
+| Calendar | Google's secret iCal feed address, handled as a credential | Needs no Google sign-in |
+| Gmail | Out for now | Costly to set up, noisy signal |
+| Models | Provider is a setting: local GPU, then a free cloud tier, then a paid API | Follow-up question quality decides which one wins |
+| Login | Emailed link or code; account created in advance, sign-up off; every record has an owner | Ready for other people without opening the door yet |
+| Shares | Static snapshots | Later journal edits never leak into something already shared |
+| Reminders | Phone notification scheduled on the device | Works when the server is unreachable |
+| Offline | Quick notes always save offline; browsing needs a connection, with recent days cached | Full offline browsing needs two-way sync, the most complex part of an app like this |
+| Integrations | Every one is an optional connector | Other people will not have this media server |
+| First capture path | Home-screen widget | Chosen over share sheet and notification |
+| Lists | One generic kind of list holds any things: favorites, books to read, movies and shows to watch, restaurants to try. Every list is searchable | Asked for on 2026-12-21; one design instead of a separate feature per list |
+
+The four choices that were open when this plan was first written are settled: the iCal feed is kept, gifts stay in phase 7, and Google Places became optional. Tailscale-only access was kept at first and dropped on 2026-12-21 (see Reachability).
+
+## 3. Vocabulary
+
+- **Thing:** a person, place, work (movie, show, book, album), or dish. Each exists once.
+- **Entry:** something that happened on a date. "Dinner at Joe's with Grandma, had the short rib" is one entry.
+- **Link:** the connection from an entry to a thing, with a role such as *at*, *with*, *ate*, *watched*.
+- **Quick note:** a text, photo or voice clip saved on the phone with its time, to be expanded later.
+- **Signal:** a fact a connector noticed about a day, such as "four photos taken at this spot between 6 and 8 pm" or a calendar event. Signals are suggestions, never records.
+- **Day draft:** the timeline of one day assembled from its quick notes and signals, shown before you write.
+- **Nightly session:** draft, your narration, follow-up questions, and confirmation of the proposed records.
+- **Connector:** an optional integration that produces signals or looks things up (Immich, calendar, Jellyfin).
+- **List:** a named collection of things, such as "Favorite books", "To watch" or "Restaurants to try". A thing can be on a list before it has ever been logged.
+- **Share:** a published snapshot page with its own link.
+
+## 4. Architecture
+
+```
+Phone app (Android, later iPhone) ─ HTTPS over Tailscale ─┐
+                                                          ├─ API server ─┬─ Postgres (+ pgvector)
+Desktop browser ─ HTTPS ─ Caddy (public address, login) ──┘              ├─ files: uploads, share snapshots
+                                                                         ├─ background jobs
+Share viewers ─ HTTPS ─ Caddy ─ static snapshot folders (phase 6)        ├─ connectors: Immich, calendar, ...
+                                                                         └─ models: local GPU or cloud
+```
+
+### Where it runs
+
+A home server, called the media server here, as observed on 2026-12-21:
+
+- Linux Mint 22.3, 4-core i5-3570K, 31 GB RAM, RTX 3060 with 12 GB.
+- About 800 GB free on each of the system disk, the main data disk and the backup disk.
+- Docker Compose stacks in `~/immich` and `~/media-stack`. This app becomes a third stack, `~/log-my-life`.
+- Caddy on ports 80 and 443 already serves other public sites, with CrowdSec in front. Immich is not public.
+- The CPU has AVX but not AVX2. Use Node, not Bun, and check any tool that ships prebuilt binaries.
+- No local model runtime is installed yet.
+
+### Reachability
+
+- **Phone app:** the API listens on localhost only. Tailscale Serve publishes it to the tailnet with HTTPS, which Android requires. The phone and both laptops are already on the tailnet. The Android app file is handed out only there.
+- **Desktop page:** since 2026-12-21 the browser app and the API it uses are also public on their own subdomain. Caddy forwards that address to the server over a private Docker network; the server still publishes no port to the internet itself. Everything except the login page needs a login.
+- **What protects the public address:** sign-up is off, so only accounts made in advance can log in. Login is by a code or link emailed to the account's address, and login mail is never sent to an address without an account. One caller gets five code requests and ten guesses in five minutes, one inbox gets five login mails in fifteen minutes, and a code dies after three wrong guesses. CrowdSec sits in front of Caddy. Uploaded files are never served as web pages.
+- **Shares:** when sharing ships in phase 6, Caddy serves the published snapshot folders on their own public subdomain. They are static files with no cookies and no connection to the logged-in app. They are the only thing readable without a login.
+- **Public sign-up:** a separate security review before it is ever turned on.
+
+### Code layout
+
+```
+apps/mobile          Expo app: Android, iOS, web
+apps/server          API, background jobs, share renderer
+packages/schema      Record definitions shared by app, server and importers
+packages/importers   Converters from Goodreads, notes, exports
+```
+
+### Default picks
+
+These are defaults, not commitments; change any of them in phase 0 if something fits better.
+
+| Part | Pick |
+|---|---|
+| Record definitions and validation | Zod, in `packages/schema` |
+| API | Hono, JSON over HTTP, typed client for the app |
+| Database access | Drizzle with migrations |
+| Background jobs | pg-boss (uses Postgres, no extra service) |
+| Login | Better Auth with emailed link and code, sign-up disabled in both |
+| App navigation and data | Expo Router, TanStack Query |
+| Offline note queue | SQLite on the phone (expo-sqlite) |
+| Monorepo | pnpm workspaces |
+
+The app needs an Expo development build, not Expo Go, because the widget is native code. Until it goes in a store, install the Android build by file.
+
+## 5. Data model
+
+Every table has an owner and provenance fields: `source` (manual, session, note, import, or a connector name), `source_id`, and `import_batch_id`.
+
+### Catalog
+
+| Table | Holds | Key fields |
+|---|---|---|
+| `things` | People, places, works, dishes | `kind`, `name`, `aliases`, `data` (fields per kind) |
+| `thing_ids` | Outside identifiers for matching | `thing`, `source` (tmdb, isbn13, google_place, immich_person, jellyfin), `external_id` |
+| `tags`, `taggings` | Freeform tags on entries and things | |
+
+Fields per kind:
+
+| Kind | Fields |
+|---|---|
+| person | relationship, birthday (year optional), notes |
+| place | category, latitude, longitude, address, city, region, country, `routine` flag for home and work |
+| work | medium (movie, tv, book, album, song, podcast, game), creators, year, cover |
+| dish | the place it belongs to (optional), cuisine |
+
+A place's name and coordinates come from you: the name from your words, the coordinates from your photos and notes.
+
+### Log
+
+| Table | Holds | Key fields |
+|---|---|---|
+| `entries` | Things that happened | `day`, `date_precision`, start and end time, timezone, title, body, `status` (proposed or confirmed) |
+| `entry_links` | Entry to thing | `role`, `detail` |
+| `entry_sources` | Which notes, media and signals an entry was built from | entry, source record |
+| `days` | One row per date | `status` (open, reviewed, skipped, reopened), raw journal text, one-line summary |
+| `sessions` | The questions and answers of each nightly session | messages, model used |
+| `notes` | Quick notes | `client_id`, captured time, timezone, location (optional), text, `status` (inbox, used, dismissed) |
+| `media` | Photos, video, audio | `client_id`, file path for uploads, Immich asset id when matched, checksum, taken time, location; for a recording, its transcript and where transcription stands |
+| `signals` | What connectors noticed | `connector`, `kind`, times, payload, `status` (new, used, dismissed) |
+
+Link roles:
+
+| Role | Target | Detail |
+|---|---|---|
+| `at` | place | |
+| `with` | person | medium, required: `in_person`, `call`, `video`, `message`, `unknown` |
+| `ate`, `drank` | dish | |
+| `watched`, `read`, `listened`, `played` | work | progress (started, continued, finished, abandoned), season and episode, format |
+| `mentioned` | any | Referenced but not present |
+
+Any link can carry a reaction: loved, liked, fine, disliked.
+
+Rules that follow from this:
+
+- "Last saw Grandma" counts only confirmed entries whose `with` link says `in_person`. Calls, messages, mentions, unknown medium and unconfirmed suggestions do not count.
+- Matching never merges silently. One exact match is proposed; several candidates produce a question. This covers two people called Grandma and two restaurants with the same name.
+- A dish is identified by its name together with its place, so "Short rib" at two restaurants is two dishes.
+- A book and its audiobook are one work; the format lives on the link.
+- A show is one work; the season and episodes live on the link.
+- Every confirmed entry records which notes, media and signals it was built from.
+- Material that arrives after a day was reviewed sets the day to reopened. Reopening keeps earlier edits and never duplicates entries.
+- The raw journal text and the session transcript are kept forever, so records can be re-extracted when models improve.
+- A missed day is any date since the log's start date whose status is still open. Entries dated only to a month or year never enter that queue.
+
+### Dates
+
+Dates carry their own precision: `2014`, `2014-06` and `2014-06-21` are all valid, and a month-only date is shown as a month. Things on a list need no date at all. The local date and timezone are stored explicitly so a day abroad stays the day it was there.
+
+### Lists, trips, gifts, shares
+
+| Table | Holds | Key fields |
+|---|---|---|
+| `lists` | Any named collection of things | name, description, `ranked`, `ticks_off`, optional kind it suggests when adding (person, place, work, dish, and a medium or category within that) |
+| `list_items` | One thing on one list | thing, position, whether the position is provisional, note, who suggested it (optional person), added date, done date and the entry that completed it |
+| `comparisons` | Every "which was better" answer | winner, loser, list |
+| `collections`, `collection_entries` | Trips and albums | kind, name, date range |
+| `occasions` | Birthdays, holidays, anniversaries | month, day, person, recurring |
+| `gifts`, `gift_people` | Gifts and gift ideas | description, direction (given or received), occasion, year, `status` (idea, planned, done), price, link |
+| `shares` | Published snapshots | token, title, what it was built from, published, expiry, revoked |
+
+### Plumbing
+
+| Table | Holds |
+|---|---|
+| `users` | Email, name, home timezone, settings |
+| `connector_accounts` | Per-connector address, credentials (encrypted), sync position |
+| `import_batches` | One row per import, so an import can be undone |
+| `embeddings` | Vectors for semantic search |
+
+## 6. How the main flows work
+
+### Quick capture
+
+1. Tap a widget button: Note, Photo or Voice. Android widgets cannot contain a text box, so the tap opens the capture screen with the keyboard up or the recorder running.
+2. The note and each attachment are written to durable storage on the phone, each with its own id, before "Saved" appears. Camera and audio files default to cache storage, which the system can clear, so they are moved first.
+3. Time is always stamped. Location is added when available and never required.
+4. Sync retries whenever the app opens and in the background. The server accepts a repeated upload of the same id once, so a retry never duplicates.
+5. The phone removes its copy only after the server confirms it has the file.
+6. The server keeps every upload. If Immich has the same photo, the record also points at it; the upload is not deleted.
+7. Voice clips are transcribed on the server.
+
+The share sheet and a quick-add notification come after the widget.
+
+### Nightly session
+
+1. **Gather.** The server collects the day's quick notes and signals. Photos are clustered by time and place into stops.
+2. **Draft.** The day appears in order: stops with photos, notes, calendar events. Places and people are proposed where the app can guess them.
+3. **Narrate.** You type or talk about the day. The raw text is saved.
+4. **Extract.** The model reads the narration and the draft and proposes entries, links, tags and any new things.
+5. **Ask.** The model asks follow-up questions aimed at gaps.
+6. **Confirm.** Proposed records appear as cards to accept, edit or reject. Nothing is saved to the log until accepted. The day is marked reviewed.
+
+The session also works with no model and no connectors: the same cards can be created by hand from the day's quick notes. This is the first thing built in phase 2.
+
+Follow-up questions:
+
+- At most five per day by default, each skippable, with a "that's enough" button.
+- Priority order: what is needed to save correctly (which Sam, which of two restaurants, in person or by phone), then who, what and where gaps, then reaction and ranking for anything new, then one open prompt.
+- Each question has an answer type, so it renders as a small form where possible: people picker, place picker, choice, comparison, reaction, or free text.
+
+A new thing is only created when you confirm it.
+
+### Missed days
+
+The nightly notification states how many days are open. Catch-up works one day at a time in a compact mode: the draft, one or two questions, and a "nothing notable" button that marks the day skipped.
+
+### Places and people
+
+- A place gets its name from your narration or from what you type, and its coordinates from your photos and notes.
+- Once saved, a place is suggested automatically when a later stop is near it.
+- Places flagged routine (home, work) never generate questions and are never sent to an outside lookup.
+- Outside place suggestions are optional; see section 8.
+- Immich's recognized people are mapped once to people in the log. After that, a photo with Grandma in it suggests a `with` link, which still needs confirming.
+
+### Lists
+
+One kind of list covers every use. A list is a name plus things, and two switches decide how it behaves:
+
+| Switch | On | Off |
+|---|---|---|
+| Ranked | Items have an order: "Favorite restaurants" | Order is just the order added |
+| Ticks off | Items are things still to do, and get ticked when done: "To watch", "To read", "Restaurants to try" | Items simply belong: "Favorite books", "Gift ideas for Mom's kitchen" |
+
+- **Any kind of thing:** movies, shows, books, albums, games, restaurants and other places, dishes, people. A list may suggest one kind so that adding looks up the right source (TMDB for a film, Open Library for a book, your own places for a restaurant), but it never refuses another kind.
+- **No entry needed:** a movie you have not watched or a restaurant you have not visited becomes a thing the moment it goes on a list. Nothing is logged for it until it happens.
+- **Adding:** from a thing's page, from any search result, from a lookup by title or name, by sharing a link into the app, or by saying so in a quick note or the nightly session ("add Dune to my watch list"), which proposes the item for confirmation like any other record.
+- **Who suggested it:** an item can name the person who recommended it and carry a note.
+- **Ticking off:** when a confirmed entry matches an item on a ticks-off list (watched the film, read the book, ate at the restaurant), the session offers to tick it, and then asks for a reaction, which can place it on a ranked favorites list. Nothing is ticked silently, and a ticked item keeps its date and a link to the entry.
+- **Searching a list:** type to filter by name, and narrow by kind, medium, tag, creator, year, city or category of place, who suggested it, and done or not done. "Restaurants to try in Chicago" and "comedies on my watch list" are both one filter away.
+- **Searching everything:** list items are part of the main search too. Searching a title shows which lists it is on, and plain-language questions cover lists ("what's on my reading list that Sam recommended?").
+
+### Ranking
+
+1. Give a reaction: loved, liked, fine or disliked.
+2. Answer up to four "which was better" questions against things with the same reaction.
+3. The item lands at a position in the ranked list for its category.
+
+Four yes-or-no comparisons can tell apart at most 16 positions. With more than 15 other items in the same reaction group, the position is approximate and marked provisional. It is refined by an occasional tie-breaker question in later sessions, and you can always move an item by hand.
+
+A restaurant has one rank however many times you visit. Each visit has its own reaction, and after a repeat visit the session asks one question: keep its place, move it up, or move it down.
+
+All comparisons are stored so order can be recomputed. Ranked lists exist per category (restaurants, movies, shows, books) and can be custom with a tag filter, such as "best ramen". Imported favorites lists keep the order they arrive in. Ranking is something a list can have, not a separate feature: any list from the section above can be switched to ranked.
+
+### Search
+
+- **Exact:** filter by thing, tag, role and date. Each thing has a page with its full history and a "last time" line.
+- **Text:** full-text search across entries, journal text and quick notes.
+- **Questions:** the model interprets the question and the database answers it from confirmed records, with links to the entries.
+- **Lists:** all three cover lists and their items, including things that are on a list but have never been logged.
+
+### Sharing
+
+1. On the phone, pick a trip, a set of entries, or a memory from a past year.
+2. Choose which photos and which text go in, and preview.
+3. Publish. The server writes a static page and resized image copies into a folder named by an unguessable token.
+4. Caddy serves that folder on the share subdomain.
+
+Rules:
+
+- A share never changes after publishing. Republishing overwrites it.
+- Unsharing and expiry both work by deleting the files, since a database flag cannot stop a static file server. A sweep on startup deletes any folder whose share is revoked or expired, so restoring a backup cannot bring one back.
+- Image copies are stripped of location metadata.
+- Raw journal text never goes in automatically, and people are named only if you choose.
+- The link preview is generic by default; a photo preview is a choice per share.
+- Viewers need no login.
+- Unsharing stops new requests. It cannot recall a preview that a messaging service has already cached.
+
+### Gifts and occasions
+
+- Occasions come from people's birthdays plus holidays you add.
+- A gift is given or received, involves one or more people, and belongs to an occasion and year.
+- An idea is a gift with status *idea*, captured any time ("she mentioned wanting X").
+- Ahead of an occasion, a reminder shows the ideas list and what was given before.
+
+## 7. Backfill format
+
+One JSON object per line, in the same shapes the app uses. The identifiers in this example are placeholders.
+
+```jsonl
+{"type":"header","format":1,"source":"my-notes"}
+{"type":"thing","id":"p:grandma","kind":"person","name":"Grandma Jo","aliases":["Grandma"],"data":{"relationship":"grandmother","birthday":"03-14"}}
+{"type":"thing","id":"pl:joes","kind":"place","name":"Joe's Diner","data":{"category":"restaurant","city":"Springfield","country":"US"}}
+{"type":"thing","id":"d:short-rib","kind":"dish","name":"Short rib","data":{"place":"pl:joes"}}
+{"type":"thing","id":"w:medium-raw","kind":"work","name":"Medium Raw","data":{"medium":"book","creators":["Anthony Bourdain"]},"ids":{"isbn13":"9780000000000"}}
+{"type":"entry","id":"e:joes-2019-05","date":"2019-05","title":"Dinner at Joe's","links":[{"thing":"pl:joes","role":"at"},{"thing":"p:grandma","role":"with","detail":{"medium":"in_person"}},{"thing":"d:short-rib","role":"ate","detail":{"reaction":"loved"}}],"tags":["birthday"]}
+{"type":"entry","id":"e:medium-raw-2026","date":"2026-12","links":[{"thing":"w:medium-raw","role":"read","detail":{"progress":"started","format":"print"}}]}
+{"type":"list","id":"l:favorite-books","name":"Favorite books","ranked":true,"items":["w:medium-raw"]}
+{"type":"list","id":"l:to-try","name":"Restaurants to try","ticksOff":true,"suggests":{"kind":"place","category":"restaurant"},"items":[{"thing":"pl:joes","note":"Get the short rib","suggestedBy":"p:grandma","done":"2019-05"}]}
+{"type":"gift","id":"g:2025-blanket","direction":"received","people":["p:grandma"],"occasion":"Christmas","date":"2025","description":"Wool blanket"}
+```
+
+Rules:
+
+- The first line names the source. Every record has an `id` that stays the same each time that source is exported or rewritten.
+- Owner, source, record type and `id` together identify a record across imports. Later lines also use `id` to point at earlier ones.
+- The importer only inserts. A record imported before is skipped if unchanged and reported as a conflict if the file now differs; it is never overwritten silently.
+- A thing matches an existing thing only by an outside id or by the same source and `id`. A name or alias match is listed as a candidate for you to decide.
+- A `with` link must state its medium.
+- A list item is either a thing's `id` or an object with `thing` and optional `note`, `suggestedBy` and `done`. A list may hold things of any kind.
+- Unknown fields are rejected with the line number.
+- A dry run reports what would change without changing it.
+- Every import is a batch. Undo removes what the batch inserted; a record edited since the import is reported, not removed.
+- Export writes this same format. It is a portable copy with no lock-in, not the backup; see section 13.
+
+Planned importers, each of which converts a source into this format:
+
+| Source | Notes |
+|---|---|
+| Goodreads | Its library export file |
+| Pasted notes | The model proposes records from free text; you review before import |
+| Immich history | Faces and GPS suggest past entries, including visits from before the app existed |
+| Google Timeline | The export made on the phone |
+
+## 8. Connectors
+
+| Connector | Provides | Phase |
+|---|---|---|
+| Immich | Photos per day with time and GPS, recognized people, thumbnails | 2 |
+| Calendar feed | Events with time, title and location | 2 |
+| TMDB, Open Library | Details and covers for movies, shows and books | 3 |
+| Place suggestions, optional | Nearby candidates for a stop | 3 or later |
+| Jellyfin | What was watched and when | 8 |
+| Audiobookshelf | Listening progress and finished books | 8 |
+| Phone gallery | Photos for people without Immich | 8 |
+| Navidrome, Calibre-web | Music and ebook history | Later |
+| Gmail | Receipts and reservations | Deferred |
+
+Notes:
+
+- **Immich:** use a read-only scoped key. The server runs v3.4.2 and the search interface changed during 2026, so build against that server's own interface description, not older examples.
+- **Calendar feed:** the address is a credential. Encrypt it, keep it out of logs, and make it replaceable. Confirm the account exposes it, since administrators can turn it off. iCloud and Outlook feeds work by publishing a calendar, so they get their own setup notes later and are never required.
+- **Place suggestions:** not needed for the core loop. Two options when wanted:
+  - An open place dataset held on the server, such as Foursquare's open places or Overture. Its names can be stored and exported.
+  - Google Places. Google allows storing its place id but restricts copying names and addresses, so store only the id, show results with attribution, and keep your own name for the place. The server caps lookups at about 150 a day. A working key is already in `.env` as `GOOGLE_PLACES_API_KEY`.
+- **Jellyfin and Audiobookshelf** are in phase 8 only because the nightly loop does not depend on them. Both are small and can move earlier.
+
+## 9. Models
+
+| Job | Runs on | Notes |
+|---|---|---|
+| Speech to text | Local GPU | Whisper large-v3, served by the `whisper` service in the stack (speaches). Loaded on demand, released after five idle minutes |
+| Search embeddings | Local GPU | A small embedding model |
+| Extraction and follow-up questions | The provider setting | Compared on real days in phase 2 |
+| Answering questions about the log | The provider setting | Phase 3 |
+| Reading pasted notes for import | The provider setting | Phase 5 |
+
+- **Provider interface:** one internal interface with two adapters. An OpenAI-compatible adapter covers a local model server, Groq and OpenRouter. Claude goes through Anthropic's own SDK.
+- **Paid benchmark:** Claude through the Anthropic API, `claude-opus-5-5` by default. A smaller model is a cost choice to make after seeing the comparison.
+- **Output:** every model reply is structured and validated against the shared record definitions; an invalid reply is retried once.
+- **GPU memory:** the 12 GB card is shared with Immich's machine learning. Speech, embeddings and a mid-size language model will not all fit at once with room to spare, so GPU jobs run one at a time and models load on demand.
+- **Free cloud tiers:** some train on what you send. Gemini's free tier does, and Google says not to send personal information to it. Show that next to each provider in settings.
+- **Real days in the comparison:** the outside review advised fictional days and local-only processing by default. The owner chose to keep real days and is fine sending journal text to cloud providers.
+
+## 10. Build phases
+
+Each phase is usable on its own. Phases 4 to 7 are independent and can be reordered.
+
+### Phase 0: foundations
+
+- Repository, shared record definitions, Postgres, server, Compose stack on the media server.
+- Login by emailed link or code, with your account created in advance and sign-up turned off.
+- API on localhost, published to the tailnet with Tailscale Serve.
+- App shell that installs on the phone and opens in a desktop browser.
+- A small fixture file of people, places, dishes and entries, loaded by a script. The general importer waits for phase 5.
+- Widget trial: three buttons that open the app from a cold start on the actual phone.
+- Nightly backup of the database, uploads and key material.
+
+Done when:
+
+- You log in on the phone and the desktop and see the fixture's records.
+- A second email address cannot create an account.
+- The API does not answer from outside the tailnet. (True when this phase was finished. The desktop page was made public afterwards, see Reachability.)
+- A widget button opens the app from cold.
+- A backup restores onto a clean instance.
+
+### Phase 1: quick capture
+
+- Capture screen for text, photo and voice, built to the durability rules in section 6.
+- Home-screen widget with Note, Photo and Voice buttons.
+- Voice transcription on the server.
+- Inbox of quick notes on the phone.
+- Then the share sheet, then a quick-add notification.
+
+Done when a note takes two taps from the home screen and this test passes:
+
+1. Offline, with location denied, take a photo and a voice note.
+2. Close the app and clear only its cache.
+3. Reconnect, and interrupt the first sync after the server saves but before the phone hears back.
+4. Reopen and let it retry.
+
+Every note and attachment must arrive exactly once and be usable with Immich disconnected.
+
+### Phase 2: nightly session
+
+Built in three steps, in this order.
+
+**Step 1: confirm by hand.**
+
+- A day view on the desktop listing that day's quick notes.
+- Entries and links created and edited by hand, on the same cards the model will later fill in.
+- Minimal person and place pages on the phone.
+- Entries record the notes and media they came from, and late material reopens the day.
+
+Check, with Immich, the calendar and the model all disconnected:
+
+1. Capture "Dinner at Joe's with Grandma, had the short rib" from the widget while offline.
+2. Reconnect and confirm it that evening on the desktop.
+3. Find it the next morning under both Grandma and Joe's on the phone.
+4. Repeat with a photo that arrives after the day was reviewed.
+
+**Step 2: assisted session.**
+
+- Narration by typing or talking, extraction, follow-up questions, confirmation.
+- Matching that asks when a name is ambiguous.
+- Missed-day queue with compact catch-up.
+- Nightly notification with the count of open days.
+
+Then use it for a week before adding anything, and time a normal night.
+
+**Step 3: connectors, one at a time.**
+
+- Immich, then the calendar feed.
+- The same days run through local, free cloud and paid models to pick a default.
+
+Done when: a full week is logged, including one catch-up of two or more missed days, and you know how long a normal nightly review takes.
+
+### Phase 3: browse and search
+
+- Timeline, thing pages with history, "on this day".
+- TMDB and Open Library lookups with covers.
+- Tags.
+- Filters, full-text search, and questions in plain language.
+- Optionally, place suggestions.
+
+Done when:
+
+- "When did I last see Grandma?" and "Where and what did I eat?" are answered on the phone in under ten seconds.
+- After a later phone call, a mention and an unconfirmed photo are added, the last visit still points at the dinner. For the imported example it reads "May 2019".
+- Joe's page shows the short rib and its "loved" reaction.
+- A second person called Grandma, a second restaurant with the same name, and a same-named dish at another place each produce a question, not a merge.
+
+### Phase 4: lists and rankings
+
+- Generic lists as described in section 6: any kind of thing, ranked or not, ticking off or not, with reordering by hand. Favorites, "To watch", "To read" and "Restaurants to try" are all the same feature.
+- Adding to a list from a thing's page, a search result or a lookup, without needing an entry. Adding by voice or in the nightly session.
+- Filtering and searching inside a list, and list items in the main search and in plain-language questions.
+- The tick-off offer when a logged entry matches an item.
+- Reaction and comparison flow that gives an approximate position and refines it later.
+- The repeat-visit question.
+- Ranked lists per category and custom lists by tag.
+- Ranking questions join the nightly follow-ups.
+
+Done when:
+
+- A new restaurant gets an approximate position in four taps or fewer, can be refined later or moved by hand, and a repeat visit asks whether to move it.
+- A film that has never been logged is added to "To watch" from a title lookup, and a restaurant to "Restaurants to try" by name.
+- Searching the film's title from the main search shows it and the list it is on. Inside "Restaurants to try", filtering by a city shows only that city's places.
+- Logging that you watched the film offers to tick it off, and the ticked item links to that entry.
+
+### Phase 5: backfill
+
+- General importer with dry run, conflict report and undo.
+- Goodreads importer.
+- Pasted-notes importer with review.
+- Immich history pass.
+- Google Timeline importer.
+- Export command.
+
+Done when:
+
+- Importing the same file twice creates no duplicates.
+- A changed row is reported as a conflict, and undo restores the earlier state without touching unrelated edits.
+- The Goodreads library and the existing favorites lists are in.
+- A full restore has been tested before any old notes are retired.
+
+### Phase 6: sharing
+
+- Trips and albums.
+- Share builder on the phone.
+- Snapshot publishing to a public share subdomain through Caddy.
+- Unshare and expiry by deleting files, with the startup sweep.
+
+Done when:
+
+- A trip recap opens for someone who is not logged in.
+- After unsharing or expiry, the page and its direct image addresses both stop working, including after a server restart and after restoring a backup.
+
+### Phase 7: gifts and occasions
+
+- Occasions, gifts given and received, ideas.
+- Reminders ahead of occasions.
+
+Until then, keep one line per gift in a text file: year, occasion, given or received, people, item. Include at least one 2025 gift so the check below has data.
+
+Done when: this year's Christmas gifts are imported and "what did I give Mom last year" has an answer.
+
+### Phase 8: optional releases
+
+Each is separate and has its own check.
+
+| Release | Done when |
+|---|---|
+| Jellyfin | Something watched tonight appears in tomorrow's day draft |
+| Audiobookshelf | A finished audiobook appears in the day draft |
+| Phone gallery as a photo source | The day draft shows the day's photos with Immich disconnected |
+| Continuous location from a tracker app | A day with no photos or notes still shows its stops |
+| iPhone | The phase 1 capture test passes on an iPhone |
+| Public access and sign-up | A security review is done first; an invited person logs in and sees only their own records |
+| Gmail | A reservation email becomes a signal on the right day |
+
+## 11. Check first
+
+Small tests to run before or at the start of the phase that depends on them.
+
+| Test | Why | Phase |
+|---|---|---|
+| Three-button widget opening the app from cold on the actual phone. Built with `react-native-android-widget` on Expo SDK 58: Expo's own Android widgets exist only in the pre-release SDK 59 | A widget is the first capture path | 0 |
+| Tailscale Serve next to Caddy, which already holds port 443. Settled: Serve uses port 8443 | Two services cannot share a port | 0 |
+| Delivery of the login email | Needs an email-sending service | 0 |
+| Queued notes syncing with the app closed | Samsung's battery management can delay or stop background work | 1 |
+| Typing a long entry in the browser build | Confirms spellcheck and dictation behave in real browser fields | 2 |
+| The Google account exposes the secret calendar address | Administrators can turn it off | 2 |
+| Read-only Immich key: photos for a date range with time and GPS, people per photo, thumbnail fetch | The interface changed in v3 | 2 |
+| Local model against a cloud model on five real days | Decides the default provider | 2 |
+
+## 12. Deferred
+
+- Gmail.
+- Offline browsing with two-way sync.
+- Continuous background location.
+- Photo sources other than Immich.
+- iPhone build and store distribution.
+- Sign-up, billing and anything else multi-user beyond ownership and login.
+- Navidrome and Calibre-web.
+
+## 13. Backups and privacy
+
+Backups:
+
+- Nightly: the database, the uploads, and the key that encrypts stored credentials. Keep the key apart from the data it protects.
+- The backup disk is in the same machine, so add an encrypted off-site copy. This data cannot be recreated.
+- Restore onto a clean instance in phase 0 and again before retiring old notes in phase 5. Each time, open a transcript, play a voice note and open a linked Immich photo.
+- Immich's originals need their own backup; this app only points at them.
+- The export file is a portable copy, not the backup.
+
+Privacy:
+
+- The desktop page is public. Nothing behind it can be read without logging in, sign-up is off, and login attempts are limited (see Reachability).
+- Connector credentials and the calendar feed address are encrypted and kept out of logs. The Immich key is read-only.
+- Routine places are never sent to an outside lookup.
+- Journal text goes to whichever model provider is selected.
+- Nothing can be read without a login except published share folders.
+
+## 14. Costs
+
+| Item | Cost |
+|---|---|
+| Android install by file | Free |
+| Play Store, when wanted | One-time $25 registration fee |
+| iPhone build, later | Apple developer account, $99 a year |
+| Server and domain | Already owned |
+| Login email | Small free tiers are common; pick one in phase 0 |
+| Models | Free on the local GPU or a free tier. Paid, as a rough estimate at about 50,000 tokens in and 5,000 to 15,000 out per day: $5 to $15 a month on `claude-opus-5-5`, about half that on `claude-sonnet-5-5`, under $1 on `claude-haiku-5-5` |
+| Off-site backup | Cents to about a dollar a month; photos stay in Immich, so the data is small |
+| Place suggestions, optional | An open dataset is free. Google is free within 5,000 requests a month, then $32 per 1,000 |
+| TMDB, Open Library | Free |
+
+## 15. Sources checked on 2026-12-21
+
+- [Expo widgets module](https://docs.expo.dev/versions/latest/sdk/widgets/)
+- [react-native-android-widget](https://saleksovski.github.io/react-native-android-widget)
+- [Tailscale Serve](https://tailscale.com/kb/1312/serve)
+- [Google Maps Platform pricing](https://developers.google.com/maps/billing-and-pricing/pricing)
+- [Google Places API policies](https://developers.google.com/maps/documentation/places/web-service/policies)
+- [Foursquare open places](https://docs.foursquare.com/data-products/docs/fsq-places-open-source)
+- [Overture places guide](https://docs.overturemaps.org/guides/places)
+- [Google Photos API changes](https://developers.googleblog.com/en/google-photos-picker-api-launch-and-library-api-updates/)
+- [Google Maps Timeline on device](https://support.google.com/maps/answer/14169818)
+- [Gemini API terms](https://ai.google.dev/terms)
+- [Immich API key permissions](https://immich.app/docs/api/get-api-key)

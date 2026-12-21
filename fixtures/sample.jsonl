@@ -1,0 +1,10 @@
+{"type":"header","format":1,"source":"sample"}
+{"type":"thing","id":"p:grandma","kind":"person","name":"Grandma Jo","aliases":["Grandma"],"data":{"relationship":"grandmother","birthday":"03-14"}}
+{"type":"thing","id":"p:sam","kind":"person","name":"Sam Rivera","aliases":["Sam"],"data":{"relationship":"friend"}}
+{"type":"thing","id":"pl:joes","kind":"place","name":"Joe's Diner","data":{"category":"restaurant","city":"Springfield","country":"US"}}
+{"type":"thing","id":"pl:home","kind":"place","name":"Home","data":{"category":"home","routine":true}}
+{"type":"thing","id":"d:short-rib","kind":"dish","name":"Short rib","data":{"place":"pl:joes","cuisine":"American"}}
+{"type":"thing","id":"w:medium-raw","kind":"work","name":"Medium Raw","data":{"medium":"book","creators":["Anthony Bourdain"]},"ids":{"isbn13":"9780000000000"}}
+{"type":"entry","id":"e:joes-2019-05","date":"2019-05","title":"Dinner at Joe's","links":[{"thing":"pl:joes","role":"at"},{"thing":"p:grandma","role":"with","detail":{"medium":"in_person"}},{"thing":"d:short-rib","role":"ate","detail":{"reaction":"loved"}}],"tags":["birthday"]}
+{"type":"entry","id":"e:call-2026-12-01","date":"2026-12-01","title":"Called Grandma","links":[{"thing":"p:grandma","role":"with","detail":{"medium":"call"}}]}
+{"type":"entry","id":"e:medium-raw-2026","date":"2026-12","title":"Started Medium Raw","links":[{"thing":"w:medium-raw","role":"read","detail":{"progress":"started","format":"print"}}]}
