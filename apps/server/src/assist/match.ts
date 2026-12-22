@@ -32,10 +32,10 @@ const LIKELY_MEDIUM: Partial<Record<LinkRole, WorkMedium>> = {
 };
 
 const clean = (text: string) => text.replace(/\s+/g, " ").trim();
-const norm = (text: string) => clean(text).toLowerCase();
+export const norm = (text: string) => clean(text).toLowerCase();
 
 /** The words of a name, so that "Sam" fits "Sam Rivera" and "Joe's" fits "Joe's Diner", but "Sam" does not fit "Samantha". */
-function words(name: string): string[] {
+export function words(name: string): string[] {
   return name
     .toLowerCase()
     .normalize("NFKD")

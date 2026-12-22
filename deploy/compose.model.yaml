@@ -1,0 +1,68 @@
+# Optional. Runs the assistant's language model on this machine's own graphics card, so what you
+# tell about a day stays in the house. Turn it on in .env:
+#   COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.model.yaml
+#   MODEL_URL=http://model:8080/v1
+#   MODEL_NAME=gemma-4-e4b
+# For another model, change LOCAL_MODEL (a GGUF repository on Hugging Face) and MODEL_NAME (any
+# name, it is only shown), then: docker compose up -d. The first start downloads it.
+# Compare models before trusting one: docker compose exec app node dist/cli/try-model.js --times 2
+services:
+  # llama.cpp's own server. Reachable only by the app, inside this stack.
+  model:
+    # Pinned to the build that was tested on this machine (its CPU has no AVX2).
+    image: ghcr.io/ggml-org/llama.cpp@sha256:6bbf1bd33f7f5e12bbeb6d6f08c1df30367bb03727521bc222e286ee083eb5e3
+    restart: unless-stopped
+    environment:
+      LLAMA_CACHE: /models
+    command:
+      - --hf-repo
+      - ${LOCAL_MODEL:-google/gemma-4-E4B-it-qat-q4_0-gguf}
+      - --no-mmproj
+      - --alias
+      - ${MODEL_NAME:-local}
+      # All of the model on the card or none of it. With "fit" on, a full card would push part of
+      # it onto the CPU, which is far too slow here. This way it stops instead, the app says to try
+      # again in a moment, and it comes back by itself once there is room.
+      - --n-gpu-layers
+      - all
+      - --fit
+      - "off"
+      - --override-tensor
+      - token_embd=CUDA0
+      # Whisper and Immich use the same card: let go of it after five idle minutes.
+      # Coming back takes a few seconds.
+      - --sleep-idle-seconds
+      - "300"
+      # One day at a time, with room for a long one and a few hundred names. The limit on the reply
+      # stops a model that has started to repeat itself.
+      - --parallel
+      - "1"
+      - --ctx-size
+      - "16384"
+      - --predict
+      - "4096"
+      # Answer straight away. Thinking first took three times as long and got no more right.
+      # Both are needed: the first leaves it out of the question, the second stops a model that does it anyway.
+      - --reasoning
+      - "off"
+      - --reasoning-budget
+      - "0"
+      # Keep nothing of a day around once it has been read.
+      - --cache-ram
+      - "0"
+      - --no-slots
+      - --no-ui
+    volumes:
+      # On Docker's own disk, which is the fast one here: loading takes seconds instead of minutes.
+      # Not backed up, because it can be downloaded again.
+      - models:/models
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  models:

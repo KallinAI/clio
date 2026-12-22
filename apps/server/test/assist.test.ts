@@ -151,7 +151,7 @@ describe("a service with an OpenAI-style API", () => {
     expect(body).toMatchObject({
       model: "some-local-model",
       messages: [
-        { role: "system", content: `${INSTRUCTIONS}\n\n${REQUEST.known}` },
+        { role: "system", content: `${INSTRUCTIONS}\n\nWrite the reply as JSON on a single line, with no line breaks and no indentation.\n\n${REQUEST.known}` },
         { role: "user", content: REQUEST.day },
       ],
       response_format: { type: "json_schema", json_schema: { name: "day", strict: true } },

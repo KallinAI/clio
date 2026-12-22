@@ -1,4 +1,4 @@
-import type { Env } from "../env.ts";
+import type { ModelSettings } from "../env.ts";
 import { anthropicAssistant } from "./anthropic.ts";
 import { openAiStyleAssistant } from "./openai.ts";
 
@@ -49,7 +49,7 @@ export class AssistantProblem extends Error {
 export const DEFAULT_CLAUDE_MODEL = "claude-opus-5-5";
 
 /** The assistant the settings describe, or null when none is set up. */
-export function createAssistant(env: Env): Assistant | null {
+export function createAssistant(env: ModelSettings): Assistant | null {
   const provider = env.MODEL_PROVIDER ?? (env.ANTHROPIC_API_KEY ? "anthropic" : env.MODEL_URL ? "openai" : null);
   if (provider === "anthropic") {
     if (!env.ANTHROPIC_API_KEY) throw new Error("MODEL_PROVIDER is anthropic but ANTHROPIC_API_KEY is not set");

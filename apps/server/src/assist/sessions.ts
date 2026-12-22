@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
   type Extraction,
-  type ExtractedEntry,
   extraction as extractionShape,
   type LinkDetail,
   type LinkRole,
@@ -22,6 +21,7 @@ import { hydrateEntries } from "../queries.ts";
 import { type BuiltLink, buildLinks, type KnownThing } from "./match.ts";
 import { buildRequest, type DayMaterial } from "./prompt.ts";
 import { type Assistant, AssistantProblem } from "./provider.ts";
+import { tidyReply } from "./reply.ts";
 
 /** Every function here is scoped to one owner. Nothing reads or writes across accounts. */
 
@@ -37,8 +37,6 @@ export class SessionProblem extends Error {
 /** The plan's limits: five questions about a day, two when catching up on an older one. */
 const MAX_QUESTIONS = 5;
 const MAX_QUESTIONS_COMPACT = 2;
-const MAX_MODEL_QUESTIONS = 3;
-const MAX_ENTRIES = 20;
 /** How many names of each kind a model is shown. Far more than a personal log has for years. */
 const MAX_KNOWN_NAMES = 600;
 
@@ -330,33 +328,6 @@ export async function changeProposal(db: Db, ownerId: string, proposalId: string
 // Running
 // ---------------------------------------------------------------------------
 
-/** Keeps what a model wrote within what an entry can hold, and drops what is empty. */
-function tidy(reply: Extraction, noteCount: number): Extraction {
-  const kept: ExtractedEntry[] = [];
-  /** Where each entry of the reply ended up, so the questions still point at the right one. */
-  const moved = new Map<number, number>();
-  reply.entries.forEach((entry, index) => {
-    if (kept.length >= MAX_ENTRIES) return;
-    const title = clean(entry.title).slice(0, 300);
-    const body = entry.body?.trim() ? entry.body.trim().slice(0, 50_000) : null;
-    const links = entry.links.filter((link) => clean(link.name) !== "").slice(0, 40);
-    if (!title && !body && links.length === 0) return;
-    const tags = [...new Set(entry.tags.map((tag) => clean(tag).replace(/^#/, "").slice(0, 60)).filter(Boolean))].slice(0, 10);
-    const numbers = [...new Set(entry.notes.filter((number) => Number.isInteger(number) && number >= 1 && number <= noteCount))];
-    moved.set(index + 1, kept.length + 1);
-    kept.push({ title, body, tags, notes: numbers, links });
-  });
-  const questions = reply.questions
-    .map((question) => ({
-      text: clean(question.text).slice(0, 300),
-      entry: question.entry === null ? null : (moved.get(question.entry) ?? null),
-      choices: [...new Set(question.choices.map((choice) => clean(choice).slice(0, 80)).filter(Boolean))].slice(0, 6),
-    }))
-    .filter((question) => question.text !== "")
-    .slice(0, MAX_MODEL_QUESTIONS);
-  return { entries: kept, questions };
-}
-
 function listNames(names: string[]): string {
   if (names.length <= 1) return names[0] ?? "them";
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
@@ -608,7 +579,7 @@ export function createSessionRunner(deps: { db: Db; assistant: Assistant | null 
           exchange.usage = answer.usage;
           const checked = extractionShape.safeParse(answer.value);
           if (checked.success) {
-            reply = tidy(checked.data, gathered.noteIds.length);
+            reply = tidyReply(checked.data, gathered.material);
             answeredBy = answer.model;
           } else {
             const first = checked.error.issues[0];

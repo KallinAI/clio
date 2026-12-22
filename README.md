@@ -11,7 +11,7 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Status
 
-Early. The first two of nine planned phases are built, the foundations and quick capture, and two of the three steps of the third: going through a day by hand, and having an assistant suggest the entries. The assistant has so far only been tried with a stand-in for the model.
+Early. The first two of nine planned phases are built, the foundations and quick capture, and two of the three steps of the third: going through a day by hand, and having an assistant suggest the entries. The assistant runs on a small language model on the server's own graphics card, tried so far on made-up days only.
 
 | Works today | Planned |
 |---|---|
@@ -48,7 +48,9 @@ Quick capture is built so that a note you saved is a note you keep:
 | `scripts` | Deploy, Android build and install, a throwaway server for emulator tests |
 | `fixtures` | A small sample in the import file format |
 
-The assistant is optional and off until you give the server a model: an Anthropic API key for Claude, or the address of any service with an OpenAI-style API, such as a local model server. It gets one request per run with what you told about the day, that day's notes, and the names of your people and places. Its reply is checked against the record definitions and shown as suggestions. A name is matched to your log by fixed rules, not by the model: one clear match is proposed, several make a question, and none makes a new person or place only when you accept.
+The assistant is optional and off until you give the server a model. That can be a model on the server's own graphics card (`deploy/compose.model.yaml` runs one with [llama.cpp](https://github.com/ggml-org/llama.cpp)), an Anthropic API key for Claude, or the address of any other service with an OpenAI-style API. It gets one request per run with what you told about the day, that day's notes, and the names of your people and places. Its reply is checked against the record definitions and shown as suggestions. A name is matched to your log by fixed rules, not by the model: one clear match is proposed, several make a question, and none makes a new person or place only when you accept. A person or place the model names although your words never point to them is left out.
+
+The local model runs entirely on the graphics card or not at all: when the card is full it waits its turn instead of falling back to the processor. The default, Google's Gemma 4 E4B, takes a bit over 5 GB of the card while in use, reads a day in about five seconds, and lets go of the card after five idle minutes.
 
 Voice notes are transcribed by Whisper large-v3 running in a [speaches](https://github.com/speaches-ai/speaches) container next to the server. Nothing leaves the machine. There is no separate job queue: a stored recording that has no words yet is the work list.
 
@@ -72,6 +74,7 @@ Until `SMTP_URL` is set, login codes are printed to the server's log instead of 
 ```bash
 pnpm typecheck
 pnpm test                            # the server tests need the local Postgres running
+pnpm --filter @clio/server model:try MODEL_URL=... MODEL_NAME=...    # score a model on made-up days
 ```
 
 ## Host it yourself
@@ -82,7 +85,11 @@ pnpm test                            # the server tests need the local Postgres 
 2. From your computer, `scripts/deploy.sh` copies the code over SSH and restarts the stack. It uses the SSH host `media-server` unless `CLIO_HOST` says otherwise.
 3. Make your account: `docker compose exec app node dist/cli/create-user.js you@example.com "Your name"`.
 4. `scripts/android-install.sh` builds the Android app and installs it on a connected phone.
-5. For suggestions, store a model key and restart: `python3 set-secret.py ANTHROPIC_API_KEY < file-with-the-key`, then `docker compose up -d app`. The key is read from the file, so it never shows in a command line.
+5. For suggestions, pick one:
+   - A model on the server's graphics card. Add `compose.model.yaml` to `COMPOSE_FILE` in `.env` and set `MODEL_URL=http://model:8080/v1` and `MODEL_NAME=gemma-4-e4b`, then `docker compose up -d`. The first start downloads 5 GB.
+   - Claude. `python3 set-secret.py ANTHROPIC_API_KEY < file-with-the-key`, then `docker compose up -d app`. The key is read from the file, so it never shows in a command line.
+
+   `docker compose exec app node dist/cli/try-model.js --times 2` runs a set of made-up days through whichever model is set up and counts what it got right.
 
 The server publishes no port to the internet by itself. Put it behind something that gives it HTTPS: a tailnet (Tailscale Serve), a reverse proxy, or both. `deploy/compose.proxy.yaml` joins the server to a reverse proxy's Docker network.
 

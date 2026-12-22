@@ -5,6 +5,9 @@ import { type Assistant, AssistantProblem } from "./provider.ts";
 /** A local model can be slow to load. Still, past this the reply is not coming. */
 const ANSWER_WITHIN_MS = 170_000;
 
+/** Left to itself, a small model lays the reply out over a hundred indented lines and takes twice as long. */
+const ON_ONE_LINE = "Write the reply as JSON on a single line, with no line breaks and no indentation.";
+
 interface ChatReply {
   model?: string;
   usage?: Record<string, unknown>;
@@ -36,7 +39,7 @@ export function openAiStyleAssistant(options: { url: string; model: string; apiK
           body: JSON.stringify({
             model: options.model,
             messages: [
-              { role: "system", content: `${request.instructions}\n\n${request.known}` },
+              { role: "system", content: `${request.instructions}\n\n${ON_ONE_LINE}\n\n${request.known}` },
               { role: "user", content: request.day },
             ],
             response_format: { type: "json_schema", json_schema: { name: "day", strict: true, schema } },

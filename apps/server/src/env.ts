@@ -53,16 +53,38 @@ const envSchema = z.object({
 
 export type Env = z.infer<typeof envSchema>;
 
-export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
-  // A setting left blank is a setting left out. The Compose file hands every setting over,
-  // filled in or not, and an empty address or key must not stop the server from starting.
-  const filled = Object.fromEntries(Object.entries(source).filter(([, value]) => value !== undefined && value.trim() !== ""));
-  const parsed = envSchema.safeParse(filled);
+const modelSchema = envSchema.pick({
+  MODEL_PROVIDER: true,
+  ANTHROPIC_API_KEY: true,
+  MODEL_NAME: true,
+  MODEL_URL: true,
+  MODEL_API_KEY: true,
+});
+
+/** The settings that say which model to ask. All a tool needs that talks to the model and to nothing else. */
+export type ModelSettings = z.infer<typeof modelSchema>;
+
+// A setting left blank is a setting left out. The Compose file hands every setting over,
+// filled in or not, and an empty address or key must not stop the server from starting.
+function filledIn(source: Record<string, string | undefined>): Record<string, string> {
+  return Object.fromEntries(Object.entries(source).filter((pair): pair is [string, string] => pair[1] !== undefined && pair[1].trim() !== ""));
+}
+
+function read<T>(schema: z.ZodType<T>, source: Record<string, string | undefined>): T {
+  const parsed = schema.safeParse(filledIn(source));
   if (!parsed.success) {
     const lines = parsed.error.issues.map((i) => `  ${i.path.join(".")}: ${i.message}`);
     throw new Error(`Invalid configuration:\n${lines.join("\n")}`);
   }
   return parsed.data;
+}
+
+export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
+  return read(envSchema, source);
+}
+
+export function loadModelSettings(source: Record<string, string | undefined> = process.env): ModelSettings {
+  return read(modelSchema, source);
 }
 
 export function trustedOrigins(env: Env): string[] {

@@ -77,7 +77,7 @@ A home server, called the media server here, as observed on 2026-12-21:
 - Docker Compose stacks in `~/immich` and `~/media-stack`. This app becomes a third stack, `~/clio`.
 - Caddy on ports 80 and 443 already serves other public sites, with CrowdSec in front. Immich is not public.
 - The CPU has AVX but not AVX2. Use Node, not Bun, and check any tool that ships prebuilt binaries.
-- No local model runtime is installed yet.
+- Language models run in llama.cpp's own server, a container in this stack (since 2026-12-22).
 
 ### Reachability
 
@@ -372,14 +372,15 @@ Notes:
 |---|---|---|
 | Speech to text | Local GPU | Whisper large-v3, served by the `whisper` service in the stack (speaches). Loaded on demand, released after five idle minutes |
 | Search embeddings | Local GPU | A small embedding model |
-| Extraction and follow-up questions | The provider setting | Compared on real days in phase 2 |
+| Extraction and follow-up questions | Local GPU for now: Gemma 4 E4B in llama.cpp, wholly on the card, released after five idle minutes | The provider setting. Compared on real days in phase 2 |
 | Answering questions about the log | The provider setting | Phase 3 |
 | Reading pasted notes for import | The provider setting | Phase 5 |
 
 - **Provider interface:** one internal interface with two adapters. An OpenAI-compatible adapter covers a local model server, Groq and OpenRouter. Claude goes through Anthropic's own SDK.
 - **Paid benchmark:** Claude through the Anthropic API, `claude-opus-5-5` by default. A smaller model is a cost choice to make after seeing the comparison.
 - **Output:** every model reply is structured and validated against the shared record definitions; an invalid reply is retried once.
-- **GPU memory:** the 12 GB card is shared with Immich's machine learning. Speech, embeddings and a mid-size language model will not all fit at once with room to spare, so GPU jobs run one at a time and models load on demand.
+- **GPU memory:** the 12 GB card is shared with Immich's machine learning. Measured on 2026-12-22: speech takes 3.8 GB while loaded, the language model 5.3 GB, and both together with what is always there 9.5 GB. Each loads on demand and lets go when idle.
+- **On the card or not at all:** the processor is too slow to run a language model, so a model that does not fit is never spread over both. When the card is full the assistant says to try again in a moment.
 - **Free cloud tiers:** some train on what you send. Gemini's free tier does, and Google says not to send personal information to it. Show that next to each provider in settings.
 - **Real days in the comparison:** the outside review advised fictional days and local-only processing by default. The owner chose to keep real days and is fine sending journal text to cloud providers.
 
@@ -462,7 +463,7 @@ Built 2026-12-21. What was settled while building it:
 
 Then use it for a week before adding anything, and time a normal night.
 
-Built 2026-12-21, and checked with a stand-in for the model: no real model has read a day yet. What was settled while building it:
+Built 2026-12-21 and checked with a stand-in for the model. Since 2026-12-22 a small local model reads the days, tried on made-up days only so far. What was settled while building it:
 
 - What you tell about a day is saved as you type and kept exactly as written, with or without an assistant. Words typed just before leaving are sent on the way out: leaving the day, putting the app away, closing the browser tab.
 - The assistant is off until the server is given a model: an Anthropic key, or the address and model name of a service with an OpenAI-style API. Until then the day page keeps what you tell and says entries are written by hand.
@@ -477,6 +478,22 @@ Built 2026-12-21, and checked with a stand-in for the model: no real model has r
 - The evening reminder is the phone's own, so it comes with no connection. A week of nights is scheduled ahead, each written with the count it will have that night, and worked out again whenever the app opens, a day is finished, or notes are sent in the background. The hour is 7 to 10 PM, 9 by default. It is off until switched on at the bottom of the start page, and tapping it opens that evening's day. Android may deliver it some minutes late, up to an hour: exact timing needs a special permission the app does not ask for.
 - Talking. The microphone on the phone's keyboard types into the box on any day. For today there is also "Record a voice note" under the box: the recording is transcribed on the server like any voice note, and its words join the day's notes, which the assistant reads. A recording belongs to the day it was made on, so there is no recorder for an earlier day's narration.
 - Not built: a recorder that writes straight into the narration, and everything in step 3.
+
+The first local model, 2026-12-22. Six small models were tried on seven made-up days (`model:try`), chosen for size first, since the card is shared:
+
+| Model | On the card | Right | A usual day |
+|---|---|---|---|
+| **Gemma 4 E4B** (in use) | 5.3 GB | 92% (97 of 105, three runs) | 4 s |
+| Gemma 4 12B | 7.6 GB | 86% | 9 s |
+| Granite 4.2 8B | 5.5 GB | 66% | 6 s |
+| Qwen 3.5 9B | 5.2 GB | 57%, one day not answered | 14 s |
+| Qwen 3.5 4B | 2.9 GB | 51%, one day not answered | 4 s |
+| Granite 4.2 3B | 2.4 GB | 31%, or 63% when left to think for most of a minute | 1 s |
+
+- The numbers for the others are from one run each, before the fixes below and before the instructions were tightened, so they compare only roughly. Before those, Gemma 4 E4B was at 77 to 86% as well. The next one to try is Gemma 4 12B: one setting, and it still fits next to speech.
+- Two mistakes were common to small models and are now caught by the app whatever the model: choosing between two people of the same name instead of leaving it to be asked, and naming a person or place that nothing in the day points to.
+- Letting the model think first took three times as long and got no more right.
+- What it still gets wrong: it forgets to ask who or where when that was left out, and now and then mixes up liked and loved.
 
 **Step 3: connectors, one at a time.**
 

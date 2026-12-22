@@ -265,7 +265,7 @@ describe("suggestions", () => {
         ),
       ]),
     );
-    const journal = "Had dinner with Grandma at Joe's. She brought her friend Priya.";
+    const journal = "Had a family dinner with Grandma at Joe's. She brought her friend Priya.";
     const started = await send("POST", `/api/days/${DATE}/suggest`, { journal });
     expect(started.status).toBe(202);
     const running = (await started.json()) as DayDTO;
@@ -424,6 +424,16 @@ describe("matching names", () => {
     expect(first(after?.questions ?? [])).toMatchObject({ state: "answered", answer: park, needsUpdate: false });
   });
 
+  it("asks when the model picked one of them by itself, and leaves out who the day never mentions", async () => {
+    const session = await suggest("2026-03-20", "Lunch with Alex.", [
+      reply([entry("Lunch with Alex Kim", [link("with", "Alex Kim", { medium: "in_person" }), link("with", "Sam Rivera", { medium: "in_person" })])]),
+    ]);
+    const lunch = first(session.proposals);
+    expect(lunch.title).toBe("Lunch with Alex");
+    expect(lunch.links.map((item) => ({ name: item.thing.name, unsure: item.unsure }))).toEqual([{ name: "Alex", unsure: true }]);
+    expect(first(session.questions)).toMatchObject({ kind: "which", text: "Which Alex do you mean?" });
+  });
+
   it("remembers the answer the next time the same day is worked out", async () => {
     const session = await suggest("2026-02-10", "Called Alex. Then called Alex again.", [
       reply([entry("Second call with Alex", [link("with", "Alex", { medium: "call" })])]),
@@ -515,7 +525,7 @@ describe("matching names", () => {
 
 describe("questions", () => {
   it("ask how you were with someone, and the answer goes on the suggestion", async () => {
-    const session = await suggest("2026-02-20", "Sam and I caught up.", [
+    const session = await suggest("2026-02-20", "Sam, Priya and I caught up.", [
       reply([entry("Caught up with Sam", [link("with", "Sam"), link("with", "Priya")])]),
     ]);
     const question = first(session.questions);
@@ -629,7 +639,7 @@ describe("questions", () => {
     const DATE = "2026-02-27";
     const session = await suggest(DATE, "A busy day.", [busy()]);
     for (const question of session.questions.slice(0, 4)) await answer(session.id, { questionId: question.id, skip: true });
-    const again = await suggest(DATE, "A busy day.", [reply([entry("One", [link("with", "Priya")])], [{ text: "Something new?", entry: null, choices: [] }])]);
+    const again = await suggest(DATE, "A busy day, some of it with Priya.", [reply([entry("One", [link("with", "Priya")])], [{ text: "Something new?", entry: null, choices: [] }])]);
     // Four of the five were used up, so one is left.
     expect(again.questions.map((question) => question.text)).toEqual(["How were you with Priya?"]);
   });

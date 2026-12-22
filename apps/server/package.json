@@ -12,7 +12,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=../../.env src/cli/migrate.ts",
     "user:create": "tsx --env-file-if-exists=../../.env src/cli/create-user.ts",
-    "fixture:load": "tsx --env-file-if-exists=../../.env src/cli/load-fixture.ts"
+    "fixture:load": "tsx --env-file-if-exists=../../.env src/cli/load-fixture.ts",
+    "model:try": "tsx --env-file-if-exists=../../.env src/cli/try-model.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.24.0",
