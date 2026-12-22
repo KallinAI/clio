@@ -45,31 +45,45 @@ function answering(...answers: unknown[]) {
 }
 
 describe("what a reply left out", () => {
+  /** Only the outline to go by. */
+  const unsaid = { ...material, journal: "" };
+
   it("is every line of the outline that no entry came out of", () => {
-    expect(leftOut(reply(OUTLINE, [call]), material)).toEqual([OUTLINE[1]]);
-    expect(leftOut(reply(OUTLINE, [show]), material)).toEqual([OUTLINE[0]]);
-    expect(leftOut(reply(OUTLINE, []), material)).toEqual(OUTLINE);
-    expect(leftOut(reply(OUTLINE, [call, show]), material)).toEqual([]);
+    expect(leftOut(reply(OUTLINE, [call]), unsaid)).toEqual([OUTLINE[1]]);
+    expect(leftOut(reply(OUTLINE, [show]), unsaid)).toEqual([OUTLINE[0]]);
+    expect(leftOut(reply(OUTLINE, []), unsaid)).toEqual(OUTLINE);
+    expect(leftOut(reply(OUTLINE, [call, show]), unsaid)).toEqual([]);
   });
 
   it("does not count two lines that became one entry", () => {
     const dinner = entry("Dinner at Joe's with Grandma", [link("ate", "short rib", { reaction: "loved" })], "Afterwards we walked through Riverside Park.");
-    expect(leftOut(reply(["Had dinner at Joe's with Grandma.", "Loved the short rib.", "Walked through Riverside Park."], [dinner]), material)).toEqual([]);
+    expect(leftOut(reply(["Had dinner at Joe's with Grandma.", "Loved the short rib.", "Walked through Riverside Park."], [dinner]), unsaid)).toEqual([]);
   });
 
   it("does not take someone's name alone for the thing they were in", () => {
     const visit = "Had lunch and went shopping with Priya.";
-    expect(leftOut(reply([OUTLINE[0] ?? "", visit], [call]), material)).toEqual([visit]);
+    expect(leftOut(reply([OUTLINE[0] ?? "", visit], [call]), unsaid)).toEqual([visit]);
   });
 
   it("looks past other forms of a word and lines that say nothing", () => {
     const text = entry("Text about weekend trip", [link("with", "Sam Reyes", { medium: "message" })]);
-    expect(leftOut(reply(["Texted Sam Reyes about the weekend trip.", "And then it was night."], [text]), material)).toEqual([]);
+    expect(leftOut(reply(["Texted Sam Reyes about the weekend trip.", "And then it was night."], [text]), unsaid)).toEqual([]);
+  });
+
+  it("is also a sentence you told that is in neither the outline nor an entry", () => {
+    const told = (journal: string, entries = [call]) => leftOut(reply([OUTLINE[0] ?? ""], entries), { ...material, journal });
+    expect(told("Called Priya. Finished watching season 2 of Severance, loved it.")).toEqual(["Finished watching season 2 of Severance, loved it."]);
+    expect(told("Called Priya.\nhad lunch with my sister")).toEqual(["had lunch with my sister"]);
+    expect(told("Called Priya. Watched Severance.", [call, show])).toEqual([]);
+    // Names count before what you did: a call with someone else is another call.
+    expect(told("I called Priya. Then I called Marcus.")).toEqual(["Then I called Marcus."]);
+    // One detail that did not make it is not a thing left out, and neither is a sentence that says nothing.
+    expect(told("Called Priya, who is moving to Denver with Tom. It was a slow Sunday and I went to bed early.")).toEqual([]);
   });
 
   it("does not ask for what is saved already or was turned down", () => {
     const saved = [{ title: "Lunch with Dana", body: "We made tacos.", links: [{ role: "with", thing: { name: "Dana Whitfield" } }] }];
-    expect(leftOut(reply(["Had lunch with Dana and made tacos.", "Went for a walk.", OUTLINE[0] ?? ""], [call]), { ...material, saved, turnedDown: ["A walk"] })).toEqual([]);
+    expect(leftOut(reply(["Had lunch with Dana and made tacos.", "Went for a walk.", OUTLINE[0] ?? ""], [call]), { ...unsaid, saved, turnedDown: ["A walk"] })).toEqual([]);
   });
 });
 
@@ -113,6 +127,20 @@ describe("reading a day", () => {
     const { reply: found } = await readDay(assistant, material);
     expect(found.entries.map((one) => one.title)).toEqual(["Call with Priya", "Watched Severance", "Dinner with Priya"]);
     expect(found.questions.map((question) => [question.text, question.entry])).toEqual([["About the dinner?", 3]]);
+  });
+
+  it("does not suggest again what is saved or was turned down", async () => {
+    const saved = [{ title: "Lunch with Dana", body: "Dana came over and we made tacos.", links: [{ role: "with", thing: { name: "Dana Whitfield" } }, { role: "ate", thing: { name: "Tacos" } }] }];
+    const { assistant } = answering(
+      reply([], [entry("Tacos with Dana", [link("with", "Dana Whitfield")]), entry("Walk with Dana", [link("with", "Dana Whitfield")]), entry("An evening call", [link("with", "Priya Nair", { medium: "call" })])], [
+        { text: "About the lunch?", entry: 1, choices: [] },
+        { text: "About the walk?", entry: 2, choices: [] },
+      ]),
+    );
+    const journal = "Dana came over for tacos and a walk. Called Priya.";
+    const { reply: found } = await readDay(assistant, { ...material, journal, saved, turnedDown: ["Call in the evening"], people: [...material.people, { name: "Dana Whitfield", aliases: [] }] });
+    expect(found.entries.map((one) => one.title)).toEqual(["Walk with Dana"]);
+    expect(found.questions.map((question) => [question.text, question.entry])).toEqual([["About the walk?", 1]]);
   });
 
   it("keeps what it has when asking for the rest goes wrong", async () => {

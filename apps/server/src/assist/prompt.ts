@@ -17,7 +17,7 @@ export const INSTRUCTIONS = `You are the assistant inside Clio, one person's pri
 
 # Outline
 
-Before anything else, go through everything they told you, from the first word to the last and every quick note, and write the outline: one short line for each thing that happened, in the order of the day. Leave out what is already saved, what they turned down and routine filler. Then write the entries from it, so that nothing in the outline is missed.
+Before anything else, write the outline. Go through what they told you sentence by sentence, in the order they told it and to the very last one, then through the quick notes. Write one short line for each thing that happened, what they watched, read, played or listened to as much as what they ate and whom they saw. Leave out only what is already saved, what they turned down and routine filler. Then write the entries from the outline, so that nothing in it is missed.
 
 # Entries
 
@@ -159,7 +159,7 @@ export function buildRequest(material: DayMaterial, only: readonly string[] = []
   }
   if (only.length > 0) {
     parts.push(
-      `<left_out>\n${only.map((line) => `- ${line}`).join("\n")}\n</left_out>\nEverything else in this day already has its entry. Take the lines under left_out as the outline and write the entries for those, and for nothing else.`,
+      `<left_out>\n${only.map((line) => `- ${line}`).join("\n")}\n</left_out>\nEverything else in this day already has its entry. Take the lines under left_out as the outline and write the entries for those, and for nothing else. A line with nothing in it worth finding again gets none.`,
     );
   }
   return { instructions: INSTRUCTIONS, known, day: parts.join("\n\n") };

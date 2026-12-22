@@ -169,6 +169,23 @@ export const TRIAL_DAYS: TrialDay[] = [
     ],
   },
   {
+    name: "Three things, told out of order",
+    material: day(
+      "2026-03-25",
+      "Had dinner with Grandma at Joe's, I had the short rib and it was amazing. Before that I called my friend Marcus, he just got a new job in Denver. Finished watching season 2 of Severance, loved it.",
+      { notes: [{ time: "19:12", words: "short rib at joes, wow" }] },
+    ),
+    checks: [
+      { what: "three entries", holds: (r) => r.entries.length === 3 },
+      { what: "dinner with Grandma Jo at Joe's Diner", holds: (r) => r.entries.some((entry) => entry.links.some((l) => same(l.name, "Grandma Jo")) && entry.links.some((l) => same(l.name, "Joe's Diner"))) },
+      { what: "the short rib, loved", holds: (r) => linkLike(r, "ate", "short rib")?.reaction === "loved" },
+      { what: "Marcus, by call", holds: (r) => linkLike(r, "with", "Marcus")?.medium === "call" },
+      { what: "Severance is a show, season 2", holds: (r) => link(r, "watched", "Severance")?.workMedium === "tv" && link(r, "watched", "Severance")?.season === 2 },
+      { what: "Severance, loved", holds: (r) => link(r, "watched", "Severance")?.reaction === "loved" },
+      { what: "it does not ask about what was told", holds: (r) => !r.questions.some((q) => /\b(watch|eat|dinner|call)/i.test(q.text)) },
+    ],
+  },
+  {
     name: "The same dinner, with photos that show who and where",
     material: day("2026-03-23", "Went out for dinner, it was great. Had the ramen.", {
       photos: [

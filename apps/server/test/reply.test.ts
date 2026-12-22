@@ -190,6 +190,17 @@ describe("the rest of a reply", () => {
     expect(tags("Dinner for Grandma, #Family #big-day", ["family", " #FAMILY ", "big-day", "dinner"])).toEqual(["Family", "big-day"]);
   });
 
+  it("asks where a meal out was, once, and only when it was one and nothing says where", () => {
+    const asked = (journal: string, title: string, links: ExtractedLink[] = [], questions: Extraction["questions"] = []) =>
+      tidyReply({ ...reply(title, links), questions }, day(journal)).questions.map((question) => question.text);
+    expect(asked("Went out for dinner, had the ramen.", "Dinner", [link("ate", "ramen")])).toEqual(["Where was the dinner?"]);
+    expect(asked("We ate out, had the ramen.", "Ramen night", [link("ate", "ramen")])).toEqual(["Where did you eat?"]);
+    expect(asked("Went out for dinner at Joe's.", "Dinner", [link("at", "Joe's Diner")])).toEqual([]);
+    expect(asked("Made dinner at home.", "Dinner", [link("ate", "ramen")])).toEqual([]);
+    expect(asked("Went out for a walk.", "Walk")).toEqual([]);
+    expect(asked("Went out for dinner.", "Dinner", [], [{ text: "Which restaurant was it?", entry: 1, choices: [] }])).toEqual(["Which restaurant was it?"]);
+  });
+
   it("does not eat a drink or watch a book", () => {
     const roles = (links: ExtractedLink[]) => tidyReply(reply("Out", links), day("Out.")).entries[0]?.links.map((one) => `${one.role} ${one.name}`);
     expect(roles([link("ate", "Cortado"), link("ate", "two beers"), link("ate", "Coffee cake"), link("drank", "Ramen")])).toEqual(["drank Cortado", "drank two beers", "ate Coffee cake", "drank Ramen"]);

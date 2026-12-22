@@ -34,19 +34,43 @@ function saysOf(entry: ExtractedEntry): string[] {
 
 const savedSays = (entry: SavedEntry) => words([entry.title, entry.body, ...entry.links.flatMap((link) => [link.role, link.thing.name])].filter(Boolean).join("\n"));
 
+/** The start of words that say you did something the log is for. */
+const DOING = /^(watch|read|play|listen|ate$|eat|drank|drink|breakfast|brunch|lunch|dinner|supper|coffee|call|phone|facetim|text|met$|meet|saw$|visit|movie|film|concert|party|hik|swim|swam|cook|bak(e|ing))/;
+const NOT_A_NAME = /^(I|I['’].*|Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)(day)?s?$|^(January|February|March|April|May|June|July|August|September|October|November|December)$/;
+
+/** What a sentence is about: the names in it, or else the words for what you did. Nothing for "went to bed early". */
+function tellsOf(sentence: string): string[] {
+  const names = sentence
+    .trim()
+    .split(/[\s,;:()"“”]+/)
+    .slice(1)
+    .filter((word) => /^\p{Lu}/u.test(word) && !NOT_A_NAME.test(word))
+    .flatMap(words);
+  return names.length > 0 ? names : words(sentence).filter((word) => DOING.test(word));
+}
+
 /**
- * The lines of a reply's outline that no entry came out of. A small model lists
- * the whole day faithfully and then stops after the first entry or two, so what
- * is left over can be asked for by name.
+ * What a reply passed over: the lines of its outline that no entry came out of,
+ * and the sentences you told of which not one name, or nothing you did, is in
+ * any entry. A small model now and then stops after the first entry or two, or
+ * loses a sentence on the way, so what is left over is asked for by name.
  */
 export function leftOut(reply: Extraction, material: DayMaterial): string[] {
-  if (reply.entries.length >= reply.outline.length) return [];
   const said = [...reply.entries.map(saysOf), ...material.saved.map(savedSays), ...material.turnedDown.map(words)];
-  return reply.outline.filter((line) => {
+  const isIn = (word: string, text: readonly string[]) => text.some((other) => other === word || alike(word, other));
+
+  const lines = reply.entries.length >= reply.outline.length ? [] : reply.outline.filter((line) => {
     const own = [...new Set(words(line).filter((word) => !SMALL.has(word)))];
     if (own.length === 0) return false;
-    return !said.some((entry) => own.filter((word) => entry.some((other) => other === word || alike(word, other))).length * 2 >= own.length);
+    return !said.some((entry) => own.filter((word) => isIn(word, entry)).length * 2 >= own.length);
   });
+
+  const everything = [...said.flat(), ...lines.flatMap(words)];
+  const sentences = material.journal.split(/(?<=[.!?])\s+|\n+/).filter((sentence) => {
+    const tells = tellsOf(sentence);
+    return tells.length > 0 && !tells.some((word) => isIn(word, everything));
+  });
+  return [...lines, ...sentences.map((sentence) => sentence.trim())];
 }
 
 /** Who was there can be the same twice in a day. Eating, watching or being somewhere twice is more likely one entry written twice. */
@@ -58,21 +82,35 @@ function repeats(entry: ExtractedEntry, others: readonly ExtractedEntry[]): bool
   return others.some((other) => norm(other.title) === norm(entry.title) || things(other).some((thing) => mine.includes(thing)));
 }
 
-/** Puts what is new in a second reply behind a first one. Its questions keep pointing at its own entries. */
-function join(first: Extraction, more: Extraction): Extraction {
-  const entries = [...first.entries];
+/**
+ * Nothing in its title goes beyond what one saved entry says, or one suggestion
+ * you turned down. The model is told to keep off those, and mostly does.
+ */
+function settled(entry: ExtractedEntry, material: DayMaterial): boolean {
+  const own = words(entry.title).filter((word) => !SMALL.has(word));
+  const before = [...material.saved.map(savedSays), ...material.turnedDown.map(words)];
+  return own.length > 0 && before.some((said) => own.every((word) => said.some((other) => other === word || alike(word, other))));
+}
+
+/** The entries of a reply that are worth keeping, with its questions still pointing at the right ones. */
+function only(reply: Extraction, keep: (entry: ExtractedEntry) => boolean): Extraction {
+  const entries: ExtractedEntry[] = [];
   const moved = new Map<number, number>();
-  more.entries.forEach((entry, index) => {
-    if (repeats(entry, first.entries)) return;
-    entries.push(entry);
-    moved.set(index + 1, entries.length);
+  reply.entries.forEach((entry, index) => {
+    if (keep(entry)) moved.set(index + 1, entries.push(entry));
   });
-  const questions = more.questions.flatMap((question) => {
+  const questions = reply.questions.flatMap((question) => {
     if (question.entry === null) return [question];
     const entry = moved.get(question.entry);
     return entry === undefined ? [] : [{ ...question, entry }];
   });
-  return { outline: first.outline, entries, questions: [...first.questions, ...questions] };
+  return { ...reply, entries, questions };
+}
+
+/** Puts a second reply behind a first one. */
+function join(first: Extraction, more: Extraction): Extraction {
+  const moved = more.questions.map((question) => ({ ...question, entry: question.entry === null ? null : question.entry + first.entries.length }));
+  return { outline: first.outline, entries: [...first.entries, ...more.entries], questions: [...first.questions, ...moved] };
 }
 
 /** What was just proposed, told as if it were saved: a model keeps off a saved entry much more surely than it follows "only the rest". */
@@ -127,5 +165,6 @@ export async function readDay(
   const rest = () => buildRequest({ ...material, saved: [...material.saved, ...first.reply.entries.map(asSaved)] }, missing);
   // Most of a day is better than none of it, so when this one fails the rest still counts.
   const more = missing.length > 0 ? await ask(rest()).catch(() => null) : null;
-  return { reply: tidyReply(more ? join(first.reply, more.reply) : first.reply, material), model: first.model };
+  const whole = more ? join(first.reply, only(more.reply, (entry) => !repeats(entry, first.reply.entries))) : first.reply;
+  return { reply: tidyReply(only(whole, (entry) => !settled(entry, material)), material), model: first.model };
 }

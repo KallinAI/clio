@@ -162,6 +162,24 @@ function takeOut(text: string, name: string): string {
   return text.replace(new RegExp(`(?:\\s*(?:,|&|\\band\\b|\\bwith\\b|\\bat\\b))*\\s*${literally(name)}`, "gi"), "").trim();
 }
 
+const MEALS = /\b(breakfast|brunch|lunch|dinner|supper|coffee|drinks)\b/i;
+const WENT_OUT = /\b(went|go|going|been|were|was|are|ate|eat) out\b|\bout (for|to)\b|\b(restaurant|reservation|grabbed)\b/i;
+
+/**
+ * Where a meal out was, when you did not say. "Where have I eaten" is one of
+ * the two things the log is for, and small models hardly ever ask by themselves.
+ */
+function askWhere(entries: readonly CheckedEntry[], material: DayMaterial, asked: CheckedReply["questions"]): CheckedReply["questions"] {
+  if (!WENT_OUT.test(material.journal)) return [];
+  return entries.flatMap((entry, index) => {
+    const meal = MEALS.exec(entry.title)?.[1]?.toLowerCase();
+    const eaten = entry.links.some((link) => link.role === "ate" || link.role === "drank");
+    if (!(meal || eaten) || entry.links.some((link) => link.role === "at")) return [];
+    if (asked.some((question) => question.entry === index + 1 && /\b(where|place|restaurant)\b/i.test(question.text))) return [];
+    return [{ text: meal ? `Where was the ${meal}?` : "Where did you eat?", entry: index + 1, choices: [] }];
+  });
+}
+
 /** Keeps what a model wrote within what an entry can hold, and drops what is empty or made up of nothing. */
 export function tidyReply(reply: Extraction, material: DayMaterial): CheckedReply {
   const said = saidOn(material);
@@ -205,5 +223,5 @@ export function tidyReply(reply: Extraction, material: DayMaterial): CheckedRepl
     }))
     .filter((question) => question.text !== "" && !(question.entry !== null && answeredByPhotos(question.text, entries[question.entry - 1])))
     .slice(0, MAX_MODEL_QUESTIONS);
-  return { entries, questions };
+  return { entries, questions: [...questions, ...askWhere(entries, material, questions)].slice(0, MAX_MODEL_QUESTIONS) };
 }

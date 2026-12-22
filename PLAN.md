@@ -494,10 +494,11 @@ The first local model, 2026-12-22. Six small models were tried on seven made-up 
 - The numbers for the others are from one run each, before the fixes below and before the instructions were tightened, so they compare only roughly. Before those, Gemma 4 E4B was at 77 to 86% as well. The next one to try is Gemma 4 12B: one setting, and it still fits next to speech.
 - Two mistakes were common to small models and are now caught by the app whatever the model: choosing between two people of the same name instead of leaving it to be asked, and naming a person or place that nothing in the day points to.
 - Letting the model think first took three times as long and got no more right.
-- It stopped too soon: with two or three things in a day it often wrote the first entry and forgot the rest (on one day, every other time). Its outline of the day never had that problem, so it now writes a short outline first, and what no entry came out of is asked for once more. That takes two or three seconds more on those days. That day went from 57% to all right in seven runs.
+- It stopped too soon: with two or three things in a day it often wrote the first entry and forgot the rest (on one day, every other time). It now writes a short outline of the day first. Whatever in the outline or in your own sentences no entry came out of is asked for once more, which takes two or three seconds on those days. The day it cut short most went from 57% to all right in seven runs.
 - Tags: it put "dinner" on every dinner. Only a tag you already use, or a word you wrote with a # in front, is suggested now.
-- What it still gets wrong: it forgets to ask who or where when that was left out, now and then mixes up liked and loved, and sometimes puts two things into one entry.
-- With three days with photos added to the made-up ones it scores 92% (141 of 153, three runs), 5 s on a usual day.
+- Two more things are now up to the app and not the model: something saved or turned down is not suggested again, and when you went out to eat without saying where, you are asked.
+- What it still gets wrong: now and then it leaves out how you liked something or mixes up liked and loved, and it does not always see that photos belong to an entry.
+- With four more made-up days, three of them with photos, it scores 93% (162 of 174, three runs), 5 s on a usual day. That was before the two rules above.
 
 **Step 3: connectors, one at a time.**
 
