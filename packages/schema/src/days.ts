@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ENTRY_STATUSES, type EntryDTO, type ThingDTO, type ThingSummary } from "./api.ts";
 import { eventRef, photoPersonNamed, photoRef } from "./connections.ts";
-import { type DatePrecision, partialDate } from "./dates.ts";
+import { type DatePrecision, entryDate } from "./dates.ts";
 import { linkDetail, linkDetailProblems, linkRole } from "./links.ts";
 import type { OnListDTO, RankOfferDTO, TickOfferDTO } from "./lists.ts";
 import type { ThingHit } from "./log.ts";
@@ -88,7 +88,8 @@ export const entryLinkSave = z
  */
 export const entrySave = z
   .strictObject({
-    date: partialDate,
+    /** At the precision it is known, or "unknown". */
+    date: entryDate,
     title: z.string().max(300).nullish(),
     body: z.string().max(50_000).nullish(),
     /** Only confirmed entries are part of the log. */

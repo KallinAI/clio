@@ -1,4 +1,4 @@
-import type { AnswerDTO, AskRequest, ContactMedium, Deed, EntryDTO, InShort, LinkRole, ThingHit, ThingKind, ThingSummary, WorkMedium } from "@clio/schema";
+import { type AnswerDTO, type AskRequest, type ContactMedium, type Deed, type EntryDTO, type InShort, type LinkRole, type ThingHit, type ThingKind, type ThingSummary, UNKNOWN_DATE, type WorkMedium } from "@clio/schema";
 import { and, asc, countDistinct, eq, exists, inArray, type SQL, sql } from "drizzle-orm";
 import { answerFromLists } from "./answerLists.ts";
 import { words } from "./assist/match.ts";
@@ -97,11 +97,13 @@ function kindJudged({ workMedium, progress, names, show, did }: Asked): ThingKin
 }
 
 /** A link with the reaction and progress asked for. Undefined when neither was. */
-function judged({ reaction, progress }: Asked): SQL | undefined {
+function judged({ reaction, progress, want, did }: Asked): SQL | undefined {
   return and(
     // What you loved you also liked.
     reaction ? inArray(sql`${entryLinks.detail} ->> 'reaction'`, reaction === "liked" ? ["liked", "loved"] : [reaction]) : undefined,
     progress ? sql`${entryLinks.detail} ->> 'progress' = ${progress}` : undefined,
+    // A book you are in the middle of, or gave up on, is not one more that you have read.
+    !progress && want === "count" && did === "read" ? sql`coalesce(${entryLinks.detail} ->> 'progress', 'finished') = 'finished'` : undefined,
   );
 }
 
@@ -148,6 +150,7 @@ function fits(db: Db, ownerId: string, asked: Asked, names: readonly Name[], tod
     judgement && !names.some((name) => name.kind === about) ? linked(about, judgement) : undefined,
     deed && deed !== about ? linked(deed) : undefined,
     look ? entriesSaying(db, ownerId, look) : undefined,
+    // What has no date is in no span of time.
     asked.from ? sql`${entries.day} >= ${asked.from}` : undefined,
     // A month or a year counts when all of it lies inside the span.
     until
@@ -193,7 +196,8 @@ export async function answerReading(db: Db, ownerId: string, reading: Asked, log
   const startOf = reading.progress === "started" && names.some((name) => name.kind === "work") && reading.show === "entries" && reading.want !== "count";
   const question: Asked = startOf ? { ...reading, want: "first", progress: null } : reading;
   const earliest = question.want === "first";
-  const order = earliest ? [asc(entries.day), ...newestFirst.slice(1, 2), asc(entries.createdAt), asc(entries.id)] : newestFirst;
+  // Without a date it is neither the first nor the last time, so that goes to the end either way.
+  const order = earliest ? [sql`${entries.day} asc nulls last`, ...newestFirst.slice(1, 3), asc(entries.createdAt), asc(entries.id)] : newestFirst;
 
   let asked = question;
   let withDeed = true;
@@ -288,7 +292,8 @@ function inShort(asked: Asked, found: readonly EntryDTO[], total: number, about:
   if (asked.how) return about.hits.length === 1 && about.hits[0] ? { type: "how", reaction: about.hits[0].reaction } : { type: "found" };
   if (asked.want === "count") return { type: "count", count: asked.show === "entries" ? total : about.total };
   if (asked.want === "list") return { type: "found" };
-  if (asked.show === "entries") return { type: "when", date: entry.date };
+  // You did it, and the log does not say when.
+  if (asked.show === "entries") return entry.date === UNKNOWN_DATE ? { type: "found" } : { type: "when", date: entry.date };
   const last = about.hits[0]?.last;
   if (!last) return { type: "found" };
   return { type: "which", things: about.hits.filter((hit) => hit.last?.entryId === last.entryId).map(summary), date: last.date };

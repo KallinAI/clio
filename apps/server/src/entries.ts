@@ -1,7 +1,7 @@
 import {
   type EntryDTO,
   type entrySave,
-  parsePartialDate,
+  parseEntryDate,
   ROLE_TARGET_KINDS,
 } from "@clio/schema";
 import { and, eq, inArray } from "drizzle-orm";
@@ -33,11 +33,10 @@ export async function saveEntry(
   entryId: string,
   input: z.output<typeof entrySave>,
 ): Promise<{ entry: EntryDTO; created: boolean }> {
-  const date = parsePartialDate(input.date);
-  if (!date) throw new SaveProblem(400, "date: Expected YYYY, YYYY-MM or YYYY-MM-DD");
+  const when = parseEntryDate(input.date);
+  if (!when) throw new SaveProblem(400, "date: Expected YYYY, YYYY-MM or YYYY-MM-DD");
   const fields = {
-    day: date.date,
-    datePrecision: date.precision,
+    ...when,
     title: input.title?.trim() || null,
     body: input.body?.trim() ? input.body.trim() : null,
     status: input.status,

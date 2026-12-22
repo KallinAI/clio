@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { ThingSummary } from "./api.ts";
-import { isDay, partialDate } from "./dates.ts";
+import { entryDate, isDay, partialDate } from "./dates.ts";
 import { linkDetail, linkDetailProblems, linkRole, REACTIONS } from "./links.ts";
 import { listSuggests } from "./lists.ts";
 import { thingDataByKind, type ThingKind, thingKind, type WorkMedium } from "./things.ts";
@@ -67,7 +67,8 @@ export const importLink = z
 export const importEntry = z.strictObject({
   type: z.literal("entry"),
   id: recordId,
-  date: partialDate,
+  /** As exactly as it is known. "unknown" for something you did without knowing when; it has to say so. */
+  date: entryDate,
   title: z.string().min(1).optional(),
   body: z.string().optional(),
   links: z.array(importLink).optional(),
@@ -290,8 +291,8 @@ export interface ImportReport {
   /** What the new things are, the most first. */
   kinds: { kind: ThingKind; medium: WorkMedium | null; count: number }[];
   lists: ImportedList[];
-  /** The new entries: from when to when, and the latest few. */
-  entries: { first: string; last: string; latest: { date: string; title: string | null }[] } | null;
+  /** The new entries: from when to when, how many have no date, and the latest few. */
+  entries: { dated: { first: string; last: string } | null; undated: number; latest: { date: string; title: string | null }[] } | null;
   batchId: string | null;
 }
 

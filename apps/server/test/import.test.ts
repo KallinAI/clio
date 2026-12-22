@@ -376,14 +376,13 @@ describe("importing from the app", () => {
       dryRun: true,
       batchId: null,
       source: "goodreads",
-      inserted: { things: 3, entries: 1, lists: 2, items: 3 },
+      inserted: { things: 3, entries: 2, lists: 1, items: 2 },
       kinds: [{ kind: "work", medium: "book", count: 3 }],
-      entries: { first: "2019-05-14", last: "2019-05-14", latest: [{ date: "2019-05-14", title: "Read Dune" }] },
+      entries: { dated: { first: "2019-05-14", last: "2019-05-14" }, undated: 1, latest: [{ date: "2019-05-14", title: "Read Dune" }, { date: "unknown", title: "Read Emma" }] },
       candidates: [{ id: "book:1", likely: "new" }],
     });
     expect(look.lists).toEqual([
       { name: "Favorite books", made: true, added: 1, there: 0, gone: 0 },
-      { name: "Read, date unknown", made: true, added: 1, there: 0, gone: 0 },
       { name: "To read", made: false, added: 1, there: 0, gone: 0 },
     ]);
     expect(await everything()).toEqual(before);
@@ -391,10 +390,10 @@ describe("importing from the app", () => {
     const id = "11111111-1111-4111-8111-111111111111";
     const body = { format: "goodreads", filename: "library.csv", text: BOOKS, decisions: { "book:1": "new" } };
     const done = (await (await send("PUT", `/api/imports/${id}`, body)).json()) as ImportReport;
-    expect(done).toMatchObject({ ok: true, dryRun: false, batchId: id, inserted: { things: 3, entries: 1, lists: 2, items: 3 } });
+    expect(done).toMatchObject({ ok: true, dryRun: false, batchId: id, inserted: { things: 3, entries: 2, lists: 1, items: 2 } });
     const again = (await (await send("PUT", `/api/imports/${id}`, body)).json()) as ImportReport;
-    expect(again).toMatchObject({ ok: true, batchId: id, inserted: { things: 3, entries: 1, lists: 2, items: 3 } });
-    expect(await everything()).toEqual({ things: ["Dune", "Dune", "Emma", "Persuasion"], entries: ["Read Dune"], lists: ["Favorite books", "Read, date unknown", "To read"] });
+    expect(again).toMatchObject({ ok: true, batchId: id, inserted: { things: 3, entries: 2, lists: 1, items: 2 } });
+    expect(await everything()).toEqual({ things: ["Dune", "Dune", "Emma", "Persuasion"], entries: ["Read Dune", "Read Emma"], lists: ["Favorite books", "To read"] });
     const [latest] = (await (await send("GET", "/api/imports")).json()) as ImportBatchDTO[];
     expect(latest).toMatchObject({ id, source: "goodreads", filename: "library.csv", inserted: { things: 3 }, undoneAt: null });
   });
@@ -402,7 +401,7 @@ describe("importing from the app", () => {
   it("is undone without a trace, and can come in again", async () => {
     const [latest] = (await (await send("GET", "/api/imports")).json()) as ImportBatchDTO[];
     const undone = (await (await send("DELETE", `/api/imports/${latest?.id}`)).json()) as ImportUndoneDTO;
-    expect(undone).toMatchObject({ removed: { things: 3, entries: 1, lists: 2, items: 3 }, kept: [] });
+    expect(undone).toMatchObject({ removed: { things: 3, entries: 2, lists: 1, items: 2 }, kept: [] });
     expect(undone.imports.map(({ source }) => source)).toEqual(["mine"]);
     expect(await everything()).toEqual({ things: ["Dune"], entries: [], lists: ["To read"] });
     const left = await t.db.execute<{ n: number }>(sql`select count(*)::int as n from taggings where target_id not in (select id from things union select id from entries)`);
@@ -410,7 +409,7 @@ describe("importing from the app", () => {
     expect((await send("DELETE", `/api/imports/${latest?.id}`)).status).toBe(404);
 
     const again = (await (await send("PUT", "/api/imports/22222222-2222-4222-8222-222222222222", { format: "goodreads", text: BOOKS, decisions: { "book:1": "new" } })).json()) as ImportReport;
-    expect(again).toMatchObject({ ok: true, inserted: { things: 3, entries: 1, lists: 2, items: 3 } });
+    expect(again).toMatchObject({ ok: true, inserted: { things: 3, entries: 2, lists: 1, items: 2 } });
   });
 
   it("leaves what you changed or used since when it is undone, and says so", async () => {
@@ -422,15 +421,15 @@ describe("importing from the app", () => {
     await send("PUT", "/api/entries/33333333-3333-4333-8333-333333333333", { date: "2026-12-22", title: "Emma again", links: [{ role: "read", thingId: emma, detail: {} }] });
 
     const undone = (await (await send("DELETE", "/api/imports/22222222-2222-4222-8222-222222222222")).json()) as ImportUndoneDTO;
-    expect(undone.removed).toEqual({ things: 1, entries: 0, lists: 2, items: 3 });
+    expect(undone.removed).toEqual({ things: 1, entries: 1, lists: 1, items: 2 });
     expect(undone.kept.map(({ type, name }) => `${type} ${name}`)).toEqual(["entry Read Dune on the beach", "thing Dune", "thing Emma"]);
     expect(undone.imports[0]).toMatchObject({ source: "goodreads" });
     expect(undone.imports[0]?.undoneAt).not.toBeNull();
     expect(await everything()).toEqual({ things: ["Dune", "Dune", "Emma"], entries: ["Emma again", "Read Dune on the beach"], lists: ["To read"] });
 
-    // What stayed is not doubled when the file comes in once more.
+    // What stayed is not doubled when the file comes in once more. That Emma was read, sometime, the log knows by now.
     const again = (await (await send("PUT", "/api/imports/44444444-4444-4444-8444-444444444444", { format: "goodreads", text: BOOKS })).json()) as ImportReport;
-    expect(again).toMatchObject({ ok: true, candidates: [], inserted: { things: 1, entries: 0, lists: 2, items: 3 }, skipped: { things: 2, entries: 1 } });
+    expect(again).toMatchObject({ ok: true, candidates: [], inserted: { things: 1, entries: 0, lists: 1, items: 2 }, skipped: { things: 2, entries: 2 } });
   });
 
   it("takes a pasted note: goes in, is known again, and comes out again", async () => {
@@ -445,7 +444,7 @@ Best ramen
     const file = (note: string) => ({ format: "clio", filename: "Books to read, Best ramen", text: pastedFile(readPasted(note)) });
     const before = await everything();
     const look = (await (await send("POST", "/api/imports/look", file(NOTE))).json()) as ImportReport;
-    expect(look).toMatchObject({ ok: true, source: "notes", inserted: { things: 5, entries: 1, lists: 2, items: 4 } });
+    expect(look).toMatchObject({ ok: true, source: "notes", inserted: { things: 5, entries: 1, lists: 2, items: 3 }, skipped: { entries: 1 } });
     // There is a film and a book of that name in the log already, and the book is the likely one.
     const [dune] = look.candidates;
     expect(look.candidates).toHaveLength(1);
@@ -454,7 +453,6 @@ Best ramen
     expect(look.entries?.latest).toEqual([{ date: "2023-05", title: "Read Circe" }]);
     expect(look.lists.map(({ name, made, added }) => ({ name, made, added }))).toEqual([
       { name: "Books to read", made: true, added: 1 },
-      { name: "Read, date unknown", made: false, added: 1 },
       { name: "Best ramen", made: true, added: 2 },
     ]);
     expect(await everything()).toEqual(before);

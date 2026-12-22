@@ -65,7 +65,7 @@ import { LookupProblem } from "./lookup/catalogs.ts";
 import type { Lookup } from "./lookup/lookup.ts";
 import { hasCover, identifyWork, lookUp } from "./lookup/works.ts";
 import { changeNote, listNotes, openMedia, saveNote, storeMedia, UploadProblem } from "./notes.ts";
-import { getThingPage, listEntries, listThings } from "./queries.ts";
+import { getEntry, getThingPage, listEntries, listThings } from "./queries.ts";
 import { logFilters, onThisDay, searchLog } from "./search.ts";
 import { changeThing, SaveProblem } from "./things.ts";
 import { retryTranscript } from "./transcribe.ts";
@@ -317,6 +317,11 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, s
         return refused(c, error);
       }
       return c.json(await getList(db, owner, id.data));
+    })
+    .get("/entries/:id", async (c) => {
+      const id = z.uuid().toLowerCase().safeParse(c.req.param("id"));
+      const entry = id.success ? await getEntry(db, c.get("user").id, id.data) : null;
+      return entry ? c.json(entry) : c.json({ error: "No such entry." }, 404);
     })
     // Entries made and edited by hand. The app picks the id, so a save can be repeated safely.
     .put("/entries/:id", async (c) => {

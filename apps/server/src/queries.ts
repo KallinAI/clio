@@ -1,14 +1,16 @@
 import {
-  type DatePrecision,
   type EntryDTO,
   type EntryLinkDTO,
+  type EntryPrecision,
   type EntryStatus,
   type EventRef,
+  formatEntryDate,
   formatPartialDate,
   type MediaDTO,
   type NoteDTO,
   type OnListDTO,
   type PhotoRef,
+  type Progress,
   type Reaction,
   type ThingDTO,
   type ThingHit,
@@ -16,7 +18,7 @@ import {
   type ThingPageDTO,
   type WorkMedium,
 } from "@clio/schema";
-import { and, asc, count, desc, eq, exists, inArray, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { Db, DbOrTx } from "./db/client.ts";
 import { entries, entryEvents, entryLinks, entryPhotos, entrySources, listItems, lists, media, notes, taggings, tags, things } from "./db/schema.ts";
@@ -75,10 +77,12 @@ export async function listThings(
 /**
  * Newest first. A month or year sits at the start of its period, after any
  * exact date that falls on that same day, so the order never depends on chance.
+ * What has no date is last, by its title, which is all there is to find it by.
  */
 export const newestFirst = [
-  desc(entries.day),
+  sql`${entries.day} desc nulls last`,
   sql`case ${entries.datePrecision} when 'day' then 0 when 'month' then 1 else 2 end`,
+  sql`case when ${entries.day} is null then lower(${entries.title}) end`,
   desc(entries.createdAt),
   desc(entries.id),
 ];
@@ -119,6 +123,13 @@ export async function listEntries(
     .orderBy(...newestFirst)
     .limit(limit);
   return hydrateEntries(db, ownerId, rows);
+}
+
+/** One entry, to look at or change by itself. */
+export async function getEntry(db: Db, ownerId: string, entryId: string): Promise<EntryDTO | null> {
+  const rows = await db.select().from(entries).where(and(eq(entries.id, entryId), eq(entries.ownerId, ownerId)));
+  const [entry] = await hydrateEntries(db, ownerId, rows);
+  return entry ?? null;
 }
 
 /** Turns entry rows into what the app reads: each with its links, tags and sources, in the order given. */
@@ -225,7 +236,7 @@ export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow
 
   return rows.map((r) => ({
     id: r.id,
-    date: formatPartialDate(r.day, r.datePrecision),
+    date: formatEntryDate(r.day, r.datePrecision),
     precision: r.datePrecision,
     title: r.title,
     body: r.body,
@@ -306,6 +317,7 @@ async function listsWith(db: Db, ownerId: string, thingId: string): Promise<OnLi
 /**
  * Things with the last time that counts, how often there was one, and how you
  * last found them. The most recent first, after whatever `first` says goes before.
+ * What you did without knowing when counts, but it is never the last time.
  *
  * With `among`, only those entries are looked at, the links that match `how`
  * are the ones that count, and what has none is left out.
@@ -323,10 +335,11 @@ export async function thingHits(
       times: sql<number>`count(distinct ${entries.id})::int`.as("times"),
       entryId: sql<string | null>`(array_agg(${entries.id} ${latest}))[1]`.as("last_entry"),
       day: sql<string | null>`(array_agg(${entries.day}::text ${latest}))[1]`.as("last_day"),
-      precision: sql<DatePrecision | null>`(array_agg(${entries.datePrecision} ${latest}))[1]`.as("last_precision"),
+      precision: sql<EntryPrecision | null>`(array_agg(${entries.datePrecision} ${latest}))[1]`.as("last_precision"),
       reaction: sql<Reaction | null>`(array_agg(${entryLinks.detail} ->> 'reaction' ${latest}) filter (where ${entryLinks.detail} ? 'reaction'))[1]`.as(
         "last_reaction",
       ),
+      progress: sql<Progress | null>`(array_agg(${entryLinks.detail} ->> 'progress' ${latest}))[1]`.as("last_progress"),
     })
     .from(entryLinks)
     .innerJoin(entries, eq(entries.id, entryLinks.entryId))
@@ -355,6 +368,7 @@ export async function thingHits(
       day: history.day,
       precision: history.precision,
       reaction: history.reaction,
+      progress: history.progress,
     })
     .from(things)
     .leftJoin(dishPlace, eq(dishPlace.id, things.placeId))
@@ -374,9 +388,10 @@ export async function thingHits(
     kind: row.kind,
     name: row.name,
     place: row.placeId && row.placeName ? { id: row.placeId, kind: "place", name: row.placeName } : null,
-    last: row.entryId && row.day && row.precision ? { entryId: row.entryId, date: formatPartialDate(row.day, row.precision) } : null,
+    last: row.entryId && row.day && row.precision ? { entryId: row.entryId, date: formatEntryDate(row.day, row.precision) } : null,
     times: row.times ?? 0,
     reaction: row.reaction,
+    progress: row.progress,
     cover: row.cover,
     medium: row.medium,
     lists: row.lists,
@@ -396,7 +411,7 @@ export async function getThingPage(db: Db, ownerId: string, thingId: string): Pr
   const [last] = await db
     .select({ id: entries.id, day: entries.day, precision: entries.datePrecision, title: entries.title })
     .from(entries)
-    .where(counted)
+    .where(and(counted, isNotNull(entries.day)))
     .orderBy(...newestFirst)
     .limit(1);
   const [total] = await db.select({ times: count() }).from(entries).where(counted);
@@ -407,14 +422,10 @@ export async function getThingPage(db: Db, ownerId: string, thingId: string): Pr
     tags: thing.tags,
     catalog: thing.kind === "work" ? await catalogOf(db, thingId) : null,
     lists: await listsWith(db, ownerId, thingId),
-    last: last
-      ? {
-          entryId: last.id,
-          date: formatPartialDate(last.day, last.precision),
-          precision: last.precision,
-          title: last.title,
-        }
-      : null,
+    last:
+      last?.day && last.precision !== "unknown"
+        ? { entryId: last.id, date: formatPartialDate(last.day, last.precision), precision: last.precision, title: last.title }
+        : null,
     times: total?.times ?? 0,
     dishes,
     entries: await listEntries(db, ownerId, { thingId, limit: 200 }),

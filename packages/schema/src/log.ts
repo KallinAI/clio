@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { EntryDTO, ThingSummary } from "./api.ts";
-import type { Reaction } from "./links.ts";
+import type { Progress, Reaction } from "./links.ts";
 import type { ListDTO } from "./lists.ts";
 import { THING_KINDS, type ThingKind, type WorkMedium } from "./things.ts";
 
@@ -26,6 +26,8 @@ export interface ThingHit extends ThingSummary {
   times: number;
   /** How you last found it, when you said. */
   reaction: Reaction | null;
+  /** For a work: how far you got the last time, when you said. */
+  progress: Progress | null;
   /** For a work: the picture of its cover, see `coverRef`. */
   cover: string | null;
   medium: WorkMedium | null;

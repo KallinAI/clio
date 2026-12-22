@@ -2,22 +2,25 @@ import { Platform } from "react-native";
 import type { Draft } from "@/components/EntryEditor";
 
 /**
- * Entries that are being written, by account and day. They live outside the
- * screen, so leaving a day by accident (the back button, a link) does not throw
- * away what was typed: it is there again when the day is opened. They are gone
- * when the app or the page is closed.
+ * Entries that are being written, by account and page: the day they are on, or
+ * the entry itself when it was opened alone (`entryPage`). They live outside the
+ * screen, so leaving by accident (the back button, a link) does not throw away
+ * what was typed: it is there again when the page is opened. They are gone when
+ * the app or the browser tab is closed.
  */
 const drafts = new Map<string, Draft>();
 
-const key = (userId: string, day: string) => `${userId} ${day}`;
+const key = (userId: string, page: string) => `${userId} ${page}`;
+/** The page of one entry, where a day would stand. */
+export const entryPage = (entryId: string) => `entry ${entryId}`;
 
-export function draftFor(userId: string, day: string): Draft | null {
-  return drafts.get(key(userId, day)) ?? null;
+export function draftFor(userId: string, page: string): Draft | null {
+  return drafts.get(key(userId, page)) ?? null;
 }
 
-export function keepDraft(userId: string, day: string, draft: Draft | null): void {
-  if (draft) drafts.set(key(userId, day), draft);
-  else drafts.delete(key(userId, day));
+export function keepDraft(userId: string, page: string, draft: Draft | null): void {
+  if (draft) drafts.set(key(userId, page), draft);
+  else drafts.delete(key(userId, page));
 }
 
 /** Days whose narration has words in it that have not reached the server yet. */

@@ -8,17 +8,18 @@ import {
   type ImportFormat,
   type ImportReport,
   type ImportThing,
+  parseEntryDate,
   type ParsedImport,
   parseImportText,
-  type PartialDate,
   parsePartialDate,
   PASTED_SOURCE,
   ROLE_TARGET_KINDS,
   type ThingKind,
+  UNKNOWN_DATE,
   type WorkData,
   type WorkMedium,
 } from "@clio/schema";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { nearNames } from "../assist/match.ts";
 import type { Db, DbOrTx } from "../db/client.ts";
@@ -74,7 +75,7 @@ export async function importRecordsOf(db: Db, ownerId: string, parsed: ParsedImp
       }
     }
 
-    const days = [...new Set(parsed.entries.map(({ record }) => parsePartialDate(record.date)?.date ?? ""))];
+    const days = [...new Set(parsed.entries.map(({ record }) => record.date))];
     const { report, rows } = plan(await readLog(tx, ownerId, source, days), parsed, options);
     if (!report.ok || dryRun) return report;
 
@@ -149,7 +150,8 @@ interface MyList {
 }
 type Log = Awaited<ReturnType<typeof readLog>>;
 
-async function readLog(tx: DbOrTx, ownerId: string, source: string, days: string[]) {
+/** `dates` are the ones entries come in with. */
+async function readLog(tx: DbOrTx, ownerId: string, source: string, dates: string[]) {
   const mine: MyThing[] = (
     await tx
       .select({ id: things.id, kind: things.kind, name: things.name, aliases: things.aliases, placeId: things.placeId, data: things.data })
@@ -184,8 +186,10 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, days: string
     }
     listsById.set(id, list);
   }
+  const days = dates.flatMap((date) => parseEntryDate(date)?.day ?? []);
+  const hasUndated = dates.includes(UNKNOWN_DATE);
   const sameDays =
-    days.length > 0
+    dates.length > 0
       ? await tx
           .select({
             id: entries.id,
@@ -197,8 +201,19 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, days: string
             links: sql<string[]>`array(select l.role || ' ' || l.thing_id from entry_links l where l.entry_id = entries.id)`,
           })
           .from(entries)
-          .where(and(eq(entries.ownerId, ownerId), eq(entries.status, "confirmed"), sql`${entries.day} = any(${sql.param(days)}::date[])`))
+          .where(
+            and(eq(entries.ownerId, ownerId), eq(entries.status, "confirmed"), or(sql`${entries.day} = any(${sql.param(days)}::date[])`, hasUndated ? eq(entries.datePrecision, "unknown") : undefined)),
+          )
       : [];
+  // What you did, whenever that was. Having begun a book is not having read it.
+  const did = hasUndated
+    ? await tx
+        .select({ id: entries.id, links: sql<string[]>`array_agg(${entryLinks.role} || ' ' || ${entryLinks.thingId})` })
+        .from(entries)
+        .innerJoin(entryLinks, eq(entryLinks.entryId, entries.id))
+        .where(and(eq(entries.ownerId, ownerId), eq(entries.status, "confirmed"), sql`coalesce(${entryLinks.detail} ->> 'progress', '') not in ('started', 'continued')`))
+        .groupBy(entries.id)
+    : [];
 
   return {
     things: mine,
@@ -207,6 +222,7 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, days: string
     records: new Map(records.map((row) => [recordKey(row.type, row.sourceId), row])),
     lists: listsById,
     sameDays: Map.groupBy(sameDays, ({ day, precision }) => `${precision} ${day}`),
+    did,
   };
 }
 
@@ -357,8 +373,10 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
   }
   report.kinds = [...kinds.values()].sort((a, b) => b.count - a.count);
 
-  const dated: (PartialDate & { written: string; title: string | null })[] = [];
-  for (const { line, record } of parsed.entries) {
+  const fresh: { day: string | null; date: string; title: string | null }[] = [];
+  // The ones without a date come after the others, because they add nothing to one that says when.
+  const isUndated = ({ record }: (typeof parsed.entries)[number]) => record.date === UNKNOWN_DATE;
+  for (const { line, record } of [...parsed.entries.filter((one) => !isUndated(one)), ...parsed.entries.filter(isUndated)]) {
     // One you deleted since does not come back.
     if (knownBefore("entry", record.id, record, { line, name: record.title ?? record.date })) continue;
 
@@ -380,28 +398,37 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
       continue;
     }
 
-    const date = parsePartialDate(record.date);
-    if (!date) throw new Error(`Line ${line}: the date passed the check but could not be read`);
+    const when = parseEntryDate(record.date);
+    if (!when) throw new Error(`Line ${line}: the date passed the check but could not be read`);
     const [title, body] = [record.title ?? null, record.body ?? null];
-    // The same thing done on the same day was written down by hand already.
-    const already = log.sameDays
-      .get(`${date.precision} ${date.date}`)
-      ?.find((entry) => (links.length > 0 ? links.every(({ role, thingId }) => entry.links.includes(`${role} ${thingId}`)) : entry.title === title && entry.body === body));
+    const its = links.map(({ role, thingId }) => `${role} ${thingId}`);
+    const hasIts = (entry: { links: string[] }) => its.length > 0 && its.every((link) => entry.links.includes(link));
+    // The same thing done on the same day was written down by hand already. Without a date, having done it at all is enough.
+    const already =
+      log.sameDays.get(`${when.datePrecision} ${when.day}`)?.find((entry) => (its.length > 0 ? hasIts(entry) : entry.title === title && entry.body === body)) ??
+      (when.day === null ? log.did.find(hasIts) : undefined);
     remember("entry", record.id, record, already?.id ?? entryId, !already);
     if (already) {
       skipped.entries += 1;
       continue;
     }
-    rows.entries.push({ id: entryId, day: date.date, datePrecision: date.precision, title, body, sourceId: record.id });
+    rows.entries.push({ id: entryId, ...when, title, body, sourceId: record.id });
     rows.links.push(...links);
     if (record.tags) rows.entryTags.push({ id: entryId, names: record.tags });
     inserted.entries += 1;
-    dated.push({ ...date, written: record.date, title });
+    fresh.push({ day: when.day, date: record.date, title });
+    const finished = links.filter(({ detail }) => detail?.progress !== "started" && detail?.progress !== "continued");
+    log.did.push({ id: entryId, links: finished.map(({ role, thingId }) => `${role} ${thingId}`) });
   }
-  dated.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-  const [newest, oldest] = [dated[0], dated.at(-1)];
-  if (newest && oldest) {
-    report.entries = { first: oldest.written, last: newest.written, latest: dated.slice(0, LATEST).map(({ written, title }) => ({ date: written, title })) };
+  if (fresh.length > 0) {
+    const dated = fresh.flatMap(({ day, ...one }) => (day === null ? [] : [{ day, ...one }])).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
+    const undated = fresh.filter(({ day }) => day === null);
+    const [newest, oldest] = [dated[0], dated.at(-1)];
+    report.entries = {
+      dated: newest && oldest ? { first: oldest.date, last: newest.date } : null,
+      undated: undated.length,
+      latest: [...dated, ...undated].slice(0, LATEST).map(({ date, title }) => ({ date, title })),
+    };
   }
 
   for (const { line, record } of parsed.lists) {

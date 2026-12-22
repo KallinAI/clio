@@ -70,7 +70,7 @@ export const listSave = z.strictObject({
 export type ListSave = z.input<typeof listSave>;
 
 const done = z.strictObject({
-  /** The entry that did it. Its date is used, whatever `date` says. */
+  /** The entry that did it. If it has a date, that is used, whatever `date` says. */
   entryId: id.optional(),
   date: partialDate,
 });

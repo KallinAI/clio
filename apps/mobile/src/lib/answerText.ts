@@ -1,5 +1,5 @@
-import type { AnswerDTO, AskedReading, Deed, FoundOnList, FromLists, PlaceData, Progress, Reaction, WorkMedium } from "@clio/schema";
-import { dateOf, eitherOf, formatDate, formatDay, listed, plural } from "./format";
+import type { AnswerDTO, AskedReading, Deed, EntryDTO, FoundOnList, FromLists, PlaceData, Progress, Reaction, WorkMedium } from "@clio/schema";
+import { dateOf, eitherOf, formatDate, formatDay, listed, NOT_ALL_OF_IT, plural } from "./format";
 
 /** Putting an answer about the log into words. */
 
@@ -72,6 +72,31 @@ const NONE_WRITTEN: Record<AskedReading["show"], string> = {
   works: "It doesn't say what it was",
 };
 
+/** That you did it, for when the log does not say when. */
+const YOU_DID: Record<Deed, string> = {
+  saw: "You saw each other",
+  talked: "You talked",
+  called: "You called",
+  video_called: "You had a video call",
+  messaged: "You wrote",
+  had: "You had it",
+  ate: "You ate it",
+  drank: "You drank it",
+  watched: "You watched it",
+  read: "You read it",
+  listened: "You listened to it",
+  played: "You played it",
+  went: "You were there",
+  anything: "It is in your log",
+};
+
+/** The same for something you did not get to the end of: "You gave up on it". */
+function howFar(entry: EntryDTO | undefined): string | null {
+  const progress = entry?.links.find((link) => link.detail.progress)?.detail.progress;
+  const partly = progress && NOT_ALL_OF_IT[progress];
+  return partly ? `You ${partly}` : null;
+}
+
 const HOW: Record<Reaction, string> = { loved: "You loved it", liked: "You liked it", fine: "It was fine", disliked: "You didn't like it" };
 
 /** The answer in a few words, with a line over it that says what of, and one under it. */
@@ -82,7 +107,7 @@ export interface Headline {
 }
 
 /** The answer from the log. */
-export function headline({ inShort, asked, total, thingTotal }: AnswerDTO, today: string): Headline {
+export function headline({ inShort, asked, entries, total, thingTotal }: AnswerDTO, today: string): Headline {
   const over = asked.want === "first" ? "First time" : "Last time";
   switch (inShort.type) {
     case "nothing":
@@ -98,8 +123,10 @@ export function headline({ inShort, asked, total, thingTotal }: AnswerDTO, today
     case "found": {
       const unknown = asked.names.filter((name) => name.things.length === 0).map((name) => `“${name.name}”`);
       if (unknown.length > 0) return { answer: `Nothing in your log is called ${eitherOf(unknown)}`, under: `But ${total === 1 ? "one entry has" : `${total} entries have`} the words in it.` };
-      if (asked.show === "entries") return { answer: counted(total, asked) };
-      return thingTotal > 0 ? { answer: counted(thingTotal, asked) } : { answer: NONE_WRITTEN[asked.show], under: "These entries fit the rest of the question." };
+      // It was asked when, and nothing that was found has a date.
+      const undated = asked.want === "list" ? {} : { under: `${asked.show === "entries" && total > 1 ? `${total} times. ` : ""}Your log doesn't say when.` };
+      if (asked.show === "entries") return { answer: asked.want === "list" ? counted(total, asked) : howFar(entries[0]) ?? YOU_DID[asked.did], ...undated };
+      return thingTotal > 0 ? { answer: counted(thingTotal, asked), ...undated } : { answer: NONE_WRITTEN[asked.show], under: "These entries fit the rest of the question." };
     }
   }
 }

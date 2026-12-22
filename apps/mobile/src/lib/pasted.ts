@@ -107,12 +107,13 @@ export function whatBecomes(list: PastedList): string {
   if (!deed || list.use === "list") return "";
   const deeds = taken.filter((item) => isDeed(list, item));
   const undated = deeds.filter((item) => !(item.on ?? list.when)).length;
-  const dated = deeds.length - undated;
-  const entry = `“${deed.did} ${(deeds.find((item) => item.on ?? list.when) ?? taken[0])?.name ?? ""}”`;
+  const without = undated < deeds.length ? `${plural(undated, "has", "have")} no date` : undated === 1 ? "It has no date" : "None has a date";
+  const entry = `“${deed.did} ${(deeds.find((item) => item.on ?? list.when) ?? deeds[0])?.name ?? ""}”`;
+  const become = deeds.length === 1 ? `It becomes an entry in your log, ${entry}.` : `${deeds.length === taken.length ? "Each becomes an entry" : "They become entries"} in your log, like ${entry}.`;
   const parts = [
     ...(list.use === "todo" && deeds.length > 0 ? [`${plural(deeds.length, "is", "are")} ticked off already.`] : []),
-    ...(dated > 0 ? [`${dated === taken.length ? "Each becomes" : `${dated} ${dated === 1 ? "becomes" : "become"}`} an entry in your log, like ${entry}.`] : []),
-    ...(undated > 0 ? [`${undated === taken.length ? "None has a date, so they go" : `${undated} without a date ${undated === 1 ? "goes" : "go"}`} on the list “${deed.undated}”, because an entry has to say when.`] : []),
+    ...(deeds.length > 0 ? [become] : []),
+    ...(undated > 0 ? [`${without}, so your log won't say when.`] : []),
   ];
   return parts.join(" ");
 }

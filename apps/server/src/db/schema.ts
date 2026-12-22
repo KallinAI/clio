@@ -1,6 +1,7 @@
 import {
   CONNECTORS,
   DATE_PRECISIONS,
+  ENTRY_PRECISIONS,
   DAY_STATUSES,
   ENTRY_STATUSES,
   LINK_ROLES,
@@ -250,9 +251,9 @@ export const entries = pgTable(
     ownerId: text("owner_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    /** Local date. For month or year precision this is the first day of the period. */
-    day: date("day", { mode: "string" }).notNull(),
-    datePrecision: text("date_precision", { enum: DATE_PRECISIONS }).notNull().default("day"),
+    /** Local date. For month or year precision this is the first day of the period. Empty for something you did without knowing when. */
+    day: date("day", { mode: "string" }),
+    datePrecision: text("date_precision", { enum: ENTRY_PRECISIONS }).notNull().default("day"),
     startsAt: timestamp("starts_at", { withTimezone: true }),
     endsAt: timestamp("ends_at", { withTimezone: true }),
     timezone: text("timezone"),
@@ -265,12 +266,13 @@ export const entries = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
-    index("entries_owner_day_idx").on(t.ownerId, t.day),
+    index("entries_owner_day_idx").on(t.ownerId, t.day.desc().nullsLast()),
     index("entries_words_idx").using("gin", entryWords(t)).with(SORTED_AT_ONCE),
     uniqueIndex("entries_source_identity_idx")
       .on(t.ownerId, t.source, t.sourceId)
       .where(sql`${t.sourceId} is not null`),
-    check("entries_precision_check", sql`${t.datePrecision} in (${inList(DATE_PRECISIONS)})`),
+    check("entries_precision_check", sql`${t.datePrecision} in (${inList(ENTRY_PRECISIONS)})`),
+    check("entries_day_check", sql`(${t.day} is null) = (${t.datePrecision} = 'unknown')`),
     check("entries_status_check", sql`${t.status} in (${inList(ENTRY_STATUSES)})`),
   ],
 );

@@ -1,4 +1,4 @@
-import { catalogPage, type LookupHit, type PersonData, type PlaceData, type ThingDTO, type ThingKind, type ThingPageDTO, type WorkData } from "@clio/schema";
+import { catalogPage, type LookupHit, type PersonData, type PlaceData, type ThingDTO, type ThingKind, type ThingPageDTO, UNKNOWN_DATE, type WorkData } from "@clio/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -136,6 +136,11 @@ function Thing({ page, theme }: { page: ThingPageDTO; theme: Theme }) {
             <Text style={styles.lastDate}>{formatDate(last.date)}</Text>
             {last.title ? <Text style={styles.body}>{last.title}</Text> : null}
             <Text style={styles.muted}>{TIMES[thing.kind](page.times)}</Text>
+          </>
+        ) : page.times > 0 ? (
+          <>
+            <Text style={styles.lastDate}>{formatDate(UNKNOWN_DATE)}</Text>
+            <Text style={styles.muted}>{TIMES[thing.kind](page.times)}. If you remember the year, put it in the entry below.</Text>
           </>
         ) : (
           <Text style={styles.body}>Your log doesn't say when.</Text>

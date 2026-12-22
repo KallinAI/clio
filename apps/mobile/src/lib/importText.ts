@@ -1,4 +1,4 @@
-import type { ImportBatchDTO, ImportCounts, ImportReport, ThingKind, WorkMedium } from "@clio/schema";
+import { type ImportBatchDTO, type ImportCounts, type ImportReport, isDay, type ThingKind, type WorkMedium } from "@clio/schema";
 import { WORKS } from "./answerText";
 import { formatDate, listed, plural } from "./format";
 
@@ -25,10 +25,12 @@ export const newThings = ({ kinds }: ImportReport) => listed(kinds.map(({ count,
 /** What comes in, a line for each. Empty when there is nothing new. */
 export function comesIn(report: ImportReport): string[] {
   const { inserted, entries, lists } = report;
-  const days = entries && (entries.first === entries.last ? `, ${formatDate(entries.first)}` : `, from ${formatDate(entries.first)} to ${formatDate(entries.last)}`);
+  const { dated = null, undated = 0 } = entries ?? {};
+  const days = dated && (dated.first === dated.last ? `${isDay(dated.first) ? "on" : "in"} ${formatDate(dated.first)}` : `from ${formatDate(dated.first)} to ${formatDate(dated.last)}`);
+  const when = !days ? (undated > 0 ? " without a date" : "") : undated > 0 ? `: ${inserted.entries - undated} ${days} and ${undated} without a date` : `, ${days}`;
   return [
     ...(report.kinds.length > 0 ? [newThings(report)] : []),
-    ...(inserted.entries > 0 ? [`${plural(inserted.entries, "entry", "entries")}${days ?? ""}`] : []),
+    ...(inserted.entries > 0 ? [`${plural(inserted.entries, "entry", "entries")}${when}`] : []),
     ...lists.flatMap(({ name, made, added }) => (added > 0 ? [`${added} on ${made ? "a new list" : "your list"}, “${name}”`] : made ? [`An empty list, “${name}”`] : [])),
   ];
 }

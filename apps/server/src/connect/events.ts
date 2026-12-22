@@ -1,4 +1,4 @@
-import { type calendarConnect, type DayEventsDTO, type EventDTO, formatPartialDate } from "@clio/schema";
+import { type calendarConnect, type DayEventsDTO, type EventDTO, formatEntryDate } from "@clio/schema";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db } from "../db/client.ts";
@@ -124,7 +124,7 @@ export async function dayEvents(db: Db, connect: Connect, ownerId: string, date:
           ...namedIn(event, mine),
           usedIn: used
             .filter((row) => row.event === event.id)
-            .map((row) => ({ id: row.id, title: row.title, date: formatPartialDate(row.day, row.precision) })),
+            .map((row) => ({ id: row.id, title: row.title, date: formatEntryDate(row.day, row.precision) })),
         };
       }),
   };

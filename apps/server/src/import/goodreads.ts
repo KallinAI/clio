@@ -1,10 +1,10 @@
-import { checkImport, type ImportLineError, type ParsedImport, parsePartialDate, type Reaction } from "@clio/schema";
+import { checkImport, type ImportLineError, type ParsedImport, parsePartialDate, type Reaction, UNKNOWN_DATE } from "@clio/schema";
 import { readCsv } from "./csv.ts";
 
 /**
  * Turns a Goodreads library export into records. Each book becomes a book, each
- * date you finished one an entry, and the shelves become lists and tags. A book
- * you read without a date goes on a list, because an entry has to say when.
+ * one you read an entry, with its date if there is one, and the shelves become
+ * lists and tags.
  */
 
 /** Without these it is another file. */
@@ -61,8 +61,6 @@ const BOOKS = { kind: "work", medium: "book" };
 const LISTS: Record<string, { name: string; ticksOff?: true; ranked?: true }> = {
   "to-read": { name: "To read", ticksOff: true },
   "currently-reading": { name: "Reading now", ticksOff: true },
-  /** Only the ones with no date to make an entry of. */
-  read: { name: "Read, date unknown" },
   favorites: { name: "Favorite books", ranked: true },
 };
 
@@ -154,28 +152,27 @@ export function readGoodreads(text: string): ParsedImport {
     const item = { thing, ...(added?.length === 10 ? { added } : {}) };
 
     const finished = dateOf(value("Date Read"));
-    if (finished) {
-      const gaveUp = GAVE_UP.test(exclusive);
-      const body = [reaction ? `${stars} of 5 stars.` : "", ...written, times > 1 ? `Read ${times} times by then.` : ""].filter(Boolean).join("\n\n");
+    const gaveUp = GAVE_UP.test(exclusive);
+    if (finished || gaveUp || exclusive === "read") {
+      const body = [reaction ? `${stars} of 5 stars.` : "", ...written, times > 1 ? `Read ${times} times${finished ? " by then" : ""}.` : ""].filter(Boolean).join("\n\n");
       const format = formatOf(value("Binding"));
       out.push({
         line,
         json: {
           type: "entry",
           // With the date, so that reading it again is another entry the next time.
-          id: `read:${id}:${finished}`,
-          date: finished,
+          id: finished ? `read:${id}:${finished}` : `read:${id}`,
+          date: finished ?? UNKNOWN_DATE,
           title: `${gaveUp ? "Stopped reading" : "Read"} ${name}`,
           ...(body ? { body } : {}),
           links: [{ thing, role: "read", detail: { progress: gaveUp ? "abandoned" : "finished", ...(reaction ? { reaction } : {}), ...(format ? { format } : {}) } }],
         },
       });
     }
-    // What you thought of a book that has no entry stays with it on the list.
+    // What you thought of a book you did not read, or not at a time that is known, stays with it on the shelf.
     const thoughts = finished ? "" : [reaction ? `${stars} of 5 stars.` : "", ...written].filter(Boolean).join("\n\n");
     const told = { ...item, ...(thoughts ? { note: thoughts.slice(0, 2000).trim() } : {}), ...(reaction && !finished ? { reaction } : {}) };
     if (exclusive !== "read") put(exclusive, { item: told, ...at(exclusive) });
-    else if (!finished) put("read", { item: told, ...at("read") });
     for (const shelf of favorites) put("favorites", { item: { ...item, ...(reaction ? { reaction } : {}) }, ...at(shelf) });
   }
 

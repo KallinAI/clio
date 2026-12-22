@@ -129,6 +129,8 @@ const questions = [
   [/eat at joe's/i, () => ({ show: "dishes", did: "ate", names: [named("place", "Joe's")] })],
   [/like the short rib/i, () => ({ want: "last", did: "ate", names: [named("dish", "short rib")] })],
   [/movies/i, () => ({ show: "works", did: "watched", workMedium: "movie" })],
+  [/how many books/i, () => ({ want: "count", show: "works", did: "read", workMedium: "book" })],
+  [/read once a runner/i, () => ({ want: "last", did: "read", names: [named("work", "Once a Runner")] })],
   [/last week/i, (dates) => ({ show: "people", did: "saw", from: dates[0], to: dates[1] })],
 ];
 

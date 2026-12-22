@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { formatPartialDate, parseImportText, parsePartialDate } from "../src/index.ts";
+import { formatEntryDate, formatPartialDate, parseEntryDate, parseImportText, parsePartialDate } from "../src/index.ts";
 
 const HEADER = '{"type":"header","format":1,"source":"t"}';
 const GRANDMA = '{"type":"thing","id":"p:g","kind":"person","name":"Grandma Jo"}';
@@ -24,6 +24,25 @@ describe("partial dates", () => {
       expect(parsePartialDate(bad), bad).toBeNull();
     }
     expect(parsePartialDate("2024-02-29")).not.toBeNull();
+  });
+});
+
+describe("the date of an entry", () => {
+  it("can be unknown, which is not the same as left out", () => {
+    expect(parseEntryDate("unknown")).toEqual({ day: null, datePrecision: "unknown" });
+    expect(parseEntryDate("2019-05")).toEqual({ day: "2019-05-01", datePrecision: "month" });
+    for (const bad of ["", "Unknown", "sometime", "2019-13"]) expect(parseEntryDate(bad), bad).toBeNull();
+    for (const date of ["unknown", "2019", "2019-05", "2019-05-14"]) {
+      const when = parseEntryDate(date);
+      expect(when && formatEntryDate(when.day, when.datePrecision)).toBe(date);
+    }
+    expect(errorsOf(HEADER, '{"type":"entry","id":"e:1","date":"unknown","title":"Read Dune"}')).toEqual([]);
+    expect(errorsOf(HEADER, '{"type":"entry","id":"e:1","title":"Read Dune"}').map(({ line }) => line)).toEqual([2]);
+  });
+
+  it("is always known for something ticked off a list", () => {
+    const errors = errorsOf(HEADER, GRANDMA, '{"type":"list","id":"l","name":"To see","items":[{"thing":"p:g","done":"unknown"}]}');
+    expect(errors.map(({ line }) => line)).toEqual([3]);
   });
 });
 

@@ -1,3 +1,4 @@
+import { UNKNOWN_DATE } from "./dates.ts";
 import type { ListSuggests } from "./lists.ts";
 import type { LinkRole } from "./links.ts";
 import type { NoteEntry } from "./oldNotes.ts";
@@ -15,26 +16,31 @@ import type { ThingKind, WorkMedium } from "./things.ts";
 export const PASTED_SOURCE = "notes";
 
 const lower = (text: string) => text.trim().toLowerCase();
+const capital = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
 /** Without what says nothing: null, "", [] and {}. */
 const clean = <T extends object>(record: T): T =>
   Object.fromEntries(Object.entries(record).filter(([, value]) => value !== null && value !== undefined && value !== "" && !(typeof value === "object" && Object.keys(value).length === 0))) as T;
 
-const LISTENED = { role: "listened", did: "Listened to", undated: "Listened to, date unknown" } as const;
-const BY_MEDIUM: Record<WorkMedium, { role: LinkRole; did: string; undated: string }> = {
-  book: { role: "read", did: "Read", undated: "Read, date unknown" },
-  movie: { role: "watched", did: "Watched", undated: "Watched, date unknown" },
-  tv: { role: "watched", did: "Watched", undated: "Watched, date unknown" },
+interface PastedDeed {
+  role: LinkRole;
+  did: string;
+}
+const LISTENED: PastedDeed = { role: "listened", did: "Listened to" };
+const BY_MEDIUM: Record<WorkMedium, PastedDeed> = {
+  book: { role: "read", did: "Read" },
+  movie: { role: "watched", did: "Watched" },
+  tv: { role: "watched", did: "Watched" },
   album: LISTENED,
   song: LISTENED,
   podcast: LISTENED,
-  game: { role: "played", did: "Played", undated: "Played, date unknown" },
-  other: { role: "mentioned", did: "Finished", undated: "Finished, date unknown" },
+  game: { role: "played", did: "Played" },
+  other: { role: "mentioned", did: "Finished" },
 };
-/** What having done something of this sort is called. The same names as an import from Goodreads gives its lists. */
-export function deedOf(sort: PastedSort): { role: LinkRole; did: string; undated: string } | null {
+/** What having done something of this sort is called. */
+export function deedOf(sort: PastedSort): PastedDeed | null {
   if (sort.kind === "work") return BY_MEDIUM[sort.medium ?? "other"];
-  if (sort.kind === "place") return { role: "at", did: "Went to", undated: "Been to, date unknown" };
-  return sort.kind === "dish" ? { role: "ate", did: "Had", undated: "Eaten, date unknown" } : null;
+  if (sort.kind === "place") return { role: "at", did: "Went to" };
+  return sort.kind === "dish" ? { role: "ate", did: "Had" } : null;
 }
 
 /** Whether a line becomes something you did, with its date or without. */
@@ -79,7 +85,7 @@ export function pastedFile(lists: readonly PastedList[], notes: readonly NoteEnt
     made.set(list.id, its);
     // On it once, however often it is written down.
     if (its.items.has(thing)) return;
-    const from = item.from && put("person", item.from.charAt(0).toUpperCase() + item.from.slice(1));
+    const from = item.from && put("person", capital(item.from));
     its.items.set(thing, clean({ thing, note: item.note?.slice(0, 2000), suggestedBy: from, reaction }));
   }
 
@@ -94,16 +100,16 @@ export function pastedFile(lists: readonly PastedList[], notes: readonly NoteEnt
       const thing = put(kind, item.name, { sort, by: item.by, data, tags: [...(tag ? [tag] : []), ...item.tags], ...(kind === "dish" && item.where ? { at: item.where } : {}) });
       if (list.use === "log") continue;
 
-      const suggests = clean({ kind, medium: sort.medium, category: sort.category });
       const deed = isDeed(list, item) ? deedOf(sort) : null;
-      const date = item.on ?? list.when;
-      if (deed && date?.match(/^\d{4}/)) {
-        const id = `did:${thing}:${date}`.slice(0, 200);
+      if (deed) {
+        const said = item.on ?? list.when;
+        const date = said?.match(/^\d{4}/) ? said : null;
+        const id = `did:${thing}${date ? `:${date}` : ""}`.slice(0, 200);
+        // Written down twice without a date is still once.
+        if (!date && entries.has(id)) continue;
         const progress = sort.medium === "book" ? "finished" : null;
-        entries.set(id, clean({ type: "entry", id, date, title: `${deed.did} ${item.name}`, body: item.note, links: [clean({ thing, role: deed.role, detail: clean({ progress, reaction: item.reaction }) })] }));
-      } else if (deed) {
-        // An entry has to say when, so what has no date goes on a list of its own.
-        putItem({ id: `undated:${deed.role}`, name: deed.undated, suggests }, thing, item, item.reaction);
+        const body = [item.note, item.from ? `Suggested by ${capital(item.from)}.` : null].filter(Boolean).join("\n\n");
+        entries.set(id, clean({ type: "entry", id, date: date ?? UNKNOWN_DATE, title: `${deed.did} ${item.name}`, body, links: [clean({ thing, role: deed.role, detail: clean({ progress, reaction: item.reaction }) })] }));
       } else {
         const its = list.sort;
         putItem(

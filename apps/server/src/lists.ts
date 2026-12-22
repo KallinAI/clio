@@ -1,7 +1,7 @@
 import {
   asksAboutNew,
   belongsOn,
-  type DatePrecision,
+  formatEntryDate,
   formatPartialDate,
   type ListDTO,
   type ListItemDTO,
@@ -303,15 +303,15 @@ export async function getList(db: Db, ownerId: string, listId: string): Promise<
       : [],
   ]);
   const hitOf = new Map(hits.map((hit) => [hit.id, hit]));
-  const maybeOf = new Map(maybe.map((row) => [row.itemId, { date: formatPartialDate(row.day, row.precision), entryId: row.entryId }]));
+  const maybeOf = new Map(maybe.map((row) => [row.itemId, { date: formatEntryDate(row.day, row.precision), entryId: row.entryId }]));
   const reactionTo = ({ thingId, reaction }: (typeof rows)[number]["item"]) => hitOf.get(thingId)?.reaction ?? reaction;
   const order: Order = { items: rows.map(({ item }) => ({ itemId: item.id, id: item.thingId, reaction: reactionTo(item) })), answers };
 
   const items = rows.flatMap(({ item, data, tags, friendId, friendName, entryDay, entryPrecision }): ListItemDTO[] => {
     const thing = hitOf.get(item.thingId);
     if (!thing) return [];
-    // The entry may have been moved to another day since.
-    const [on, precision] = entryDay && entryPrecision ? [entryDay, entryPrecision] : [item.doneOn, item.donePrecision];
+    // The entry may have been moved to another day since. One without a date says nothing about when, so what was put down then stays.
+    const [on, precision] = entryDay && entryPrecision && entryPrecision !== "unknown" ? [entryDay, entryPrecision] : [item.doneOn, item.donePrecision];
     return [
       {
         id: item.id,
@@ -388,7 +388,7 @@ function checkFriend(byId: Map<string, NamedThing>, id: string | null | undefine
   if (id && byId.get(id)?.kind !== "person") throw new SaveProblem(400, "suggestedBy: that is not a person in your log");
 }
 
-/** When something was done, as the columns have it. The date of the entry that did it counts more than one that was typed. */
+/** When something was done, as the columns have it. The date of the entry that did it counts more than one that was typed, if it has one. */
 async function doneFields(tx: DbOrTx, ownerId: string, done: { entryId?: string | undefined; date: string } | null) {
   if (!done) return { doneOn: null, donePrecision: null, doneEntryId: null };
   if (done.entryId) {
@@ -397,11 +397,11 @@ async function doneFields(tx: DbOrTx, ownerId: string, done: { entryId?: string 
       .from(entries)
       .where(and(eq(entries.id, done.entryId), eq(entries.ownerId, ownerId), eq(entries.status, "confirmed")));
     if (!entry) throw new SaveProblem(400, "done: that is not one of your entries");
-    return { doneOn: entry.day, donePrecision: entry.precision as DatePrecision, doneEntryId: done.entryId };
+    if (entry.day && entry.precision !== "unknown") return { doneOn: entry.day, donePrecision: entry.precision, doneEntryId: done.entryId };
   }
   const date = parsePartialDate(done.date);
   if (!date) throw new SaveProblem(400, "done: Expected YYYY, YYYY-MM or YYYY-MM-DD");
-  return { doneOn: date.date, donePrecision: date.precision, doneEntryId: null };
+  return { doneOn: date.date, donePrecision: date.precision, doneEntryId: done.entryId ?? null };
 }
 
 /** Puts something at a place among the others: before the one that is there now. */

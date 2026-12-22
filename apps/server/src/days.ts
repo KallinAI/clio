@@ -3,7 +3,7 @@ import {
   type DayDTO,
   type DaySummaryDTO,
   type DayStatus,
-  formatPartialDate,
+  formatEntryDate,
   type OpenDaysDTO,
 } from "@clio/schema";
 import { and, asc, eq, exists, gt, inArray, ne, or, sql } from "drizzle-orm";
@@ -124,7 +124,7 @@ export async function getDay(db: Db, ownerId: string, date: string, assistant = 
         ...toNoteDTO(note, files.get(note.id) ?? []),
         late: late.has(note.id),
         usedIn: [
-          ...usedRows.map((used) => ({ ...used, date: formatPartialDate(used.day, used.precision) })),
+          ...usedRows.map((used) => ({ ...used, date: formatEntryDate(used.day, used.precision) })),
           ...wishedRows.map((used) => ({ ...used, date })),
         ]
           .filter((used) => used.noteId === note.id)

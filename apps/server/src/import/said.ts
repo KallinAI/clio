@@ -1,4 +1,4 @@
-import type { ImportEntry, ImportItem, ImportList, ImportThing, LinkRole, Reaction } from "@clio/schema";
+import { type ImportEntry, type ImportItem, type ImportList, type ImportThing, type LinkRole, type Reaction, UNKNOWN_DATE } from "@clio/schema";
 
 /**
  * What a record of a file says, in words and point by point, so that two
@@ -36,7 +36,7 @@ export function saidIn(type: "thing" | "entry" | "list" | "item", record: Record
     said.push(["Tags", list(tags)]);
   } else if (type === "entry") {
     const { date, title, body, links = [], tags } = record as unknown as ImportEntry;
-    said.push(["Date", date], ["Title", title], ["Text", body]);
+    said.push(["Date", date === UNKNOWN_DATE ? undefined : date], ["Title", title], ["Text", body]);
     const words = links.map(({ role, thing, detail = {} }) => {
       const { reaction, ...rest } = detail;
       // The database keeps a record's parts in an order of its own, so both versions are put in the same one.

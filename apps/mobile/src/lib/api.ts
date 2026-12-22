@@ -162,6 +162,7 @@ export const api = {
   /** `small` is for a cover that is only being looked at. The other is kept on the server once it is in your log. */
   coverUrl: (cover: string, size: "small" | "large") => `${API_URL}/api/covers/${encodeURIComponent(cover)}${size === "small" ? "?size=small" : ""}`,
   recent: () => request<EntryDTO[]>("GET", "/api/entries?limit=5"),
+  entry: (id: string) => request<EntryDTO>("GET", `/api/entries/${id}`),
   /** Looking through the log, a page of entries at a time. */
   log: (query: LogQuery) => {
     const asked = Object.entries(query).filter(([, value]) => value !== undefined && value !== "");

@@ -69,6 +69,7 @@ export default function RootLayout() {
             <Stack.Screen name="log" options={{ title: "Your log" }} />
             <Stack.Screen name="day/[date]" options={{ title: "Day" }} />
             <Stack.Screen name="thing/[id]" options={{ title: "" }} />
+            <Stack.Screen name="entry/[id]" options={{ title: "Entry" }} />
             <Stack.Screen name="lists" options={{ title: "Your lists" }} />
             <Stack.Screen name="list/[id]" options={{ title: "" }} />
             <Stack.Screen name="connections" options={{ title: "Connections" }} />

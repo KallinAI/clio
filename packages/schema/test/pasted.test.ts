@@ -63,8 +63,8 @@ describe("pasted lists as a file to import", () => {
     }
   });
 
-  it("puts what is ticked off without a date on a list that says so, and the rest on the list", () => {
-    const { things, entries, lists } = recordsOf("Movies to watch\n[x] Past Lives - watched 12/2/2023\n[ ] Perfect Days (rec by Sam)\n[x] Poor Things, so odd\n[ ] Aftersun (2022)");
+  it("makes entries of what is ticked off, with or without a date, and puts the rest on the list", () => {
+    const { things, entries, lists } = recordsOf("Movies to watch\n[x] Past Lives - watched 12/2/2023\n[ ] Perfect Days (rec by Sam)\n[x] Poor Things, so odd (rec by Sam)\n[ ] Aftersun (2022)");
     expect(things.map(({ record }) => [record.id, record.name, record.data])).toEqual([
       ["movie:past lives", "Past Lives", { medium: "movie" }],
       ["movie:perfect days", "Perfect Days", { medium: "movie" }],
@@ -74,6 +74,7 @@ describe("pasted lists as a file to import", () => {
     ]);
     expect(entries.map(({ record }) => record)).toEqual([
       { type: "entry", id: "did:movie:past lives:2023-12-02", date: "2023-12-02", title: "Watched Past Lives", links: [{ thing: "movie:past lives", role: "watched" }] },
+      { type: "entry", id: "did:movie:poor things", date: "unknown", title: "Watched Poor Things", body: "so odd\n\nSuggested by Sam.", links: [{ thing: "movie:poor things", role: "watched" }] },
     ]);
     expect(lists.map(({ record }) => record)).toEqual([
       {
@@ -84,8 +85,15 @@ describe("pasted lists as a file to import", () => {
         suggests: { kind: "work", medium: "movie" },
         items: [{ thing: "movie:perfect days", suggestedBy: "person:sam" }, { thing: "movie:aftersun" }],
       },
-      { type: "list", id: "undated:watched", name: "Watched, date unknown", suggests: { kind: "work", medium: "movie" }, items: [{ thing: "movie:poor things", note: "so odd" }] },
     ]);
+  });
+
+  it("makes one entry of something ticked off twice without a date", () => {
+    const { entries, lists } = recordsOf("Books to read\n[x] Dune, loved it\n[x] Dune");
+    expect(entries.map(({ record: { id, date, links } }) => ({ id, date, links }))).toEqual([
+      { id: "did:book:dune", date: "unknown", links: [{ thing: "book:dune", role: "read", detail: { progress: "finished", reaction: "loved" } }] },
+    ]);
+    expect(lists).toEqual([]);
   });
 
   it("makes entries of what was read in a year", () => {

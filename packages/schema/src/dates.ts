@@ -39,9 +39,35 @@ export function formatPartialDate(date: string, precision: DatePrecision): strin
   return date.slice(0, 10);
 }
 
-export const partialDate = z
-  .string()
-  .refine((s) => parsePartialDate(s) !== null, { message: "Expected YYYY, YYYY-MM or YYYY-MM-DD" });
+const HOW_WRITTEN = "Expected YYYY, YYYY-MM or YYYY-MM-DD";
+export const partialDate = z.string().refine((s) => parsePartialDate(s) !== null, { message: HOW_WRITTEN });
+
+/**
+ * An entry can also be about something you did without knowing when: a book you
+ * read years ago. It has no day at all then, and comes last wherever things go
+ * by date. It still counts as done.
+ */
+export const ENTRY_PRECISIONS = [...DATE_PRECISIONS, "unknown"] as const;
+export type EntryPrecision = (typeof ENTRY_PRECISIONS)[number];
+
+/** Stands in the place of a date nobody knows. */
+export const UNKNOWN_DATE = "unknown";
+
+/** When an entry was, the way it is kept. */
+export type EntryDay = { day: string; datePrecision: DatePrecision } | { day: null; datePrecision: "unknown" };
+
+export function parseEntryDate(input: string): EntryDay | null {
+  if (input === UNKNOWN_DATE) return { day: null, datePrecision: "unknown" };
+  const known = parsePartialDate(input);
+  return known && { day: known.date, datePrecision: known.precision };
+}
+
+/** Inverse of parseEntryDate. */
+export function formatEntryDate(day: string | null, precision: EntryPrecision): string {
+  return day === null || precision === "unknown" ? UNKNOWN_DATE : formatPartialDate(day, precision);
+}
+
+export const entryDate = z.string().refine((s) => parseEntryDate(s) !== null, { message: `${HOW_WRITTEN}, or "${UNKNOWN_DATE}"` });
 
 /** True for a full date such as "2026-12-21" that exists on the calendar. */
 export function isDay(input: string): boolean {

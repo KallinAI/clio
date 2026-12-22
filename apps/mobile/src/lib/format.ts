@@ -1,17 +1,31 @@
-import { type ContactMedium, type EntryLinkDTO, type LinkRole, type PlaceCategory, type Progress, type Reaction, takeDate, type ThingDTO, type WorkMedium } from "@clio/schema";
+import { type ContactMedium, type EntryLinkDTO, type LinkRole, parsePartialDate, type PlaceCategory, type Progress, type Reaction, takeDate, type ThingDTO, UNKNOWN_DATE, type WorkMedium } from "@clio/schema";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** "2019" stays "2019", "2019-05" becomes "May 2019", "2019-05-14" becomes "May 14, 2019". */
+const NOBODY_KNOWS = "Date unknown";
+
+/** "2019" stays "2019", "2019-05" becomes "May 2019", "2019-05-14" becomes "May 14, 2019". Something can also have no date at all. */
 export function formatDate(date: string): string {
+  if (date === UNKNOWN_DATE) return NOBODY_KNOWS;
   const [year, month, day] = date.split("-");
   const monthName = month ? MONTHS[Number(month) - 1] : undefined;
   if (!year || !monthName) return date;
   return day ? `${monthName} ${Number(day)}, ${year}` : `${monthName} ${year}`;
 }
 
+/** When an entry was, in a box to type in. Empty when nobody knows. */
+export const typedWhen = (date: string): string => (date === UNKNOWN_DATE ? "" : formatDate(date));
+
+/** Reads what was typed there: "Dec 21, 2026", "12/21/2026", "May 2019", "2019", or nothing at all. Null when it is no date. */
+export function readWhen(text: string): string | null {
+  if (text.trim() === "") return UNKNOWN_DATE;
+  const read = takeDate(text.trim());
+  return read?.rest === "" && parsePartialDate(read.date) ? read.date : null;
+}
+
 /** The month something is from, as a heading: "December 2026". Only a year stays a year. */
 export function formatMonth(date: string): string {
+  if (date === UNKNOWN_DATE) return NOBODY_KNOWS;
   const [year, month] = date.split("-");
   const monthName = month ? MONTHS_LONG[Number(month) - 1] : undefined;
   return year && monthName ? `${monthName} ${year}` : date;
@@ -227,6 +241,16 @@ export function lastTime({ kind, medium }: { kind: ThingDTO["kind"]; medium: Wor
   if (kind === "place") return "Last there";
   if (kind === "dish") return "Last had";
   return `Last ${(medium && DONE_WITH[medium]) || "time"}`;
+}
+
+/** How far you got with something that you did not get to the end of. */
+export const NOT_ALL_OF_IT: Partial<Record<Progress, string>> = { started: "started it", continued: "started it", abandoned: "gave up on it" };
+
+/** That it happened, when nobody knows when: "Read, date unknown". */
+export function onceWithoutDate({ kind, medium, progress }: { kind: ThingDTO["kind"]; medium: WorkMedium | null; progress?: Progress | null }): string {
+  const partly = progress && NOT_ALL_OF_IT[progress];
+  const did = partly || (kind === "person" ? "seen in person" : kind === "place" ? "been there" : kind === "dish" ? "had it" : (medium && DONE_WITH[medium]) || "done");
+  return `${did.charAt(0).toUpperCase()}${did.slice(1)}, date unknown`;
 }
 
 /** What you did when something came up, at the start of a sentence about it: "You were at", "You watched". */

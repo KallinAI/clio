@@ -15,7 +15,8 @@ import { TextLink } from "./ui";
  *
  * In a list (the default) it shows its date and only the start of a long text.
  * On its own day, pass `onDay`: the date is left out and the text is shown whole.
- * `onEdit` adds an Edit action. A tag opens the log with only that tag, unless
+ * Edit opens the entry by itself, except on its day, which has its own place to
+ * change it (`onEdit`). A tag opens the log with only that tag, unless
  * the page has its own idea of it (`onTag`), as the log itself does.
  */
 export function EntryCard({
@@ -32,7 +33,16 @@ export function EntryCard({
   const theme = useTheme();
   const styles = makeStyles(theme);
   const media = [...entry.sources.notes.flatMap((note) => note.media), ...entry.sources.media];
-  const edit = onEdit ? <TextLink label="Edit" onPress={onEdit} accessibilityLabel={`Edit ${entry.title ?? "entry"}`} /> : null;
+  const called = `Edit ${entry.title ?? "entry"}`;
+  const edit = onEdit ? (
+    <TextLink label="Edit" onPress={onEdit} accessibilityLabel={called} />
+  ) : onDay ? null : (
+    <Link href={{ pathname: "/entry/[id]", params: { id: entry.id } }} asChild>
+      <Pressable hitSlop={8} accessibilityRole="link" accessibilityLabel={called}>
+        <Text style={styles.edit}>Edit</Text>
+      </Pressable>
+    </Link>
+  );
 
   return (
     <View style={styles.card}>
@@ -113,6 +123,7 @@ function makeStyles(theme: Theme) {
     row: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: space.md },
     date: { color: theme.muted, fontSize: 13, fontWeight: "600" },
     dateLink: { color: theme.accent },
+    edit: { color: theme.accent, fontSize: 13, fontWeight: "600" },
     suggested: { color: theme.muted, fontSize: 13, fontStyle: "italic" },
     title: { color: theme.text, fontSize: 17, fontWeight: "600" },
     grow: { flex: 1 },

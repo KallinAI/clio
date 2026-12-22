@@ -139,7 +139,7 @@ A place's name and coordinates come from you: the name from your words, the coor
 
 | Table | Holds | Key fields |
 |---|---|---|
-| `entries` | Things that happened | `day`, `date_precision`, start and end time, timezone, title, body, `status` (proposed or confirmed) |
+| `entries` | Things that happened | `day` (empty when nobody knows), `date_precision`, start and end time, timezone, title, body, `status` (proposed or confirmed) |
 | `entry_links` | Entry to thing | `role`, `detail` |
 | `entry_sources` | Which notes, media and signals an entry was built from | entry, source record |
 | `entry_photos` | Which photos in Immich an entry was built from | entry, the photo's id in Immich, when and where it was taken |
@@ -177,7 +177,7 @@ Rules that follow from this:
 
 ### Dates
 
-Dates carry their own precision: `2014`, `2014-06` and `2014-06-21` are all valid, and a month-only date is shown as a month. Things on a list need no date at all. The local date and timezone are stored explicitly so a day abroad stays the day it was there.
+Dates carry their own precision: `2014`, `2014-06` and `2014-06-21` are all valid, and a month-only date is shown as a month. An entry can also say that nobody knows when: "read it years ago". Then it counts as done, sits at the end of the log, and is never the first or the last time of anything. Things on a list need no date at all. The local date and timezone are stored explicitly so a day abroad stays the day it was there.
 
 ### Lists, trips, gifts, shares
 
@@ -329,6 +329,7 @@ Rules:
 - The importer only inserts. A record imported before is skipped if unchanged and reported as a conflict if the file now differs; it is never overwritten.
 - A thing matches an existing thing only by an outside id or by the same source and `id`. A name or alias match is listed as a candidate for you to decide, and the decision is remembered for the next time.
 - A `with` link must state its medium.
+- An entry says when it was, as `date`: a day, a month, a year, or `"unknown"`. Leaving it out is a mistake.
 - A thing may have `tags`, like an entry.
 - A list item is either a thing's `id` or an object with `thing` and optional `note`, `suggestedBy`, `done`, `reaction` and `added` (the day it was put there). A list may hold things of any kind. Its items may come in over several imports, and a list you have by the same name gets them after its own.
 - Unknown fields are rejected with the line number. A file with any mistake in it changes nothing.
@@ -677,7 +678,7 @@ Import page and Goodreads, built 2026-12-22. What was settled while building it:
 - It looks first and says what would come in: how many books and entries, over which years, what goes on which list, and the latest few entries. Nothing is saved before you press Import.
 - A book that has the name of something in your log is asked about: the same, or a different one. What is most likely is picked already, going by the author and by what sort of work it is, so a film and a book of one name stay two things. What cannot be told holds the import up until you say.
 - A date you finished a book becomes an entry, "Read Dune", with your stars, your review and how you read it. Stars become what Goodreads itself says they mean: five is loved, four and three are liked, two is fine, one is disliked.
-- A book you read without a date goes on a list, "Read, date unknown", because an entry has to say when.
+- A book you read without a date becomes an entry without one, with your stars and your review. See "Without a date" below.
 - "Want to read" becomes "To read", "Currently reading" becomes "Reading now", and both tick off. A favorites shelf becomes the ranked list "Favorite books" in the order it has there. A shelf like "did not finish" becomes a list by its name, and any other shelf a tag on the book.
 - The same file again brings in only what is new. What the file says differently now is shown next to what it said before, and your log keeps what it has.
 - Undo takes out what an import brought in, except what you changed or used since, and names what stayed.
@@ -692,7 +693,7 @@ Lists from pasted notes, built 2026-12-22. What was settled while building it:
 - What was read is shown list by list, and everything about it can be put right: what these are, what the list is for, which of your lists it goes on, and each line. A line that is no thing, like "need to check which of these are on Netflix", is left out and shown, and can be taken after all.
 - When the note does not say what a list is of, the page asks. When it was guessed from the list before it, the page says so.
 - Nothing a line says is lost. What is no name, author, year, place or date stays with it as its note.
-- What is ticked off with a date becomes an entry, "Read Circe", in May 2023. Without a date it goes on "Read, date unknown", the way a Goodreads import does it. A list of birthdays puts people in the log with their birthdays.
+- What is ticked off with a date becomes an entry, "Read Circe", in May 2023. Without a date it is an entry without one. A list of birthdays puts people in the log with their birthdays.
 - After that it is an import like any other: names you have already are asked about, the same note again brings in only what is new, and it can be undone.
 - Twelve messy notes, made up by the small model, were kept apart and read once before anything was learned from them. 83 of 106 names were right, all authors that were found were right, and 20 lines were taken for things that are none. Three common forms were behind most of it. With those learned it is 98 of 106 and 13 lines, but these notes are no longer unseen. What is left are notes that ramble.
 
@@ -710,6 +711,16 @@ Dated notes, built 2026-12-22. What was settled while building it:
 - A part is known again by its date and its words, so a note pasted again, with a few lines more, has only those read. One import and one undo for all of it.
 - The title above the days, "Japan trip 2018", becomes a tag on them, unless you leave it off. "Journal" does not.
 - Without a model, or when it cannot be reached, a part goes in the way it is written.
+
+Without a date, built 2026-12-22, after the first import of a real Goodreads library. What was settled while building it:
+
+- At first a book you read without a date went on a list called "Read, date unknown", because an entry had to say when. In a real library that can be most of them. So a search said "Not read yet" about books that were read, and "How many books have I read?" left them out.
+- Now an entry can have no date. It counts, it says how you liked it, and it answers "Have I read it?" with yes. It is on no day and in no year, and never the first or last time.
+- In the log these entries come at the end, under "Date unknown", by title.
+- Every entry can now be changed from wherever you see it, in the log and on the page of a book, not only on its day. The box says "When" and takes "Dec 21, 2026", "May 2019", "2019" or nothing, so a year can be put in later.
+- Books that came in before this got their entries with the update, as part of the same import. The list they were put on stayed as it was.
+- Clio never says that you have not read or seen something. It cannot know that, only what is in the log.
+- "How many books have I read?" counts the ones you finished, or said nothing else about. One you are in the middle of or gave up on is not counted.
 
 ### Phase 6: sharing
 

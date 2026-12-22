@@ -1,10 +1,10 @@
-import { isDay, type ListItemDTO, type ListPageDTO, type PlaceData, type ThingDTO } from "@clio/schema";
+import { isDay, type ListItemDTO, type ListPageDTO, type PlaceData, type ThingDTO, UNKNOWN_DATE } from "@clio/schema";
 import { Link } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
 import { toNewThing } from "@/lib/draftThing";
-import { formatDate, lastTime } from "@/lib/format";
+import { formatDate, lastTime, onceWithoutDate } from "@/lib/format";
 import { aboutItem } from "@/lib/lists";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { type MakeRoom, useRoomToType } from "@/lib/useBringUp";
@@ -82,7 +82,7 @@ export function ListItem(props: Props) {
               <Text style={styles.muted}>{aboutItem(item)}</Text>
               {item.note ? <Text style={styles.note}>{item.note}</Text> : null}
               {item.suggestedBy ? <Text style={styles.muted}>Suggested by {item.suggestedBy.name}</Text> : null}
-              {done ? <Text style={styles.muted}>Done {formatDate(done.date)}</Text> : thing.last && !maybeDone ? <Text style={styles.muted}>{describeHit(thing)}</Text> : null}
+              {done ? <Text style={styles.muted}>Done {formatDate(done.date)}</Text> : thing.times > 0 && !maybeDone ? <Text style={styles.muted}>{describeHit(thing)}</Text> : null}
             </View>
           </Pressable>
         </Link>
@@ -106,9 +106,9 @@ export function ListItem(props: Props) {
       {maybeDone && onTick ? (
         <View style={styles.links}>
           <Text style={styles.asked}>
-            {lastTime(thing)} {formatDate(maybeDone.date)}.
+            {maybeDone.date === UNKNOWN_DATE ? onceWithoutDate(thing) : `${lastTime(thing)} ${formatDate(maybeDone.date)}`}.
           </Text>
-          <TextLink label="Tick it off" onPress={onTick} disabled={busy} accessibilityLabel={`Tick off ${thing.name}, done ${formatDate(maybeDone.date)}`} />
+          <TextLink label="Tick it off" onPress={onTick} disabled={busy} accessibilityLabel={`Tick off ${thing.name}${maybeDone.date === UNKNOWN_DATE ? "" : `, done ${formatDate(maybeDone.date)}`}`} />
           <TextLink
             label="Not yet"
             onPress={() => run(() => api.changeListItem(props.listId, item.id, { notBy: maybeDone.entryId }))}

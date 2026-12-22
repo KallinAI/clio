@@ -1,5 +1,5 @@
 import type { EventRef, PhotoRef } from "./connections.ts";
-import type { DatePrecision } from "./dates.ts";
+import type { EntryPrecision } from "./dates.ts";
 import type { LinkDetail, LinkRole } from "./links.ts";
 import type { MediaDTO, NoteDTO } from "./notes.ts";
 import type { ThingKind } from "./things.ts";
@@ -31,9 +31,9 @@ export interface EntryLinkDTO {
 
 export interface EntryDTO {
   id: string;
-  /** Shown at its own precision: "2019", "2019-05" or "2019-05-14". */
+  /** Shown at its own precision: "2019", "2019-05" or "2019-05-14". Or "unknown". */
   date: string;
-  precision: DatePrecision;
+  precision: EntryPrecision;
   title: string | null;
   body: string | null;
   status: EntryStatus;

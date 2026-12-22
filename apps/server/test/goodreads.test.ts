@@ -92,26 +92,39 @@ describe("a Goodreads library", () => {
     expect(entries(text).map(({ links }) => links?.[0]?.detail?.reaction)).toEqual([undefined, "disliked", "fine", "liked", "liked", "loved"]);
   });
 
-  it("takes a date that is only a month or a year, and leaves out what is no date", () => {
+  it("takes a date that is only a month or a year, and says so when there is none", () => {
     const text = goodreadsFile([
       { id: 1, title: "A", read: "2014/06" },
       { id: 2, title: "B", read: "2014" },
       { id: 3, title: "C", read: "sometime" },
     ]);
-    expect(entries(text).map(({ date }) => date)).toEqual(["2014-06", "2014"]);
-    expect(lists(text).get("Read, date unknown")?.items).toEqual([{ thing: "book:3", added: "2020-01-01" }]);
+    expect(entries(text).map(({ id, date }) => [id, date])).toEqual([["read:1:2014-06", "2014-06"], ["read:2:2014", "2014"], ["read:3", "unknown"]]);
   });
 
-  it("puts a book without a date on a list, with what you thought of it", () => {
-    const text = goodreadsFile([{ id: 1, title: "Emma", rating: 2, review: "Long.", added: "2012/03/04" }]);
-    expect(entries(text)).toEqual([]);
-    expect(lists(text).get("Read, date unknown")).toEqual({
-      type: "list",
-      id: "shelf:read",
-      name: "Read, date unknown",
-      suggests: { kind: "work", medium: "book" },
-      items: [{ thing: "book:1", added: "2012-03-04", note: "2 of 5 stars.\n\nLong.", reaction: "fine" }],
-    });
+  it("makes an entry without a date of a book you read who knows when, with what you thought of it", () => {
+    const text = goodreadsFile([{ id: 1, title: "Emma", rating: 2, review: "Long.", added: "2012/03/04", times: 3 }]);
+    expect(entries(text)).toEqual([
+      {
+        type: "entry",
+        id: "read:1",
+        date: "unknown",
+        title: "Read Emma",
+        body: "2 of 5 stars.\n\nLong.\n\nRead 3 times.",
+        links: [{ thing: "book:1", role: "read", detail: { progress: "finished", reaction: "fine" } }],
+      },
+    ]);
+    expect(lists(text).size).toBe(0);
+  });
+
+  it("does not take a book for read that is on another shelf, unless that says you gave up on it", () => {
+    const text = goodreadsFile([
+      { id: 1, title: "A", shelf: "to-read", rating: 4 },
+      { id: 2, title: "B", shelf: "currently-reading" },
+      { id: 3, title: "C", shelf: "on-hold" },
+      { id: 4, title: "D", shelf: "abandoned", rating: 1 },
+    ]);
+    expect(entries(text).map(({ id, date, title, links }) => [id, date, title, links?.[0]?.detail?.progress])).toEqual([["read:4", "unknown", "Stopped reading D", "abandoned"]]);
+    expect(lists(text).get("Abandoned")?.items).toEqual([{ thing: "book:4", added: "2020-01-01", note: "1 of 5 stars.", reaction: "disliked" }]);
   });
 
   it("makes lists of the shelves you are on and tags of the others", () => {

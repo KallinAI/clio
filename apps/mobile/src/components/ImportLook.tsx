@@ -46,7 +46,7 @@ export function ImportLook(props: {
   const lines = comesIn(report);
   // What is unclear goes first. The rest only needs a look.
   const questions = [...report.candidates.filter(({ likely }) => likely === null), ...report.candidates.filter(({ likely }) => likely !== null)];
-  const undated = report.source === "goodreads" && report.lists.some(({ name, added }) => added > 0 && name === "Read, date unknown");
+  const undated = report.entries?.undated ?? 0;
 
   return (
     <>
@@ -58,7 +58,7 @@ export function ImportLook(props: {
           </Text>
         ))}
         {lines.length === 0 ? <Text style={styles.text}>All of it is in your log already.</Text> : null}
-        {undated ? <Text style={styles.muted}>An entry needs a date, so books you read without one go on a list of their own.</Text> : null}
+        {undated > 0 ? <Text style={styles.muted}>What has no date still counts as done. You can give it one later, if only the year.</Text> : null}
         {report.entries && report.entries.latest.length > 0 ? (
           <View style={styles.latest}>
             {report.inserted.entries > report.entries.latest.length ? <Text style={styles.label}>The latest of them</Text> : null}

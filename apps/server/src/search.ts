@@ -1,5 +1,5 @@
 import type { EntryDTO, LogDTO, LogFiltersDTO, LogQuery, TextHit } from "@clio/schema";
-import { and, desc, eq, exists, ne, notInArray, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, exists, isNotNull, ne, notInArray, type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import { words } from "./assist/match.ts";
 import type { Db } from "./db/client.ts";
@@ -210,7 +210,7 @@ export async function logFilters(db: Db, ownerId: string, asks: boolean): Promis
     db
       .selectDistinct({ year: sql<number>`extract(year from ${entries.day})::int`.as("year") })
       .from(entries)
-      .where(and(eq(entries.ownerId, ownerId), eq(entries.status, "confirmed")))
+      .where(and(eq(entries.ownerId, ownerId), eq(entries.status, "confirmed"), isNotNull(entries.day)))
       .orderBy(sql`year desc`),
   ]);
   const kinds = { person: 0, place: 0, dish: 0, work: 0 };

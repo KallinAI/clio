@@ -3,7 +3,6 @@ import {
   type EntrySave,
   type EventDTO,
   type EventRef,
-  isDay,
   type LinkDetail,
   type LinkRole,
   type LookupHit,
@@ -14,6 +13,7 @@ import {
   type SameNameProblem,
   type StopDTO,
   type ThingDTO,
+  UNKNOWN_DATE,
   type WorkData,
   type WorkMedium,
 } from "@clio/schema";
@@ -26,12 +26,15 @@ import { ApiError, api } from "@/lib/api";
 import { type DraftThing, thingOf, toNewThing } from "@/lib/draftThing";
 import {
   describeLink,
+  formatDate,
   formatTime,
   KIND_WORDS,
   listed,
   MEDIUM_CHOICES,
   PROGRESS_CHOICES,
   REACTION_CHOICES,
+  readWhen,
+  typedWhen,
   workWord,
 } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
@@ -58,7 +61,8 @@ export interface Draft {
   id: string;
   /** False for an entry that has never been saved. */
   existing: boolean;
-  date: string;
+  /** As typed: "Dec 21, 2026", "May 2019", "2019". Empty for something you did without knowing when. */
+  when: string;
   title: string;
   body: string;
   tags: string;
@@ -80,7 +84,7 @@ export function newDraft(date: string, from?: NoteDTO): Draft {
   return {
     id: Crypto.randomUUID(),
     existing: false,
-    date,
+    when: typedWhen(date),
     title: short ? words : "",
     body: short ? "" : words,
     tags: "",
@@ -148,7 +152,7 @@ export function draftOf(entry: EntryDTO): Draft {
   return {
     id: entry.id,
     existing: true,
-    date: entry.date,
+    when: typedWhen(entry.date),
     title: entry.title ?? "",
     body: entry.body ?? "",
     tags: entry.tags.join(", "),
@@ -168,7 +172,7 @@ export function draftOfProposal(date: string, proposal: ProposalDTO, dayNotes: N
   return {
     id: proposal.id,
     existing: false,
-    date,
+    when: typedWhen(date),
     title: proposal.title ?? "",
     body: proposal.body ?? "",
     tags: proposal.tags.join(", "),
@@ -187,7 +191,7 @@ export function toSave(draft: Draft): EntrySave {
   const fresh = new Map<string, DraftThing>();
   for (const link of draft.links) if (link.thing.fresh) fresh.set(link.thing.id, link.thing);
   return {
-    date: draft.date.trim(),
+    date: readWhen(draft.when) ?? "",
     title: draft.title.trim() || null,
     body: draft.body.trim() || null,
     status: "confirmed",
@@ -209,7 +213,7 @@ export function toSave(draft: Draft): EntrySave {
 
 /** What is still missing, in plain words. Null when the entry can be saved. */
 export function whatIsMissing(draft: Draft): string | null {
-  if (!isDay(draft.date.trim())) return "The date should look like 2026-12-21.";
+  if (readWhen(draft.when) === null) return "Write when like Dec 21, 2026, May 2019 or 2019. Leave it empty if you don't know.";
   if (!draft.title.trim() && !draft.body.trim() && draft.links.length === 0) {
     return "Add a title, a few words, or someone or something it involved.";
   }
@@ -278,7 +282,7 @@ export function EntryEditor(props: {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   function refreshLists() {
-    for (const key of ["day", "days", "inbox", "log", "things", "thing", "photos", "events", "connections", "lookup"]) {
+    for (const key of ["day", "days", "inbox", "log", "things", "thing", "entry", "photos", "events", "connections", "lookup"]) {
       void client.invalidateQueries({ queryKey: [key] });
     }
   }
@@ -490,15 +494,17 @@ export function EntryEditor(props: {
         placeholder="Separated by commas, like birthday, family"
         autoCapitalize="none"
       />
-      <Field
-        label="Date"
-        value={draft.date}
-        onChangeText={(date) => change({ date })}
-        placeholder="2026-12-21"
-        autoCapitalize="none"
-        autoCorrect={false}
-        maxLength={10}
-      />
+      <View style={styles.group}>
+        <Field
+          label="When"
+          value={draft.when}
+          onChangeText={(when) => change({ when })}
+          placeholder="Dec 21, 2026, May 2019, 2019, or empty"
+          autoCorrect={false}
+          maxLength={40}
+        />
+        {readWhen(draft.when) === UNKNOWN_DATE ? <Text style={styles.label}>No date. It goes to the end of your log, under “{formatDate(UNKNOWN_DATE)}”.</Text> : null}
+      </View>
 
       {sameName.map((item) => (
         <SameName key={item.id} item={item} onExisting={(match) => pickExisting(item.id, match)} onNew={() => keepAsNew(item.id)} />

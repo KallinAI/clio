@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, like, notExists, or, type SQL, sql } from "driz
 import { alias } from "drizzle-orm/pg-core";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { entries, entryLinks, importBatches, importRecords, listItems, lists, taggings, thingIds, things } from "../db/schema.ts";
+import { newestFirst } from "../queries.ts";
 
 /** Every function here is scoped to one owner. Nothing reads or writes across accounts. */
 
@@ -111,10 +112,10 @@ export async function undoImport(db: Db, ownerId: string, batchId: string): Prom
       const named = {
         list: await tx.select({ id: lists.id, name: lists.name }).from(lists).where(inArray(lists.id, ids("list"))).orderBy(lists.name),
         entry: await tx
-          .select({ id: entries.id, name: sql<string>`coalesce(${entries.title}, ${entries.day}::text)` })
+          .select({ id: entries.id, name: sql<string>`coalesce(${entries.title}, ${entries.day}::text, 'An entry without a title')` })
           .from(entries)
           .where(inArray(entries.id, ids("entry")))
-          .orderBy(desc(entries.day)),
+          .orderBy(...newestFirst),
         thing: await tx.select({ id: things.id, name: things.name }).from(things).where(inArray(things.id, ids("thing"))).orderBy(things.name),
       };
       for (const type of ["list", "entry", "thing"] as const) kept.push(...named[type].map((one) => ({ type, ...one })));

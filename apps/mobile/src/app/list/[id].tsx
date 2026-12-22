@@ -1,4 +1,4 @@
-import { belongsOn, type ListItemDTO, type ListPageDTO, type SameNameProblem, THING_KINDS } from "@clio/schema";
+import { belongsOn, type ListItemDTO, type ListPageDTO, type SameNameProblem, THING_KINDS, UNKNOWN_DATE } from "@clio/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -139,7 +139,8 @@ function List({ list, theme, onGrow, onDeleted }: { list: ListPageDTO; theme: Th
   function tick(item: ListItemDTO) {
     const { maybeDone } = item;
     // An entry since then knows when it was, and the list leads back to it.
-    const done = item.done ? null : maybeDone ? { date: maybeDone.date, entryId: maybeDone.entryId } : { date: today() };
+    // An entry without a date does not say when it was done, so it is done as of today.
+    const done = item.done ? null : maybeDone ? { date: maybeDone.date === UNKNOWN_DATE ? today() : maybeDone.date, entryId: maybeDone.entryId } : { date: today() };
     change.mutate({ item: item.id, send: () => api.changeListItem(list.id, item.id, { done }) }, { onSuccess: () => setJustDone(done ? [...justDone, item.id] : justDone.filter((id) => id !== item.id)) });
   }
 

@@ -11,7 +11,7 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Progress
 
-Last updated 2026-12-22. Phases 0 to 4 are built and running on the server, and the owner started using it that day. Phase 5 is under way, with 4 of its 7 parts done. Everything so far was tested with made-up records, so the first real days, photos and notes are the next test.
+Last updated 2026-12-22. Phases 0 to 4 are built and running on the server, and the owner started using it that day. Phase 5 is under way, with 4 of its 7 parts done. Everything so far was tested with made-up records, so the first real days, photos and notes are the next test. The first real import, a Goodreads library, showed that Clio had no way to say "read it, but I don't know when". Now it has one.
 
 | Phase | Status | Still open |
 |---|---|---|
@@ -39,7 +39,7 @@ Waiting on the owner:
 
 - Trying the app and its widget on a real phone
 - Connecting Immich and the calendar, then a week of real days
-- Bringing in the real Goodreads library, old lists and old notes
+- Bringing in old lists and old notes. The Goodreads library is in
 - Picking a film catalog
 - A key for a cloud model, to compare it with the local one
 
@@ -77,7 +77,7 @@ Lists:
 
 Old records:
 
-- Bringing in your Goodreads library: books, when you read them, your stars and reviews, and your shelves as lists. You see what would come in first, a book you already have is not added twice, and an import can be undone. Any other source can be written in [one plain format](PLAN.md#7-backfill-format)
+- Bringing in your Goodreads library: books, when you read them, your stars and reviews, and your shelves as lists. A book without a date counts as read all the same, and you can put in the year later. You see what would come in first, a book you already have is not added twice, and an import can be undone. Any other source can be written in [one plain format](PLAN.md#7-backfill-format)
 - Pasting lists out of your old notes, headings, check marks, ratings and all: books to read, favorite restaurants, birthdays. You see how each line was read and can put it right before it is saved
 - Pasting old notes with dates, like "5/12/19 - dinner w/ Sam at Joe's, short rib was amazing". The assistant works out who, where and what, and your own words stay as they are. You see each next to what it made of it, and a name you correct is right everywhere
 

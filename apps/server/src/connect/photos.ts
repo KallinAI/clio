@@ -1,4 +1,4 @@
-import { type DayPhotosDTO, formatPartialDate, type StopDTO, type StopPersonDTO, type ThingSummary } from "@clio/schema";
+import { type DayPhotosDTO, formatEntryDate, type StopDTO, type StopPersonDTO, type ThingSummary } from "@clio/schema";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { words } from "../assist/match.ts";
 import type { Db } from "../db/client.ts";
@@ -70,7 +70,7 @@ export async function dayPhotos(db: Db, connect: Connect, ownerId: string, date:
           return [{ immichId: id, name, person, candidates: person ? [] : goingBy(name, persons) }];
         }),
         photos: stop.photos.map(({ id, kind, takenAt, latitude, longitude }) => ({ id, kind, takenAt, latitude, longitude })),
-        usedIn: [...usedIn.values()].map((row) => ({ id: row.id, title: row.title, date: formatPartialDate(row.day, row.precision) })),
+        usedIn: [...usedIn.values()].map((row) => ({ id: row.id, title: row.title, date: formatEntryDate(row.day, row.precision) })),
       };
     }),
   };

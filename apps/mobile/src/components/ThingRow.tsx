@@ -1,15 +1,15 @@
 import type { ThingHit } from "@clio/schema";
 import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { formatDate, lastTime, listed, plural, REACTION_WORDS } from "@/lib/format";
+import { formatDate, lastTime, listed, onceWithoutDate, plural, REACTION_WORDS } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { Cover } from "./Cover";
 
-/** The last time something came up, how often, and how you found it: "Last watched Dec 20, 2026 · 2 times · loved it". Null when no entry says when. */
+/** The last time something came up, how often, and how you found it: "Last watched Dec 20, 2026 · 2 times · loved it". Null when no entry says that you did. */
 export function describeHit(thing: ThingHit): string | null {
-  if (!thing.last) return null;
+  if (thing.times === 0) return null;
   return [
-    `${lastTime(thing)} ${formatDate(thing.last.date)}`,
+    thing.last ? `${lastTime(thing)} ${formatDate(thing.last.date)}` : onceWithoutDate(thing),
     thing.times > 1 ? plural(thing.times, "time", "times") : null,
     thing.reaction ? REACTION_WORDS[thing.reaction] : null,
   ]
@@ -18,9 +18,8 @@ export function describeHit(thing: ThingHit): string | null {
 }
 
 /**
- * The same, with the lists it is on. A book on your list of the ones you read
- * needs no entry, so without one this only says what the log has. It never says
- * that you have not read something, because the log cannot know that.
+ * The same, with the lists it is on. Without an entry this only says what the log
+ * has. It never says that you have not read something, because it cannot know that.
  */
 function describe(thing: ThingHit): string {
   const last = describeHit(thing);
@@ -31,8 +30,9 @@ function describe(thing: ThingHit): string {
 
 /** Among the entries of an answer, "the last time" can as well be a call, so the line only says when and how often. */
 function describeAmong(thing: ThingHit): string {
-  const date = thing.last ? formatDate(thing.last.date) : null;
-  return [thing.times > 1 ? `${thing.times} times, last ${date}` : date, thing.reaction ? REACTION_WORDS[thing.reaction] : null].filter(Boolean).join(" · ");
+  const date = thing.last ? formatDate(thing.last.date) : "date unknown";
+  const when = thing.times > 1 ? `${thing.times} times, ${thing.last ? "last " : ""}${date}` : `${date.charAt(0).toUpperCase()}${date.slice(1)}`;
+  return [when, thing.reaction ? REACTION_WORDS[thing.reaction] : null].filter(Boolean).join(" · ");
 }
 
 /**
