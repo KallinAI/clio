@@ -251,7 +251,7 @@ A new thing is only created when you confirm it.
 
 ### Missed days
 
-With the nightly run there are none: a day with notes is put together whether you look or not, nothing counts how far behind you are, and the evening reminder is yours to turn off. Until then:
+With the nightly run there are none. A day is over when it is over, with nothing to press, and one with notes is put together whether you look or not. Nothing counts how far behind you are, and the evening reminder is yours to turn off. You can go back to any day and add to it. Until then:
 
 The nightly notification states how many days are open. Catch-up works one day at a time in a compact mode: the draft, one or two questions, and a "nothing notable" button that marks the day skipped.
 
@@ -582,6 +582,8 @@ The calendar feed, built 2026-12-22 and checked with a made-up calendar. What wa
 
 - What you send from the phone is in the log right away, and Clio fills it in by itself, as described in section 6 under "From a note to an entry". There is no inbox to work through, and no "Suggest entries" to press.
 - Behind an entry, the note stays as you wrote it, with its recording and photos. The two are kept apart there because one note can hold two things and two notes can be about the same dinner. It is also what makes it possible to undo a reading, or to read everything again with a better model. You only ever see entries.
+- No day has to be closed. "Done with this day" and "nothing notable" go, and with them the count of days you have not looked at. The owner: "if the day is over, the day is over".
+- You can open any earlier day and add a note to it. It becomes an entry on that day, not on the day you wrote it, and Clio fills it in like any other.
 - The nightly run is on the server, after the nightly backup, for every day that is over and has something new. A note that arrives late is picked up the next night.
 - Clio changes only what it filled in itself. What you wrote or changed stays.
 - What Clio filled in is marked until you change it or say it is right. An answer that rests on it says so.
@@ -598,6 +600,7 @@ Check:
 3. Name "Sam" with two Sams in the log. The entry is there and asks which one, and nothing else waits for it.
 4. Change an entry by hand. The next night leaves it alone.
 5. Take back what a night did. Your own words are all still there.
+6. Open a day from last week and add "Lunch with Dana". It is in the log on that day, and on Dana's page with that date.
 
 Done when: a full week is logged, including days that nobody opened, and it is known what the nightly run got wrong in it.
 
