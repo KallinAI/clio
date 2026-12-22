@@ -1,0 +1,101 @@
+import { extraction } from "@clio/schema";
+import { z } from "zod";
+import { type Assistant, AssistantProblem } from "./provider.ts";
+
+/** A local model can be slow to load. Still, past this the reply is not coming. */
+const ANSWER_WITHIN_MS = 170_000;
+
+interface ChatReply {
+  model?: string;
+  usage?: Record<string, unknown>;
+  choices?: { finish_reason?: string; message?: { content?: string | null; refusal?: string | null } }[];
+}
+
+/**
+ * Any service that speaks the OpenAI-style chat API: a local model server,
+ * Groq, OpenRouter. The reply is asked for in the shape of the shared record
+ * definitions; whether the service really holds the model to it varies, so the
+ * caller checks the reply either way.
+ */
+export function openAiStyleAssistant(options: { url: string; model: string; apiKey?: string }): Assistant {
+  const endpoint = `${options.url.replace(/\/+$/, "")}/chat/completions`;
+  const schema = z.toJSONSchema(extraction);
+
+  return {
+    provider: "openai",
+    model: options.model,
+    async extract(request) {
+      let response: Response;
+      try {
+        response = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            ...(options.apiKey ? { authorization: `Bearer ${options.apiKey}` } : {}),
+          },
+          body: JSON.stringify({
+            model: options.model,
+            messages: [
+              { role: "system", content: `${request.instructions}\n\n${request.known}` },
+              { role: "user", content: request.day },
+            ],
+            response_format: { type: "json_schema", json_schema: { name: "day", strict: true, schema } },
+          }),
+          signal: AbortSignal.timeout(ANSWER_WITHIN_MS),
+        });
+      } catch (error) {
+        throw new AssistantProblem("The server could not reach the assistant. Try again in a moment.", {
+          detail: error instanceof Error ? error.message : String(error),
+        });
+      }
+      if (!response.ok) {
+        const detail = `${response.status} ${(await response.text().catch(() => "")).slice(0, 500)}`;
+        if (response.status === 401 || response.status === 403) {
+          throw new AssistantProblem("The assistant's key was turned down. It needs to be set again on the server.", { detail });
+        }
+        if (response.status === 429) {
+          throw new AssistantProblem("The assistant is busy right now. Try again in a minute.", { detail });
+        }
+        throw new AssistantProblem(
+          response.status >= 500
+            ? "The assistant had a problem on its side. Try again in a moment."
+            : "The assistant could not take this request. The server log says why.",
+          { detail },
+        );
+      }
+
+      const reply = (await response.json().catch(() => null)) as ChatReply | null;
+      const choice = reply?.choices?.[0];
+      if (choice?.message?.refusal) {
+        throw new AssistantProblem("The assistant would not read this day. You can still write the entries by hand.", {
+          detail: `refusal: ${choice.message.refusal.slice(0, 200)}`,
+        });
+      }
+      if (choice?.finish_reason === "length") {
+        throw new AssistantProblem("There was too much in this day for the assistant to answer in one go. Try with a shorter text.", {
+          detail: "stopped: length",
+        });
+      }
+      const text = choice?.message?.content;
+      if (!text) {
+        throw new AssistantProblem("The assistant sent back nothing. Please try again.", { detail: "no content in the reply", invalid: true });
+      }
+      let value: unknown;
+      try {
+        value = JSON.parse(stripFence(text));
+      } catch {
+        throw new AssistantProblem("The assistant's answer could not be read. Please try again.", {
+          detail: "the reply was not JSON",
+          invalid: true,
+        });
+      }
+      return { value, model: reply?.model ?? null, usage: reply?.usage ?? null };
+    },
+  };
+}
+
+/** Some models wrap their JSON in a code fence however they are asked. */
+function stripFence(text: string): string {
+  const fenced = /^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/.exec(text);
+  return fenced?.[1] ?? text;
+}

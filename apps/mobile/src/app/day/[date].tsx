@@ -1,4 +1,4 @@
-import { addDays, type DayDTO, type DayNoteDTO, isDay } from "@clio/schema";
+import { addDays, type DayDTO, type DayNoteDTO, isDay, type ProposalDTO } from "@clio/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -6,6 +6,7 @@ import { type ComponentRef, useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -14,11 +15,12 @@ import {
   View,
 } from "react-native";
 import { BigButton } from "@/capture/ui";
+import { Narration, ProposalCard, Questions } from "@/components/Assisted";
 import { EntryCard } from "@/components/EntryCard";
-import { type Draft, draftOf, EntryEditor, newDraft } from "@/components/EntryEditor";
+import { type Draft, draftOf, draftOfProposal, EntryEditor, newDraft, toSave, whatIsMissing } from "@/components/EntryEditor";
 import { NoteFiles } from "@/components/NoteFiles";
 import { TextLink } from "@/components/ui";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { draftFor, keepDraft } from "@/lib/drafts";
 import { formatDay, formatTime, plural, today } from "@/lib/format";
@@ -96,13 +98,47 @@ function Day({ date, userId }: { date: string; userId: string }) {
   const day = useQuery({
     queryKey: ["day", date],
     queryFn: () => api.day(date),
-    // Notes sent from the phone show up here without reloading the page. Only while this day is the one on screen.
-    refetchInterval: (query) => (!showing ? false : stillArriving(query.state.data) ? 6000 : 30_000),
+    // Notes sent from the phone show up here without reloading the page, and so do the assistant's
+    // suggestions once it has read the day. Only while this day is the one on screen.
+    refetchInterval: (query) =>
+      !showing ? false : query.state.data?.session?.status === "running" ? 2000 : stillArriving(query.state.data) ? 6000 : 30_000,
   });
   const things = useQuery({ queryKey: ["things"], queryFn: api.things });
+  // The days still waiting, to offer the next one once this one is done.
+  const waitingDays = useQuery({ queryKey: ["days", "open", today()], queryFn: () => api.openDays(today()) });
 
   function refreshLists() {
     for (const key of ["day", "days", "inbox"]) void client.invalidateQueries({ queryKey: [key] });
+  }
+
+  /** The suggestion whose Accept could not be saved, and why. */
+  const [notAccepted, setNotAccepted] = useState<{ id: string; message: string } | null>(null);
+  const acceptProposal = useMutation({
+    // Accepting is saving the suggestion as an entry under the suggestion's own id, so it can be pressed again safely.
+    mutationFn: (item: Draft) => api.saveEntry(item.id, toSave(item)),
+    onMutate: () => setNotAccepted(null),
+    onSuccess: () => {
+      for (const key of ["day", "days", "inbox", "entries", "things", "thing"]) void client.invalidateQueries({ queryKey: [key] });
+    },
+    onError: (error, item) => {
+      if (error instanceof ApiError && (error.status === 400 || error.status === 409)) {
+        // Something about it needs deciding, like a name that is already in the log. The card to write on asks.
+        startDraft(item);
+        return;
+      }
+      setNotAccepted({ id: item.id, message: error.message });
+    },
+  });
+  const changeProposal = useMutation({
+    mutationFn: (change: { id: string; status: "open" | "rejected" }) => api.setProposal(change.id, change.status),
+    onSuccess: (data) => client.setQueryData(["day", date], data),
+  });
+
+  function accept(proposal: ProposalDTO) {
+    const item = draftOfProposal(date, proposal, day.data?.notes ?? []);
+    // Not complete as suggested (say, how you were with someone was never answered): finish it on the card.
+    if (whatIsMissing(item)) startDraft(item);
+    else acceptProposal.mutate(item);
   }
 
   const setStatus = useMutation({
@@ -127,6 +163,17 @@ function Day({ date, userId }: { date: string; userId: string }) {
     router.replace({ pathname: "/day/[date]", params: { date: to } });
   }
 
+  // Catching up: one tap marks a day with nothing to it and moves on to the next open one.
+  const skipOn = useMutation({
+    mutationFn: (_to: string) => api.setDay(date, "skipped", day.data?.asOf),
+    onSuccess: (data, to) => {
+      client.setQueryData(["day", date], data);
+      void client.invalidateQueries({ queryKey: ["days"] });
+      // Something arrived for this day in the meantime: stay and look at it.
+      if (data.status === "skipped") go(to);
+    },
+  });
+
   function toggleNote(note: DayNoteDTO) {
     if (!draft) return;
     const inside = draft.notes.some((other) => other.id === note.id);
@@ -139,7 +186,19 @@ function Day({ date, userId }: { date: string; userId: string }) {
   const draftInList = draft !== null && (data?.entries.some((entry) => entry.id === draft.id) ?? false);
   const waiting = data?.notes.filter((note) => note.status === "inbox").length ?? 0;
   const finished = data?.status === "reviewed" || data?.status === "skipped";
-  const isToday = date === today();
+  const now = today();
+  const isToday = date === now;
+  // Today and yesterday get the full session. Anything older is a catch-up: fewer questions, and on to the next.
+  const catchingUp = date < addDays(now, -1);
+  const session = data?.session ?? null;
+  // A suggestion being changed is on the card you write on, so it is not also shown as a suggestion.
+  const suggested = (session?.proposals ?? []).filter((proposal) => proposal.status === "open" && proposal.id !== draft?.id);
+  const turnedDown = (session?.proposals ?? []).filter((proposal) => proposal.status === "rejected");
+  // Counted the way the start page counts them: the days before today.
+  const earlierOpen = (waitingDays.data?.days ?? []).filter((other) => other < now).length;
+  const nextOpen = (waitingDays.data?.days ?? []).filter((other) => other !== date);
+  // The newest open day before this one, so a catch-up walks back in time; failing that, any other.
+  const next = nextOpen.find((other) => other < date) ?? nextOpen[0] ?? null;
 
   const notes = (
     <View style={styles.column}>
@@ -180,18 +239,31 @@ function Day({ date, userId }: { date: string; userId: string }) {
     <View style={styles.finish}>
       {setStatus.error ? <Text style={styles.problem}>{setStatus.error.message}</Text> : null}
       {finished ? (
-        <View style={styles.finishedRow}>
-          <Text style={styles.muted}>
-            {data.status === "reviewed" ? "You reviewed this day." : "Marked as a day with nothing notable."}
-          </Text>
-          <TextLink label="Open it again" onPress={() => setStatus.mutate("open")} disabled={setStatus.isPending} />
-        </View>
+        <>
+          <View style={styles.finishedRow}>
+            <Text style={styles.muted}>
+              {data.status === "reviewed" ? "You reviewed this day." : "Marked as a day with nothing notable."}
+            </Text>
+            <TextLink label="Open it again" onPress={() => setStatus.mutate("open")} disabled={setStatus.isPending} />
+          </View>
+          {next ? (
+            <BigButton label={`Next open day: ${formatDay(next, "short")}`} onPress={() => go(next)} quiet />
+          ) : waitingDays.data && waitingDays.data.since ? (
+            <Text style={styles.muted}>You are all caught up.</Text>
+          ) : null}
+        </>
       ) : (
         <>
           {waiting > 0 ? (
             <Text style={styles.muted}>
               {plural(waiting, "note is", "notes are")} not used yet. You can still finish: {waiting === 1 ? "it stays" : "they stay"} in
               your inbox.
+            </Text>
+          ) : null}
+          {suggested.length > 0 ? (
+            <Text style={styles.muted}>
+              {plural(suggested.length, "suggestion is", "suggestions are")} not accepted. Finishing leaves {suggested.length === 1 ? "it" : "them"} out
+              of your log.
             </Text>
           ) : null}
           <BigButton label="Done with this day" onPress={() => setStatus.mutate("reviewed")} busy={setStatus.isPending} />
@@ -213,6 +285,50 @@ function Day({ date, userId }: { date: string; userId: string }) {
     ),
   );
   if (draft && !draftInList) cards.push(<View key="card">{editor}</View>);
+
+  const assisted = data ? (
+    <>
+      <Narration
+        date={date}
+        userId={userId}
+        day={data}
+        compact={catchingUp}
+        busy={draft !== null || acceptProposal.isPending}
+        // A recording belongs to the day it is made on, so talking is offered for today, on the phone.
+        onTalk={Platform.OS !== "web" && isToday ? () => router.push({ pathname: "/capture", params: { kind: "voice" } }) : undefined}
+      />
+      {session?.status === "done" ? <Questions date={date} session={session} /> : null}
+      {suggested.length > 0 || turnedDown.length > 0 ? (
+        <View style={styles.column}>
+          <Text style={styles.heading}>Suggestions</Text>
+          {changeProposal.error ? <Text style={styles.problem}>{changeProposal.error.message}</Text> : null}
+          {suggested.map((proposal) => (
+            <ProposalCard
+              key={proposal.id}
+              proposal={proposal}
+              problem={notAccepted?.id === proposal.id ? notAccepted.message : null}
+              busy={(acceptProposal.isPending && acceptProposal.variables?.id === proposal.id) || changeProposal.isPending}
+              canAccept={draft === null && !acceptProposal.isPending}
+              onAccept={() => accept(proposal)}
+              onEdit={() => startDraft(draftOfProposal(date, proposal, data.notes))}
+              onReject={() => changeProposal.mutate({ id: proposal.id, status: "rejected" })}
+            />
+          ))}
+          {turnedDown.map((proposal) => (
+            <View key={proposal.id} style={styles.finishedRow}>
+              <Text style={styles.smallMuted}>Turned down: {proposal.title ?? "a suggestion"}</Text>
+              <TextLink
+                label="Put back"
+                onPress={() => changeProposal.mutate({ id: proposal.id, status: "open" })}
+                disabled={changeProposal.isPending}
+                accessibilityLabel={`Put back the suggestion ${proposal.title ?? ""}`}
+              />
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </>
+  ) : null;
 
   const entries = (
     <View style={styles.column}>
@@ -270,15 +386,34 @@ function Day({ date, userId }: { date: string; userId: string }) {
           </View>
         ) : null}
 
+        {data && catchingUp && next && !finished && !draft && data.entries.length === 0 ? (
+          <View style={styles.banner}>
+            <Text style={styles.bannerText}>
+              Catching up: {plural(earlierOpen, "earlier day is", "earlier days are")} open. Tell this one briefly below, or move on.
+            </Text>
+            {skipOn.error ? <Text style={styles.problem}>{skipOn.error.message}</Text> : null}
+            <TextLink
+              label="Nothing notable, next day ›"
+              onPress={() => skipOn.mutate(next)}
+              disabled={skipOn.isPending || setStatus.isPending}
+              accessibilityLabel={`Nothing notable happened on this day. Go to ${formatDay(next)}`}
+            />
+          </View>
+        ) : null}
+
         {data ? (
           wide ? (
             <View style={styles.columns}>
               <View style={styles.notesSide}>{notes}</View>
-              <View style={styles.entriesSide}>{entries}</View>
+              <View style={styles.entriesSide}>
+                {assisted}
+                {entries}
+              </View>
             </View>
           ) : (
             <>
               {notes}
+              {assisted}
               {entries}
             </>
           )
@@ -363,7 +498,7 @@ function makeStyles(theme: Theme) {
     spinner: { marginVertical: space.xl },
     columns: { flexDirection: "row", alignItems: "flex-start", gap: space.xl },
     notesSide: { flex: 2 },
-    entriesSide: { flex: 3 },
+    entriesSide: { flex: 3, gap: space.lg },
     column: { gap: space.sm },
     heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
     muted: { color: theme.muted, fontSize: 15, lineHeight: 21, flexShrink: 1 },

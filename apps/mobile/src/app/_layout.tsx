@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useColorScheme } from "react-native";
 import { useSyncTriggers } from "@/capture/hooks";
 import { authClient } from "@/lib/auth";
+import { refreshEvening, useEveningTaps } from "@/notify/evening";
 import { restoreQuickAdd, useQuickAddTaps } from "@/notify/quickAdd";
 import { useTheme } from "@/lib/theme";
 
@@ -33,10 +34,16 @@ export default function RootLayout() {
 
   useSyncTriggers(loggedIn);
   useQuickAddTaps();
+  useEveningTaps();
 
   useEffect(() => {
     void restoreQuickAdd();
   }, []);
+
+  // The evening reminder says how many days are open, so it is worked out again whenever the app opens.
+  useEffect(() => {
+    if (loggedIn) void refreshEvening();
+  }, [loggedIn]);
 
   // Records belong to whoever is logged in, so drop them when that changes.
   useEffect(() => {

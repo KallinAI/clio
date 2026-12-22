@@ -1,5 +1,13 @@
-import { type DayChange, type DayDTO, type DaySummaryDTO, type DayStatus, formatPartialDate } from "@clio/schema";
+import {
+  type DayChange,
+  type DayDTO,
+  type DaySummaryDTO,
+  type DayStatus,
+  formatPartialDate,
+  type OpenDaysDTO,
+} from "@clio/schema";
 import { and, asc, eq, exists, gt, inArray, ne, or, sql } from "drizzle-orm";
+import { readSession } from "./assist/sessions.ts";
 import type { Db, DbOrTx } from "./db/client.ts";
 import { days, entries, entrySources, media, notes } from "./db/schema.ts";
 import { mediaForNotes, toNoteDTO } from "./notes.ts";
@@ -41,8 +49,12 @@ async function lateNoteIds(db: DbOrTx, ownerId: string, date: string): Promise<S
   return new Set(rows.map((r) => r.id));
 }
 
-/** One day: its quick notes in the order they were captured, and the entries dated to it. */
-export async function getDay(db: Db, ownerId: string, date: string): Promise<DayDTO> {
+/**
+ * One day: its quick notes in the order they were captured, the entries dated
+ * to it, what you wrote about it, and what the assistant last suggested.
+ * `assistant` says whether this server has a model set up at all.
+ */
+export async function getDay(db: Db, ownerId: string, date: string, assistant = false): Promise<DayDTO> {
   // Read the clock before the notes: whatever arrives after this moment is not on the page.
   const clock = await db.execute<{ as_of: string }>(
     sql`select to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as as_of`,
@@ -105,6 +117,9 @@ export async function getDay(db: Db, ownerId: string, date: string): Promise<Day
       };
     }),
     entries: await hydrateEntries(db, ownerId, entryRows),
+    journal: row?.journal ?? null,
+    assistant,
+    session: await readSession(db, ownerId, date),
   };
 }
 
@@ -139,7 +154,46 @@ export async function setDayStatus(db: Db, ownerId: string, date: string, change
   });
 }
 
-/** Days that have anything to them: notes, entries, or a decision. Newest first. */
+/**
+ * The days that still need looking at: every date from the first day the log
+ * was used until today that is open, or was reopened by something arriving
+ * late. Newest first. `today` is the date where the person is, which the
+ * server cannot know by itself; it is not believed past tomorrow.
+ *
+ * The log's first day is when it was first used: the first quick note, the
+ * first day looked at, or the first entry written in the app. Entries brought
+ * in from elsewhere do not count, or a backfill reaching back years would make
+ * every day since then a missed one.
+ */
+export async function openDays(db: Db, ownerId: string, today: string): Promise<OpenDaysDTO> {
+  const result = await db.execute<{ since: string | null; days: string[] | null }>(sql`
+    with bounds as (
+      select
+        least(
+          (select min(day) from notes where owner_id = ${ownerId}),
+          (select min(created_at)::date from days where owner_id = ${ownerId}),
+          (select min(created_at)::date from entries where owner_id = ${ownerId} and source in ('manual', 'session'))
+        ) as since,
+        least(${today}::date, (now() at time zone 'utc')::date + 1) as until
+    )
+    select
+      to_char(bounds.since, 'YYYY-MM-DD') as "since",
+      (
+        select json_agg(to_char(d, 'YYYY-MM-DD') order by d desc)
+        from generate_series(greatest(bounds.since, bounds.until - 365), bounds.until, interval '1 day') as d
+        where not exists (
+          select 1 from days
+          where days.owner_id = ${ownerId} and days.day = d::date and days.status in ('reviewed', 'skipped')
+        )
+      ) as "days"
+    from bounds
+  `);
+  const row = result.rows[0];
+  const list = row?.since ? (row.days ?? []) : [];
+  return { since: row?.since ?? null, days: list, count: list.length };
+}
+
+/** Days that have anything to them: notes, entries, a narration, or a decision. Newest first. */
 export async function listDays(db: Db, ownerId: string, filter: { limit?: number } = {}): Promise<DaySummaryDTO[]> {
   const limit = Math.min(filter.limit ?? 30, 366);
   const result = await db.execute<DaySummaryDTO & Record<string, unknown>>(sql`
@@ -148,7 +202,7 @@ export async function listDays(db: Db, ownerId: string, filter: { limit?: number
       union
       select day from entries where owner_id = ${ownerId} and date_precision = 'day'
       union
-      select day from days where owner_id = ${ownerId} and status <> 'open'
+      select day from days where owner_id = ${ownerId} and (status <> 'open' or journal is not null)
     )
     select
       to_char(seen.day, 'YYYY-MM-DD') as "date",
@@ -158,7 +212,8 @@ export async function listDays(db: Db, ownerId: string, filter: { limit?: number
       (select count(*) from notes n
         where n.owner_id = ${ownerId} and n.day = seen.day and n.status = 'inbox')::int as "waiting",
       (select count(*) from entries e
-        where e.owner_id = ${ownerId} and e.day = seen.day and e.date_precision = 'day' and e.status = 'confirmed')::int as "entries"
+        where e.owner_id = ${ownerId} and e.day = seen.day and e.date_precision = 'day' and e.status = 'confirmed')::int as "entries",
+      (d.journal is not null) as "told"
     from seen
     left join days d on d.owner_id = ${ownerId} and d.day = seen.day
     order by seen.day desc
@@ -170,5 +225,6 @@ export async function listDays(db: Db, ownerId: string, filter: { limit?: number
     notes: row.notes,
     waiting: row.waiting,
     entries: row.entries,
+    told: row.told,
   }));
 }

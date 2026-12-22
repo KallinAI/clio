@@ -11,18 +11,20 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Status
 
-Early. The first two of nine planned phases are built, the foundations and quick capture, and the first step of the third: going through a day by hand.
+Early. The first two of nine planned phases are built, the foundations and quick capture, and two of the three steps of the third: going through a day by hand, and having an assistant suggest the entries. The assistant has so far only been tried with a stand-in for the model.
 
 | Works today | Planned |
 |---|---|
-| Login by emailed code, with accounts made ahead of time and sign-up off | The assisted nightly session: you talk, it drafts and asks |
+| Login by emailed code, with accounts made ahead of time and sign-up off | Photos and calendar as suggestions for the day |
 | Quick capture on Android: typed note, photo, voice note | Timeline, people, places and search |
 | A home screen widget, a quick-add notification, and sharing into the app from other apps | Lists: favorites, things to read and watch, restaurants to try |
-| Voice notes turned into text on your own machine | Photos and calendar as suggestions for the day |
-| An inbox of your notes in the browser and on the phone | Importing old records, sharing pages with other people |
-| A page per day: its notes next to the entries you make from them, with who, where and what | Suggestions that fill those entries in for you |
+| Voice notes turned into text on your own machine | Importing old records, sharing pages with other people |
+| An inbox of your notes in the browser and on the phone | An iPhone app |
+| A page per day: its notes next to the entries you make from them, with who, where and what | |
+| Telling the day in your own words and getting entries suggested, with a few questions where something is unclear. Nothing joins the log until you accept it | |
+| A count of the days you have not looked at yet, a quick way through them, and an evening reminder on the phone | |
 | A page per person and place, with when you last saw them or were there | |
-| Nightly backups with a restore test | An iPhone app |
+| Nightly backups with a restore test | |
 
 [PLAN.md](PLAN.md) is the full plan: scope, vocabulary, data model and what each phase must prove before it counts as done.
 
@@ -46,6 +48,8 @@ Quick capture is built so that a note you saved is a note you keep:
 | `scripts` | Deploy, Android build and install, a throwaway server for emulator tests |
 | `fixtures` | A small sample in the import file format |
 
+The assistant is optional and off until you give the server a model: an Anthropic API key for Claude, or the address of any service with an OpenAI-style API, such as a local model server. It gets one request per run with what you told about the day, that day's notes, and the names of your people and places. Its reply is checked against the record definitions and shown as suggestions. A name is matched to your log by fixed rules, not by the model: one clear match is proposed, several make a question, and none makes a new person or place only when you accept.
+
 Voice notes are transcribed by Whisper large-v3 running in a [speaches](https://github.com/speaches-ai/speaches) container next to the server. Nothing leaves the machine. There is no separate job queue: a stored recording that has no words yet is the work list.
 
 ## Run it on your computer
@@ -63,7 +67,7 @@ pnpm --filter @clio/server fixture:load fixtures/sample.jsonl --email you@exampl
 pnpm --filter @clio/mobile web        # browser app on http://localhost:8081
 ```
 
-Until `SMTP_URL` is set, login codes are printed to the server's log instead of emailed. Without `TRANSCRIBE_URL`, recordings are kept and wait for a speech service.
+Until `SMTP_URL` is set, login codes are printed to the server's log instead of emailed. Without `TRANSCRIBE_URL`, recordings are kept and wait for a speech service. Without `ANTHROPIC_API_KEY` or `MODEL_URL`, days are written by hand.
 
 ```bash
 pnpm typecheck
@@ -78,6 +82,7 @@ pnpm test                            # the server tests need the local Postgres 
 2. From your computer, `scripts/deploy.sh` copies the code over SSH and restarts the stack. It uses the SSH host `media-server` unless `CLIO_HOST` says otherwise.
 3. Make your account: `docker compose exec app node dist/cli/create-user.js you@example.com "Your name"`.
 4. `scripts/android-install.sh` builds the Android app and installs it on a connected phone.
+5. For suggestions, store a model key and restart: `python3 set-secret.py ANTHROPIC_API_KEY < file-with-the-key`, then `docker compose up -d app`. The key is read from the file, so it never shows in a command line.
 
 The server publishes no port to the internet by itself. Put it behind something that gives it HTTPS: a tailnet (Tailscale Serve), a reverse proxy, or both. `deploy/compose.proxy.yaml` joins the server to a reverse proxy's Docker network.
 

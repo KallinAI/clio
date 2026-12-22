@@ -1,5 +1,6 @@
 import * as BackgroundTask from "expo-background-task";
 import * as TaskManager from "expo-task-manager";
+import { refreshEvening } from "@/notify/evening";
 import { restoreQuickAdd } from "@/notify/quickAdd";
 import { queue } from "./queue";
 
@@ -11,6 +12,8 @@ TaskManager.defineTask(TASK, async () => {
     // A convenient moment to put the quick-add notification back after a restart of the phone.
     await restoreQuickAdd();
     const outcome = await queue.sync();
+    // And to bring the evening reminder's count of open days up to date.
+    await refreshEvening();
     return outcome.stoppedBecause ? BackgroundTask.BackgroundTaskResult.Failed : BackgroundTask.BackgroundTaskResult.Success;
   } catch {
     return BackgroundTask.BackgroundTaskResult.Failed;

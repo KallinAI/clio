@@ -9,6 +9,8 @@ export function BigButton(props: {
   disabled?: boolean;
   busy?: boolean;
   quiet?: boolean;
+  /** What a screen reader says, when the label alone does not tell it from its neighbours. */
+  accessibilityLabel?: string;
 }) {
   const theme = useTheme();
   const inactive = props.disabled || props.busy;
@@ -17,7 +19,8 @@ export function BigButton(props: {
       onPress={props.onPress}
       disabled={inactive}
       accessibilityRole="button"
-      accessibilityLabel={props.label}
+      accessibilityLabel={props.accessibilityLabel ?? props.label}
+      accessibilityState={{ disabled: Boolean(inactive), busy: Boolean(props.busy) }}
       style={({ pressed }) => ({
         backgroundColor: props.quiet ? "transparent" : theme.accent,
         borderRadius: 14,

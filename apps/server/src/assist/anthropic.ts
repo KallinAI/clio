@@ -1,0 +1,99 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { extraction } from "@clio/schema";
+import { type Assistant, AssistantProblem } from "./provider.ts";
+
+/** A day is short. A reply that takes longer than this is not coming. */
+const ANSWER_WITHIN_MS = 150_000;
+
+/** Claude, through Anthropic's own SDK. */
+export function anthropicAssistant(options: { apiKey: string; model: string; baseURL?: string }): Assistant {
+  const client = new Anthropic({
+    apiKey: options.apiKey,
+    timeout: ANSWER_WITHIN_MS,
+    maxRetries: 1,
+    // Only the tests point this anywhere but Anthropic.
+    ...(options.baseURL ? { baseURL: options.baseURL } : {}),
+  });
+  // The reply is held to the shape of the shared record definitions by the API itself.
+  const format = zodOutputFormat(extraction);
+
+  return {
+    provider: "anthropic",
+    model: options.model,
+    async extract(request) {
+      let response: Anthropic.Beta.BetaMessage;
+      try {
+        response = await client.beta.messages.create({
+          model: options.model,
+          max_tokens: 16_000,
+          // If the model declines a day for policy reasons, Anthropic retries it on the stand-in
+          // model it names for that case, so one odd sentence does not cost the whole evening.
+          betas: ["server-side-fallback-2026-07-01"],
+          fallbacks: "default",
+          system: [
+            { type: "text", text: request.instructions },
+            // Everything up to here is the same from one run to the next, so a second run
+            // the same evening ("Update suggestions") reads it from the cache.
+            { type: "text", text: request.known, cache_control: { type: "ephemeral" } },
+          ],
+          messages: [{ role: "user", content: request.day }],
+          output_config: { effort: "medium", format },
+        });
+      } catch (error) {
+        throw problemFrom(error);
+      }
+
+      if (response.stop_reason === "refusal") {
+        throw new AssistantProblem("The assistant would not read this day. You can still write the entries by hand.", {
+          detail: `refusal: ${response.stop_details?.category ?? "no category"}`,
+        });
+      }
+      if (response.stop_reason === "max_tokens" || response.stop_reason === "model_context_window_exceeded") {
+        throw new AssistantProblem("There was too much in this day for the assistant to answer in one go. Try with a shorter text.", {
+          detail: `stopped: ${response.stop_reason}`,
+        });
+      }
+      const text = response.content.find((block) => block.type === "text")?.text;
+      if (!text) {
+        throw new AssistantProblem("The assistant sent back nothing. Please try again.", {
+          detail: `no text in the reply (stop_reason ${response.stop_reason})`,
+          invalid: true,
+        });
+      }
+      let value: unknown;
+      try {
+        value = JSON.parse(text);
+      } catch {
+        throw new AssistantProblem("The assistant's answer could not be read. Please try again.", {
+          detail: "the reply was not JSON",
+          invalid: true,
+        });
+      }
+      return { value, model: response.model, usage: { ...response.usage } };
+    },
+  };
+}
+
+function problemFrom(error: unknown): AssistantProblem {
+  if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
+    return new AssistantProblem("The assistant's key was turned down. It needs to be set again on the server.", {
+      detail: error.message,
+    });
+  }
+  if (error instanceof Anthropic.RateLimitError) {
+    return new AssistantProblem("The assistant is busy right now. Try again in a minute.", { detail: error.message });
+  }
+  if (error instanceof Anthropic.BadRequestError || error instanceof Anthropic.NotFoundError) {
+    return new AssistantProblem("The assistant could not take this request. The server log says why.", { detail: error.message });
+  }
+  if (error instanceof Anthropic.APIConnectionError) {
+    return new AssistantProblem("The server could not reach the assistant. Try again in a moment.", { detail: error.message });
+  }
+  if (error instanceof Anthropic.APIError) {
+    return new AssistantProblem("The assistant had a problem on its side. Try again in a moment.", { detail: error.message });
+  }
+  return new AssistantProblem("Something went wrong while asking the assistant. Please try again.", {
+    detail: error instanceof Error ? error.message : String(error),
+  });
+}

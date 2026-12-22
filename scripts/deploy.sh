@@ -20,7 +20,7 @@ rsync -az --delete \
   --exclude='*' \
   ./ "$HOST:$DIR/src/"
 
-rsync -az deploy/compose.yaml deploy/compose.proxy.yaml deploy/backup.sh deploy/restore-test.sh deploy/server-init.sh deploy/speech-model.mjs deploy/set-mail.py deploy/set-setting.py "$HOST:$DIR/"
+rsync -az deploy/compose.yaml deploy/compose.proxy.yaml deploy/backup.sh deploy/restore-test.sh deploy/server-init.sh deploy/speech-model.mjs deploy/set-mail.py deploy/set-setting.py deploy/set-secret.py "$HOST:$DIR/"
 
 # The speech service keeps its model here. Made by us so it is not created as root.
 ssh "$HOST" "cd ~/$DIR && mkdir -p \"\$(grep -E '^DATA_DIR=' .env | tail -1 | cut -d= -f2-)/models\""

@@ -3,6 +3,7 @@ import { ENTRY_STATUSES, type EntryDTO, type ThingDTO, type ThingSummary } from 
 import { type DatePrecision, partialDate } from "./dates.ts";
 import { linkDetail, linkDetailProblems, linkRole } from "./links.ts";
 import type { NoteDTO } from "./notes.ts";
+import type { SessionDTO } from "./sessions.ts";
 import { thingDataByKind, thingKind } from "./things.ts";
 
 /**
@@ -117,6 +118,12 @@ export interface DayDTO {
   notes: DayNoteDTO[];
   /** Entries dated to exactly this day, confirmed or not. */
   entries: EntryDTO[];
+  /** What you wrote or said about the day, exactly as you left it. */
+  journal: string | null;
+  /** Whether this server has a model set up to suggest entries. Without one the day is written by hand. */
+  assistant: boolean;
+  /** The latest run of the assistant on this day, if there was one. */
+  session: SessionDTO | null;
 }
 
 /** One line in the list of days. */
@@ -129,6 +136,8 @@ export interface DaySummaryDTO {
   waiting: number;
   /** Confirmed entries dated to this day. */
   entries: number;
+  /** Something has been written or said about the day as a whole. */
+  told: boolean;
 }
 
 /** A person, place, dish or work, with its history. */

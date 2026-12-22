@@ -7,12 +7,22 @@ import { queue } from "@/capture/queue";
 import { Days } from "@/components/Days";
 import { EntryCard } from "@/components/EntryCard";
 import { Inbox } from "@/components/Inbox";
+import { Chip } from "@/components/ui";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { CAPTURE_KINDS, captureLabel } from "@/lib/capture";
 import { clearDrafts } from "@/lib/drafts";
 import { KIND_HEADINGS } from "@/lib/format";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import {
+  EVENING_HOURS,
+  eveningAvailable,
+  eveningSetting,
+  hourLabel,
+  pauseEvening,
+  turnEveningOff,
+  turnEveningOn,
+} from "@/notify/evening";
 import { isQuickAddOn, quickAddAvailable, turnQuickAddOff, turnQuickAddOn } from "@/notify/quickAdd";
 
 const KIND_ORDER: ThingDTO["kind"][] = ["person", "place", "dish", "work"];
@@ -50,6 +60,7 @@ export default function HomeScreen() {
         <Pressable
           onPress={() => {
             clearDrafts();
+            void pauseEvening();
             void authClient.signOut();
           }}
           hitSlop={8}
@@ -119,8 +130,77 @@ export default function HomeScreen() {
           })
         : null}
 
+      {eveningAvailable ? <EveningSetting theme={theme} /> : null}
       {quickAddAvailable ? <QuickAddSetting theme={theme} /> : null}
     </ScrollView>
+  );
+}
+
+/** Turns the evening reminder on or off, and picks its hour. */
+function EveningSetting({ theme }: { theme: Theme }) {
+  const styles = makeStyles(theme);
+  const [setting, setSetting] = useState<{ on: boolean; hour: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    void eveningSetting().then(setSetting);
+  }, []);
+
+  async function change(on: boolean, hour: number) {
+    setBusy(true);
+    setProblem(null);
+    try {
+      if (on) {
+        const result = await turnEveningOn(hour);
+        if (result.ok) setSetting({ on: true, hour });
+        else setProblem(result.reason);
+      } else {
+        await turnEveningOff();
+        setSetting({ on: false, hour });
+      }
+    } catch {
+      setProblem("That did not work. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Section title="Evening reminder" theme={theme}>
+      <View style={styles.card}>
+        <View style={styles.row}>
+          <Text style={[styles.body, styles.grow]}>
+            Remind me in the evening to look back on the day, and say how many earlier days are still open.
+          </Text>
+          <Pressable
+            onPress={() => setting && void change(!setting.on, setting.hour)}
+            disabled={busy || setting === null}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={setting?.on ? "Turn off the evening reminder" : "Turn on the evening reminder"}
+          >
+            <Text style={styles.link}>{setting?.on ? "Turn off" : "Turn on"}</Text>
+          </Pressable>
+        </View>
+        {setting?.on ? (
+          <View style={styles.hours}>
+            {EVENING_HOURS.map((hour) => (
+              <Chip
+                key={hour}
+                label={hourLabel(hour)}
+                selected={setting.hour === hour}
+                onPress={() => {
+                  if (!busy && setting.hour !== hour) void change(true, hour);
+                }}
+                accessibilityLabel={`Remind me at ${hourLabel(hour)}`}
+              />
+            ))}
+          </View>
+        ) : null}
+        {problem ? <Text style={styles.problem}>{problem}</Text> : null}
+      </View>
+    </Section>
   );
 }
 
@@ -214,6 +294,7 @@ function makeStyles(theme: Theme) {
       gap: space.xs,
     },
     body: { color: theme.text, fontSize: 15, lineHeight: 22 },
+    hours: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.sm },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
     thingRow: { flexDirection: "row", justifyContent: "space-between", gap: space.md, paddingVertical: space.sm },
     thingRowDivided: {

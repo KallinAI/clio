@@ -9,7 +9,7 @@ import {
 import { and, eq, inArray } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { entries, entryLinks, entrySources, media, notes, taggings, things } from "./db/schema.ts";
+import { entries, entryLinks, entrySources, media, notes, proposals, taggings, things } from "./db/schema.ts";
 import { tagTarget } from "./import/load.ts";
 import { hydrateEntries } from "./queries.ts";
 import { type NamedThing, sameNameThings } from "./things.ts";
@@ -203,6 +203,15 @@ export async function saveEntry(
     ];
     if (sources.length > 0) await tx.insert(entrySources).values(sources);
     await refreshNoteStatuses(tx, ownerId, [...new Set([...before, ...noteIds])]);
+
+    // An entry saved under a suggestion's id is that suggestion, accepted. It stays accepted
+    // even if the entry is deleted later, so a deleted entry is not suggested all over again.
+    const accepted = await tx
+      .update(proposals)
+      .set({ status: "accepted" })
+      .where(and(eq(proposals.id, entryId), eq(proposals.ownerId, ownerId)))
+      .returning({ id: proposals.id });
+    if (accepted[0] && created) await tx.update(entries).set({ source: "session" }).where(eq(entries.id, entryId));
 
     const [entry] = await hydrateEntries(tx, ownerId, [row]);
     if (!entry) throw new Error("entry saved but could not be read back");

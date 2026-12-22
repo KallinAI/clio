@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pg from "pg";
 import { createApp } from "../src/app.ts";
+import type { Assistant } from "../src/assist/provider.ts";
+import { createSessionRunner } from "../src/assist/sessions.ts";
 import { createAuth } from "../src/auth.ts";
 import { createDb, runMigrations } from "../src/db/client.ts";
 import { loadEnv } from "../src/env.ts";
@@ -12,8 +14,11 @@ import { MemoryMailer } from "../src/mail.ts";
 const ADMIN_URL = process.env.TEST_DATABASE_ADMIN_URL ?? "postgres://lml:lml@127.0.0.1:54329/postgres";
 export const BASE_URL = "https://clio.test";
 
-/** A throwaway database with the real migrations applied, plus the app wired to it. */
-export async function createTestContext(settings: Record<string, string> = {}) {
+/**
+ * A throwaway database with the real migrations applied, plus the app wired to it.
+ * With `assistant`, days can be run through that stand-in model; without, the assistant is off.
+ */
+export async function createTestContext(settings: Record<string, string> = {}, options: { assistant?: Assistant } = {}) {
   const name = `lml_test_${randomBytes(6).toString("hex")}`;
   const admin = new pg.Client({ connectionString: ADMIN_URL });
   await admin.connect();
@@ -35,7 +40,8 @@ export async function createTestContext(settings: Record<string, string> = {}) {
   await runMigrations(db);
   const mailer = new MemoryMailer();
   const auth = createAuth({ db, env, mailer });
-  const app = createApp({ db, auth, env });
+  const sessions = createSessionRunner({ db, assistant: options.assistant ?? null });
+  const app = createApp({ db, auth, env, sessions });
 
   const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
     app.request(path, {
@@ -62,6 +68,7 @@ export async function createTestContext(settings: Record<string, string> = {}) {
   };
 
   const cleanup = async () => {
+    await sessions.idle();
     await pool.end();
     await rm(uploadsDir, { recursive: true, force: true });
     const c = new pg.Client({ connectionString: ADMIN_URL });
@@ -70,7 +77,7 @@ export async function createTestContext(settings: Record<string, string> = {}) {
     await c.end();
   };
 
-  return { env, db, pool, mailer, auth, app, post, get, login, cleanup };
+  return { env, db, pool, mailer, auth, app, sessions, post, get, login, cleanup };
 }
 
 export type TestContext = Awaited<ReturnType<typeof createTestContext>>;

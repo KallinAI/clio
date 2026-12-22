@@ -5,6 +5,7 @@ import {
   type LinkDetail,
   type LinkRole,
   type NoteDTO,
+  type ProposalDTO,
   ROLE_TARGET_KINDS,
   type SameNameProblem,
   type ThingDTO,
@@ -93,8 +94,26 @@ export function draftOf(entry: EntryDTO): Draft {
   };
 }
 
+/**
+ * A suggestion, laid out as an entry being written. It keeps the suggestion's
+ * id, so saving it is what accepts the suggestion.
+ */
+export function draftOfProposal(date: string, proposal: ProposalDTO, dayNotes: NoteDTO[]): Draft {
+  return {
+    id: proposal.id,
+    existing: false,
+    date,
+    title: proposal.title ?? "",
+    body: proposal.body ?? "",
+    tags: proposal.tags.join(", "),
+    links: proposal.links.map((link) => ({ key: Crypto.randomUUID(), role: link.role, detail: link.detail, thing: link.thing })),
+    notes: dayNotes.filter((note) => proposal.noteIds.includes(note.id)),
+    mediaIds: [],
+  };
+}
+
 /** What gets sent when the entry is saved. */
-function toSave(draft: Draft): EntrySave {
+export function toSave(draft: Draft): EntrySave {
   // A new dish belongs to the place this entry is at.
   const place = draft.links.find((link) => link.role === "at")?.thing;
   const fresh = new Map<string, DraftThing>();
@@ -123,7 +142,7 @@ function toSave(draft: Draft): EntrySave {
 }
 
 /** What is still missing, in plain words. Null when the entry can be saved. */
-function whatIsMissing(draft: Draft): string | null {
+export function whatIsMissing(draft: Draft): string | null {
   if (!isDay(draft.date.trim())) return "The date should look like 2026-12-21.";
   if (!draft.title.trim() && !draft.body.trim() && draft.links.length === 0) {
     return "Add a title, a few words, or someone or something it involved.";

@@ -1,0 +1,202 @@
+import { createHash } from "node:crypto";
+import {
+  type ExtractedEntry,
+  type ExtractedLink,
+  type LinkDetail,
+  type LinkRole,
+  type ProposalLinkDTO,
+  type ThingKind,
+  type WorkMedium,
+} from "@clio/schema";
+import { type NamedThing, sameNameThings } from "../things.ts";
+
+/**
+ * Matching the names a model wrote to the people, places, dishes and works in
+ * the log. Nothing here is ever merged on its own: one clear match is put on
+ * the suggestion for you to see, several produce a question, and none makes a
+ * new thing, which only joins the log when you accept the suggestion.
+ */
+
+/** A thing in the log, with a few words that tell it apart from another of the same name. */
+export interface KnownThing extends NamedThing {
+  hint: string | null;
+}
+
+const WORK_ROLES: readonly LinkRole[] = ["watched", "read", "listened", "played"];
+
+const LIKELY_MEDIUM: Partial<Record<LinkRole, WorkMedium>> = {
+  watched: "movie",
+  read: "book",
+  listened: "album",
+  played: "game",
+};
+
+const clean = (text: string) => text.replace(/\s+/g, " ").trim();
+const norm = (text: string) => clean(text).toLowerCase();
+
+/** The words of a name, so that "Sam" fits "Sam Rivera" and "Joe's" fits "Joe's Diner", but "Sam" does not fit "Samantha". */
+function words(name: string): string[] {
+  return name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/['’]s\b/g, "")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word !== "" && word !== "the");
+}
+
+const within = (inner: string[], outer: string[]) => inner.length > 0 && inner.every((word) => outer.includes(word));
+
+/**
+ * Things that might be meant by a name without going by exactly that name: a
+ * first name for a full one, a short name for a longer one, or the other way round.
+ */
+function nearNames(mine: readonly KnownThing[], want: { kind: ThingKind; name: string; placeId: string | null }): KnownThing[] {
+  const wanted = words(want.name);
+  return mine.filter(
+    (thing) =>
+      thing.kind === want.kind &&
+      (want.kind !== "dish" || thing.placeId === want.placeId) &&
+      [thing.name, ...thing.aliases].some((name) => {
+        const theirs = words(name);
+        return within(wanted, theirs) || within(theirs, wanted);
+      }),
+  );
+}
+
+export type Resolution =
+  | { type: "known"; thing: KnownThing }
+  /** Not in the log. `sameNameOk` is set when you said it is a different one from those of the same name. */
+  | { type: "new"; sameNameOk: boolean }
+  /** It could be any of these, so it has to be asked. */
+  | { type: "unsure"; candidates: KnownThing[] };
+
+/** The name a question about it is stored under. */
+export function nameKey(want: { kind: ThingKind; name: string; placeId: string | null }): string {
+  return `${want.kind}|${norm(want.name)}|${want.placeId ?? ""}`;
+}
+
+/** `decided` is what you answered when this name was asked about: a thing's id, or "new". */
+export function resolveName(
+  mine: readonly KnownThing[],
+  want: { kind: ThingKind; name: string; placeId: string | null },
+  decided: string | undefined,
+): Resolution {
+  if (decided === "new") return { type: "new", sameNameOk: true };
+  if (decided !== undefined) {
+    const picked = mine.find((thing) => thing.id === decided && thing.kind === want.kind);
+    if (picked) return { type: "known", thing: picked };
+  }
+  const exact = sameNameThings(mine, want);
+  if (exact.length === 1 && exact[0]) return { type: "known", thing: exact[0] };
+  if (exact.length > 1) return { type: "unsure", candidates: exact };
+  const near = nearNames(mine, want);
+  if (near.length === 1 && near[0]) return { type: "known", thing: near[0] };
+  if (near.length > 1) return { type: "unsure", candidates: near };
+  return { type: "new", sameNameOk: false };
+}
+
+/**
+ * The id a new thing will have. It is worked out from the run and the name, so
+ * it is the same every time the day is read and for every suggestion in the run
+ * that mentions it. Accepting two suggestions that name the same new person
+ * makes that person once.
+ */
+export function freshId(sessionId: string, key: string): string {
+  const hex = createHash("sha256").update(`${sessionId}\n${key}`).digest("hex");
+  const variant = ((Number.parseInt(hex.charAt(16), 16) & 0x3) | 0x8).toString(16);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+/** One link on a suggestion, with what is needed to ask about it. */
+export interface BuiltLink {
+  link: ProposalLinkDTO;
+  /** Its position in the entry as the model wrote it. */
+  position: number;
+  key: string;
+  /** Set when the name fits several things in the log and no answer has settled it. */
+  candidates: KnownThing[] | null;
+}
+
+function kindOf(link: ExtractedLink, name: string, mine: readonly KnownThing[]): ThingKind | null {
+  if (link.role === "at") return "place";
+  if (link.role === "with") return "person";
+  if (link.role === "ate" || link.role === "drank") return "dish";
+  if (WORK_ROLES.includes(link.role)) return "work";
+  if (link.kind) return link.kind;
+  // A mention with no kind given: only usable when exactly one thing in the log goes by that name.
+  const named = mine.filter((thing) => [thing.name, ...thing.aliases].some((other) => norm(other) === norm(name)));
+  return named.length === 1 && named[0] ? named[0].kind : null;
+}
+
+function detailOf(link: ExtractedLink, extra: Partial<LinkDetail> | undefined): LinkDetail {
+  const detail: LinkDetail = {};
+  if (link.role === "with" && link.medium) detail.medium = link.medium;
+  if (link.role !== "with" && link.role !== "mentioned" && link.reaction) detail.reaction = link.reaction;
+  if (WORK_ROLES.includes(link.role)) {
+    if (link.progress) detail.progress = link.progress;
+    if (link.season !== null && Number.isInteger(link.season) && link.season > 0) detail.season = link.season;
+    const episodes = link.episodes ? clean(link.episodes) : "";
+    if (episodes) detail.episodes = episodes.slice(0, 60);
+  }
+  return { ...detail, ...extra };
+}
+
+/**
+ * Turns the links of one proposed entry into links to things: ones in the log
+ * where the name settles it, new ones otherwise. `decided` holds the answers
+ * to "which one did you mean", and `extras` the answers that go on a link
+ * (how you were with someone, how something was), by the link's position.
+ */
+export function buildLinks(
+  sessionId: string,
+  entry: ExtractedEntry,
+  mine: readonly KnownThing[],
+  decided: Record<string, string>,
+  extras: ReadonlyMap<number, Partial<LinkDetail>> = new Map(),
+): BuiltLink[] {
+  const built: BuiltLink[] = [];
+  const taken = new Set<string>();
+
+  function add(link: ExtractedLink, position: number, placeId: string | null): BuiltLink | null {
+    const name = clean(link.name).slice(0, 200);
+    if (!name) return null;
+    const kind = kindOf(link, name, mine);
+    if (!kind) return null;
+    const want = { kind, name, placeId: kind === "dish" ? placeId : null };
+    const key = nameKey(want);
+    const resolution = resolveName(mine, want, decided[key]);
+    const thing: ProposalLinkDTO["thing"] =
+      resolution.type === "known"
+        ? { id: resolution.thing.id, kind, name: resolution.thing.name }
+        : {
+            id: freshId(sessionId, key),
+            kind,
+            name,
+            fresh: {
+              data: kind === "work" ? { medium: link.workMedium ?? LIKELY_MEDIUM[link.role] ?? "other" } : {},
+              allowSameName: resolution.type === "new" && resolution.sameNameOk,
+            },
+          };
+    const same = `${link.role}:${thing.id}`;
+    if (taken.has(same)) return null;
+    taken.add(same);
+    const result: BuiltLink = {
+      link: { role: link.role, detail: detailOf(link, extras.get(position)), thing },
+      position,
+      key,
+      candidates: resolution.type === "unsure" ? resolution.candidates : null,
+    };
+    built.push(result);
+    return result;
+  }
+
+  // The place first: a dish is its name together with its place, so the dishes need to know it.
+  const placeAt = entry.links.findIndex((link) => link.role === "at");
+  const placeLink = placeAt >= 0 ? entry.links[placeAt] : undefined;
+  const place = placeLink ? add(placeLink, placeAt, null) : null;
+  entry.links.forEach((link, position) => {
+    if (position !== placeAt) add(link, position, place?.link.thing.id ?? null);
+  });
+  return built.sort((a, b) => a.position - b.position);
+}

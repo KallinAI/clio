@@ -36,12 +36,28 @@ const envSchema = z.object({
   TRANSCRIBE_API_KEY: z.string().optional(),
   /** A sentence in the style the transcript should have. */
   TRANSCRIBE_PROMPT: z.string().default("A voice note for my journal, written with full punctuation and capital letters."),
+  /**
+   * Which kind of model service suggests entries from a day's narration: "anthropic" for Claude
+   * through Anthropic's own API, "openai" for any service with an OpenAI-style API (a local model
+   * server, Groq, OpenRouter). Left out, it follows from which of the settings below are filled in.
+   * With none of them, the assistant is off and days are written by hand.
+   */
+  MODEL_PROVIDER: z.enum(["anthropic", "openai"]).optional(),
+  ANTHROPIC_API_KEY: z.string().min(1).optional(),
+  /** The model to ask. For Claude this defaults to claude-opus-5-5; an OpenAI-style service needs one named. */
+  MODEL_NAME: z.string().min(1).optional(),
+  /** Base address of an OpenAI-style service, for example http://ollama:11434/v1. */
+  MODEL_URL: z.url().optional(),
+  MODEL_API_KEY: z.string().min(1).optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
 
 export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
-  const parsed = envSchema.safeParse(source);
+  // A setting left blank is a setting left out. The Compose file hands every setting over,
+  // filled in or not, and an empty address or key must not stop the server from starting.
+  const filled = Object.fromEntries(Object.entries(source).filter(([, value]) => value !== undefined && value.trim() !== ""));
+  const parsed = envSchema.safeParse(filled);
   if (!parsed.success) {
     const lines = parsed.error.issues.map((i) => `  ${i.path.join(".")}: ${i.message}`);
     throw new Error(`Invalid configuration:\n${lines.join("\n")}`);

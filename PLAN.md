@@ -144,7 +144,8 @@ A place's name and coordinates come from you: the name from your words, the coor
 | `entry_links` | Entry to thing | `role`, `detail` |
 | `entry_sources` | Which notes, media and signals an entry was built from | entry, source record |
 | `days` | One row per date | `status` (open, reviewed, skipped, reopened), raw journal text, one-line summary |
-| `sessions` | The questions and answers of each nightly session | messages, model used |
+| `day_sessions` | Each time the assistant read a day: what it was given, its reply, the questions and your answers | day, `status` (running, done, failed), model used, what you told, reply, questions, exchange with the model |
+| `proposals` | The entries a run suggested | run, position in the reply, `status` (open, accepted, rejected). What a suggestion says is worked out from the run's reply each time it is shown |
 | `notes` | Quick notes | `client_id`, captured time, timezone, location (optional), text, `status` (inbox, used, dismissed) |
 | `media` | Photos, video, audio | `client_id`, file path for uploads, Immich asset id when matched, checksum, taken time, location; for a recording, its transcript and where transcription stands |
 | `signals` | What connectors noticed | `connector`, `kind`, times, payload, `status` (new, used, dismissed) |
@@ -460,6 +461,22 @@ Built 2026-12-21. What was settled while building it:
 - Nightly notification with the count of open days.
 
 Then use it for a week before adding anything, and time a normal night.
+
+Built 2026-12-21, and checked with a stand-in for the model: no real model has read a day yet. What was settled while building it:
+
+- What you tell about a day is saved as you type and kept exactly as written, with or without an assistant. Words typed just before leaving are sent on the way out: leaving the day, putting the app away, closing the browser tab.
+- The assistant is off until the server is given a model: an Anthropic key, or the address and model name of a service with an OpenAI-style API. Until then the day page keeps what you tell and says entries are written by hand.
+- One request per run. The model gets what you told, the day's quick notes (typed ones and the words of recordings), what is already saved or turned down, the questions already asked with their answers, and the names of your people and places. It answers with entries and questions in one reply, checked against the shared record definitions. A reply that does not fit is asked for once more; a refusal or an outage is reported in plain words and not repeated.
+- A run takes longer than a request may, so it works in the background and the day shows "Reading your day…" until it is done. A run that has not finished in three minutes counts as failed and can be tried again.
+- A suggestion is not an entry and has no copy of one. Only its id and whether it is open, accepted or turned down are stored. Accepting it saves an entry under that id through the same save as an entry by hand, so step 1's rules hold unchanged: nothing new exists until saved, a name already in the log holds the save and asks, and a repeated save makes nothing twice.
+- Names. A name that is exactly one thing's name or other name is that thing. Failing that, a name whose words all appear in exactly one thing's name is that thing: "Sam" for Sam Rivera, "Joe's" for Joe's Diner, but not "Sam" for Samantha. Several fits make a question that holds the suggestion until answered, with "someone new" among the answers. No fit is a new thing, made when you accept. The same new name in two suggestions is one thing. The answer is remembered for later runs on that day.
+- Questions, in this order: which of several is meant, how you were with someone, what the model asks (three at most), how something new was, and one open prompt. Five a day, two when catching up, counted across runs, each skippable, and "That's enough" ends them for the day. Answers to the first, second and fourth kind go onto the suggestion at once. An answer in words waits for "Update suggestions", which has the model read the day again with everything settled so far.
+- Question forms built: pick one of the candidates, choice, reaction, free text. Comparison waits for ranking in phase 4.
+- An open day is any day from the log's first day to today that is not reviewed or skipped. The first day is the earliest quick note, or the first day the app was used to review or write an entry. Imported records do not start the log.
+- Catching up starts at the most recent open day and walks back. Yesterday still gets the full session. An older day is a catch-up day: two questions at most, and a "Nothing notable, next day" button while it has no entries.
+- The evening reminder is the phone's own, so it comes with no connection. A week of nights is scheduled ahead, each written with the count it will have that night, and worked out again whenever the app opens, a day is finished, or notes are sent in the background. The hour is 7 to 10 PM, 9 by default. It is off until switched on at the bottom of the start page, and tapping it opens that evening's day. Android may deliver it some minutes late, up to an hour: exact timing needs a special permission the app does not ask for.
+- Talking. The microphone on the phone's keyboard types into the box on any day. For today there is also "Record a voice note" under the box: the recording is transcribed on the server like any voice note, and its words join the day's notes, which the assistant reads. A recording belongs to the day it was made on, so there is no recorder for an earlier day's narration.
+- Not built: a recorder that writes straight into the narration, and everything in step 3.
 
 **Step 3: connectors, one at a time.**
 

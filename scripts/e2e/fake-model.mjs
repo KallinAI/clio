@@ -1,0 +1,101 @@
+// A stand-in for a model service with an OpenAI-style API, for trying the assisted
+// session without a key or a graphics card.
+//   node fake-model.mjs <port>
+// It does not understand anything. It looks for a few words in the narration and
+// answers with fixed entries, so a check can count on what comes back:
+//
+//   "Joe's"            Dinner at Joe's with Grandma, short rib (and with Priya, if she is named)
+//   "called Sam"       a call with Sam
+//   "Alex"             coffee with Alex (how they met is left unsaid, so the app asks)
+//   "Arrival"          watched the film Arrival, finished
+//   "lunch"            asks "Who was the lunch with?"; once answered, proposes the lunch with that person
+//   "walk"             a walk, with nobody and nowhere
+//   "MODEL DOWN"       answers 500
+//   "MODEL GARBAGE"    answers with text that is not the shape asked for
+//   "MODEL SLOW"       takes eight seconds
+//
+// An entry whose title is in a line under <already_saved> or <turned_down> is left out, so
+// "Call with Sam" is not proposed again once "Phone call with Sam" is saved.
+// GET /__seen gives back the requests so far, to check what the server sent.
+import { createServer } from "node:http";
+
+const port = Number(process.argv[2] ?? 8795);
+const seen = [];
+
+const blank = { kind: null, workMedium: null, medium: null, reaction: null, progress: null, season: null, episodes: null };
+const link = (role, name, extra = {}) => ({ role, name, ...blank, ...extra });
+const entry = (title, links, extra = {}) => ({ title, body: null, tags: [], notes: [], links, ...extra });
+
+function section(text, tag) {
+  return new RegExp(`<${tag}>\\n([\\s\\S]*?)\\n</${tag}>`).exec(text)?.[1] ?? "";
+}
+
+function read(day) {
+  const told = section(day, "narration");
+  const notes = section(day, "quick_notes");
+  const settled = `${section(day, "already_saved")}\n${section(day, "turned_down")}`.toLowerCase();
+  const asked = section(day, "already_asked");
+  const all = `${told}\n${notes}`;
+  const entries = [];
+  const questions = [];
+
+  if (/Joe's/i.test(all)) {
+    const fromNote = /^(\d+)\. .*Joe's/im.exec(notes);
+    entries.push(
+      entry(
+        "Dinner at Joe's with Grandma",
+        [
+          link("at", "Joe's"),
+          link("with", "Grandma", { medium: "in_person" }),
+          link("ate", "short rib"),
+          ...(/Priya/.test(all) ? [link("with", "Priya", { medium: "in_person" })] : []),
+        ],
+        { body: /Priya/.test(all) ? "Grandma brought her friend Priya." : null, notes: fromNote ? [Number(fromNote[1])] : [] },
+      ),
+    );
+  }
+  if (/called Sam/i.test(all)) entries.push(entry("Call with Sam", [link("with", "Sam", { medium: "call" })]));
+  if (/\bAlex\b/.test(all)) entries.push(entry("Coffee with Alex", [link("with", "Alex")]));
+  if (/Arrival/.test(all)) {
+    entries.push(entry("Watched Arrival", [link("watched", "Arrival", { workMedium: "movie", progress: "finished" })]));
+  }
+  if (/\bwalk\b/i.test(all)) entries.push(entry("A walk", [], { body: "Went for a walk." }));
+  if (/\blunch\b/i.test(all)) {
+    const answer = /Who was the lunch with\?\n\s+Answer: (.+)/.exec(asked)?.[1]?.trim();
+    if (answer) entries.push(entry(`Lunch with ${answer}`, [link("with", answer, { medium: "in_person" })]));
+    else if (!/Who was the lunch with\?/.test(asked)) questions.push({ text: "Who was the lunch with?", entry: null, choices: [] });
+  }
+
+  const isSettled = (title) => settled.split("\n").some((line) => line.startsWith("- ") && line.includes(title.toLowerCase()));
+  return { entries: entries.filter((item) => !isSettled(item.title)), questions };
+}
+
+createServer((req, res) => {
+  const chunks = [];
+  req.on("data", (chunk) => chunks.push(chunk));
+  req.on("end", () => {
+    if (req.method === "GET" && req.url === "/__seen") {
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(seen));
+      return;
+    }
+    if (req.method !== "POST" || req.url !== "/v1/chat/completions") {
+      res.writeHead(404).end();
+      return;
+    }
+    const body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+    const system = body.messages?.find((message) => message.role === "system")?.content ?? "";
+    const day = body.messages?.find((message) => message.role === "user")?.content ?? "";
+    seen.push({ system, day, format: body.response_format?.type ?? null });
+    const told = section(day, "narration");
+    if (/MODEL DOWN/.test(told)) {
+      res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "stand-in model is down" }));
+      return;
+    }
+    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(read(day));
+    const answer = () =>
+      res
+        .writeHead(200, { "content-type": "application/json" })
+        .end(JSON.stringify({ model: "stand-in", usage: { prompt_tokens: 0, completion_tokens: 0 }, choices: [{ finish_reason: "stop", message: { role: "assistant", content } }] }));
+    setTimeout(answer, /MODEL SLOW/.test(told) ? 8000 : 1200);
+  });
+}).listen(port, "127.0.0.1", () => console.log(`fake model service on http://127.0.0.1:${port}`));

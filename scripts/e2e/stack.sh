@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # A throwaway copy of the server for trying the phone app on the Android emulator.
 # Fresh database and uploads folder every run; nothing here touches the real server.
+# Speech and the model are stand-ins on this machine, so nothing typed here leaves it.
 #   scripts/e2e/stack.sh [work folder]
 # Needs the local Postgres (pnpm db:dev). Serves on http://127.0.0.1:8791, which the
 # emulator reaches as http://10.0.2.2:8791. Login codes are printed in this output.
@@ -21,7 +22,10 @@ export UPLOADS_DIR="$WORK/uploads"
 export NODE_ENV=production
 # Voice notes are "transcribed" by a stand-in that answers with a fixed sentence.
 export TRANSCRIBE_URL=http://127.0.0.1:8794/v1
-unset SMTP_URL WEB_DIR
+# Suggestions come from a stand-in that answers a few fixed words with fixed entries (see fake-model.mjs).
+export MODEL_URL=http://127.0.0.1:8795/v1
+export MODEL_NAME=stand-in
+unset SMTP_URL WEB_DIR ANTHROPIC_API_KEY MODEL_PROVIDER MODEL_API_KEY
 
 echo "work folder: $WORK"
 (cd apps/server && npx tsx src/cli/create-user.ts tester@example.test Tester)
@@ -29,5 +33,7 @@ node scripts/e2e/proxy.mjs 8791 8792 &
 proxy=$!
 node scripts/e2e/fake-speech.mjs 8794 &
 speech=$!
-trap 'kill $proxy $speech 2>/dev/null || true' EXIT
+node scripts/e2e/fake-model.mjs 8795 &
+model=$!
+trap 'kill $proxy $speech $model 2>/dev/null || true' EXIT
 cd apps/server && npx tsx src/index.ts

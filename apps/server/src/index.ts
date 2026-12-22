@@ -1,5 +1,7 @@
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
+import { createAssistant } from "./assist/provider.ts";
+import { createSessionRunner } from "./assist/sessions.ts";
 import { createAuth } from "./auth.ts";
 import { createDb, runMigrations } from "./db/client.ts";
 import { loadEnv } from "./env.ts";
@@ -15,18 +17,26 @@ const mailer = createMailer(env);
 const auth = createAuth({ db, env, mailer });
 const transcriber = createTranscriber(env);
 const transcription = transcriber ? startTranscriptionWorker({ db, uploadsDir: env.UPLOADS_DIR, transcriber }) : null;
-const app = createApp({ db, auth, env, onRecordingStored: transcription?.nudge });
+const assistant = createAssistant(env);
+const sessions = createSessionRunner({ db, assistant });
+const app = createApp({ db, auth, env, onRecordingStored: transcription?.nudge, sessions });
 
 const server = serve({ fetch: app.fetch, hostname: env.HOST, port: env.PORT }, (info) => {
   console.log(`Clio server listening on http://${info.address}:${info.port} (public address ${env.BASE_URL})`);
   if (!env.SMTP_URL) console.log("No SMTP_URL set: login codes are printed to this log instead of emailed.");
   if (!transcriber) console.log("No TRANSCRIBE_URL set: voice notes are kept and wait to be transcribed.");
+  console.log(
+    assistant
+      ? `Suggestions come from ${assistant.model} (${assistant.provider}).`
+      : "No model set up (ANTHROPIC_API_KEY or MODEL_URL): days are written by hand.",
+  );
 });
 
 const shutdown = () => {
   server.close(() => {
     void (transcription?.stop() ?? Promise.resolve())
       .catch(() => undefined)
+      .then(() => sessions.idle())
       .then(() => pool.end())
       .then(() => process.exit(0));
   });

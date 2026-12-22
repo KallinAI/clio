@@ -7,6 +7,7 @@ import { queue } from "@/capture/queue";
 import { api, UNREACHABLE } from "@/lib/api";
 import { formatDay, plural, today } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
+import { refreshEvening } from "@/notify/evening";
 
 /** How many past days the start screen lists. Older ones are reached from a day's own page. */
 const SHOWN = 10;
@@ -23,7 +24,8 @@ function describe(day: DaySummaryDTO): string {
     day.waiting > 0 ? `${plural(day.waiting, "note", "notes")} waiting` : null,
     day.entries > 0 ? plural(day.entries, "entry", "entries") : null,
   ].filter(Boolean);
-  return parts.length > 0 ? parts.join(" · ") : "Nothing yet";
+  if (parts.length > 0) return parts.join(" · ");
+  return day.told ? "Written about, no entries yet" : "Nothing yet";
 }
 
 /** Today and the recent days that have something, each opening its day to review. */
@@ -43,16 +45,38 @@ export function Days() {
     [client],
   );
   const now = today();
+  // The days that still need looking at, counted from the first day the log was used.
+  const open = useQuery({ queryKey: ["days", "open", now], queryFn: () => api.openDays(now) });
+  const openDays = open.data?.days;
+  // The evening reminder says how many days are open, so it follows this list.
+  useEffect(() => {
+    if (openDays) void refreshEvening(openDays);
+  }, [openDays]);
+  const earlier = (openDays ?? []).filter((day) => day < now);
+  // Catching up starts with the most recent missed day and walks back from there.
+  const catchUpFrom = earlier[0];
   // With no connection the start screen already says so once. An empty list of days would only mislead.
   if (days.error && !days.data && days.error.message === UNREACHABLE) return null;
   const listed = days.data ?? [];
-  const todays: DaySummaryDTO = listed.find((day) => day.date === now) ?? { date: now, status: "open", notes: 0, waiting: 0, entries: 0 };
+  const todays: DaySummaryDTO = listed.find((day) => day.date === now) ?? { date: now, status: "open", notes: 0, waiting: 0, entries: 0, told: false };
   const rows = [todays, ...listed.filter((day) => day.date !== now).slice(0, SHOWN)];
 
   return (
     <View style={styles.section}>
       <Text style={styles.heading}>Days</Text>
       {days.error ? <Text style={styles.muted}>{days.error.message}</Text> : null}
+      {catchUpFrom ? (
+        <Link href={{ pathname: "/day/[date]", params: { date: catchUpFrom } }} asChild>
+          <Pressable
+            style={styles.openRow}
+            accessibilityRole="link"
+            accessibilityLabel={`${plural(earlier.length, "earlier day is", "earlier days are")} open. Catch up, starting with ${formatDay(catchUpFrom)}`}
+          >
+            <Text style={styles.openText}>{plural(earlier.length, "earlier day is", "earlier days are")} open</Text>
+            <Text style={styles.openLink}>Catch up ›</Text>
+          </Pressable>
+        </Link>
+      ) : null}
       <View style={styles.card}>
         {rows.map((day, index) => {
           const status = STATUS_WORDS[day.status];
@@ -113,5 +137,17 @@ function makeStyles(theme: Theme) {
       overflow: "hidden",
     },
     statusNew: { backgroundColor: theme.accent, color: theme.onAccent, fontWeight: "600" },
+    openRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: space.md,
+      backgroundColor: theme.chip,
+      borderRadius: 14,
+      paddingHorizontal: space.lg,
+      paddingVertical: space.md,
+    },
+    openText: { color: theme.text, fontSize: 15, fontWeight: "600", flexShrink: 1 },
+    openLink: { color: theme.accent, fontSize: 15, fontWeight: "600" },
   });
 }

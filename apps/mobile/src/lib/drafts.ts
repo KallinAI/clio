@@ -20,14 +20,25 @@ export function keepDraft(userId: string, day: string, draft: Draft | null): voi
   else drafts.delete(key(userId, day));
 }
 
+/** Days whose narration has words in it that have not reached the server yet. */
+const unsent = new Set<string>();
+
+/** Says whether what is typed about a day is still on its way to the server. */
+export function narrationUnsent(userId: string, day: string, waiting: boolean): void {
+  if (waiting) unsent.add(key(userId, day));
+  else unsent.delete(key(userId, day));
+}
+
 /** For logging out. */
 export function clearDrafts(): void {
   drafts.clear();
+  unsent.clear();
 }
 
-// A browser tab closed by accident would take a half-written entry with it. Ask first.
+// A browser tab closed by accident would take a half-written entry with it, or the last
+// words typed about the day. Ask first.
 if (Platform.OS === "web" && typeof window !== "undefined") {
   window.addEventListener("beforeunload", (event) => {
-    if (drafts.size > 0) event.preventDefault();
+    if (drafts.size > 0 || unsent.size > 0) event.preventDefault();
   });
 }

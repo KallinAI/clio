@@ -5,11 +5,15 @@ import {
   dayChange,
   entrySave,
   isDay,
+  journalSave,
   MAX_UPLOAD_BYTES,
   type MeDTO,
   noteChange,
   noteStatus,
   noteUpload,
+  proposalChange,
+  questionAnswer,
+  suggestStart,
   thingKind,
 } from "@clio/schema";
 import { Hono } from "hono";
@@ -17,8 +21,9 @@ import { cors } from "hono/cors";
 import { createMiddleware } from "hono/factory";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
+import { answerQuestion, changeProposal, saveJournal, SessionProblem, type SessionRunner } from "./assist/sessions.ts";
 import type { Auth } from "./auth.ts";
-import { getDay, listDays, setDayStatus } from "./days.ts";
+import { getDay, listDays, openDays, setDayStatus } from "./days.ts";
 import type { Db } from "./db/client.ts";
 import { deleteEntry, EntryProblem, saveEntry } from "./entries.ts";
 import { type Env, trustedOrigins } from "./env.ts";
@@ -32,12 +37,15 @@ interface AppDeps {
   env: Env;
   /** Called when a voice note has just been stored, so transcription can start straight away. */
   onRecordingStored?: () => void;
+  /** Runs the assistant on a day. Without one the day is written by hand. */
+  sessions?: SessionRunner;
 }
 
 type Vars = { Variables: { user: MeDTO } };
 
-export function createApp({ db, auth, env, onRecordingStored }: AppDeps) {
+export function createApp({ db, auth, env, onRecordingStored, sessions }: AppDeps) {
   const app = new Hono();
+  const assisted = sessions?.ready ?? false;
 
   // Browser protections for a page that is on the internet: no framing by other sites,
   // no guessing of file types, HTTPS only once seen over HTTPS.
@@ -128,10 +136,16 @@ export function createApp({ db, auth, env, onRecordingStored }: AppDeps) {
       if (!query.success) return c.json({ error: "Bad query" }, 400);
       return c.json(await listDays(db, c.get("user").id, query.data));
     })
+    // The days that still need looking at. `today` is the date where the person is.
+    .get("/days/open", async (c) => {
+      const today = c.req.query("today") ?? "";
+      if (!isDay(today)) return c.json({ error: "Expected today as a date like 2026-12-21" }, 400);
+      return c.json(await openDays(db, c.get("user").id, today));
+    })
     .get("/days/:date", async (c) => {
       const date = c.req.param("date");
       if (!isDay(date)) return c.json({ error: "Expected a date like 2026-12-21" }, 400);
-      return c.json(await getDay(db, c.get("user").id, date));
+      return c.json(await getDay(db, c.get("user").id, date, assisted));
     })
     .put("/days/:date", async (c) => {
       const date = c.req.param("date");
@@ -139,7 +153,65 @@ export function createApp({ db, auth, env, onRecordingStored }: AppDeps) {
       const body = dayChange.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
       await setDayStatus(db, c.get("user").id, date, body.data);
-      return c.json(await getDay(db, c.get("user").id, date));
+      return c.json(await getDay(db, c.get("user").id, date, assisted));
+    })
+    // What you wrote or said about the day. Kept as it is, whether or not a model ever reads it.
+    .put("/days/:date/journal", async (c) => {
+      const date = c.req.param("date");
+      if (!isDay(date)) return c.json({ error: "Expected a date like 2026-12-21" }, 400);
+      const sent: unknown = await c.req.json().catch(() => null);
+      if (hasNul(sent)) return c.json({ error: "That text has a character that cannot be saved." }, 400);
+      const body = journalSave.safeParse(sent);
+      if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
+      await saveJournal(db, c.get("user").id, date, body.data.text);
+      return c.json({ ok: true });
+    })
+    // Asks the assistant to suggest entries for the day. Answers at once; the day shows the run until it is done.
+    .post("/days/:date/suggest", async (c) => {
+      const date = c.req.param("date");
+      if (!isDay(date)) return c.json({ error: "Expected a date like 2026-12-21" }, 400);
+      const sent: unknown = await c.req.json().catch(() => ({}));
+      if (hasNul(sent)) return c.json({ error: "That text has a character that cannot be saved." }, 400);
+      const body = suggestStart.safeParse(sent);
+      if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
+      if (!sessions) return c.json({ error: "No assistant is set up on this server yet. You can still write the entries by hand." }, 409);
+      try {
+        await sessions.start(c.get("user").id, date, body.data);
+      } catch (error) {
+        if (error instanceof SessionProblem) return c.json({ error: error.message }, error.status);
+        throw error;
+      }
+      return c.json(await getDay(db, c.get("user").id, date, assisted), 202);
+    })
+    // An answer to one of the assistant's questions, a skip, or "that's enough".
+    .post("/sessions/:id/answers", async (c) => {
+      const id = z.uuid().toLowerCase().safeParse(c.req.param("id"));
+      if (!id.success) return c.json({ error: "Bad id" }, 400);
+      const sent: unknown = await c.req.json().catch(() => null);
+      if (hasNul(sent)) return c.json({ error: "That text has a character that cannot be saved." }, 400);
+      const body = questionAnswer.safeParse(sent);
+      if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
+      try {
+        const date = await answerQuestion(db, c.get("user").id, id.data, body.data);
+        return c.json(await getDay(db, c.get("user").id, date, assisted));
+      } catch (error) {
+        if (error instanceof SessionProblem) return c.json({ error: error.message }, error.status);
+        throw error;
+      }
+    })
+    // Turning a suggestion down, or putting it back. Accepting one is saving its entry.
+    .put("/proposals/:id", async (c) => {
+      const id = z.uuid().toLowerCase().safeParse(c.req.param("id"));
+      if (!id.success) return c.json({ error: "Bad id" }, 400);
+      const body = proposalChange.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
+      try {
+        const date = await changeProposal(db, c.get("user").id, id.data, body.data.status);
+        return c.json(await getDay(db, c.get("user").id, date, assisted));
+      } catch (error) {
+        if (error instanceof SessionProblem) return c.json({ error: error.message }, error.status);
+        throw error;
+      }
     })
     // Quick notes. The phone picks the ids, so every upload here can be repeated safely.
     .put("/notes/:clientId", async (c) => {

@@ -790,7 +790,7 @@ describe("where a day stands", () => {
 
     const list = await read<DaySummaryDTO[]>("/api/days?limit=366");
     expect(list.map((d) => d.date)).toEqual([...list.map((d) => d.date)].sort().reverse());
-    expect(list.find((d) => d.date === date)).toEqual({ date, status: "open", notes: 2, waiting: 1, entries: 1 });
+    expect(list.find((d) => d.date === date)).toEqual({ date, status: "open", notes: 2, waiting: 1, entries: 1, told: false });
     expect(list.find((d) => d.date === "2026-03-11")).toBeUndefined();
     expect(list.find((d) => d.date === "2026-12-21")).toMatchObject({ status: "reviewed", notes: 2, waiting: 0, entries: 1 });
     expect(list.find((d) => d.date === "2026-07-01")).toMatchObject({ status: "reopened", waiting: 1 });

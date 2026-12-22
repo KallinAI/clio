@@ -8,7 +8,10 @@ import type {
   NoteDTO,
   NoteUpload,
   NoteUploadResult,
+  OpenDaysDTO,
+  QuestionAnswer,
   SameNameProblem,
+  SuggestStart,
   ThingDTO,
   ThingPageDTO,
 } from "@clio/schema";
@@ -31,6 +34,9 @@ export const UNREACHABLE = "Could not reach the server. Check your connection an
 
 /** The longest an ordinary request may take. */
 const ANSWER_WITHIN_MS = 30_000;
+
+/** Browsers finish a request for a closed page only up to 64 KB. This many letters stay under that in any script. */
+const OUTLIVES_THE_PAGE = 15_000;
 
 /**
  * Runs one request with a time limit. When the time is up the request is cancelled and
@@ -60,7 +66,11 @@ export function withTimeLimit<T>(
   });
 }
 
-function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+/**
+ * `outlive` lets the browser finish sending after the page is closed or left. Browsers allow
+ * that only for small requests, so it is for the last words typed, not for files.
+ */
+function request<T>(method: string, path: string, body?: unknown, outlive = false): Promise<T> {
   return withTimeLimit(ANSWER_WITHIN_MS, async (signal) => {
     let response: Response;
     try {
@@ -74,6 +84,7 @@ function request<T>(method: string, path: string, body?: unknown): Promise<T> {
         body: body !== undefined ? JSON.stringify(body) : undefined,
         // The browser sends its cookie itself; the phone sends the stored one as a header.
         credentials: Platform.OS === "web" ? "include" : "omit",
+        ...(outlive ? { keepalive: true } : {}),
         signal,
       });
     } catch {
@@ -100,6 +111,19 @@ export const api = {
   /** `asOf` is the day's own `asOf` as it was on screen: what you reviewed is what you saw. */
   setDay: (date: string, status: DayChange["status"], asOf?: string) =>
     request<DayDTO>("PUT", `/api/days/${date}`, { status, ...(asOf ? { asOf } : {}) }),
+  /** The days from the log's first day until `today` that still need looking at, newest first. */
+  openDays: (today: string) => request<OpenDaysDTO>("GET", `/api/days/open?today=${today}`),
+  /**
+   * What you wrote or said about the day, kept exactly as it is. A browser tab closed right
+   * after typing still gets it there, unless the text is longer than a browser will carry that way.
+   */
+  saveJournal: (date: string, text: string) =>
+    request<{ ok: true }>("PUT", `/api/days/${date}/journal`, { text }, text.length <= OUTLIVES_THE_PAGE),
+  /** Starts the assistant on a day. Answers at once: the day shows the run until it is done. */
+  suggest: (date: string, start: SuggestStart) => request<DayDTO>("POST", `/api/days/${date}/suggest`, start),
+  answerQuestion: (sessionId: string, answer: QuestionAnswer) => request<DayDTO>("POST", `/api/sessions/${sessionId}/answers`, answer),
+  /** Turns a suggestion down, or puts it back. Accepting one is saving its entry. */
+  setProposal: (id: string, status: "open" | "rejected") => request<DayDTO>("PUT", `/api/proposals/${id}`, { status }),
   inbox: () => request<NoteDTO[]>("GET", "/api/notes?status=inbox&limit=100"),
   /** Safe to repeat: the server stores a note with the same id once. */
   putNote: (clientId: string, note: NoteUpload) => request<NoteUploadResult>("PUT", `/api/notes/${clientId}`, note),

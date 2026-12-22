@@ -29,6 +29,13 @@
       "when": 1797904120899,
       "tag": "0003_days",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797909888091,
+      "tag": "0004_sessions",
+      "breakpoints": true
     }
   ]
 }

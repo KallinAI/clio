@@ -5,9 +5,13 @@ import {
   LINK_ROLES,
   MEDIA_KINDS,
   NOTE_STATUSES,
+  PROPOSAL_STATUSES,
+  SESSION_STATUSES,
   THING_KINDS,
   TRANSCRIPT_STATES,
+  type Extraction,
   type LinkDetail,
+  type QuestionKind,
 } from "@clio/schema";
 import { sql } from "drizzle-orm";
 import {
@@ -361,6 +365,8 @@ export const days = pgTable(
     status: text("status", { enum: DAY_STATUSES }).notNull().default("open"),
     /** When it was last marked reviewed or skipped. Whatever arrives after this is late. */
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    /** What you wrote or said about the day, exactly as you left it. Kept for good. */
+    journal: text("journal"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -391,5 +397,105 @@ export const entrySources = pgTable(
     index("entry_sources_note_idx").on(t.noteId),
     index("entry_sources_media_idx").on(t.mediaId),
     check("entry_sources_one_source", sql`num_nonnulls(${t.noteId}, ${t.mediaId}) = 1`),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// The assisted session. One row per run of a model on a day; the latest run is
+// the one the day shows. Everything sent and received is kept, so a day can be
+// worked out again when models improve. (The login table above is "session",
+// which is why this one is not simply called "sessions".)
+// ---------------------------------------------------------------------------
+
+/** A question as it is stored. What it is about is kept by position in the model's reply. */
+export interface StoredQuestion {
+  id: string;
+  kind: QuestionKind;
+  text: string;
+  /** Position of the entry in the reply that it is about. Null when it is about the day. */
+  entry: number | null;
+  choices: { value: string; label: string }[];
+  state: "open" | "answered" | "skipped";
+  answer: string | null;
+  /** For "which": the name it settles, as `resolutions` is keyed. */
+  key?: string;
+  /** For "medium" and "reaction": positions of the links in that entry the answer goes on. */
+  links?: number[];
+}
+
+/** One exchange with a model: what was sent, what came back, and what was made of it. */
+export interface StoredExchange {
+  at: string;
+  system: string;
+  user: string;
+  reply: unknown;
+  model: string | null;
+  usage: Record<string, unknown> | null;
+  problem: string | null;
+}
+
+export const daySessions = pgTable(
+  "day_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    day: date("day", { mode: "string" }).notNull(),
+    status: text("status", { enum: SESSION_STATUSES }).notNull().default("running"),
+    provider: text("provider").notNull(),
+    /** The model that answered, as the provider named it. */
+    model: text("model"),
+    /** A catch-up on an older day asks fewer questions. */
+    compact: boolean("compact").notNull().default(false),
+    /** The narration as it was when this run started. */
+    journal: text("journal").notNull().default(""),
+    /** The day's quick notes in the order they were numbered for the model. */
+    noteIds: jsonb("note_ids").$type<string[]>().notNull().default([]),
+    /** The model's checked reply. Answers to "how" questions are written into it. */
+    extraction: jsonb("extraction").$type<Extraction>(),
+    questions: jsonb("questions").$type<StoredQuestion[]>().notNull().default([]),
+    /** Names that were asked about: which thing each one is, or "new". */
+    resolutions: jsonb("resolutions").$type<Record<string, string>>().notNull().default({}),
+    /** "That's enough": ask nothing more about this day. */
+    enough: boolean("enough").notNull().default(false),
+    transcript: jsonb("transcript").$type<StoredExchange[]>().notNull().default([]),
+    /** Why it failed, in words fit to show. */
+    error: text("error"),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("day_sessions_owner_day_idx").on(t.ownerId, t.day, t.createdAt),
+    check("day_sessions_status_check", sql`${t.status} in (${inList(SESSION_STATUSES)})`),
+  ],
+);
+
+/**
+ * One row per entry a model proposed. Its id becomes the entry's id when it is
+ * accepted. What it says is not stored here: it is worked out from the reply
+ * and the log as they are when the day is read, so a suggestion never shows a
+ * name as new after that name has joined the log.
+ */
+export const proposals = pgTable(
+  "proposals",
+  {
+    id: uuid("id").primaryKey(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => daySessions.id, { onDelete: "cascade" }),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** Position of its entry in the reply. */
+    position: integer("position").notNull(),
+    status: text("status", { enum: PROPOSAL_STATUSES }).notNull().default("open"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("proposals_session_position_idx").on(t.sessionId, t.position),
+    check("proposals_status_check", sql`${t.status} in (${inList(PROPOSAL_STATUSES)})`),
   ],
 );
