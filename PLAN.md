@@ -4,7 +4,9 @@ Named for Clio, the Greek Muse of history. It was called Log My Life while it wa
 
 ## 1. What this is
 
-A personal life log. During the day you jot quick notes on your phone. Each evening you write or talk through the day, the app asks follow-up questions, and the result becomes structured records: who you saw, where you went, what you ate, what you watched and read. You can then search, rank and share them.
+A personal life log. During the day you jot quick notes on your phone. Each one is in your log right away, and Clio works out the rest by itself: who you saw, where you went, what you ate, what you watched and read. Each night it goes over the whole day once more. You can then search, rank and share it all.
+
+Until 2026-12-22 the plan was an evening review, and nothing joined the log without a yes. That is still what is built. Some days there is no time for it, so going through a day becomes something you can do, not something the log depends on (phase 2, step 4).
 
 It must always be able to answer the two questions that started it:
 
@@ -16,7 +18,7 @@ There are two modes of use, and they live on different devices:
 | Mode | Where | What |
 |---|---|---|
 | Adding, during the day | Phone | Quick notes: text, photo, voice |
-| Adding, at night | Desktop browser (phone also works) | The nightly session |
+| Adding, when you have time | Desktop browser (phone also works) | Telling more about a day, answering questions, putting things right |
 | Viewing and sharing | Phone | Timeline, people, places, lists, search, shares |
 
 ## 2. Decisions
@@ -41,6 +43,7 @@ There are two modes of use, and they live on different devices:
 | Integrations | Every one is an optional connector | Other people will not have this media server |
 | First capture path | Home-screen widget | Chosen over share sheet and notification |
 | Lists | One generic kind of list holds any things: favorites, books to read, movies and shows to watch, restaurants to try. Every list is searchable | Asked for on 2026-12-21; one design instead of a separate feature per list |
+| Notes and entries | A note is an entry from the moment it is sent. Clio fills in who, where, what and tags, right away and again each night. No review is needed | Asked for on 2026-12-22, because some days there is no time to look anything over |
 | Tags | A tag can carry details, and a list can fill itself from a tag. Gifts, and whatever comes next, are a tag with details, never a section of their own | Asked for on 2026-12-22; tags and lists should be good enough that nothing needs a special feature |
 
 The four choices that were open when this plan was first written are settled: the iCal feed is kept, gifts became a tag like any other, and Google Places became optional. Tailscale-only access was kept at first and dropped on 2026-12-21 (see Reachability).
@@ -48,12 +51,13 @@ The four choices that were open when this plan was first written are settled: th
 ## 3. Vocabulary
 
 - **Thing:** a person, place, work (movie, show, book, album), or dish. Each exists once.
-- **Entry:** something that happened on a date. "Dinner at Joe's with Grandma, had the short rib" is one entry.
+- **Entry:** something that happened on a date. "Dinner at Joe's with Grandma, had the short rib" is one entry. A quick note is one from the start.
 - **Link:** the connection from an entry to a thing, with a role such as *at*, *with*, *ate*, *watched*.
-- **Quick note:** a text, photo or voice clip saved on the phone with its time, to be expanded later.
+- **Quick note:** a text, photo or voice clip saved on the phone with its time. For you it is simply an entry. Clio keeps the note itself behind it, as you wrote it.
 - **Signal:** a fact a connector noticed about a day, such as "four photos taken at this spot between 6 and 8 pm" or a calendar event. Signals are suggestions, never records.
 - **Day draft:** the timeline of one day assembled from its quick notes and signals, shown before you write.
-- **Nightly session:** draft, your narration, follow-up questions, and confirmation of the proposed records.
+- **Nightly run:** Clio going over a day by itself once the day is over.
+- **Nightly session:** going through a day yourself: draft, your narration, follow-up questions. Always possible, never needed.
 - **Connector:** an optional integration that produces signals or looks things up (Immich, calendar, Jellyfin).
 - **List:** a named collection of things, such as "Favorite books", "To watch" or "Restaurants to try". A thing can be on a list before it has ever been logged.
 - **Share:** a published snapshot page with its own link.
@@ -213,7 +217,20 @@ Dates carry their own precision: `2014`, `2014-06` and `2014-06-21` are all vali
 
 The share sheet and a quick-add notification come after the widget.
 
+### From a note to an entry
+
+Planned, see phase 2, step 4. Until it is built, a note waits for the nightly session below.
+
+1. **In the log at once.** What you type, say or photograph is an entry as soon as it is sent, with your own words and the time.
+2. **Filled in.** A moment later Clio adds a title, who, where, what, how you liked it, and tags. A recording is turned into text first.
+3. **Gone over at night.** When the day is over, Clio reads all of it together. It joins notes about the same thing, splits one that holds two, and takes who and where from the photos and the calendar when you did not say.
+4. **Your turn, if you want it.** An entry shows what Clio filled in. Change it, leave it, or put the entry back to just your words. What you changed, Clio leaves alone.
+
+What Clio is not sure about stays open and holds up nothing. With two Sams in the log, the entry says "Sam" and asks which one, for whenever you look.
+
 ### Nightly session
+
+For when you do want to go through a day. Once the nightly run is built, what you tell goes into the log the same way as a note, and the questions and cards are there if you want them.
 
 1. **Gather.** The server collects the day's quick notes and signals. Photos are clustered by time and place into stops.
 2. **Draft.** The day appears in order: stops with photos, notes, calendar events. Places and people are proposed where the app can guess them.
@@ -233,6 +250,8 @@ Follow-up questions:
 A new thing is only created when you confirm it.
 
 ### Missed days
+
+With the nightly run there are none: a day with notes is put together whether you look or not, nothing counts how far behind you are, and the evening reminder is yours to turn off. Until then:
 
 The nightly notification states how many days are open. Catch-up works one day at a time in a compact mode: the draft, one or two questions, and a "nothing notable" button that marks the day skipped.
 
@@ -559,7 +578,28 @@ The calendar feed, built 2026-12-22 and checked with a made-up calendar. What wa
 
 - The same days run through local, free cloud and paid models to pick a default.
 
-Done when: a full week is logged, including one catch-up of two or more missed days, and you know how long a normal nightly review takes.
+**Step 4: a note is an entry, and nothing needs a review.** Asked for on 2026-12-22 and **not built yet**. In the owner's words: "some days I won't be able to go in and review notes or anything", and "a note should just be an entry".
+
+- What you send from the phone is in the log right away, and Clio fills it in by itself, as described in section 6 under "From a note to an entry". There is no inbox to work through, and no "Suggest entries" to press.
+- Behind an entry, the note stays as you wrote it, with its recording and photos. The two are kept apart there because one note can hold two things and two notes can be about the same dinner. It is also what makes it possible to undo a reading, or to read everything again with a better model. You only ever see entries.
+- The nightly run is on the server, after the nightly backup, for every day that is over and has something new. A note that arrives late is picked up the next night.
+- Clio changes only what it filled in itself. What you wrote or changed stays.
+- What Clio filled in is marked until you change it or say it is right. An answer that rests on it says so.
+- One tap puts an entry back to your own words, and one takes back everything a night did.
+- Someone or something new gets a page without asking. A name that could be one you have already is asked about on the entry, and until you answer it counts for nobody.
+- What you ask for outright is done: "add Dune to my watch list" puts it on the list. Where something goes on a ranked list stays a question.
+- On a day without notes, nothing is made up. Its photos and calendar stay on the day page, one tap from an entry, as now.
+- Notes that are still waiting when this is switched on go the same way.
+
+Check:
+
+1. Send "Coffee with Priya at Joe's" from the phone. It is in the log at once, and a minute later it is on Priya's page and on Joe's.
+2. Send three notes about one dinner and one note that names two things, and open nothing. The next day the dinner is one entry, and the other note became two.
+3. Name "Sam" with two Sams in the log. The entry is there and asks which one, and nothing else waits for it.
+4. Change an entry by hand. The next night leaves it alone.
+5. Take back what a night did. Your own words are all still there.
+
+Done when: a full week is logged, including days that nobody opened, and it is known what the nightly run got wrong in it.
 
 ### Phase 3: browse and search
 
@@ -630,7 +670,7 @@ Done when:
 - Searching the film's title from the main search shows it and the list it is on. Inside "Restaurants to try", filtering by a city shows only that city's places.
 - Logging that you watched the film offers to tick it off, and the ticked item links to that entry.
 - "Start a list of ramen places to try, with Kasama and Wasabi on it" makes that list with both on it after one yes, from a quick note and from the Lists page. Saying more about it later adds to the same list.
-- "Got Mom a blanket for Christmas", typed as a quick note with no #, is waiting that evening as an entry tagged as a gift to Mom for Christmas. A plain dinner gets no tag.
+- "Got Mom a blanket for Christmas", typed as a quick note with no #, becomes an entry tagged as a gift to Mom for Christmas with nothing more to do. A plain dinner gets no tag.
 - "What did I give Mom last year?" has an answer, and the list of gifts can be narrowed to Mom, to Christmas and to a year. A second tag, with other details, works the same way with no change to the app.
 
 Lists, built 2026-12-22. What was settled while building it:
@@ -691,8 +731,7 @@ Tags worked out from your notes, asked for on 2026-12-22 and **not built yet**. 
 
 - Tags come from what a note means, not from a word in it. "Got Mom a blanket" is a gift, and "oil change, $60" is about the car.
 - The tags you use already come first. A new one is suggested when none of them fits and it says something the entry does not say by itself. "Dinner" on a dinner is what this must not do again.
-- The tags are on the suggested entry already, with their details, so accepting the entry is the only step. One tap takes a wrong one off, and Clio remembers that.
-- Quick notes are read by themselves as they come in, so the entries are waiting when you open the day. Today you have to press "Suggest entries" first. Nothing joins the log without your yes, as before.
+- The tags and their details are on the entry without a yes, like everything Clio fills in (phase 2, step 4). One tap takes a wrong one off, and Clio remembers that.
 - It works the same for a told day, old notes and the queue of old photos.
 - When a tag is new, Clio looks for older entries it fits too, and shows them together for one yes.
 - A # still works, for when you want to be sure.
