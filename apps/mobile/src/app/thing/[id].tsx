@@ -1,10 +1,13 @@
-import type { PersonData, PlaceData, ThingDTO, ThingKind, ThingPageDTO, WorkData } from "@clio/schema";
-import { useQuery } from "@tanstack/react-query";
+import { catalogPage, type LookupHit, type PersonData, type PlaceData, type ThingDTO, type ThingKind, type ThingPageDTO, type WorkData } from "@clio/schema";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Cover } from "@/components/Cover";
 import { EntryCard } from "@/components/EntryCard";
 import { ThingRows } from "@/components/ThingRow";
 import { TextLink } from "@/components/ui";
+import { LOOKUPS, useLookupMedia, WorkLookup, workOf } from "@/components/WorkLookup";
 import { api } from "@/lib/api";
 import { formatBirthday, formatDate, plural, WORK_MEDIUM_WORDS } from "@/lib/format";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
@@ -92,25 +95,31 @@ function Thing({ page, theme }: { page: ThingPageDTO; theme: Theme }) {
   const styles = makeStyles(theme);
   const { thing, last } = page;
   const words = LAST[thing.kind];
+  const cover = thing.kind === "work" ? (thing.data as WorkData).cover : undefined;
 
   return (
     <>
-      <View style={styles.top}>
-        <Text style={styles.kind}>{KIND_LABELS[thing.kind]}</Text>
-        <Text style={styles.name}>{thing.name}</Text>
-        {thing.place ? (
-          <Link href={{ pathname: "/thing/[id]", params: { id: thing.place.id } }} asChild>
-            <Pressable accessibilityRole="link">
-              <Text style={styles.link}>at {thing.place.name}</Text>
-            </Pressable>
-          </Link>
-        ) : null}
-        {facts(thing).map((line) => (
-          <Text key={line} style={styles.muted}>
-            {line}
-          </Text>
-        ))}
+      <View style={styles.head}>
+        {cover ? <Cover cover={cover} width={104} label={`Cover of ${thing.name}`} /> : null}
+        <View style={styles.top}>
+          <Text style={styles.kind}>{KIND_LABELS[thing.kind]}</Text>
+          <Text style={styles.name}>{thing.name}</Text>
+          {thing.place ? (
+            <Link href={{ pathname: "/thing/[id]", params: { id: thing.place.id } }} asChild>
+              <Pressable accessibilityRole="link">
+                <Text style={styles.link}>at {thing.place.name}</Text>
+              </Pressable>
+            </Link>
+          ) : null}
+          {facts(thing).map((line) => (
+            <Text key={line} style={styles.muted}>
+              {line}
+            </Text>
+          ))}
+        </View>
       </View>
+      {/* Another one starts afresh, with nothing typed or open from the one before. */}
+      {thing.kind === "work" ? <InCatalog key={thing.id} page={page} theme={theme} /> : null}
 
       <View style={styles.card}>
         <Text style={styles.label}>{words.label}</Text>
@@ -143,12 +152,89 @@ function Thing({ page, theme }: { page: ThingPageDTO; theme: Theme }) {
   );
 }
 
+/** Which book or show it is in a public catalog: a link there, or a way to look it up. */
+function InCatalog({ page: { thing, catalog }, theme }: { page: ThingPageDTO; theme: Theme }) {
+  const styles = makeStyles(theme);
+  const client = useQueryClient();
+  const { medium } = thing.data as WorkData;
+  const canLookUp = useLookupMedia().includes(medium);
+  const [open, setOpen] = useState(false);
+  const [words, setWords] = useState(thing.name);
+  const [asked, setAsked] = useState(thing.name);
+
+  const change = useMutation({
+    mutationFn: (hit: LookupHit | null) => api.setCatalog(thing.id, hit && workOf(hit)),
+    onSuccess: (changed) => {
+      client.setQueryData(["thing", thing.id], changed);
+      for (const key of ["log", "things", "lookup"]) void client.invalidateQueries({ queryKey: [key] });
+      setOpen(false);
+    },
+  });
+
+  const there = catalog ? catalogPage(catalog) : null;
+  if (!there && !canLookUp) return null;
+  const ask = () => {
+    if (words.trim()) setAsked(words.trim());
+  };
+
+  return (
+    <View style={open ? styles.card : styles.links}>
+      {there ? (
+        <Pressable onPress={() => void Linking.openURL(there.url)} accessibilityRole="link" accessibilityLabel={`${thing.name} on ${there.name}`} hitSlop={8}>
+          <Text style={styles.link}>On {there.name} ↗</Text>
+        </Pressable>
+      ) : null}
+      {canLookUp && !open ? (
+        <TextLink label={catalog ? "Not the right one?" : `Look it up for its ${LOOKUPS[medium]?.brings}`} onPress={() => setOpen(true)} />
+      ) : null}
+      {open ? (
+        <>
+          <View style={styles.searchRow}>
+            <TextInput
+              style={styles.search}
+              value={words}
+              onChangeText={setWords}
+              onSubmitEditing={ask}
+              returnKeyType="search"
+              accessibilityLabel="Title to look up"
+              placeholder="Title"
+              placeholderTextColor={theme.muted}
+              autoCorrect={false}
+            />
+            <TextLink label="Look" onPress={ask} />
+          </View>
+          <WorkLookup words={asked} medium={medium} onPick={(hit) => change.mutate(hit)} busy={change.isPending} />
+          {change.error ? <Text style={styles.problem}>{change.error.message}</Text> : null}
+          <View style={styles.links}>
+            {catalog ? <TextLink label="It is none of these" onPress={() => change.mutate(null)} disabled={change.isPending} accessibilityLabel="It is none of these. Take the cover and the rest off again." /> : null}
+            <TextLink label="Close" onPress={() => setOpen(false)} disabled={change.isPending} />
+          </View>
+        </>
+      ) : null}
+    </View>
+  );
+}
+
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: theme.background },
     content: { width: "100%", maxWidth: MAX_WIDTH, alignSelf: "center", padding: space.lg, gap: space.lg },
     spinner: { marginVertical: space.xl },
-    top: { gap: space.xs },
+    head: { flexDirection: "row", gap: space.lg, alignItems: "flex-start" },
+    top: { flex: 1, gap: space.xs },
+    links: { flexDirection: "row", flexWrap: "wrap", gap: space.lg },
+    searchRow: { flexDirection: "row", alignItems: "center", gap: space.md, paddingTop: space.xs },
+    search: {
+      flex: 1,
+      borderWidth: 1,
+      borderColor: theme.border,
+      backgroundColor: theme.background,
+      color: theme.text,
+      borderRadius: 12,
+      paddingHorizontal: space.md,
+      paddingVertical: space.sm + 2,
+      fontSize: 16,
+    },
     kind: { color: theme.muted, fontSize: 13, fontWeight: "600" },
     name: { color: theme.text, fontSize: 28, fontWeight: "700" },
     muted: { color: theme.muted, fontSize: 15, lineHeight: 21 },

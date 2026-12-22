@@ -1,6 +1,6 @@
 # Clio: build plan
 
-Named for Clio, the Greek Muse of history. It was called Log My Life while it was planned and first built. Planning finished 2026-12-21 and was revised the same day after an outside review. Phases 0 and 1 are built, and most of phase 2; the rest is planned.
+Named for Clio, the Greek Muse of history. It was called Log My Life while it was planned and first built. Planning finished 2026-12-21 and was revised the same day after an outside review. Phases 0 to 3 are built, apart from a few leftovers named there; the rest is planned.
 
 ## 1. What this is
 
@@ -255,7 +255,7 @@ One kind of list covers every use. A list is a name plus things, and two switche
 | Ranked | Items have an order: "Favorite restaurants" | Order is just the order added |
 | Ticks off | Items are things still to do, and get ticked when done: "To watch", "To read", "Restaurants to try" | Items simply belong: "Favorite books", "Gift ideas for Mom's kitchen" |
 
-- **Any kind of thing:** movies, shows, books, albums, games, restaurants and other places, dishes, people. A list may suggest one kind so that adding looks up the right source (TMDB for a film, Open Library for a book, your own places for a restaurant), but it never refuses another kind.
+- **Any kind of thing:** movies, shows, books, albums, games, restaurants and other places, dishes, people. A list may suggest one kind so that adding looks up the right source (Open Library for a book, TVmaze for a show, your own places for a restaurant), but it never refuses another kind.
 - **No entry needed:** a movie you have not watched or a restaurant you have not visited becomes a thing the moment it goes on a list. Nothing is logged for it until it happens.
 - **Adding:** from a thing's page, from any search result, from a lookup by title or name, by sharing a link into the app, or by saying so in a quick note or the nightly session ("add Dune to my watch list"), which proposes the item for confirmation like any other record.
 - **Who suggested it:** an item can name the person who recommended it and carry a note.
@@ -351,7 +351,8 @@ Planned importers, each of which converts a source into this format:
 |---|---|---|
 | Immich | Photos per day with time and GPS, recognized people, thumbnails | 2 |
 | Calendar feed | Events with time, title and location | 2 |
-| TMDB, Open Library | Details and covers for movies, shows and books | 3 |
+| Open Library, TVmaze | Details and covers for books and shows | 3 |
+| A film catalog, still to be picked | Details and covers for films | 3 |
 | Place suggestions, optional | Nearby candidates for a stop | 3 or later |
 | Jellyfin | What was watched and when | 8 |
 | Audiobookshelf | Listening progress and finished books | 8 |
@@ -544,7 +545,7 @@ Done when: a full week is logged, including one catch-up of two or more missed d
 ### Phase 3: browse and search
 
 - Timeline, thing pages with history, "on this day".
-- TMDB and Open Library lookups with covers.
+- Lookups with covers: Open Library for books, TVmaze for shows, and a film catalog still to be picked (TMDB, the first idea, does not allow this use).
 - Tags.
 - Filters, full-text search, and questions in plain language.
 - Optionally, place suggestions.
@@ -577,6 +578,17 @@ Questions in plain language, built 2026-12-22. What was settled while building i
 - The model is sent the question, the names in the log that share a word with it, and a list of dates ("last weekend", "Thanksgiving") worked out by the server. Nothing about a question is kept, on the server or in its log.
 - A small model is good at dates and at telling a dish from a place, and careless with the rest. Most of that can be read off the question's own words, so fixed rules put it right. The local model reads a question in about a second. On 33 questions kept apart it got 27 right the first time; after more rules, all 62 made-up questions come out right, give or take one from run to run.
 - Not covered: comparing ("did I see Sam more than Dana"), sums, and anything that takes two steps to work out. Those come back as a list of entries.
+
+Looking titles up, built 2026-12-22. What was settled while building it:
+
+- Books come from Open Library and shows from TVmaze. Neither needs a key, and both allow keeping what they say. TVmaze asks for a link back and Open Library likes one, so a book's or show's page links to its page there.
+- A title is looked up when the button is pressed, not while typing: from the card when adding a new book or show, on a suggested entry before accepting it, and later on its own page. The server does the asking. The catalog gets the words and a neutral client name.
+- Picking one fills in who made it, the year and the cover. A book the log only knew by name keeps your name for it, unless that is the same title spelled another way. A wrong pick can be replaced or taken back.
+- The same book or show under another name is recognized by its number in the catalog, and makes a question like a same name does. The film of a book is a different thing and makes none.
+- A cover is stored on the server the first time it is shown, so it is in the backups and stays when the catalog is away.
+- Open Library keeps a book under the title and the author's name it was first published with. The English title is taken from an edition and the author's name in Latin letters from the author's record, so "norwegian wood" finds Norwegian Wood by Haruki Murakami.
+- Tried on 16 real titles, among them common words ("The Road", "Educated"), translations and half titles: the right one came first every time. TVmaze answers in about half a second, Open Library in 1 to 7 seconds.
+- TMDB was the plan for films and shows. Its terms, read on 2026-12-22, forbid use "in connection with [...] a machine learning (ML) or artificial intelligence (AI) based Application" and keeping its data for longer than six months. Clio does both, so films are logged by name for now.
 
 ### Phase 4: lists and rankings
 
@@ -702,7 +714,7 @@ Privacy:
 | Models | Free on the local GPU or a free tier. Paid, as a rough estimate at about 50,000 tokens in and 5,000 to 15,000 out per day: $5 to $15 a month on `claude-opus-5-5`, about half that on `claude-sonnet-5-5`, under $1 on `claude-haiku-5-5` |
 | Off-site backup | Cents to about a dollar a month; photos stay in Immich, so the data is small |
 | Place suggestions, optional | An open dataset is free. Google is free within 5,000 requests a month, then $32 per 1,000 |
-| TMDB, Open Library | Free |
+| Open Library, TVmaze | Free, without a key |
 
 ## 15. Sources checked on 2026-12-21
 
@@ -717,3 +729,6 @@ Privacy:
 - [Google Maps Timeline on device](https://support.google.com/maps/answer/14169818)
 - [Gemini API terms](https://ai.google.dev/terms)
 - [Immich API key permissions](https://immich.app/docs/api/get-api-key)
+- [Open Library APIs](https://openlibrary.org/developers/api) and [covers](https://openlibrary.org/dev/docs/api/covers), checked 2026-12-22
+- [TVmaze API](https://www.tvmaze.com/api), checked 2026-12-22
+- [TMDB API terms of use](https://www.themoviedb.org/api-terms-of-use), checked 2026-12-22

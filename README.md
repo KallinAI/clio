@@ -11,11 +11,11 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Status
 
-Early. Of nine planned phases, the foundations, quick capture and the nightly session are built: going through a day by hand, having an assistant suggest the entries, and seeing the day's photos and calendar events. Looking back is mostly there: browsing, searching and asking questions work, looking up titles and covers does not yet. The assistant runs on a small language model on the server's own graphics card, tried so far on made-up days and questions only.
+Early. Of nine planned phases, the foundations, quick capture and the nightly session are built: going through a day by hand, having an assistant suggest the entries, and seeing the day's photos and calendar events. So is looking back: browsing, searching, asking questions, and looking up books and shows with their covers. The assistant runs on a small language model on the server's own graphics card, tried so far on made-up days and questions only.
 
 | Works today | Planned |
 |---|---|
-| Login by emailed code, with accounts made ahead of time and sign-up off | Looking up books and films, with covers |
+| Login by emailed code, with accounts made ahead of time and sign-up off | Looking up films, with covers |
 | Quick capture on Android: typed note, photo, voice note | Lists: favorites, things to read and watch, restaurants to try |
 | A home screen widget, a quick-add notification, and sharing into the app from other apps | Importing old records, sharing pages with other people |
 | Voice notes turned into text on your own machine | An iPhone app |
@@ -29,6 +29,7 @@ Early. Of nine planned phases, the foundations, quick capture and the nightly se
 | The whole log by month, narrowed down by kind, year and tag, and searched by any word in it. Typing a name shows when you last saw them, were there or had it, and how you liked it | |
 | Questions in plain language: "When did I last see Grandma?", "What did I eat at Joe's?", "Which movies did I love last year?" The answer always comes from your log, with the entries it rests on | |
 | What happened on this day in earlier years | |
+| Looking up a book in [Open Library](https://openlibrary.org) or a show in [TVmaze](https://www.tvmaze.com), for its author, year and cover | |
 | Nightly backups with a restore test | |
 
 [PLAN.md](PLAN.md) is the full plan: scope, vocabulary, data model and what each phase must prove before it counts as done.
@@ -62,6 +63,8 @@ The local model runs entirely on the graphics card or not at all: when the card 
 Photos stay in Immich. Clio reads a day's photos when you open the day, with a key that can only look, and an entry keeps a pointer to the ones it was made from. The key is stored encrypted with a secret that is not in the database.
 
 A calendar is connected with its secret address (Google Calendar gives you one), which is stored the same way. The server reads the calendar when you open a day and keeps a copy in memory for ten minutes. It follows such an address only to the public internet, never into the network it runs on.
+
+A title is looked up only when you press the button for it. The server asks the catalog, so your phone and browser never contact it, and it is sent the words you typed and nothing else. The cover of something in your log is kept on the server, so it is in your backups and does not depend on the catalog.
 
 Voice notes are transcribed by Whisper large-v3 running in a [speaches](https://github.com/speaches-ai/speaches) container next to the server. Nothing leaves the machine. There is no separate job queue: a stored recording that has no words yet is the work list.
 

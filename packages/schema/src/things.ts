@@ -45,11 +45,16 @@ export const placeData = z.strictObject({
   routine: z.boolean().optional(),
 });
 
+/** Names the picture of a cover: the catalog that has it, and its number there. */
+export const coverRef = z
+  .string()
+  .regex(/^(openlibrary:\d{1,12}|tvmaze:\d{1,9}-\d{1,12})$/, 'Expected a cover like "openlibrary:6298208"');
+
 export const workData = z.strictObject({
   medium: z.enum(WORK_MEDIA),
   creators: z.array(z.string().min(1)).optional(),
   year: z.number().int().optional(),
-  cover: z.string().optional(),
+  cover: coverRef.optional(),
 });
 
 /** A dish's place is stored as its own column, not here, because it is part of the dish's identity. */

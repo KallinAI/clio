@@ -107,6 +107,12 @@ function Day({ date, userId }: { date: string; userId: string }) {
     showTheEnd.current = !wide;
     setDraft(next);
   }
+  // What is found while you type a name shows under it, which on a phone is where the keyboard is.
+  function bringUp(part: ComponentRef<typeof View>) {
+    const page = scroller.current?.getInnerViewRef();
+    if (wide || !page) return;
+    part.measureLayout(page, (_x, y) => scroller.current?.scrollTo({ y: Math.max(0, y - space.md), animated: true }));
+  }
 
   const day = useQuery({
     queryKey: ["day", date],
@@ -321,6 +327,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
         onSaved={() => setDraft(null)}
         onCancel={() => setDraft(null)}
         onDeleted={() => setDraft(null)}
+        onGrow={bringUp}
       />
     ) : draft ? (
       <ActivityIndicator color={theme.muted} />

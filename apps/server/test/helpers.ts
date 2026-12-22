@@ -10,6 +10,7 @@ import { createAuth } from "../src/auth.ts";
 import { createConnect } from "../src/connect/connections.ts";
 import { createDb, runMigrations } from "../src/db/client.ts";
 import { loadEnv } from "../src/env.ts";
+import { createLookup } from "../src/lookup/lookup.ts";
 import { MemoryMailer } from "../src/mail.ts";
 
 const ADMIN_URL = process.env.TEST_DATABASE_ADMIN_URL ?? "postgres://lml:lml@127.0.0.1:54329/postgres";
@@ -44,7 +45,7 @@ export async function createTestContext(settings: Record<string, string> = {}, o
   const connect = createConnect(env);
   const assistant = options.assistant ?? null;
   const sessions = createSessionRunner({ db, assistant, connect });
-  const app = createApp({ db, auth, env, connect, sessions, assistant });
+  const app = createApp({ db, auth, env, connect, lookup: createLookup(env), sessions, assistant });
 
   const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
     app.request(path, {

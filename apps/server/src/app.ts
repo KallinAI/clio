@@ -4,12 +4,15 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import {
   askRequest,
   calendarConnect,
+  coverRef,
   dayChange,
   entrySave,
+  foundWork,
   immichConnect,
   isDay,
   journalSave,
   logQuery,
+  lookupQuery,
   MAX_UPLOAD_BYTES,
   type MeDTO,
   noteChange,
@@ -46,6 +49,9 @@ import { getDay, listDays, openDays, setDayStatus } from "./days.ts";
 import type { Db } from "./db/client.ts";
 import { deleteEntry, EntryProblem, saveEntry } from "./entries.ts";
 import { type Env, trustedOrigins } from "./env.ts";
+import { LookupProblem } from "./lookup/catalogs.ts";
+import type { Lookup } from "./lookup/lookup.ts";
+import { hasCover, identifyWork, lookUp } from "./lookup/works.ts";
 import { changeNote, listNotes, openMedia, saveNote, storeMedia, UploadProblem } from "./notes.ts";
 import { getThingPage, listEntries, listThings } from "./queries.ts";
 import { logFilters, onThisDay, searchLog } from "./search.ts";
@@ -57,6 +63,8 @@ interface AppDeps {
   env: Env;
   /** Where photos come from, and the lock on the keys. */
   connect: Connect;
+  /** The public catalogs titles are looked up in. */
+  lookup: Lookup;
   /** Called when a voice note has just been stored, so transcription can start straight away. */
   onRecordingStored?: () => void;
   /** Runs the assistant on a day. Without one the day is written by hand. */
@@ -67,7 +75,7 @@ interface AppDeps {
 
 type Vars = { Variables: { user: MeDTO } };
 
-export function createApp({ db, auth, env, connect, onRecordingStored, sessions, assistant }: AppDeps) {
+export function createApp({ db, auth, env, connect, lookup, onRecordingStored, sessions, assistant }: AppDeps) {
   const app = new Hono();
   const assisted = sessions?.ready ?? false;
 
@@ -121,6 +129,57 @@ export function createApp({ db, auth, env, connect, onRecordingStored, sessions,
       if (!id.success) return c.json({ error: "Bad id" }, 400);
       const page = await getThingPage(db, c.get("user").id, id.data);
       return page ? c.json(page) : c.json({ error: "Nothing here." }, 404);
+    })
+    // Which one a work is in its catalog, with its cover and who made it. DELETE takes that back.
+    .on(["PUT", "DELETE"], "/things/:id/catalog", async (c) => {
+      const id = z.uuid().toLowerCase().safeParse(c.req.param("id"));
+      if (!id.success) return c.json({ error: "Bad id" }, 400);
+      const sent: unknown = c.req.method === "DELETE" ? null : await c.req.json().catch(() => undefined);
+      const body = foundWork.nullable().safeParse(sent);
+      if (!body.success || hasNul(sent) || (c.req.method === "PUT" && body.data === null)) return c.json({ error: "Pick one of the titles that were found." }, 400);
+      try {
+        await identifyWork(db, c.get("user").id, id.data, body.data);
+      } catch (error) {
+        if (error instanceof LookupProblem) return c.json({ error: error.message }, error.status);
+        throw error;
+      }
+      return c.json(await getThingPage(db, c.get("user").id, id.data));
+    })
+    // Looking a title up in a public catalog. Only when asked to, and only the words asked for are sent there.
+    .get("/lookup", async (c) => {
+      const sent = c.req.query();
+      const query = lookupQuery.safeParse(sent);
+      if (!query.success || hasNul(sent)) return c.json({ error: "Type a title to look up." }, 400);
+      try {
+        return c.json(await lookUp(db, lookup, c.get("user").id, query.data));
+      } catch (error) {
+        if (error instanceof LookupProblem) return c.json({ error: error.message }, error.status);
+        throw error;
+      }
+    })
+    // What there is a catalog for.
+    .get("/lookup/media", (c) => c.json(lookup.media))
+    // The picture of a cover. One that belongs to something in your log is kept from then on.
+    .get("/covers/:ref", async (c) => {
+      const ref = coverRef.safeParse(c.req.param("ref"));
+      if (!ref.success) return c.json({ error: "Bad cover" }, 400);
+      try {
+        const keep = await hasCover(db, c.get("user").id, ref.data);
+        const picture = await lookup.cover(ref.data, { size: c.req.query("size") === "small" ? "small" : "large", keep });
+        if (!picture) return c.json({ error: "No such cover" }, 404);
+        return new Response(new Uint8Array(picture), {
+          headers: {
+            "content-type": "image/jpeg",
+            "content-security-policy": "default-src 'none'; sandbox",
+            "x-content-type-options": "nosniff",
+            // Another picture has another number.
+            "cache-control": "private, max-age=31536000, immutable",
+          },
+        });
+      } catch (error) {
+        if (error instanceof LookupProblem) return c.json({ error: error.message }, error.status);
+        throw error;
+      }
     })
     .get("/entries", async (c) => {
       const query = z

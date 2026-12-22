@@ -29,6 +29,8 @@ export MODEL_NAME=stand-in
 export IMMICH_URL=http://127.0.0.1:8796
 # So does a calendar. Connect it with http://127.0.0.1:8797/private-stand-in/basic.ics
 export CALENDAR_LOCAL_HOSTS=127.0.0.1:8797
+# Books and shows are looked up in a stand-in that knows a few, like "Medium Raw" and "The Bear".
+export LOOKUP_STAND_IN=http://127.0.0.1:8798
 unset SMTP_URL WEB_DIR ANTHROPIC_API_KEY MODEL_PROVIDER MODEL_API_KEY
 
 echo "work folder: $WORK"
@@ -43,5 +45,7 @@ model=$!
 immich=$!
 node scripts/e2e/fake-calendar.mjs 8797 &
 calendar=$!
-trap 'kill $proxy $speech $model $immich $calendar 2>/dev/null || true' EXIT
+(cd apps/server && exec npx tsx test/fake-catalogs.ts 8798) &
+catalogs=$!
+trap 'kill $proxy $speech $model $immich $calendar $catalogs 2>/dev/null || true' EXIT
 cd apps/server && npx tsx src/index.ts

@@ -11,8 +11,9 @@ import type { z } from "zod";
 import { setFace } from "./connect/connections.ts";
 import { distance, middle, pointOf, SAME_SPOT_M } from "./connect/stops.ts";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { entries, entryEvents, entryLinks, entryPhotos, entrySources, media, notes, proposals, taggings, things } from "./db/schema.ts";
+import { entries, entryEvents, entryLinks, entryPhotos, entrySources, media, notes, proposals, taggings, thingIds, things } from "./db/schema.ts";
 import { tagTarget } from "./import/load.ts";
+import { refKey, worksKnownAs } from "./lookup/works.ts";
 import { hydrateEntries } from "./queries.ts";
 import { type NamedThing, sameNameThings } from "./things.ts";
 
@@ -45,9 +46,9 @@ const KIND_WORDS: Record<ThingKind, string> = {
  * Safe to repeat: the app makes up the ids of the entry and of any new thing,
  * so sending the same save twice changes nothing the second time.
  *
- * A new thing with the same name as an existing one is never merged or
- * duplicated on its own. The save is held back and the matches are sent back,
- * so the app can ask which was meant.
+ * A new thing with the same name as an existing one, or that is the same book
+ * or show in its catalog, is never merged or duplicated on its own. The save is
+ * held back and the matches are sent back, so the app can ask which was meant.
  */
 export async function saveEntry(
   db: Db,
@@ -91,6 +92,7 @@ export async function saveEntry(
       .from(things)
       .where(eq(things.ownerId, ownerId));
     const byId = new Map(mine.map((thing) => [thing.id, thing]));
+    const looked = await worksKnownAs(tx, ownerId, input.newThings.flatMap((thing) => thing.catalog ?? []));
     const sameName: NonNullable<EntryProblem["sameName"]> = [];
     /** New places held back by the same-name question. Nothing is written once there is one. */
     const heldPlaces = new Set<string>();
@@ -121,7 +123,8 @@ export async function saveEntry(
         placeId = place.id;
       }
 
-      const matches = sameNameThings(mine, { kind: thing.kind, name: thing.name, placeId });
+      const twin = thing.catalog && byId.get(looked.get(refKey(thing.catalog))?.id ?? "");
+      const matches = [...new Set([...(twin ? [twin] : []), ...sameNameThings(mine, { kind: thing.kind, name: thing.name, placeId })])];
       if (matches.length > 0 && !thing.allowSameName) {
         sameName.push({
           id: thing.id,
@@ -139,6 +142,7 @@ export async function saveEntry(
         .onConflictDoNothing({ target: things.id })
         .returning({ id: things.id });
       if (!made[0]) throw new EntryProblem(409, "That could not be saved. Please try again.");
+      if (thing.catalog) await tx.insert(thingIds).values({ thingId: thing.id, source: thing.catalog.source, externalId: thing.catalog.id });
       const added: NamedThing = { id: thing.id, kind: thing.kind, name: thing.name, aliases: [], placeId };
       mine.push(added);
       byId.set(added.id, added);

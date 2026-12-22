@@ -9,9 +9,11 @@ import type {
   DaySummaryDTO,
   EntryDTO,
   EntrySave,
+  FoundWork,
   LogDTO,
   LogFiltersDTO,
   LogQuery,
+  LookupHit,
   NoteChange,
   NoteDTO,
   NoteUpload,
@@ -23,6 +25,7 @@ import type {
   SuggestStart,
   ThingDTO,
   ThingPageDTO,
+  WorkMedium,
 } from "@clio/schema";
 import { Platform } from "react-native";
 import { sessionHeaders } from "./auth";
@@ -46,6 +49,9 @@ const ANSWER_WITHIN_MS = 30_000;
 
 /** A question may have to wait for a day the assistant is still reading. */
 const QUESTION_WITHIN_MS = 60_000;
+
+/** A public catalog can be slow, and may be asked twice. */
+const LOOKUP_WITHIN_MS = 45_000;
 
 /** Browsers finish a request for a closed page only up to 64 KB. This many letters stay under that in any script. */
 const OUTLIVES_THE_PAGE = 15_000;
@@ -114,6 +120,16 @@ export const api = {
   things: () => request<ThingDTO[]>("GET", "/api/things"),
   /** One person, place, dish or work, with its history. */
   thing: (id: string) => request<ThingPageDTO>("GET", `/api/things/${id}`),
+  /** What kinds of titles can be looked up. */
+  lookupMedia: () => request<WorkMedium[]>("GET", "/api/lookup/media"),
+  /** Asks the server to look a title up in a public catalog. Only the words are sent there. */
+  lookup: (medium: WorkMedium, words: string) =>
+    request<LookupHit[]>("GET", `/api/lookup?${new URLSearchParams({ medium, q: words })}`, undefined, { within: LOOKUP_WITHIN_MS }),
+  /** Says which one a work is in its catalog, or with null that it was none of them. */
+  setCatalog: (id: string, found: FoundWork | null) =>
+    request<ThingPageDTO>(found ? "PUT" : "DELETE", `/api/things/${id}/catalog`, found ?? undefined),
+  /** `small` is for a cover that is only being looked at. The other is kept on the server once it is in your log. */
+  coverUrl: (cover: string, size: "small" | "large") => `${API_URL}/api/covers/${encodeURIComponent(cover)}${size === "small" ? "?size=small" : ""}`,
   recent: () => request<EntryDTO[]>("GET", "/api/entries?limit=5"),
   /** Looking through the log, a page of entries at a time. */
   log: (query: LogQuery) => {

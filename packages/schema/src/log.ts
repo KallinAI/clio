@@ -25,6 +25,8 @@ export interface ThingHit extends ThingSummary {
   times: number;
   /** How you last found it, when you said. */
   reaction: Reaction | null;
+  /** For a work: the picture of its cover, see `coverRef`. */
+  cover: string | null;
 }
 
 /** Words found in a quick note or in what you told about a day, when no entry of that day says them. */

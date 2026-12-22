@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { media } from "../src/db/schema.ts";
 import { loadEnv } from "../src/env.ts";
+import { createLookup } from "../src/lookup/lookup.ts";
 import {
   createTranscriber,
   MAX_REJECTIONS,
@@ -118,7 +119,7 @@ describe("voice note transcription", () => {
     let told = 0;
     const { createApp } = await import("../src/app.ts");
     const { createConnect } = await import("../src/connect/connections.ts");
-    const app = createApp({ db: ctx.db, auth: ctx.auth, env: ctx.env, connect: createConnect(ctx.env), onRecordingStored: () => told++ });
+    const app = createApp({ db: ctx.db, auth: ctx.auth, env: ctx.env, connect: createConnect(ctx.env), lookup: createLookup(ctx.env), onRecordingStored: () => told++ });
     const send = async (kind: "audio" | "photo") => {
       const bytes = randomBytes(64);
       const clientId = randomUUID();

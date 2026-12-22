@@ -4,6 +4,7 @@ import { eventRef, photoPersonNamed, photoRef } from "./connections.ts";
 import { type DatePrecision, partialDate } from "./dates.ts";
 import { linkDetail, linkDetailProblems, linkRole } from "./links.ts";
 import type { ThingHit } from "./log.ts";
+import { type CatalogRef, catalogRef } from "./lookup.ts";
 import type { NoteDTO } from "./notes.ts";
 import type { SessionDTO } from "./sessions.ts";
 import { thingDataByKind, thingKind } from "./things.ts";
@@ -48,10 +49,15 @@ export const newThing = z
     placeId: id.optional(),
     /** Set when you have said this really is a different thing from the one with the same name. */
     allowSameName: z.boolean().optional(),
+    /** Only for a book, film or show: the one it is in the catalog it was looked up in. */
+    catalog: catalogRef.optional(),
   })
   .superRefine((thing, ctx) => {
     if (thing.placeId !== undefined && thing.kind !== "dish") {
       ctx.addIssue({ code: "custom", path: ["placeId"], message: "Only a dish belongs to a place" });
+    }
+    if (thing.catalog !== undefined && thing.kind !== "work") {
+      ctx.addIssue({ code: "custom", path: ["catalog"], message: "Only a book, film or show is in a catalog" });
     }
     const result = thingDataByKind[thing.kind].safeParse(thing.data ?? {});
     if (!result.success) {
@@ -151,6 +157,8 @@ export interface DaySummaryDTO {
 /** A person, place, dish or work, with its history. */
 export interface ThingPageDTO {
   thing: ThingDTO;
+  /** For a work that was looked up: which one it is there. */
+  catalog: CatalogRef | null;
   /**
    * The last time that counts. For a person: the last confirmed entry with them
    * in person. For a place: the last confirmed entry at it. For a dish: the last

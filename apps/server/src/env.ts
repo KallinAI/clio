@@ -46,6 +46,8 @@ const envSchema = z.object({
    * For a calendar server you run yourself. Every other address has to be out on the internet, over https.
    */
   CALENDAR_LOCAL_HOSTS: z.string().default(""),
+  /** Only for tests: one address that stands in for the public catalogs titles are looked up in. */
+  LOOKUP_STAND_IN: z.url().transform((address) => new URL(address).origin).optional(),
   /**
    * Which kind of model service suggests entries from a day's narration: "anthropic" for Claude
    * through Anthropic's own API, "openai" for any service with an OpenAI-style API (a local model

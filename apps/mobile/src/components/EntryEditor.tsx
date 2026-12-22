@@ -1,4 +1,5 @@
 import {
+  type CatalogRef,
   type EntryDTO,
   type EntrySave,
   type EventDTO,
@@ -6,6 +7,7 @@ import {
   isDay,
   type LinkDetail,
   type LinkRole,
+  type LookupHit,
   type NoteDTO,
   type PhotoRef,
   type ProposalDTO,
@@ -15,12 +17,13 @@ import {
   type ThingDTO,
   type ThingKind,
   WORK_MEDIA,
+  type WorkData,
   type WorkMedium,
 } from "@clio/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
-import { useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { type ComponentRef, useEffect, useEffectEvent, useRef, useState } from "react";
+import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { ApiError, api } from "@/lib/api";
 import {
@@ -32,11 +35,14 @@ import {
   PROGRESS_CHOICES,
   REACTION_CHOICES,
   WORK_MEDIUM_WORDS,
+  workWord,
 } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
+import { Cover } from "./Cover";
 import { Photos } from "./Photos";
 import type { StopAnswers } from "./StopCard";
 import { Chip, Field, TextLink } from "./ui";
+import { LOOKUPS, useLookupMedia, WorkLookup } from "./WorkLookup";
 
 /** A person, place, dish or work on a link. `fresh` marks one that does not exist yet. */
 export interface DraftThing {
@@ -44,7 +50,25 @@ export interface DraftThing {
   kind: ThingKind;
   name: string;
   /** It is made when the entry is saved, and not before. */
-  fresh?: { data: Record<string, unknown>; allowSameName: boolean };
+  fresh?: { data: Record<string, unknown>; allowSameName: boolean; catalog?: CatalogRef };
+}
+
+/** A title picked from a catalog: the one in the log that it already is, or a new one with what the catalog says about it. */
+function thingOf(hit: LookupHit, things: ThingDTO[]): DraftThing {
+  if (hit.inLog) return hit.inLog;
+  const { catalog, title, medium, creators, year, cover } = hit;
+  // The film of a book is another thing with the same name. Only for two books of one name does saving have to ask.
+  const twins = things.filter((thing) => thing.kind === "work" && norm(thing.name) === norm(title));
+  return {
+    id: Crypto.randomUUID(),
+    kind: "work",
+    name: title,
+    fresh: {
+      data: { medium, ...(creators.length > 0 ? { creators } : {}), ...(year === null ? {} : { year }), ...(cover ? { cover } : {}) },
+      allowSameName: twins.length > 0 && twins.every((thing) => thing.data.medium !== medium),
+      catalog,
+    },
+  };
 }
 
 export interface DraftLink {
@@ -206,6 +230,7 @@ export function toSave(draft: Draft): EntrySave {
       data: thing.fresh?.data,
       ...(thing.kind === "dish" && place ? { placeId: place.id } : {}),
       ...(thing.fresh?.allowSameName ? { allowSameName: true } : {}),
+      ...(thing.fresh?.catalog ? { catalog: thing.fresh.catalog } : {}),
     })),
     noteIds: draft.notes.map((note) => note.id),
     mediaIds: draft.mediaIds,
@@ -275,6 +300,8 @@ export function EntryEditor(props: {
   onSaved: (entry: EntryDTO) => void;
   onCancel: () => void;
   onDeleted: () => void;
+  /** Told when the part you are typing in opens or grows, so the page can bring it out from behind the keyboard. */
+  onGrow?: (part: ComponentRef<typeof View>) => void;
 }) {
   const { draft, onChange, things } = props;
   const theme = useTheme();
@@ -287,7 +314,7 @@ export function EntryEditor(props: {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   function refreshLists() {
-    for (const key of ["day", "days", "inbox", "log", "things", "thing", "photos", "events", "connections"]) {
+    for (const key of ["day", "days", "inbox", "log", "things", "thing", "photos", "events", "connections", "lookup"]) {
       void client.invalidateQueries({ queryKey: [key] });
     }
   }
@@ -355,7 +382,7 @@ export function EntryEditor(props: {
     change({ links: draft.links.map((link) => (link.key === key ? { ...link, detail } : link)) });
   }
 
-  /** "It is the one I already have": point the links at it instead of making a new thing. */
+  /** "It is the one I already have": point the links at it instead of making that new thing. */
   function pickExisting(newId: string, existing: DraftThing) {
     const seen = new Set<string>();
     const links = draft.links
@@ -369,6 +396,11 @@ export function EntryEditor(props: {
     change({ links });
     setSameName(sameName.filter((item) => item.id !== newId));
     save.reset();
+  }
+
+  /** "It is this one": what was only a name takes over what the catalog says. */
+  function pickFound(newId: string, hit: LookupHit) {
+    pickExisting(newId, thingOf(hit, things));
   }
 
   /** "It is a different one": make it anyway, on purpose. */
@@ -460,6 +492,7 @@ export function EntryEditor(props: {
             open={openLink === link.key}
             onOpen={() => setOpenLink(openLink === link.key ? null : link.key)}
             onChange={(detail) => changeLink(link.key, detail)}
+            onFound={(hit) => pickFound(link.thing.id, hit)}
             onRemove={() => change({ links: draft.links.filter((other) => other.key !== link.key) })}
             theme={theme}
           />
@@ -471,6 +504,7 @@ export function EntryEditor(props: {
             links={draft.links}
             onPick={(thing) => addLink(adding, thing)}
             onCancel={() => setAdding(null)}
+            onGrow={props.onGrow}
             theme={theme}
           />
         ) : (
@@ -554,6 +588,8 @@ function LinkRow(props: {
   open: boolean;
   onOpen: () => void;
   onChange: (detail: LinkDetail) => void;
+  /** A new book or show was looked up, and this is the one. */
+  onFound: (hit: LookupHit) => void;
   onRemove: () => void;
   theme: Theme;
 }) {
@@ -561,10 +597,14 @@ function LinkRow(props: {
   const styles = makeStyles(props.theme);
   const { role, detail } = link;
   const needsMedium = role === "with" && !detail.medium;
+  const media = useLookupMedia();
+  const [looking, setLooking] = useState(false);
+  // A new book or show that is only a name so far.
+  const medium = link.thing.kind === "work" && !link.thing.fresh?.catalog ? media.find((one) => one === link.thing.fresh?.data.medium) : undefined;
   const fresh = link.thing.fresh
     ? link.thing.kind === "dish" && props.place
       ? `New dish at ${props.place.name}`
-      : `New ${KIND_WORDS[link.thing.kind]}`
+      : `New ${link.thing.kind === "work" ? workWord(link.thing.fresh.data.medium) : KIND_WORDS[link.thing.kind]}`
     : null;
 
   /** Tapping the choice that is already picked clears it. */
@@ -572,9 +612,14 @@ function LinkRow(props: {
     props.onChange({ ...detail, [key]: detail[key] === value ? undefined : value });
   }
 
+  /** What a catalog said about it, so you can see that it is the right one. */
+  const details = link.thing.fresh?.catalog ? (link.thing.fresh.data as Partial<WorkData>) : null;
+  const about = [details?.creators?.join(", "), details?.year].filter(Boolean).join(", ");
+
   return (
     <View style={[styles.link, needsMedium && styles.linkNeedsAnswer]}>
       <View style={styles.sourceRow}>
+        {details?.cover ? <Cover cover={details.cover} width={36} preview /> : null}
         <Pressable
           onPress={props.onOpen}
           style={styles.grow}
@@ -582,11 +627,20 @@ function LinkRow(props: {
           accessibilityLabel={`${describeLink(link)}. ${open ? "Hide" : "Show"} choices`}
         >
           <Text style={styles.linkText}>{describeLink(link)}</Text>
+          {about ? <Text style={styles.linkNote}>{about}</Text> : null}
           {fresh ? <Text style={styles.linkNote}>{fresh}. Added to your log when you save.</Text> : null}
           {needsMedium && !open ? <Text style={styles.problemSmall}>Say how you were with them.</Text> : null}
         </Pressable>
         <TextLink label="Remove" onPress={props.onRemove} accessibilityLabel={`Remove ${link.thing.name}`} />
       </View>
+
+      {open && medium ? (
+        looking ? (
+          <WorkLookup words={link.thing.name} medium={medium} onPick={props.onFound} />
+        ) : (
+          <TextLink label={`Look it up for its ${LOOKUPS[medium]?.brings}`} onPress={() => setLooking(true)} />
+        )
+      ) : null}
 
       {open && role === "with" ? (
         <View style={styles.options}>
@@ -651,13 +705,18 @@ function LinkPicker(props: {
   links: DraftLink[];
   onPick: (thing: DraftThing) => void;
   onCancel: () => void;
+  onGrow: ((part: ComponentRef<typeof View>) => void) | undefined;
   theme: Theme;
 }) {
-  const { role, links } = props;
+  const { role, links, onGrow } = props;
   const styles = makeStyles(props.theme);
+  const box = useRef<ComponentRef<typeof View>>(null);
   const [query, setQuery] = useState("");
   /** For a mention, which can be anything: set once "book, film or show" is picked, to ask which. */
   const [askingMedium, setAskingMedium] = useState(false);
+  /** Set once the name is to be looked up, to what it would be. */
+  const [looking, setLooking] = useState<WorkMedium | null>(null);
+  const canLookUp = useLookupMedia();
 
   const kinds = ROLE_TARGET_KINDS[role];
   const q = norm(query);
@@ -704,11 +763,21 @@ function LinkPicker(props: {
 
   const likely = LIKELY_MEDIA[role] ?? [];
   const media = [...likely, ...WORK_MEDIA.filter((medium) => !likely.includes(medium))];
+  const lookUpAs = canLookUp.filter((medium) => likely.length === 0 || likely.includes(medium));
   const onlyKind = kinds.length === 1 ? kinds[0] : undefined;
   const already = onlyKind ? sameNamed(onlyKind) : [];
 
+  function makeRoom() {
+    if (box.current) onGrow?.(box.current);
+  }
+  const makeRoomNow = useEffectEvent(makeRoom);
+  useEffect(() => {
+    const shown = Keyboard.addListener("keyboardDidShow", () => makeRoomNow());
+    return () => shown.remove();
+  }, []);
+
   return (
-    <View style={styles.picker}>
+    <View ref={box} style={styles.picker} onLayout={makeRoom}>
       <View style={styles.sourceRow}>
         <Text style={styles.optionLabel}>{PROMPTS[role]}</Text>
         <TextLink label="Cancel" onPress={props.onCancel} />
@@ -719,6 +788,7 @@ function LinkPicker(props: {
         onChangeText={(text) => {
           setQuery(text);
           setAskingMedium(false);
+          setLooking(null);
         }}
         placeholder="Type a name"
         placeholderTextColor={props.theme.muted}
@@ -762,7 +832,23 @@ function LinkPicker(props: {
         </Pressable>
       ) : onlyKind === "work" || askingMedium ? (
         <View style={styles.options}>
-          <Text style={styles.optionLabel}>New: "{query.trim()}" is a…</Text>
+          {lookUpAs.map((medium) =>
+            looking === medium ? (
+              <WorkLookup key={medium} words={query.trim()} medium={medium} onPick={(hit) => props.onPick(thingOf(hit, props.things))} />
+            ) : (
+              <Pressable key={medium} style={styles.result} onPress={() => setLooking(medium)} accessibilityRole="button">
+                <Text style={styles.resultNew}>
+                  Look up "{query.trim()}" as a {workWord(medium)}
+                </Text>
+                <Text style={styles.resultNote}>
+                  Adds its {LOOKUPS[medium]?.brings} from {LOOKUPS[medium]?.from}.
+                </Text>
+              </Pressable>
+            ),
+          )}
+          <Text style={styles.optionLabel}>
+            {lookUpAs.length > 0 ? `Or add "${query.trim()}" as it is. It is a…` : `New: "${query.trim()}" is a…`}
+          </Text>
           <View style={styles.chips}>
             {media.map((medium) => (
               <Chip key={medium} label={WORK_MEDIUM_WORDS[medium]} onPress={() => pickNew("work", { medium })} />

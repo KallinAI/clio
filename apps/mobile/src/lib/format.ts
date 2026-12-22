@@ -182,6 +182,12 @@ export const KIND_WORDS: Record<ThingDTO["kind"], string> = {
   work: "book, film or show",
 };
 
+/** One of a medium, in a sentence: "a new book", "a new TV show". */
+export const workWord = (medium: unknown): string => {
+  const word = medium === "other" ? undefined : WORK_MEDIUM_WORDS[medium as WorkMedium];
+  return word?.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase()) ?? KIND_WORDS.work;
+};
+
 /** The order the kinds are shown in. */
 export const KIND_ORDER: readonly ThingDTO["kind"][] = ["person", "place", "dish", "work"];
 

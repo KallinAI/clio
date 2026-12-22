@@ -3,6 +3,7 @@ import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { formatDate, plural, REACTION_WORDS } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
+import { Cover } from "./Cover";
 
 /** What "the last time" is called for each kind, and what to say when there was none. */
 const LAST: Record<ThingKind, { on: (date: string) => string; never: string }> = {
@@ -39,6 +40,8 @@ export function ThingRows({ things, showPlace = true, among = false }: { things:
   const theme = useTheme();
   const styles = makeStyles(theme);
   const line = among ? describeAmong : describe;
+  // As soon as one of them has a cover, every book and show gets a place for one.
+  const covers = things.some((thing) => thing.cover);
   return (
     <View style={styles.card}>
       {things.map((thing, index) => (
@@ -49,11 +52,14 @@ export function ThingRows({ things, showPlace = true, among = false }: { things:
             accessibilityRole="link"
             accessibilityLabel={`Open ${thing.name}. ${line(thing)}`}
           >
-            <Text style={styles.name}>
-              {thing.name}
-              {showPlace && thing.place ? <Text style={styles.muted}> at {thing.place.name}</Text> : null}
-            </Text>
-            <Text style={styles.muted}>{line(thing)}</Text>
+            {covers && thing.kind === "work" ? <Cover cover={thing.cover} width={40} /> : null}
+            <View style={styles.words}>
+              <Text style={styles.name}>
+                {thing.name}
+                {showPlace && thing.place ? <Text style={styles.muted}> at {thing.place.name}</Text> : null}
+              </Text>
+              <Text style={styles.muted}>{line(thing)}</Text>
+            </View>
           </Pressable>
         </Link>
       ))}
@@ -71,8 +77,16 @@ function makeStyles(theme: Theme) {
       paddingHorizontal: space.lg,
       paddingVertical: space.xs,
     },
-    row: { gap: 2, paddingVertical: space.md },
-    rowDivided: { gap: 2, paddingVertical: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },
+    row: { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.md },
+    rowDivided: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: space.md,
+      paddingVertical: space.md,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: theme.border,
+    },
+    words: { flex: 1, gap: 2 },
     name: { color: theme.text, fontSize: 16, fontWeight: "600" },
     muted: { color: theme.muted, fontSize: 14, fontWeight: "400", lineHeight: 20 },
   });

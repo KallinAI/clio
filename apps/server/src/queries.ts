@@ -18,6 +18,7 @@ import { and, asc, count, desc, eq, exists, inArray, type SQL, sql } from "drizz
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { Db, DbOrTx } from "./db/client.ts";
 import { entries, entryEvents, entryLinks, entryPhotos, entrySources, media, notes, taggings, tags, things } from "./db/schema.ts";
+import { catalogOf } from "./lookup/works.ts";
 import { mediaForNotes, toMediaDTO, toNoteDTO } from "./notes.ts";
 
 /** Every query here is scoped to one owner. Nothing reads across accounts. */
@@ -299,6 +300,7 @@ export async function thingHits(
       id: things.id,
       kind: things.kind,
       name: things.name,
+      cover: sql<string | null>`${things.data} ->> 'cover'`,
       placeId: dishPlace.id,
       placeName: dishPlace.name,
       times: history.times,
@@ -328,6 +330,7 @@ export async function thingHits(
     last: row.entryId && row.day && row.precision ? { entryId: row.entryId, date: formatPartialDate(row.day, row.precision) } : null,
     times: row.times ?? 0,
     reaction: row.reaction,
+    cover: row.cover,
   }));
 }
 
@@ -353,6 +356,7 @@ export async function getThingPage(db: Db, ownerId: string, thingId: string): Pr
 
   return {
     thing,
+    catalog: thing.kind === "work" ? await catalogOf(db, thingId) : null,
     last: last
       ? {
           entryId: last.id,
