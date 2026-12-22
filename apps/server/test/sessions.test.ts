@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type {
+  ConnectionsDTO,
   DayDTO,
   DaySummaryDTO,
   EntryDTO,
@@ -16,6 +17,7 @@ import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/
 import { daySessions, entries } from "../src/db/schema.ts";
 import { importText } from "../src/import/load.ts";
 import { createUser } from "../src/users.ts";
+import { calendar, event, type FakeCalendar, startFakeCalendar } from "./fake-calendar.ts";
 import { type FakeImmich, startFakeImmich } from "./fake-immich.ts";
 import { BASE_URL, createTestContext, type TestContext } from "./helpers.ts";
 
@@ -85,6 +87,7 @@ const reply = (found: unknown[], questions: unknown[] = []) => ({ outline: [], e
 let ctx: TestContext;
 let plain: TestContext;
 let immich: FakeImmich;
+let calendars: FakeCalendar;
 let model: ReturnType<typeof fakeAssistant>;
 let cookie: string;
 let otherCookie: string;
@@ -93,7 +96,8 @@ let sample: Record<string, ThingDTO>;
 beforeAll(async () => {
   model = fakeAssistant();
   immich = await startFakeImmich();
-  ctx = await createTestContext({ IMMICH_URL: immich.url }, { assistant: model.assistant });
+  calendars = await startFakeCalendar();
+  ctx = await createTestContext({ IMMICH_URL: immich.url, CALENDAR_LOCAL_HOSTS: calendars.host }, { assistant: model.assistant });
   const owner = await createUser(ctx.db, { email: OWNER, name: "Owner" });
   await createUser(ctx.db, { email: OTHER, name: "Other" });
   await createUser(ctx.db, { email: FRESH, name: "Fresh" });
@@ -110,6 +114,7 @@ afterAll(async () => {
   await ctx.cleanup();
   await plain.cleanup();
   await immich.close();
+  await calendars.close();
 });
 
 function send(method: string, path: string, body: unknown, as: string | null = cookie, on = ctx) {
@@ -174,6 +179,7 @@ function asSave(date: string, proposal: ProposalDTO) {
     })),
     noteIds: proposal.noteIds,
     photos: proposal.photos,
+    events: proposal.events,
   };
 }
 
@@ -777,6 +783,57 @@ describe("a day with photos", () => {
     const session = await suggest(DATE, "A walk.", [reply([entry("Walk")])]);
     await ctx.db.execute(sql`update day_sessions set extraction = extraction #- '{entries,0,photos}' where id = ${session.id}`);
     expect(first((await day(DATE)).session?.proposals ?? [])).toMatchObject({ title: "Walk", photos: [] });
+  });
+});
+
+describe("a day with a calendar", () => {
+  const DATE = "2026-04-16";
+  const linksOf = (proposal: ProposalDTO) => proposal.links.map((item) => `${item.role} ${item.thing.name}${item.fromCalendar ? " (calendar)" : ""}`);
+
+  it("fills in what you left out from the event an entry is about, and tells the model nothing of it", async () => {
+    calendars.state.pages["/mine.ics"] = calendar(
+      "Mine",
+      event("dentist", "DTSTART:20260416T140000Z\nDTEND:20260416T150000Z\nSUMMARY:Dentist"),
+      event("dinner", "DTSTART:20260416T230000Z\nDTEND:20260417T010000Z\nSUMMARY:Dinner with Grandma Jo\nLOCATION:Joe's Diner\\, 12 Main St\\, Springfield\\, IL"),
+      event("concert", "DTSTART:20260417T013000Z\nDTEND:20260417T040000Z\nSUMMARY:Concert\nLOCATION:The Blue Door\\, 5 Elm St\\, Springfield\\, IL"),
+    );
+    expect((await send("POST", "/api/connections/calendars", { address: `http://${calendars.host}/mine.ics`, timezone: "America/Chicago" })).status).toBe(200);
+
+    const session = await suggest(DATE, "Dinner was great, had the trout. The concert after that went on forever.", [
+      reply([entry("Dinner", [link("ate", "Trout")]), entry("Concert after dinner")], [{ text: "Who was at dinner?", entry: 1, choices: [] }]),
+    ]);
+    expect(JSON.stringify(model.calls.at(-1))).not.toMatch(/dentist|12 Main St|Blue Door/i);
+    const [dinner, concert] = session.proposals;
+    if (!dinner || !concert || session.proposals.length !== 2) throw new Error("expected two suggestions");
+    expect(linksOf(dinner)).toEqual(["at Joe's Diner (calendar)", "ate Trout", "with Grandma Jo (calendar)"]);
+    expect(dinner.links.find((item) => item.role === "with")?.detail).toEqual({ medium: "in_person" });
+    expect(dinner.events).toEqual([{ id: expect.stringMatching(/^[0-9a-f]{32}$/), title: "Dinner with Grandma Jo", startsAt: "2026-04-16T23:00:00.000Z" }]);
+    // Not in the log yet, so it is made when the suggestion is accepted.
+    expect(linksOf(concert)).toEqual(["at The Blue Door (calendar)"]);
+    expect(first(concert.links).thing.fresh).toBeDefined();
+    expect(session.questions.map((question) => question.text)).not.toContain("Who was at dinner?");
+
+    for (const proposal of [dinner, concert]) expect((await accept(DATE, proposal)).status).toBe(201);
+    expect((await day(DATE)).entries.map((one) => one.sources.events.map((from) => from.title))).toEqual([["Dinner with Grandma Jo"], ["Concert"]]);
+  });
+
+  it("does not use an event again that is in an entry already", async () => {
+    const session = await suggest(DATE, "A second dinner, later on.", [reply([entry("Second dinner")])]);
+    expect(first(session.proposals)).toMatchObject({ title: "Second dinner", events: [], links: [] });
+  });
+
+  it("goes on without it when the calendar is gone, and still reads a day from before there was one", async () => {
+    calendars.state.pages["/gone.ics"] = calendar("Gone", event("walk", "DTSTART:20260418T140000Z\nSUMMARY:Walk\nLOCATION:Town Lake\\, Austin\\, TX 78701"));
+    const added = await send("POST", "/api/connections/calendars", { address: `http://${calendars.host}/gone.ics`, timezone: "America/Chicago" });
+    const connected = ((await added.json()) as ConnectionsDTO).calendars.find((one) => one.name === "Gone");
+    const session = await suggest("2026-04-18", "A walk.", [reply([entry("Walk")])]);
+    expect(linksOf(first(session.proposals))).toEqual(["at Town Lake (calendar)"]);
+
+    await ctx.db.execute(sql`update day_sessions set extraction = extraction #- '{entries,0,events}' where id = ${session.id}`);
+    expect(first((await day("2026-04-18")).session?.proposals ?? [])).toMatchObject({ title: "Walk", events: [] });
+
+    expect((await send("DELETE", `/api/connections/calendars/${connected?.id}`, undefined)).status).toBe(200);
+    expect(first((await suggest("2026-04-18", "A walk.", [reply([entry("Walk")])])).proposals)).toMatchObject({ events: [], links: [] });
   });
 });
 

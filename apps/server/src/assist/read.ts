@@ -1,6 +1,6 @@
 import { type CheckedReply, type ExtractedEntry, type Extraction, extraction, type LinkRole } from "@clio/schema";
 import type { StoredExchange } from "../db/schema.ts";
-import { norm, words } from "./match.ts";
+import { norm, SMALL, words } from "./match.ts";
 import { buildRequest, type DayMaterial, type SavedEntry } from "./prompt.ts";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "./provider.ts";
 import { alike, tidyReply } from "./reply.ts";
@@ -13,14 +13,6 @@ import { alike, tidyReply } from "./reply.ts";
 
 export const WENT_WRONG = "Something went wrong while asking the assistant. Please try again.";
 const UNREADABLE = "The assistant's answer could not be read. Please try again.";
-
-/** Words that do not tell one line of an outline from another. */
-const SMALL = new Set([
-  "a", "about", "after", "afterwards", "an", "and", "as", "at", "because", "before", "but", "by", "during", "for", "from", "had", "has", "have", "her",
-  "him", "his", "i", "in", "into", "it", "its", "later", "me", "my", "of", "on", "or", "our", "out", "she", "he", "so", "some", "that", "their", "them",
-  "then", "they", "this", "through", "to", "up", "us", "was", "we", "went", "were", "where", "which", "while", "who", "with",
-  "morning", "afternoon", "evening", "night", "today", "tonight", "day",
-]);
 
 /** Everything an entry says, in its words and in the details of its links. */
 function saysOf(entry: ExtractedEntry): string[] {

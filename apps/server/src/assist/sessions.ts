@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   type CheckedReply,
+  type EventDTO,
   type LinkDetail,
   type LinkRole,
   type ProposalDTO,
@@ -15,13 +16,14 @@ import {
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Connect } from "../connect/connections.ts";
+import { dayEvents } from "../connect/events.ts";
 import { dayPhotos } from "../connect/photos.ts";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { daySessions, days, entries, notes, proposals, type StoredExchange, type StoredQuestion, taggings, tags, things } from "../db/schema.ts";
 import { mediaForNotes, toNoteDTO } from "../notes.ts";
 import { hydrateEntries } from "../queries.ts";
 import { type BuiltLink, buildLinks, type KnownThing } from "./match.ts";
-import type { DayMaterial, PhotoGroup } from "./prompt.ts";
+import type { DayMaterial, PhotoGroup, PlannedEvent } from "./prompt.ts";
 import { type Assistant, AssistantProblem } from "./provider.ts";
 import { readDay, WENT_WRONG } from "./read.ts";
 
@@ -42,8 +44,8 @@ const MAX_QUESTIONS_COMPACT = 2;
 /** How many names of each kind a model is shown. Far more than a personal log has for years. */
 const MAX_KNOWN_NAMES = 600;
 const MAX_KNOWN_TAGS = 200;
-/** What you told matters most, so a run goes on without the photos rather than wait longer than this for Immich. */
-const PHOTOS_WITHIN_MS = 8_000;
+/** What you told matters most, so a run goes on without the photos or the calendar rather than wait longer than this. */
+const ANSWERS_WITHIN_MS = 8_000;
 const MAX_PHOTO_GROUPS = 40;
 
 const OPEN_PROMPT = "Is there anything else about the day you want to remember?";
@@ -261,6 +263,7 @@ export async function readSession(db: DbOrTx, ownerId: string, date: string): Pr
         noteIds: item.entry.notes.map((number) => session.noteIds[number - 1]).filter((id) => id !== undefined),
         // A run from before photos were read has none.
         photos: (item.entry.photos ?? []).flatMap((number) => session.photos[number - 1] ?? []),
+        events: (item.entry.events ?? []).flatMap((number) => session.events[number - 1] ?? []),
         links: item.built.map((link) =>
           link.candidates !== null && item.status === "open" && asking.has(link.key) ? { ...link.link, unsure: true as const } : link.link,
         ),
@@ -458,7 +461,12 @@ function toGroup(stop: StopDTO): PhotoGroup {
   };
 }
 
-/** Collects what a model is told about a day, apart from its photos: those can take a while, so the run fetches them. */
+/** One calendar event with what the rules need to tell which entry it belongs to. */
+function toPlanned({ title, from, places, people, newPlace }: EventDTO): PlannedEvent {
+  return { title, allDay: from === null, places: places.map((place) => place.name), people: people.map((person) => person.name), newPlace };
+}
+
+/** Collects what is known about a day, apart from its photos and calendar: those can take a while, so the run fetches them. */
 async function gather(db: Db, ownerId: string, date: string): Promise<Gathered> {
   const [dayRow] = await db
     .select({ journal: days.journal })
@@ -550,6 +558,7 @@ async function gather(db: Db, ownerId: string, date: string): Promise<Gathered> 
       journal: dayRow?.journal ?? "",
       notes: worded.map(({ note, words }) => ({ time: NOTE_TIME(note.capturedAt, note.timezone), words })),
       photos: [],
+      events: [],
       saved: await hydrateEntries(db, ownerId, entryRows),
       turnedDown: [...new Set(turnedDown)],
       asked,
@@ -585,29 +594,42 @@ export function createSessionRunner(deps: { db: Db; assistant: Assistant | null;
   const { db, assistant, connect } = deps;
   const running = new Set<Promise<void>>();
 
-  /** The day's photos that are in no entry yet. None when Immich is not connected, is away or takes too long. */
-  async function freeStops(ownerId: string, date: string): Promise<StopDTO[]> {
+  /** What a connected service has about a day. Null when it is away or takes too long: the day is read without it. */
+  async function inTime<T extends { problem: string | null }>(what: string, date: string, asked: Promise<T>): Promise<T | null> {
     let timer: NodeJS.Timeout | undefined;
     const late = new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), PHOTOS_WITHIN_MS);
+      timer = setTimeout(() => resolve(null), ANSWERS_WITHIN_MS);
     });
     try {
-      const found = await Promise.race([dayPhotos(db, connect, ownerId, date), late]);
-      if (!found || found.state === "problem") console.warn(`assistant: read ${date} without its photos: ${found?.problem ?? "Immich took too long"}`);
-      return (found?.stops ?? []).filter((stop) => stop.usedIn.length === 0).slice(0, MAX_PHOTO_GROUPS);
+      const found = await Promise.race([asked, late]);
+      if (!found || found.problem) console.warn(`assistant: read ${date} without all of its ${what}: ${found?.problem ?? "it took too long"}`);
+      return found;
     } catch (error) {
-      console.warn(`assistant: read ${date} without its photos: ${error instanceof Error ? error.message : String(error)}`);
-      return [];
+      console.warn(`assistant: read ${date} without its ${what}: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
     } finally {
       clearTimeout(timer);
     }
   }
 
+  /** The day's photos and calendar events that are in no entry yet. */
+  async function noticed(ownerId: string, date: string): Promise<{ stops: StopDTO[]; events: EventDTO[] }> {
+    const [photos, calendar] = await Promise.all([
+      inTime("photos", date, dayPhotos(db, connect, ownerId, date)),
+      inTime("calendar", date, dayEvents(db, connect, ownerId, date)),
+    ]);
+    return {
+      stops: (photos?.stops ?? []).filter((stop) => stop.usedIn.length === 0).slice(0, MAX_PHOTO_GROUPS),
+      events: (calendar?.events ?? []).filter((event) => event.usedIn.length === 0),
+    };
+  }
+
   async function run(model: Assistant, sessionId: string, ownerId: string, date: string, gathered: Gathered, compact: boolean) {
     const transcript: StoredExchange[] = [];
     try {
-      const stops = await freeStops(ownerId, date);
-      const { reply: found, model: answeredBy } = await readDay(model, { ...gathered.material, photos: stops.map(toGroup) }, transcript);
+      const { stops, events } = await noticed(ownerId, date);
+      const material = { ...gathered.material, photos: stops.map(toGroup), events: events.map(toPlanned) };
+      const { reply: found, model: answeredBy } = await readDay(model, material, transcript);
       await db.transaction(async (tx) => {
         const mine = await knownThings(tx, ownerId);
         const limit = gathered.enough ? 0 : (compact ? MAX_QUESTIONS_COMPACT : MAX_QUESTIONS) - gathered.used;
@@ -625,6 +647,7 @@ export function createSessionRunner(deps: { db: Db; assistant: Assistant | null;
             status: "done",
             extraction: found,
             photos: stops.map((stop) => stop.photos),
+            events: events.map(({ id, title, startsAt }) => ({ id, title, startsAt })),
             questions,
             model: answeredBy,
             transcript,

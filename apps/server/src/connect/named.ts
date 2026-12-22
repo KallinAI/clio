@@ -1,4 +1,5 @@
 import type { ThingKind, ThingSummary } from "@clio/schema";
+import { WITH } from "../assist/fromCalendar.ts";
 import { norm, resolveName, words } from "../assist/match.ts";
 import type { NamedThing } from "../things.ts";
 
@@ -11,7 +12,6 @@ export type Named = NamedThing & { data: Record<string, unknown> };
 
 const MAX_PLACES = 4;
 
-const WITH = /(?:\bwith\s|\bw\/)\s*(.+?)(?=\s+(?:at|on|to|for|from|in|about|re)\s|\s*[@([|:–—]|\s-\s|$)/i;
 const AT = /(?:\bat\s|@)\s*(.+?)(?=\s+(?:with|w\/|for|on|in)\s|\s+w\/|\s*[([|:–—]|\s-\s|$)/i;
 
 const summary = ({ id, kind, name }: NamedThing): ThingSummary => ({ id, kind, name });
@@ -44,10 +44,20 @@ function spelledOut(text: string, things: readonly Named[]): Named[] {
   return found;
 }
 
+/** An address, a link or a meeting room is no name for a place. */
+const NO_NAME = /^\d|:\/\/|@|\b(room|floor|suite|gate|terminal)\b/i;
+const STATE = /^[A-Z]{2}( [\d-]+)?$/;
+
+/** "The Blue Door" from "The Blue Door, 5 Elm St, Austin". Nothing for a town, which has its state right behind it. */
+function nameInLocation(location: string | null): string | null {
+  const [name, street, city] = (location ?? "").split(",").map((part) => part.trim());
+  return name && street && city && !NO_NAME.test(name) && !STATE.test(street) && name.length <= 80 ? name : null;
+}
+
 export function namedIn(
   event: { title: string; location: string | null; others: readonly string[] },
   mine: readonly Named[],
-): { places: ThingSummary[]; people: ThingSummary[] } {
+): { places: ThingSummary[]; people: ThingSummary[]; newPlace: string | null } {
   const present = (things: (Named | null)[]) => [...new Set(things)].filter((thing) => thing !== null);
   const persons = mine.filter((thing) => thing.kind === "person");
   const people = present([
@@ -63,5 +73,9 @@ export function namedIn(
   // Home and work are too ordinary as words to be taken for the place.
   const nearby = mine.filter((thing) => thing.kind === "place" && !isCity(thing) && thing.data.routine !== true);
   const places = [inLocation, inTitle, spelledOut(event.title, nearby)].find((found) => found.length > 0) ?? [];
-  return { places: places.slice(0, MAX_PLACES).map(summary), people: people.map(summary) };
+  return {
+    places: places.slice(0, MAX_PLACES).map(summary),
+    people: people.map(summary),
+    newPlace: places.length > 0 ? null : nameInLocation(event.location),
+  };
 }

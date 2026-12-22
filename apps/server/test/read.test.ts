@@ -10,6 +10,7 @@ const material: DayMaterial = {
   journal: "Called Priya, she's moving to Denver. Watched Severance, liked it.",
   notes: [],
   photos: [],
+  events: [],
   saved: [],
   turnedDown: [],
   asked: [],

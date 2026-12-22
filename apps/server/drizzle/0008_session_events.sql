@@ -1,0 +1,1 @@
+ALTER TABLE "day_sessions" ADD COLUMN "events" jsonb DEFAULT '[]'::jsonb NOT NULL;

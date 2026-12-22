@@ -196,7 +196,7 @@ function Calendars({ calendars, theme }: { calendars: ConnectionsDTO["calendars"
       <Text style={styles.heading}>Calendar</Text>
       <Text style={styles.text}>
         Shows what was in your calendar next to a day's notes. Planned is not the same as happened, so an event only goes into your log when you make an
-        entry of it.
+        entry of it. When you tell about something that was in it, the suggestion takes who and where from there if you left that out.
       </Text>
 
       {calendars.map((calendar) => {

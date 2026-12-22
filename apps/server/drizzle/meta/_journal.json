@@ -57,6 +57,13 @@
       "when": 1797950987343,
       "tag": "0007_calendar",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797951730325,
+      "tag": "0008_session_events",
+      "breakpoints": true
     }
   ]
 }

@@ -12,7 +12,7 @@ import { loadModelSettings } from "../env.ts";
  *
  *   --times 4     every day four times, because a model does not answer the same way twice
  *   --at-once 4   that many at the same time, when the service can take it
- *   --only photos the days with this in their name
+ *   --only photos the days with this in their name ("photos|calendar" for either)
  *   --show        the whole of every reply
  */
 
@@ -40,7 +40,7 @@ if (!assistant) {
   process.exit(2);
 }
 
-const TRIAL_DAYS = ALL_DAYS.filter((trial) => trial.name.toLowerCase().includes(only));
+const TRIAL_DAYS = ALL_DAYS.filter((trial) => only.split("|").some((part) => trial.name.toLowerCase().includes(part)));
 if (TRIAL_DAYS.length === 0) {
   console.error(`No made-up day has "${only}" in its name.`);
   process.exit(2);
@@ -73,7 +73,8 @@ function describe(reply: CheckedReply): string[] {
     });
     const tags = entry.tags.map((tag) => ` #${tag}`).join("");
     const photos = entry.photos.length > 0 ? ` [photos ${entry.photos.join(", ")}]` : "";
-    return [`- ${entry.title}${links.length > 0 ? ` (${links.join("; ")})` : ""}${tags}${photos}`, ...(show && entry.body ? [`    ${entry.body.replace(/\s+/g, " ")}`] : [])];
+    const events = entry.events?.length ? ` [event ${entry.events.join(", ")}]` : "";
+    return [`- ${entry.title}${links.length > 0 ? ` (${links.join("; ")})` : ""}${tags}${photos}${events}`, ...(show && entry.body ? [`    ${entry.body.replace(/\s+/g, " ")}`] : [])];
   });
   return [...lines, ...reply.questions.map((question) => `? ${question.text}${question.choices.length > 0 ? ` (${question.choices.join(" / ")})` : ""}`)];
 }

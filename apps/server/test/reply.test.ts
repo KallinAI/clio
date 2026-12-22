@@ -1,6 +1,7 @@
 import type { ExtractedLink, Extraction } from "@clio/schema";
 import { describe, expect, it } from "vitest";
-import type { DayMaterial, PhotoGroup } from "../src/assist/prompt.ts";
+import type { DayMaterial, PhotoGroup, PlannedEvent } from "../src/assist/prompt.ts";
+import { reactionSaid } from "../src/assist/reaction.ts";
 import { tidyReply } from "../src/assist/reply.ts";
 
 const PEOPLE = [
@@ -16,7 +17,7 @@ const PLACES = [
 ];
 
 function day(journal: string, more: Partial<DayMaterial> = {}): DayMaterial {
-  return { date: "2026-03-14", journal, notes: [], photos: [], saved: [], turnedDown: [], asked: [], people: PEOPLE, places: PLACES, tags: ["birthday", "trip"], ...more };
+  return { date: "2026-03-14", journal, notes: [], photos: [], events: [], saved: [], turnedDown: [], asked: [], people: PEOPLE, places: PLACES, tags: ["birthday", "trip"], ...more };
 }
 
 function link(role: ExtractedLink["role"], name: string, more: Partial<ExtractedLink> = {}): ExtractedLink {
@@ -83,6 +84,68 @@ describe("names in a model's reply", () => {
     const material = day("Sam is getting married.");
     expect(tidied(material, reply("News", [link("mentioned", "Sam Reyes", { kind: "person" })])).names).toEqual(["Sam"]);
     expect(tidied(material, reply("News", [link("mentioned", "Priya Nair", { kind: "person" })])).names).toEqual([]);
+  });
+});
+
+describe("what the calendar adds", () => {
+  const planned = (title: string, more: Partial<PlannedEvent> = {}): PlannedEvent => ({ title, allDay: false, places: [], people: [], newPlace: null, ...more });
+  const entry = (title: string, links: ExtractedLink[] = [], body: string | null = null) => ({ title, body, tags: [], notes: [], photos: [], links });
+  /** Each entry's event, its links, and in brackets what was not said but filled in. */
+  const read = (journal: string, events: PlannedEvent[], ...entries: ReturnType<typeof entry>[]) =>
+    tidyReply({ outline: [], entries, questions: [] }, day(journal, { events })).entries.map((one) => [
+      ...(one.events ?? []),
+      ...one.links.map((l) => `${l.role} ${l.name}${l.medium ? `, ${l.medium}` : ""}${l.fromCalendar ? " (calendar)" : ""}`),
+    ]);
+  const atJoes = { places: ["Joe's Diner"], people: ["Priya Nair"] };
+
+  it("is who was there and where it was, when you did not say", () => {
+    expect(read("Dinner was great.", [planned("Standup"), planned("Dinner with Priya", atJoes)], entry("Dinner"))).toEqual([[2, "at Joe's Diner (calendar)", "with Priya Nair, in_person (calendar)"]]);
+    // A place that is not in the log yet, and a word in another form.
+    expect(read("Swam in the morning.", [planned("Morning swimming", { newPlace: "Barton Springs" })], entry("Morning swim"))).toEqual([[1, "at Barton Springs (calendar)"]]);
+    // Also when the title does not say it, but the rest does.
+    expect(read("Had the ramen for lunch.", [planned("Lunch", atJoes)], entry("Ramen", [link("ate", "ramen")], "Had the ramen for lunch."))[0]?.[0]).toBe(1);
+  });
+
+  it("never goes against what you said", () => {
+    const lunch = planned("Lunch with Priya", atJoes);
+    expect(read("Lunch with Dana.", [lunch], entry("Lunch with Dana", [link("with", "Dana Whitfield")]))).toEqual([["with Dana Whitfield"]]);
+    expect(read("Lunch at Little Owl.", [lunch], entry("Lunch", [link("at", "Little Owl")]))).toEqual([["at Little Owl"]]);
+    expect(read("Dinner was great.", [lunch], entry("Dinner"))).toEqual([[]]);
+    // Someone you mention anywhere is for you to place.
+    expect(read("Lunch was quiet. Called Priya.", [lunch], entry("Lunch"))).toEqual([[1, "at Joe's Diner (calendar)"]]);
+    expect(read("Priya cancelled, so I had lunch alone.", [lunch], entry("Lunch"))).toEqual([[1]]);
+    expect(read("Called Priya about lunch.", [lunch], entry("Called Priya about lunch", [link("with", "Priya Nair", { medium: "call" })]))).toEqual([["with Priya Nair, call"]]);
+    // With someone the log does not know, so not this lunch.
+    expect(read("Lunch with Dana.", [planned("Lunch with Kim", { newPlace: "Little Owl" })], entry("Lunch", [link("with", "Dana Whitfield")]))).toEqual([["with Dana Whitfield"]]);
+  });
+
+  it("is left alone when it could be one of two", () => {
+    const [one, two] = [planned("Lunch", { newPlace: "Little Owl" }), planned("Lunch", { newPlace: "Big Bear" })];
+    expect(read("Lunch was fine.", [one, two], entry("Lunch"))).toEqual([[]]);
+    expect(read("Two lunches.", [one], entry("Lunch"), entry("Lunch"))).toEqual([[], []]);
+    expect(read("Lunch at Big Bear.", [one, two], entry("Lunch", [link("at", "Big Bear")]))).toEqual([[2, "at Big Bear"]]);
+    expect(read("Dinner.", [planned("Dinner", { places: ["Joe's Diner", "Riverside Park"] })], entry("Dinner"))).toEqual([[1]]);
+    // "after dinner" does not make it the dinner.
+    const evening = [planned("Dinner", { newPlace: "Little Owl" }), planned("Concert", { newPlace: "The Blue Door" })];
+    expect(read("Dinner, then the concert.", evening, entry("Dinner"), entry("Concert after dinner"))).toEqual([[1, "at Little Owl (calendar)"], [2, "at The Blue Door (calendar)"]]);
+  });
+
+  it("settles which of two people you meant, and leaves how you were with someone open when it does not show", () => {
+    expect(read("Coffee with Sam.", [planned("Coffee", { people: ["Sam Reyes"] })], entry("Coffee", [link("with", "Sam")]))).toEqual([[1, "with Sam Reyes (calendar)"]]);
+    expect(read("The budget review went long.", [planned("Budget review", { people: ["Priya Nair"] })], entry("Budget review"))).toEqual([[1, "with Priya Nair (calendar)"]]);
+    expect(read("The budget call went long.", [planned("Budget call", { people: ["Priya Nair"] })], entry("Budget call"))).toEqual([[1, "with Priya Nair, call (calendar)"]]);
+  });
+
+  it("says nothing about who and where when it lasts all day, and makes no entries of its own", () => {
+    expect(read("Dinner for the birthday.", [planned("Dana's birthday", { allDay: true, people: ["Dana Whitfield"] })], entry("Birthday dinner"))).toEqual([[1]]);
+    expect(read("Quiet day.", [planned("Dentist", { newPlace: "Oak Street Dental" })])).toEqual([]);
+  });
+
+  it("answers the question where it was, so that is not asked", () => {
+    const material = day("Went out for dinner.", { events: [planned("Dinner", atJoes)] });
+    const questions = [{ text: "Who did you go with?", entry: 1, choices: [] }];
+    expect(tidyReply({ outline: [], entries: [entry("Dinner")], questions }, material).questions).toEqual([]);
+    expect(tidyReply({ outline: [], entries: [entry("Dinner")], questions: [] }, day("Went out for dinner.")).questions).toHaveLength(1);
   });
 });
 
@@ -180,6 +243,43 @@ describe("what the photos add", () => {
   });
 });
 
+describe("how you found something", () => {
+  it("is taken from what you said right after naming it", () => {
+    const say = (told: string, name = "short rib", others: string[] = ["trout", "Priya", "queso"]) => reactionSaid(name, told, others);
+    expect(say("I had the short rib and it was amazing.")).toBe("loved");
+    expect(say("I had the short rib at Joe's and I loved it.")).toBe("loved");
+    expect(say("I had the short rib and she had the trout. The short rib was amazing.")).toBe("loved");
+    expect(say("Had the Short Rib. It was pretty good.")).toBe("liked");
+    expect(say("lunch w priya at little owl, short rib was so good")).toBe("loved");
+    expect(say("I had a cortado which was fine, nothing special.", "Cortado")).toBe("fine");
+    expect(say("We finished season 3 of The Bear, bit of a letdown honestly.", "The Bear")).toBe("disliked");
+  });
+
+  it("is left alone when it is about something or someone else, or not clear", () => {
+    const say = (told: string, others: string[] = ["trout", "Priya", "queso"]) => reactionSaid("short rib", told, others);
+    for (const told of [
+      "Dinner was great, I had the short rib.",
+      "I had the short rib and the place was great.",
+      "I had the short rib, Priya loved hers.",
+      "I had the short rib and she loved hers.",
+      "The short rib and the trout. It was amazing.",
+      "The short rib was not good.",
+      "The short rib wasn't great.",
+      "The short rib was good but dry.",
+      "Had the short rib. We got home late, great day.",
+      "Had the ribs, amazing.",
+    ]) {
+      expect(say(told), told).toBeNull();
+    }
+  });
+
+  it("goes on what the model left without, and never against what it wrote", () => {
+    const given = (links: ExtractedLink[]) => tidyReply(reply("Dinner", links), day("Dinner with Priya. I had the ramen and it was amazing, then a beer.")).entries[0]?.links.map((one) => [one.name, one.reaction]);
+    expect(given([link("ate", "Ramen"), link("drank", "Beer"), link("with", "Priya Nair")])).toEqual([["Ramen", "loved"], ["Beer", null], ["Priya Nair", null]]);
+    expect(given([link("ate", "Ramen", { reaction: "liked" })])).toEqual([["Ramen", "liked"]]);
+  });
+});
+
 describe("the rest of a reply", () => {
   it("keeps the tags you use when the day says them, and the ones you wrote with a #", () => {
     const tags = (journal: string, given: string[]) => {
@@ -201,9 +301,58 @@ describe("the rest of a reply", () => {
     expect(asked("Went out for dinner.", "Dinner", [], [{ text: "Which restaurant was it?", entry: 1, choices: [] }])).toEqual(["Which restaurant was it?"]);
   });
 
-  it("does not eat a drink or watch a book", () => {
+  it("takes the place from the title when it is missing among the links", () => {
+    const places = (title: string, journal: string, links: ExtractedLink[] = []) =>
+      tidyReply(reply(title, links), day(journal)).entries[0]?.links.filter((one) => one.role === "at").map((one) => one.name);
+    expect(places("Ramen at Tatsuya", "Had ramen at Tatsuya.", [link("ate", "Ramen")])).toEqual(["Tatsuya"]);
+    expect(places("Dinner at the Blue Door with Priya", "Dinner with Priya at the Blue Door.")).toEqual(["Blue Door"]);
+    expect(places("Lunch at Joe's", "Lunch at joe's")).toEqual(["Joe's"]);
+    // Already there, not said, no name, or someone's home.
+    expect(places("Lunch at Joe's", "Lunch at joe's", [link("at", "Joe's Diner")])).toEqual(["Joe's Diner"]);
+    expect(places("Lunch at Little Owl", "Had lunch.")).toEqual([]);
+    expect(places("Dinner at Home", "Dinner at home.")).toEqual([]);
+    for (const time of ["7", "7:30", "9 AM", "9:15 PM"]) expect(places(`Drinks at ${time}`, `Drinks at ${time}.`), time).toEqual([]);
+    expect(places("Snack at 7-Eleven", "Got a snack at 7-Eleven.")).toEqual(["7-Eleven"]);
+    expect(places("Dinner at Priya's", "Dinner at Priya's.")).toEqual([]);
+  });
+
+  it("leaves out the filler, and text that only says the title again", () => {
+    const titles = (...entries: [title: string, body?: string, links?: ExtractedLink[], notes?: number[]][]) => {
+      const given = { outline: [], entries: entries.map(([title, body = null, links = [], notes = []]) => ({ title, body, tags: [], notes, photos: [], links })), questions: [] };
+      const material = day("Got home around nine. Stayed in and fixed the bike with Priya.", { notes: [{ time: "21:00", words: "home" }] });
+      return tidyReply(given, material).entries.map((one) => [one.title, one.body]);
+    };
+    expect(titles(["Return home", "Got home around nine."], ["Work day"], ["Stayed in"])).toEqual([]);
+    expect(titles(["Stayed in", "Fixed the bike."], ["Got home", undefined, [link("with", "Priya Nair")]], ["Home", undefined, [], [1]])).toEqual([["Stayed in", "Fixed the bike."], ["Got home", null], ["Home", null]]);
+    expect(titles(["Fixed the bike with Priya", "Fixed the bike with Priya in the evening."], ["Bike", "It took hours."])).toEqual([["Fixed the bike with Priya", null], ["Bike", "It took hours."]]);
+  });
+
+  it("knows someone was there in person when they were a moment before", () => {
+    const mediums = (...entries: ExtractedLink[][]) =>
+      tidyReply({ outline: [], entries: entries.map((links, index) => ({ title: `Thing ${index}`, body: null, tags: [], notes: [], photos: [], links })), questions: [] }, day("Out with Priya at Otto's and Becker Vineyards."))
+        .entries.map((one) => one.links.find((it) => it.role === "with")?.medium);
+    const lunch = [link("with", "Priya Nair", { medium: "in_person" }), link("at", "Otto's")];
+    expect(mediums(lunch, [link("with", "Priya Nair"), link("at", "Becker Vineyards")])).toEqual(["in_person", "in_person"]);
+    expect(mediums(lunch, [link("with", "Priya Nair")], [link("with", "Priya Nair", { medium: "message" }), link("at", "Becker Vineyards")])).toEqual(["in_person", null, "message"]);
+  });
+
+  it("does not mention someone who was there", () => {
+    expect(tidied(day("Called Grandma. She talked about Marcus."), reply("Call", [link("mentioned", "Grandma Jo", { kind: "person" }), link("with", "Grandma Jo"), link("mentioned", "Marcus", { kind: "person" })])).names).toEqual(["Grandma Jo", "Marcus"]);
+  });
+
+  it("offers no answers with names a model made up", () => {
+    const choices = (given: string[]) => tidyReply({ outline: [], entries: [], questions: [{ text: "Who was it?", entry: null, choices: given }] }, day("Saw the dentist, then Marcus.")).questions[0]?.choices;
+    expect(choices(["Dr. Smith", "Dr. Jones"])).toEqual([]);
+    expect(choices(["Unnamed Dentist"])).toEqual([]);
+    expect(choices(["Sam Okafor", "Sam Reyes", "Somebody else"])).toEqual(["Sam Okafor", "Sam Reyes", "Somebody else"]);
+    expect(choices(["Marcus"])).toEqual(["Marcus"]);
+  });
+
+  it("does not eat a drink, drink a dish or watch a book", () => {
     const roles = (links: ExtractedLink[]) => tidyReply(reply("Out", links), day("Out.")).entries[0]?.links.map((one) => `${one.role} ${one.name}`);
-    expect(roles([link("ate", "Cortado"), link("ate", "two beers"), link("ate", "Coffee cake"), link("drank", "Ramen")])).toEqual(["drank Cortado", "drank two beers", "ate Coffee cake", "drank Ramen"]);
+    expect(roles([link("ate", "Cortado"), link("ate", "two beers"), link("ate", "Coffee cake"), link("drank", "Ramen"), link("drank", "fish tacos"), link("drank", "Topo Chico")])).toEqual(
+      ["drank Cortado", "drank two beers", "ate Coffee cake", "ate Ramen", "ate fish tacos", "drank Topo Chico"],
+    );
     expect(roles([link("watched", "Piranesi", { workMedium: "book" }), link("listened", "Dune", { workMedium: "book" })])).toEqual(["read Piranesi", "listened Dune"]);
   });
 
@@ -224,10 +373,11 @@ describe("the rest of a reply", () => {
         { text: "Who with?", entry: 2, choices: ["Sam", " Sam ", ""] },
         { text: "About nothing?", entry: 1, choices: [] },
         { text: " ", entry: null, choices: [] },
+        { text: "who  with?", entry: 2, choices: [] },
       ],
     };
     const result = tidyReply(given, day("A walk in the park.", { notes: [{ time: "9:00", words: "walk" }, { time: "9:30", words: "sunny" }] }));
-    expect(result.entries).toEqual([{ title: "Walk", body: null, tags: [], notes: [1, 2], photos: [], links: [] }]);
+    expect(result.entries).toEqual([{ title: "Walk", body: null, tags: [], notes: [1, 2], photos: [], events: [], links: [] }]);
     expect(result.questions).toEqual([
       { text: "Who with?", entry: 1, choices: ["Sam"] },
       { text: "About nothing?", entry: null, choices: [] },

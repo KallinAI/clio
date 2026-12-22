@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { PhotoRef } from "./connections.ts";
+import type { EventRef, PhotoRef } from "./connections.ts";
 import { type LinkDetail, type LinkRole, linkRole, PROGRESS, REACTIONS } from "./links.ts";
 import { type ThingKind, thingKind, WORK_MEDIA } from "./things.ts";
 
@@ -69,12 +69,16 @@ export const extraction = z.object({
 });
 export type Extraction = z.infer<typeof extraction>;
 
-/** A reply after the server has checked it and added what the photos show. This is what is kept. */
+/** A reply after the server has checked it and added what the photos and the calendar show. This is what is kept. */
 export interface CheckedLink extends ExtractedLink {
   /** You did not say it: the photos did. */
   fromPhotos?: true;
+  /** You did not say it: the calendar did. */
+  fromCalendar?: true;
 }
 export interface CheckedEntry extends ExtractedEntry {
+  /** The number of the calendar event it is about, if there is one. Missing in a reply from before calendars were read. */
+  events?: number[];
   links: CheckedLink[];
 }
 export interface CheckedReply {
@@ -142,6 +146,8 @@ export interface ProposalLinkDTO {
   unsure?: true;
   /** You did not say it: the photos it draws on did. */
   fromPhotos?: true;
+  /** You did not say it: the calendar event it is about did. */
+  fromCalendar?: true;
 }
 
 /** An entry a model proposes. Its id becomes the entry's id when you accept it. */
@@ -155,6 +161,8 @@ export interface ProposalDTO {
   noteIds: string[];
   /** The photos it draws on. */
   photos: PhotoRef[];
+  /** The calendar event it is about. */
+  events: EventRef[];
   links: ProposalLinkDTO[];
   /** Open questions that should be answered before this can be saved correctly. */
   waitingOn: string[];

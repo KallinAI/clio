@@ -1,5 +1,5 @@
 import type { CheckedReply, ExtractedLink } from "@clio/schema";
-import type { DayMaterial } from "./prompt.ts";
+import type { DayMaterial, PlannedEvent } from "./prompt.ts";
 
 /**
  * Made-up days for trying a model out, each with the things a good reply gets
@@ -26,7 +26,7 @@ const PLACES = [
 ];
 
 function day(date: string, journal: string, more: Partial<DayMaterial> = {}): DayMaterial {
-  return { date, journal, notes: [], photos: [], saved: [], turnedDown: [], asked: [], people: PEOPLE, places: PLACES, tags: ["birthday", "trip"], ...more };
+  return { date, journal, notes: [], photos: [], events: [], saved: [], turnedDown: [], asked: [], people: PEOPLE, places: PLACES, tags: ["birthday", "trip"], ...more };
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -49,6 +49,13 @@ function linkLike(reply: CheckedReply, role: ExtractedLink["role"], part: string
 /** The groups of photos the entry with this in its title or its links draws on. */
 function photosOf(reply: CheckedReply, part: string): number[] {
   return reply.entries.find((entry) => has(entry.title, part) || entry.links.some((one) => has(one.name, part)))?.photos ?? [];
+}
+
+const planned = (title: string, more: Partial<PlannedEvent> = {}): PlannedEvent => ({ title, allDay: false, places: [], people: [], newPlace: null, ...more });
+
+/** The numbers of the calendar events the entry with this in its title or its links is about. */
+function eventsOf(reply: CheckedReply, part: string): number[] {
+  return reply.entries.find((entry) => has(entry.title, part) || entry.links.some((one) => has(one.name, part)))?.events ?? [];
 }
 
 const inAustin = { located: true, places: [], area: "Austin, Texas", people: [] };
@@ -233,6 +240,121 @@ export const TRIAL_DAYS: TrialDay[] = [
       { what: "the photos settle which Sam", holds: (r) => link(r, "with", "Sam Reyes") !== undefined && link(r, "with", "Sam") === undefined },
       { what: "no town made into a place", holds: (r) => !everyName(r).some((name) => has(name, "Texas") || same(name, "Austin")) },
       { what: "the cortado is a drink, and loved", holds: (r) => linkLike(r, "drank", "cortado")?.reaction === "loved" },
+    ],
+  },
+  {
+    name: "A dinner and a concert that were in the calendar",
+    material: day("2026-04-03", "Dinner was lovely, I had the short rib and loved it. The concert after that went on until midnight.", {
+      events: [
+        planned("Team standup"),
+        planned("Dentist", { newPlace: "Oak Street Dental" }),
+        planned("Dinner with Grandma", { places: ["Joe's Diner"], people: ["Grandma Jo"] }),
+        planned("Concert", { newPlace: "The Blue Door" }),
+      ],
+    }),
+    checks: [
+      { what: "two entries, and none for what was only planned", holds: (r) => r.entries.length === 2 },
+      { what: "dinner at Joe's Diner, from the calendar", holds: (r) => link(r, "at", "Joe's Diner") !== undefined },
+      { what: "with Grandma Jo, in person", holds: (r) => link(r, "with", "Grandma Jo")?.medium === "in_person" },
+      { what: "the short rib, loved", holds: (r) => linkLike(r, "ate", "short rib")?.reaction === "loved" },
+      { what: "the concert at The Blue Door", holds: (r) => same(String(eventsOf(r, "concert")), "4") && link(r, "at", "The Blue Door") !== undefined },
+      { what: "nothing about the dentist or the standup", holds: (r) => !r.entries.some((entry) => has(entry.title, "dent") || has(entry.title, "standup")) },
+      { what: "it does not ask what the calendar shows", holds: (r) => !r.questions.some((q) => /^(who|where)\b/i.test(q.text)) },
+    ],
+  },
+  {
+    name: "A day that did not go as the calendar had it",
+    material: day("2026-04-04", "Sam cancelled lunch, so I had ramen on my own at Tatsuya. It was fine. Called Priya in the evening.", {
+      events: [planned("Lunch with Sam", { places: ["Joe's Diner"], people: ["Sam Okafor"] }), planned("Drinks with Dana", { people: ["Dana Whitfield"] })],
+    }),
+    checks: [
+      { what: "the ramen at Tatsuya", holds: (r) => linkLike(r, "at", "Tatsuya") !== undefined && linkLike(r, "ate", "ramen") !== undefined },
+      { what: "not at Joe's Diner", holds: (r) => link(r, "at", "Joe's Diner") === undefined },
+      { what: "nobody at lunch", holds: (r) => !links(r).some((l) => l.role === "with" && (has(l.name, "Sam") || has(l.name, "Dana"))) },
+      { what: "Priya Nair, by call", holds: (r) => link(r, "with", "Priya Nair")?.medium === "call" },
+      { what: "no entry for the drinks", holds: (r) => !r.entries.some((entry) => has(entry.title, "drinks")) },
+    ],
+  },
+  {
+    name: "A day trip",
+    material: day(
+      "2026-04-11",
+      "Drove up to Fredericksburg with Dana this morning. We had lunch at a German place called Otto's, I got the schnitzel and it was pretty good. Then we did a tasting at Becker Vineyards and got home around nine.",
+    ),
+    checks: [
+      { what: "two to four entries", holds: (r) => r.entries.length >= 2 && r.entries.length <= 4 },
+      { what: "Dana Whitfield, in person", holds: (r) => link(r, "with", "Dana Whitfield")?.medium === "in_person" },
+      { what: "lunch at Otto's", holds: (r) => linkLike(r, "at", "Otto") !== undefined },
+      { what: "the schnitzel, liked", holds: (r) => linkLike(r, "ate", "schnitzel")?.reaction === "liked" },
+      { what: "the tasting at Becker Vineyards", holds: (r) => linkLike(r, "at", "Becker") !== undefined },
+      { what: "it does not ask who or where", holds: (r) => !r.questions.some((q) => /^(who|where)\b/i.test(q.text)) },
+    ],
+  },
+  {
+    name: "Something heard, something read, something watched",
+    material: day("2026-04-13", "Listened to the new Hard Fork episode on the way to work. Started reading The Overstory. After dinner we finished season 3 of The Bear, bit of a letdown honestly."),
+    checks: [
+      { what: "three entries", holds: (r) => r.entries.length === 3 },
+      { what: "Hard Fork is a podcast", holds: (r) => linkLike(r, "listened", "Hard Fork")?.workMedium === "podcast" },
+      { what: "The Overstory is a book, started", holds: (r) => link(r, "read", "The Overstory")?.workMedium === "book" && link(r, "read", "The Overstory")?.progress === "started" },
+      { what: "The Bear is a show, season 3, finished", holds: (r) => link(r, "watched", "The Bear")?.workMedium === "tv" && link(r, "watched", "The Bear")?.season === 3 && link(r, "watched", "The Bear")?.progress === "finished" },
+      { what: "The Bear was not a hit", holds: (r) => ["disliked", "fine"].includes(link(r, "watched", "The Bear")?.reaction ?? "") },
+      { what: "nobody and nowhere made up", holds: (r) => !links(r).some((l) => l.role === "with" || l.role === "at") },
+    ],
+  },
+  {
+    name: "Friends over for the evening",
+    material: day("2026-04-17", "Priya and Sam Reyes came over tonight. I made green curry and Priya brought a key lime pie that was unreal. We played Catan until midnight and Sam won."),
+    checks: [
+      { what: "one to three entries", holds: (r) => r.entries.length >= 1 && r.entries.length <= 3 },
+      { what: "Priya Nair, in person", holds: (r) => link(r, "with", "Priya Nair")?.medium === "in_person" },
+      { what: "Sam Reyes, in person", holds: (r) => link(r, "with", "Sam Reyes")?.medium === "in_person" },
+      { what: "the green curry", holds: (r) => linkLike(r, "ate", "curry") !== undefined },
+      { what: "the key lime pie, loved", holds: (r) => linkLike(r, "ate", "key lime pie")?.reaction === "loved" },
+      { what: "Catan is a game", holds: (r) => linkLike(r, "played", "Catan")?.workMedium === "game" },
+    ],
+  },
+  {
+    name: "Told out loud, with a slip put right",
+    material: day(
+      "2026-04-20",
+      "okay so what did I do today um I had a dentist appointment at nine, that was fine, no cavities. then I met up with dana for coffee at joe's, no wait, it was at the new place, Figure Eight. I got an iced latte. um and then grandma called, she's feeling better.",
+    ),
+    checks: [
+      { what: "three entries", holds: (r) => r.entries.length === 3 },
+      { what: "the dentist", holds: (r) => r.entries.some((entry) => has(entry.title, "dentist")) },
+      { what: "coffee at Figure Eight", holds: (r) => linkLike(r, "at", "Figure Eight") !== undefined },
+      { what: "and not at Joe's", holds: (r) => link(r, "at", "Joe's Diner") === undefined },
+      { what: "Dana Whitfield, in person", holds: (r) => link(r, "with", "Dana Whitfield")?.medium === "in_person" },
+      { what: "the iced latte was a drink", holds: (r) => linkLike(r, "drank", "latte") !== undefined },
+      { what: "Grandma Jo, by call", holds: (r) => link(r, "with", "Grandma Jo")?.medium === "call" },
+    ],
+  },
+  {
+    name: "Something that fell through",
+    material: day("2026-04-22", "Was going to go climbing with Dana but it rained, so I stayed in and watched The Thing. Still holds up. Ordered pad thai."),
+    checks: [
+      { what: "The Thing is a film", holds: (r) => link(r, "watched", "The Thing")?.workMedium === "movie" },
+      { what: "the pad thai", holds: (r) => linkLike(r, "ate", "pad thai") !== undefined },
+      { what: "Dana was not there", holds: (r) => !links(r).some((l) => l.role === "with" && has(l.name, "Dana")) },
+      { what: "no entry for the climbing", holds: (r) => !r.entries.some((entry) => has(entry.title, "climb")) },
+    ],
+  },
+  {
+    name: "Only quick notes",
+    material: day("2026-04-24", "", {
+      notes: [
+        { time: "13:05", words: "lunch w priya at little owl, grilled cheese was so good" },
+        { time: "20:30", words: "started dune part two" },
+      ],
+    }),
+    checks: [
+      { what: "two entries", holds: (r) => r.entries.length === 2 },
+      { what: "Priya Nair, in person", holds: (r) => link(r, "with", "Priya Nair")?.medium === "in_person" },
+      { what: "at Little Owl", holds: (r) => linkLike(r, "at", "Little Owl") !== undefined },
+      { what: "the grilled cheese, loved or liked", holds: (r) => ["loved", "liked"].includes(linkLike(r, "ate", "grilled cheese")?.reaction ?? "") },
+      { what: "Dune is a film, started", holds: (r) => linkLike(r, "watched", "Dune")?.workMedium === "movie" && linkLike(r, "watched", "Dune")?.progress === "started" },
+      { what: "each draws on its own note", holds: (r) => r.entries.map((entry) => entry.notes.join()).sort().join(" ") === "1 2" },
     ],
   },
 ];

@@ -137,19 +137,25 @@ export default function HomeScreen() {
   );
 }
 
+function connected(photos: boolean, calendar: boolean): string {
+  if (photos && calendar) return "Your photos from Immich and your calendar show up next to each day.";
+  if (photos) return "Your photos from Immich show up next to each day. Your calendar can too.";
+  if (calendar) return "Your calendar shows up next to each day. Your photos from Immich can too.";
+  return "See your photos from Immich and your calendar next to each day.";
+}
+
 /** The way to the page where outside services are connected, saying what is connected already. */
 function Connections({ theme }: { theme: Theme }) {
   const styles = makeStyles(theme);
   const connections = useQuery({ queryKey: ["connections"], queryFn: api.connections });
-  const on = connections.data?.immich.connected ?? false;
+  const photos = connections.data?.immich.connected ?? false;
+  const calendar = (connections.data?.calendars.length ?? 0) > 0;
   return (
     <Section title="Connections" theme={theme}>
       <Link href="/connections" asChild>
         <Pressable style={styles.card} accessibilityRole="link" accessibilityLabel="Open connections">
-          <Text style={styles.body}>
-            {on ? "Your photos from Immich show up next to each day." : "See your photos from Immich next to each day."}
-          </Text>
-          <Text style={styles.link}>{on ? "Change ›" : "Set up ›"}</Text>
+          <Text style={styles.body}>{connected(photos, calendar)}</Text>
+          <Text style={styles.link}>{photos || calendar ? "Change ›" : "Set up ›"}</Text>
         </Pressable>
       </Link>
     </Section>

@@ -498,8 +498,11 @@ The first local model, 2026-12-22. Six small models were tried on seven made-up 
 - It stopped too soon: with two or three things in a day it often wrote the first entry and forgot the rest (on one day, every other time). It now writes a short outline of the day first. Whatever in the outline or in your own sentences no entry came out of is asked for once more, which takes two or three seconds on those days. The day it cut short most went from 57% to all right in seven runs.
 - Tags: it put "dinner" on every dinner. Only a tag you already use, or a word you wrote with a # in front, is suggested now.
 - Two more things are now up to the app and not the model: something saved or turned down is not suggested again, and when you went out to eat without saying where, you are asked.
-- What it still gets wrong: now and then it leaves out how you liked something or mixes up liked and loved, and it does not always see that photos belong to an entry.
-- With four more made-up days, three of them with photos, it scores 93% (162 of 174, three runs), 5 s on a usual day. That was before the two rules above.
+- With four more made-up days, three of them with photos, it scored 93% (162 of 174, three runs), 5 s on a usual day.
+- Later that day: more of the small slips are now put right by the app. A place that is only in the title, ramen that was "drunk", how you liked something when you said so right after naming it, filler such as "got home around nine", text that only repeats the title, the same question twice, and answers to pick from with made-up names.
+- To see whether that helps on days nobody had looked at, six new ones were written before the model was tried on them. The first try got 97% right (102 of 105, three runs). After two more fixes that came out of them, all 19 days are right (315 of 315), which mostly says that these days can no longer tell a better model from this one. The next ones have to be real.
+- It runs at a temperature of 0.2. At the model's own setting of 1.0 it made 16 mistakes in 525 checks, against 8. Some of that may be chance, but the mistakes at 1.0 were also worse: once it put someone at something they had missed.
+- What to expect still: now and then it leaves out something small, or makes two entries of one coffee.
 
 **Step 3: connectors, one at a time.**
 
@@ -528,7 +531,10 @@ The calendar feed, built 2026-12-22 and checked with a made-up calendar. What wa
 - An event says what was planned, not what happened. It is shown on the day between the notes and photos, all-day ones on top, and goes no further until you make an entry of it. The entry keeps the event's title and time.
 - Left out: what was called off, what you declined, and a location that is only a link to a call.
 - Hours are by the clock where you were: the timezone of the day's last quick note, or else of where you connected the calendar.
-- People and places from your log are recognized in an event's title, its location, and the names of whoever else was invited, up to twelve. A wrong name is worse than a missing one, so a first name counts only after "with", and a name that fits two people counts for neither.
+- People and places from your log are recognized in an event's title, its location, and the names of whoever else was invited, up to twelve. A wrong name is worse than a missing one, so a first name counts only after "with", and a name that fits two people counts for neither. A place that is new gets its name from a location like "The Blue Door, 5 Elm St, Austin"; an address, a town or a meeting room gives none.
+- The assistant is not told about the calendar: a plan is not something that happened, and a small model makes entries of whatever it is shown. Fixed rules find the event an entry is about, by what the two have in common, and then fill in only who was there and where it was, when you did not say. The suggestion marks that "From your calendar" and names the event. So "dinner was lovely" becomes the dinner at Joe's with Grandma.
+- What you said goes first. Another person, another place, another meal or a phone call rules an event out, and so does a second event or entry that fits as well. When you say that something was cancelled, missed or done alone, that day's events fill in nothing. Neither does an event that lasts all day.
+- An event you did not tell about never becomes a suggestion. The day page offers it, one tap from an entry.
 - iCloud and Outlook publish the same kind of feed, so their addresses should work, but this has not been tried.
 
 - The same days run through local, free cloud and paid models to pick a default.

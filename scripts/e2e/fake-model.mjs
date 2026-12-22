@@ -10,6 +10,7 @@
 //   "Arrival"          watched the film Arrival, finished
 //   "lunch"            asks "Who was the lunch with?"; once answered, proposes the lunch with that person
 //   "walk"             a walk, with nobody and nowhere
+//   "concert"          a concert, with nobody and nowhere (the stand-in calendar knows where)
 //
 // The dinner gets the first photos taken after 5 pm, the walk the first ones before that.
 //
@@ -70,6 +71,7 @@ function read(day) {
     entries.push(entry("Watched Arrival", [link("watched", "Arrival", { workMedium: "movie", progress: "finished" })]));
   }
   if (/\bwalk\b/i.test(all)) entries.push(entry("A walk", [], { body: "Went for a walk.", photos: photosBetween(photos, 0, 17) }));
+  if (/\bconcert\b/i.test(all)) entries.push(entry("Concert", []));
   if (/\blunch\b/i.test(all)) {
     const answer = /Who was the lunch with\?\n\s+Answer: (.+)/.exec(asked)?.[1]?.trim();
     if (answer) entries.push(entry(`Lunch with ${answer}`, [link("with", answer, { medium: "in_person" })]));

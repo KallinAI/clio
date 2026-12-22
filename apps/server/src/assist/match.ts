@@ -48,6 +48,14 @@ export function words(name: string): string[] {
     .filter((word) => word !== "" && word !== "the");
 }
 
+/** Words that do not tell one line about a day from another. */
+export const SMALL = new Set([
+  "a", "about", "after", "afterwards", "an", "and", "as", "at", "because", "before", "but", "by", "during", "for", "from", "had", "has", "have", "her",
+  "him", "his", "i", "in", "into", "it", "its", "later", "me", "my", "of", "on", "or", "our", "out", "she", "he", "so", "some", "that", "their", "them",
+  "then", "they", "this", "through", "to", "up", "us", "was", "we", "went", "were", "where", "which", "while", "who", "with",
+  "morning", "afternoon", "evening", "night", "today", "tonight", "day",
+]);
+
 const within = (inner: string[], outer: string[]) => inner.length > 0 && inner.every((word) => outer.includes(word));
 
 /**
@@ -185,7 +193,7 @@ export function buildLinks(
     if (taken.has(same)) return null;
     taken.add(same);
     const result: BuiltLink = {
-      link: { role: link.role, detail: detailOf(link, extras.get(position)), thing, ...(link.fromPhotos ? { fromPhotos: true as const } : {}) },
+      link: { role: link.role, detail: detailOf(link, extras.get(position)), thing, ...(link.fromPhotos ? { fromPhotos: true as const } : {}), ...(link.fromCalendar ? { fromCalendar: true as const } : {}) },
       position,
       key,
       candidates: resolution.type === "unsure" ? resolution.candidates : null,

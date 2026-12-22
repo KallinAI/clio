@@ -122,23 +122,14 @@ export function draftOfStop(date: string, stop: StopDTO, { place, newPeople }: S
 
 export const refOf = ({ id, title, startsAt }: EventRef): EventRef => ({ id, title, startsAt });
 
-/** "The Blue Door" from "The Blue Door, 5 Elm St, Austin". A bare address or a meeting room is no name for a place. */
-function nameInLocation(location: string | null): string | null {
-  const [name, street, city] = (location ?? "").split(",").map((part) => part.trim());
-  return name && street && city && !/^\d/.test(name) && name.length <= 80 ? name : null;
-}
-
 /** An entry started from a calendar event: what it was called, where, and whoever it names. */
 export function draftOfEvent(date: string, event: EventDTO): Draft {
-  const newPlace = nameInLocation(event.location);
-  const place: DraftThing | null =
-    event.places.length > 0
-      ? event.places.length === 1
-        ? (event.places[0] ?? null)
-        : null
-      : newPlace
-        ? { id: Crypto.randomUUID(), kind: "place", name: newPlace, fresh: { data: {}, allowSameName: false } }
-        : null;
+  const [known, another] = event.places;
+  const place: DraftThing | null = event.newPlace
+    ? { id: Crypto.randomUUID(), kind: "place", name: event.newPlace, fresh: { data: {}, allowSameName: false } }
+    : known && !another
+      ? known
+      : null;
   return {
     ...newDraft(date),
     title: event.title,
@@ -188,7 +179,7 @@ export function draftOfProposal(date: string, proposal: ProposalDTO, dayNotes: N
     notes: dayNotes.filter((note) => proposal.noteIds.includes(note.id)),
     mediaIds: [],
     photos: proposal.photos,
-    events: [],
+    events: proposal.events,
   };
 }
 

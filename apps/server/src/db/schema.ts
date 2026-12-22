@@ -12,6 +12,7 @@ import {
   THING_KINDS,
   TRANSCRIPT_STATES,
   type CheckedReply,
+  type EventRef,
   type LinkDetail,
   type PhotoRef,
   type QuestionKind,
@@ -537,6 +538,8 @@ export const daySessions = pgTable(
     noteIds: jsonb("note_ids").$type<string[]>().notNull().default([]),
     /** The day's photos in the groups they were numbered in for the model. */
     photos: jsonb("photos").$type<PhotoRef[][]>().notNull().default([]),
+    /** The day's calendar events, in the order the reply counts them. */
+    events: jsonb("events").$type<EventRef[]>().notNull().default([]),
     /** The model's checked reply. Answers to "how" questions are written into it. */
     extraction: jsonb("extraction").$type<CheckedReply>(),
     questions: jsonb("questions").$type<StoredQuestion[]>().notNull().default([]),

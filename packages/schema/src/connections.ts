@@ -117,6 +117,8 @@ export interface EventDTO extends EventRef {
   /** Places and people in your log that it names. */
   places: ThingSummary[];
   people: ThingSummary[];
+  /** The name of a place in its location that is not in your log yet. */
+  newPlace: string | null;
   /** Entries built from it. */
   usedIn: { id: string; title: string | null; date: string }[];
 }

@@ -23,7 +23,7 @@ Early. The first two of nine planned phases are built, the foundations and quick
 | A page per day: its notes next to the entries you make from them, with who, where and what | |
 | Telling the day in your own words and getting entries suggested, with a few questions where something is unclear. Nothing joins the log until you accept it | |
 | The day's photos from your own [Immich](https://immich.app), grouped by where and when you took them. A place you saved is suggested the next time you are near it, people Immich recognizes are matched to your log once, and a suggested entry gets who was there and where it was from its photos | |
-| What was in your calendar that day, next to your notes. An event is only what was planned: it becomes part of the log when you make an entry of it | |
+| What was in your calendar that day, next to your notes. An event is only what was planned: it becomes part of the log when you make an entry of it. For something you told about, it fills in who and where if you left that out | |
 | A count of the days you have not looked at yet, a quick way through them, and an evening reminder on the phone | |
 | A page per person and place, with when you last saw them or were there | |
 | Nightly backups with a restore test | |

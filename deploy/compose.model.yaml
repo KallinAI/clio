@@ -41,6 +41,10 @@ services:
       - "16384"
       - --predict
       - "4096"
+      # Stay close to the likeliest answer. This is copying facts out of a text, and at the model's own
+      # setting of 1.0 it made twice as many mistakes on the made-up days.
+      - --temp
+      - "0.2"
       # Answer straight away. Thinking first took three times as long and got no more right.
       # Both are needed: the first leaves it out of the question, the second stops a model that does it anyway.
       - --reasoning

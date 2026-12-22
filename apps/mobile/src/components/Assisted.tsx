@@ -312,6 +312,7 @@ export function ProposalCard(props: {
             </Text>
           ) : null}
           {link.fromPhotos ? <Text style={styles.small}>From your photos.</Text> : null}
+          {link.fromCalendar ? <Text style={styles.small}>From your calendar.</Text> : null}
         </View>
       ))}
       {proposal.photos.length > 0 ? <Photos photos={proposal.photos} atFirst={4} /> : null}
@@ -319,6 +320,11 @@ export function ProposalCard(props: {
       {proposal.noteIds.length > 0 ? (
         <Text style={styles.small}>Uses {plural(proposal.noteIds.length, "note", "notes")} from this day.</Text>
       ) : null}
+      {proposal.events.map((event) => (
+        <Text key={event.id} style={styles.small}>
+          In your calendar: {event.title}
+        </Text>
+      ))}
       {waiting ? <Text style={styles.small}>Answer the {proposal.waitingOn.length === 1 ? "question" : "questions"} about it above first, or change it yourself.</Text> : null}
       {props.problem ? <Text style={styles.problem}>{props.problem}</Text> : null}
       <View style={styles.buttons}>

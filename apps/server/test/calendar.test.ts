@@ -1,41 +1,27 @@
 import { randomUUID } from "node:crypto";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import type { ConnectionsDTO, DayEventsDTO, EntryDTO, EntrySave, ThingDTO } from "@clio/schema";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCalendars } from "../src/connect/calendars.ts";
 import { FeedProblem } from "../src/connect/feed.ts";
 import { type Named, namedIn } from "../src/connect/named.ts";
 import { createUser } from "../src/users.ts";
+import { calendar, event, type FakeCalendar, startFakeCalendar } from "./fake-calendar.ts";
 import { BASE_URL, createTestContext, type TestContext } from "./helpers.ts";
 
 const OWNER = "owner@example.com";
 const OTHER = "other@example.com";
 const HERE = "America/Chicago";
 
-const event = (uid: string, lines: string) => `BEGIN:VEVENT\r\nUID:${uid}\r\nDTSTAMP:20261201T000000Z\r\n${lines.replace(/\n/g, "\r\n")}\r\nEND:VEVENT`;
-const calendar = (name: string, ...events: string[]) => ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//test//EN", `X-WR-CALNAME:${name}`, ...events, "END:VCALENDAR", ""].join("\r\n");
 const DINNER = event("dinner", "DTSTART:20261221T000000Z\nDTEND:20261221T020000Z\nSUMMARY:Dinner with Sam and Dana\nLOCATION:Joe's Diner\\, 12 Main St\\, Austin\\, TX");
 
-/** What the stand-in calendar service answers, by path: a calendar, or a status. */
-let pages: Record<string, string | number>;
-let asked: string[] = [];
-let host: string;
+let service: FakeCalendar;
 let ctx: TestContext;
 let cookie: string;
 let otherCookie: string;
 
-const service = createServer((req, res) => {
-  const page = pages[req.url ?? ""] ?? 404;
-  asked.push(req.url ?? "");
-  if (typeof page === "number") res.writeHead(page).end();
-  else res.writeHead(200, { "content-type": "text/calendar" }).end(page);
-});
-
 beforeAll(async () => {
-  await new Promise<void>((resolve) => service.listen(0, "127.0.0.1", resolve));
-  host = `127.0.0.1:${(service.address() as AddressInfo).port}`;
-  ctx = await createTestContext({ CALENDAR_LOCAL_HOSTS: host });
+  service = await startFakeCalendar();
+  ctx = await createTestContext({ CALENDAR_LOCAL_HOSTS: service.host });
   await createUser(ctx.db, { email: OWNER, name: "Owner" });
   await createUser(ctx.db, { email: OTHER, name: "Other" });
   cookie = await ctx.login(OWNER);
@@ -43,12 +29,12 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await ctx.cleanup();
-  await new Promise<void>((resolve) => void service.close(() => resolve()));
+  await service.close();
 });
 beforeEach(async () => {
-  pages = { "/pat-0123456789/basic.ics": calendar("pat@example.test", DINNER) };
+  service.state.pages = { "/pat-0123456789/basic.ics": calendar("pat@example.test", DINNER) };
   for (const as of [cookie, otherCookie]) for (const { id } of (await connections(as)).calendars) await send("DELETE", `/api/connections/calendars/${id}`, undefined, as);
-  asked = [];
+  service.state.asked = [];
 });
 
 const send = (method: string, path: string, body?: unknown, as: string = cookie) =>
@@ -59,7 +45,7 @@ async function read<T>(path: string, as = cookie): Promise<T> {
   return (await res.json()) as T;
 }
 const connections = (as = cookie) => read<ConnectionsDTO>("/api/connections", as);
-const add = (path = "/pat-0123456789/basic.ics", as = cookie, timezone = HERE) => send("POST", "/api/connections/calendars", { address: `http://${host}${path}`, timezone }, as);
+const add = (path = "/pat-0123456789/basic.ics", as = cookie, timezone = HERE) => send("POST", "/api/connections/calendars", { address: `http://${service.host}${path}`, timezone }, as);
 const eventsOn = (date: string, as = cookie) => read<DayEventsDTO>(`/api/days/${date}/events`, as);
 const save = (id: string, entry: EntrySave) => send("PUT", `/api/entries/${id}`, entry);
 
@@ -80,8 +66,8 @@ describe("connecting a calendar", () => {
   });
 
   it("is refused with what to do when it is not a calendar", async () => {
-    pages["/embed"] = "<!doctype html><title>Calendar</title>";
-    pages["/busy.ics"] = 503;
+    service.state.pages["/embed"] = "<!doctype html><title>Calendar</title>";
+    service.state.pages["/busy.ics"] = 503;
     for (const [path, status, says] of [["/embed", 400, "Secret address in iCal format"], ["/nothing.ics", 400, "Secret address in iCal format"], ["/busy.ics", 502, "did not answer"]] as const) {
       const res = await add(path);
       expect(res.status, path).toBe(status);
@@ -128,6 +114,7 @@ describe("a day's events", () => {
           startsAt: "2026-12-21T00:00:00.000Z",
           calendar: null,
           places: [{ id: joes, kind: "place", name: "Joe's Diner" }],
+          newPlace: null,
           people: [{ id: sam, kind: "person", name: "Sam Okafor" }, { id: dana, kind: "person", name: "Dana Whitfield" }],
           usedIn: [],
         },
@@ -160,13 +147,13 @@ describe("a day's events", () => {
   });
 
   it("are read together from several calendars, and one that fails does not take the others with it", async () => {
-    pages["/work.ics"] = calendar("Work", DINNER, event("standup", "DTSTART;VALUE=DATE:20261220\nSUMMARY:On call"));
+    service.state.pages["/work.ics"] = calendar("Work", DINNER, event("standup", "DTSTART;VALUE=DATE:20261220\nSUMMARY:On call"));
     await add();
     await add("/work.ics");
     const both = await eventsOn("2026-12-20");
     expect(both.events.map((one) => [one.title, one.calendar])).toEqual([["On call", "Work"], ["Dinner with Sam and Dana", "pat@example.test"]]);
     // Fetched when they were connected, and not again for every look at a day.
-    expect(asked).toEqual(["/pat-0123456789/basic.ics", "/work.ics"]);
+    expect(service.state.asked).toEqual(["/pat-0123456789/basic.ics", "/work.ics"]);
     expect((await connections()).calendars.map((one) => one.name)).toEqual(["pat@example.test", "Work"]);
   });
 });
@@ -230,6 +217,15 @@ describe("who and where an event names", () => {
     expect(find("Dinner at home")).toEqual(["Home", ""]);
     expect(find("Weekend away", "Austin, TX, USA")).toEqual(["Austin", ""]);
     expect(find("Catch up", null, ["Dana Whitfield", "Somebody Else"])).toEqual(["", "Dana Whitfield"]);
+  });
+
+  it("give the name of a place that is new, and not an address, a town or a room", () => {
+    const newPlace = (location: string | null) => namedIn({ title: "Dinner", location, others: [] }, mine).newPlace;
+    expect(newPlace("Little Owl, 5 Elm St, Austin, TX 78701, USA")).toBe("Little Owl");
+    expect(newPlace("Barton Springs Pool, Austin, TX")).toBe("Barton Springs Pool");
+    for (const none of ["Joe's Diner, 12 Main St, Austin", "5 Elm St, Austin, TX", "Dallas, TX, USA", "Dallas, TX 75201, USA", "Room 4, Floor 2, Main Office", "https://meet.example.test/abc, one, two", "Little Owl", "", null]) {
+      expect(newPlace(none), String(none)).toBeNull();
+    }
   });
 
   it("are left alone when it could be someone else, or is only an ordinary word", () => {

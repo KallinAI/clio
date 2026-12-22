@@ -81,6 +81,17 @@ export interface PhotoGroup {
   people: string[];
 }
 
+/** Something in the calendar that is in no entry yet. A model is not told about it: see fromCalendar.ts. */
+export interface PlannedEvent {
+  title: string;
+  allDay: boolean;
+  /** Places and people in the log it names. */
+  places: string[];
+  people: string[];
+  /** The name of a place in its location that is not in the log. */
+  newPlace: string | null;
+}
+
 export interface DayMaterial {
   date: string;
   journal: string;
@@ -88,6 +99,7 @@ export interface DayMaterial {
   notes: { time: string; words: string }[];
   /** The day's photos that are in no entry yet, in the order the groups are numbered. */
   photos: PhotoGroup[];
+  events: PlannedEvent[];
   /** Entries already saved for the day. Only what a model is told about them. */
   saved: SavedEntry[];
   /** Titles of suggestions that were turned down. */

@@ -9,21 +9,21 @@ import type { DayMaterial, PhotoGroup } from "./prompt.ts";
  * marked as coming from them, so you can see it was not something you said.
  */
 
-type Named = { name: string; aliases: string[] };
+export type Named = { name: string; aliases: string[] };
+export const namesOf = (thing: Named) => [thing.name, ...thing.aliases];
 
 const holds = (outer: string[], inner: string[]) => inner.length > 0 && inner.every((word) => outer.includes(word));
 
 /** The people or places in the log a name could mean: the ones called exactly that, or else the ones it is part of. */
-function meant<T extends Named>(name: string, known: readonly T[]): T[] {
-  const goesBy = (thing: T) => [thing.name, ...thing.aliases];
-  const exact = known.filter((thing) => goesBy(thing).some((other) => norm(other) === norm(name)));
+export function meant<T extends Named>(name: string, known: readonly T[]): T[] {
+  const exact = known.filter((thing) => namesOf(thing).some((other) => norm(other) === norm(name)));
   if (exact.length > 0) return exact;
   const wanted = words(name);
-  return known.filter((thing) => goesBy(thing).some((other) => holds(words(other), wanted) || holds(wanted, words(other))));
+  return known.filter((thing) => namesOf(thing).some((other) => holds(words(other), wanted) || holds(wanted, words(other))));
 }
 
 /** Every "with" is a call, a video call or a message, so no photo shows it. */
-function fromAfar(entry: CheckedEntry): boolean {
+export function fromAfar(entry: CheckedEntry): boolean {
   const people = entry.links.filter((link) => link.role === "with");
   return people.length > 0 && people.every((link) => link.medium !== null && link.medium !== "in_person");
 }
@@ -56,7 +56,8 @@ function shareOut(entries: readonly CheckedEntry[], material: DayMaterial): numb
   return kept;
 }
 
-const BLANK = { kind: null, workMedium: null, medium: null, reaction: null, progress: null, season: null, episodes: null };
+/** A link with nothing on it yet. */
+export const BLANK = { kind: null, workMedium: null, medium: null, reaction: null, progress: null, season: null, episodes: null };
 
 /** Gives an entry the people and the place its photos show, where it does not have them yet. */
 function fillIn(entry: CheckedEntry, groups: readonly PhotoGroup[], material: DayMaterial): CheckedEntry {
@@ -97,8 +98,8 @@ export function addFromPhotos(entries: readonly CheckedEntry[], material: DayMat
   });
 }
 
-/** Whether the photos already answer a question the model asks about an entry. */
-export function answeredByPhotos(question: string, entry: CheckedEntry | undefined): boolean {
-  const shown = (role: "with" | "at") => entry?.links.some((link) => link.role === role && link.fromPhotos) ?? false;
+/** Whether the photos or the calendar already answer a question the model asks about an entry. */
+export function isAnswered(question: string, entry: CheckedEntry | undefined): boolean {
+  const shown = (role: "with" | "at") => entry?.links.some((link) => link.role === role && (link.fromPhotos || link.fromCalendar)) ?? false;
   return (/^\s*who\b/i.test(question) && shown("with")) || (/^\s*(where|(what|which) place)\b/i.test(question) && shown("at"));
 }
