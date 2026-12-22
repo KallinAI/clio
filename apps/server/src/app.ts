@@ -12,6 +12,7 @@ import {
   importRequest,
   isDay,
   journalSave,
+  knownNotesRequest,
   listItemAdd,
   listItemChange,
   listLeaveOut,
@@ -23,6 +24,7 @@ import {
   noteChange,
   noteStatus,
   noteUpload,
+  oldNote,
   photoPersonChange,
   proposalChange,
   questionAnswer,
@@ -36,8 +38,9 @@ import { createMiddleware } from "hono/factory";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import { answerAsked } from "./answer.ts";
+import { readOldNote } from "./assist/oldNote.ts";
 import { type Assistant, AssistantProblem } from "./assist/provider.ts";
-import { answerQuestion, changeProposal, saveJournal, SessionProblem, type SessionRunner } from "./assist/sessions.ts";
+import { answerQuestion, changeProposal, namesInLog, saveJournal, SessionProblem, type SessionRunner } from "./assist/sessions.ts";
 import type { Auth } from "./auth.ts";
 import {
   answerFace,
@@ -55,7 +58,7 @@ import { getDay, listDays, openDays, setDayStatus } from "./days.ts";
 import type { Db } from "./db/client.ts";
 import { deleteEntry, saveEntry } from "./entries.ts";
 import { type Env, trustedOrigins } from "./env.ts";
-import { listImports, undoImport } from "./import/batches.ts";
+import { knownNotes, listImports, undoImport } from "./import/batches.ts";
 import { importRecordsOf, readImport } from "./import/load.ts";
 import { addItem, changeItem, deleteList, getList, leaveOut, listLists, removeItem, saveList } from "./lists.ts";
 import { LookupProblem } from "./lookup/catalogs.ts";
@@ -521,6 +524,26 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, s
       const body = await readImportRequest(c);
       if ("problem" in body) return c.json({ error: body.problem }, 400);
       return c.json(await importRecordsOf(db, c.get("user").id, body.parsed, { dryRun: true, decisions: body.decisions }));
+    })
+    // The dated parts of a pasted note. The app takes the note apart, asks which parts came in before, and has the others read one by one.
+    .post("/imports/notes/known", async (c) => {
+      const body = knownNotesRequest.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: "That note could not be checked." }, 400);
+      return c.json({ known: await knownNotes(db, c.get("user").id, body.data.keys) });
+    })
+    // A model reads one part. Nothing is saved, and what it made of it goes back to be put right.
+    .post("/imports/notes/read", async (c) => {
+      const sent: unknown = await c.req.json().catch(() => null);
+      const body = oldNote.safeParse(sent);
+      if (!body.success || hasNul(sent)) return c.json({ error: "This part of the note is empty or too long to read." }, 400);
+      if (!assistant) return c.json({ error: "No assistant is set up on this server yet, so your notes come in the way they are written." }, 409);
+      try {
+        return c.json(await readOldNote(assistant, body.data, await namesInLog(db, c.get("user").id)));
+      } catch (error) {
+        if (!(error instanceof AssistantProblem)) throw error;
+        console.error(`assistant: a part of an old note could not be read: ${error.detail ?? error.message}`);
+        return c.json({ error: error.message }, 502);
+      }
     })
     // The app picks the id, so that the same import can be sent again. One that cannot go in changes nothing and says why.
     .put("/imports/:id", async (c) => {

@@ -12,6 +12,7 @@ import {
   parseImportText,
   type PartialDate,
   parsePartialDate,
+  PASTED_SOURCE,
   ROLE_TARGET_KINDS,
   type ThingKind,
   type WorkData,
@@ -19,6 +20,7 @@ import {
 } from "@clio/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
+import { nearNames } from "../assist/match.ts";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { entries, entryLinks, importBatches, importRecords, listItems, lists, thingIds, things, user } from "../db/schema.ts";
 import { hintOf, KIND_WORDS, type NamedThing, sameNameThings, tagTargets } from "../things.ts";
@@ -108,6 +110,7 @@ const emptyReport = (dryRun: boolean): ImportReport => ({
   skipped: none(),
   matched: { things: 0 },
   candidates: [],
+  settled: [],
   conflicts: [],
   kinds: [],
   lists: [],
@@ -230,7 +233,9 @@ const LATEST = 5;
 
 function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report: ImportReport; rows: Rows } {
   const report = { ...emptyReport(options.dryRun ?? false), source: parsed.header?.source ?? null };
-  const { errors, inserted, skipped, matched, candidates, conflicts } = report;
+  const { errors, inserted, skipped, matched, candidates, settled, conflicts } = report;
+  /** Notes are written by hand: they call someone by the first name, and say one thing about a book here and another there. */
+  const byHand = report.source === PASTED_SOURCE;
   const rows: Rows = { things: [], thingIds: [], entries: [], links: [], lists: [], items: [], thingTags: [], entryTags: [], records: [] };
 
   /** What each thing of the file is, by its id there. */
@@ -254,10 +259,13 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
       const [was, is] = [saidIn(type, before.record, nameOf), saidIn(type, now as Record<string, unknown>, nameOf)];
       const changes = [...new Set([...was.keys(), ...is.keys()])].flatMap((what) => {
         const [then, since] = [was.get(what) ?? null, is.get(what) ?? null];
-        return then === since ? [] : [{ what, was: then, is: since }];
+        // That a note does not say who wrote a book this time is no change.
+        const isGap = byHand && type === "thing" && (then === null || since === null);
+        return then === since || isGap ? [] : [{ what, was: then, is: since }];
       });
       const conflict: ImportConflict = { ...about, type, changes, targetId: before.targetId };
-      conflicts.push(conflict);
+      if (byHand && type === "thing" && changes.length === 0) skipped.things += 1;
+      else conflicts.push(conflict);
     }
     return true;
   }
@@ -275,6 +283,7 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
         continue;
       }
       knownBefore("thing", record.id, record, { line, name: known.name });
+      if (byHand && norm(known.name) !== norm(record.name)) settled.push({ name: record.name, is: known.name });
       resolved.set(record.id, known);
       continue;
     }
@@ -304,7 +313,9 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
       continue;
     }
 
-    const namesakes = sameNameThings(log.things, { kind: record.kind, name: record.name, aliases: record.aliases, placeId });
+    const exact = sameNameThings(log.things, { kind: record.kind, name: record.name, aliases: record.aliases, placeId });
+    const isShort = byHand && exact.length === 0 && (record.kind === "person" || record.kind === "place");
+    const namesakes = isShort ? nearNames(log.things, { kind: record.kind, name: record.name, placeId }) : exact;
     let decided = options.decisions?.[record.id] ?? null;
     if (decided && decided !== "new" && log.byId.get(decided)?.kind !== record.kind) {
       errors.push({ line, message: `"${record.name}" was said to be something that is not a ${KIND_WORDS[record.kind]} in your log` });

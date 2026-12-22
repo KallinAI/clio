@@ -139,7 +139,7 @@ const MEDIUM_WORDS: Record<string, string> = {
 };
 
 /** A short phrase for one link, such as "with Grandma Jo · in person" or "ate Short rib · loved". */
-export function describeLink(link: EntryLinkDTO): string {
+export function describeLink(link: Pick<EntryLinkDTO, "role" | "detail"> & { thing: { name: string } }): string {
   const extras = [link.detail.medium ? MEDIUM_WORDS[link.detail.medium] : undefined, link.detail.reaction].filter(
     (part): part is string => Boolean(part),
   );

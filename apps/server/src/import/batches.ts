@@ -1,5 +1,5 @@
-import type { ImportBatchDTO, ImportCounts, ImportUndoneDTO } from "@clio/schema";
-import { and, desc, eq, inArray, notExists, or, type SQL, sql } from "drizzle-orm";
+import { type ImportBatchDTO, type ImportCounts, type ImportUndoneDTO, PASTED_SOURCE } from "@clio/schema";
+import { and, desc, eq, inArray, like, notExists, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { entries, entryLinks, importBatches, importRecords, listItems, lists, taggings, thingIds, things } from "../db/schema.ts";
@@ -17,6 +17,16 @@ export async function listImports(db: DbOrTx, ownerId: string): Promise<ImportBa
     inserted: counts.inserted,
     undoneAt: undoneAt?.toISOString() ?? null,
   }));
+}
+
+/** Which parts of a pasted note came in before, by their keys (`noteKey`). One whose entries you deleted since counts too: it does not come back. */
+export async function knownNotes(db: DbOrTx, ownerId: string, keys: readonly string[]): Promise<string[]> {
+  const rows = await db
+    .select({ sourceId: importRecords.sourceId })
+    .from(importRecords)
+    .where(and(eq(importRecords.ownerId, ownerId), eq(importRecords.source, PASTED_SOURCE), eq(importRecords.type, "entry"), like(importRecords.sourceId, "note:%")));
+  const there = new Set(rows.map(({ sourceId }) => sourceId.replace(/:\d+$/, "")));
+  return keys.filter((key) => there.has(key));
 }
 
 /** Nothing was done with a row since it was made. Compared here, where the times keep their full precision. */

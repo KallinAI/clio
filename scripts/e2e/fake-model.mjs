@@ -20,6 +20,9 @@
 //
 // Asked what goes on a list, it knows the titles in `titles` below, and that "Sam says" is a suggestion of Sam's.
 //
+// Given a part of an old note, it finds whoever is named after "with" or "called", Joe's with the
+// short rib, and a film after "watched". Anything else becomes an entry with nobody in it.
+//
 // Asked a question about the log, it knows a few by heart (see `questions` below). For one about
 // lists it finds the names it knows. Any other question gets a reading that looks for its words.
 // "MODEL DOWN" and the others work there too.
@@ -101,6 +104,20 @@ function wanted(text) {
   return { items };
 }
 
+/** A part of an old note, filled into the form the server asks for. */
+function readNote(text) {
+  const told = section(text, "note");
+  const form = (title, some = {}) => ({ title, people: [], how: null, place: null, ate: [], drank: [], works: [], ...some });
+  const [, who] = /\bwith (\p{Lu}\p{Ll}+)/u.exec(told) ?? [];
+  const [, called] = /\bcalled (\p{Lu}\p{Ll}+)/iu.exec(told) ?? [];
+  const [, film] = /\bwatched (\p{Lu}[\p{L}]+)/iu.exec(told) ?? [];
+  const isAtJoes = /Joe's/.test(told);
+  const out = isAtJoes || who ? [form(`${isAtJoes ? "Dinner at Joe's" : "Time"}${who ? ` with ${who}` : ""}`, { people: who ? [who] : [], how: who ? "in_person" : null, place: isAtJoes ? { name: "Joe's", reaction: null } : null, ate: /short rib/.test(told) ? [{ name: "Short rib", reaction: null }] : [] })] : [];
+  if (called) out.push(form(`Call with ${called}`, { people: [called], how: "call" }));
+  if (film) out.push(form(`Watched ${film}`, { works: [{ name: film, what: "movie", progress: null, reaction: null }] }));
+  return { entries: out.length > 0 ? out : [form(told.split(/\s+/).slice(0, 4).join(" "))] };
+}
+
 const reading = (extra) => ({ want: "list", show: "entries", did: "anything", names: [], workMedium: null, reaction: null, progress: null, from: null, to: null, words: [], ...extra });
 const named = (kind, name) => ({ kind, name });
 
@@ -143,16 +160,17 @@ createServer((req, res) => {
     const day = body.messages?.find((message) => message.role === "user")?.content ?? "";
     seen.push({ system, day, format: body.response_format?.type ?? null });
     const shape = body.response_format?.json_schema?.name;
-    const told = section(day, { question: "question", lists: "lines" }[shape] ?? "narration");
+    const told = section(day, { question: "question", lists: "lines", note: "note" }[shape] ?? "narration");
     if (/MODEL DOWN/.test(told)) {
       res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "stand-in model is down" }));
       return;
     }
-    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(shape === "question" ? readQuestion(day) : shape === "lists" ? wanted(day) : read(day));
+    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(shape === "question" ? readQuestion(day) : shape === "lists" ? wanted(day) : shape === "note" ? readNote(day) : read(day));
     const answer = () =>
       res
         .writeHead(200, { "content-type": "application/json" })
         .end(JSON.stringify({ model: "stand-in", usage: { prompt_tokens: 0, completion_tokens: 0 }, choices: [{ finish_reason: "stop", message: { role: "assistant", content } }] }));
-    setTimeout(answer, /MODEL SLOW/.test(told) ? 8000 : 1200);
+    // A note has many parts, and a real model takes about a second for each.
+    setTimeout(answer, /MODEL SLOW/.test(told) ? 8000 : shape === "note" ? 400 : 1200);
   });
 }).listen(port, "127.0.0.1", () => console.log(`fake model service on http://127.0.0.1:${port}`));

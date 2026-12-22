@@ -120,6 +120,20 @@ async function knownThings(db: DbOrTx, ownerId: string): Promise<KnownThing[]> {
   }));
 }
 
+/** The people, places and tags there are to know a name by. */
+export async function namesInLog(db: DbOrTx, ownerId: string): Promise<Pick<DayMaterial, "people" | "places" | "tags">> {
+  const mine = await knownThings(db, ownerId);
+  const named = (kind: ThingKind) => mine.filter((thing) => thing.kind === kind).map(({ name, aliases, located }) => ({ name, aliases, located }));
+  // Tags of entries only. A shelf of books that was imported says nothing about a day.
+  const inUse = await db
+    .selectDistinct({ name: tags.name })
+    .from(tags)
+    .innerJoin(taggings, and(eq(taggings.tagId, tags.id), eq(taggings.targetType, "entry")))
+    .where(eq(tags.ownerId, ownerId))
+    .orderBy(asc(tags.name));
+  return { people: named("person"), places: named("place"), tags: inUse.map((tag) => tag.name) };
+}
+
 /** Which thing each asked-about name turned out to be: carried over from earlier runs, plus this run's answers. */
 function decisions(session: Pick<SessionRow, "resolutions" | "questions">): Record<string, string> {
   const decided = { ...session.resolutions };
@@ -588,21 +602,7 @@ async function gather(db: Db, ownerId: string, date: string): Promise<Gathered> 
     .filter((title): title is string => title !== undefined && title !== "");
   const unwanted = turnedDownRows.flatMap((row) => wishAt(replyOf(row.sessionId), row.position)?.name ?? []).map(norm);
 
-  const mine = await knownThings(db, ownerId);
-  const named = (kind: ThingKind) =>
-    mine
-      .filter((thing) => thing.kind === kind)
-      .slice(0, MAX_KNOWN_NAMES)
-      .map((thing) => ({ name: thing.name, aliases: thing.aliases, located: thing.located }));
-
-  // Tags of entries only. A shelf of books that was imported says nothing about a day.
-  const inUse = await db
-    .selectDistinct({ name: tags.name })
-    .from(tags)
-    .innerJoin(taggings, and(eq(taggings.tagId, tags.id), eq(taggings.targetType, "entry")))
-    .where(eq(tags.ownerId, ownerId))
-    .orderBy(asc(tags.name))
-    .limit(MAX_KNOWN_TAGS);
+  const names = await namesInLog(db, ownerId);
 
   return {
     material: {
@@ -614,9 +614,9 @@ async function gather(db: Db, ownerId: string, date: string): Promise<Gathered> 
       saved: await hydrateEntries(db, ownerId, entryRows),
       turnedDown: [...new Set(turnedDown)],
       asked,
-      people: named("person"),
-      places: named("place"),
-      tags: inUse.map((tag) => tag.name),
+      people: names.people.slice(0, MAX_KNOWN_NAMES),
+      places: names.places.slice(0, MAX_KNOWN_NAMES),
+      tags: names.tags.slice(0, MAX_KNOWN_TAGS),
       lists: withStarters(await listsOf(db, ownerId)),
     },
     unwanted,

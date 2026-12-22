@@ -343,7 +343,7 @@ Importers, each of which converts a source into this format:
 |---|---|---|
 | Goodreads | Its library export file | Built |
 | Lists pasted from your notes | One thing on each line, read by rules; you put it right before import | Built |
-| Dated notes, pasted | The model reads each the way it reads a day; you review before import | Next |
+| Dated notes, pasted | Rules find the dates, a model reads what is said about each, and you put it right before import | Built |
 | Immich history | Faces and GPS suggest past entries, including visits from before the app existed | Planned |
 | Google Timeline | The export made on the phone | Planned |
 
@@ -379,7 +379,7 @@ Notes:
 | Search embeddings | Local GPU | A small embedding model |
 | Extraction and follow-up questions | Local GPU for now: Gemma 4 E4B in llama.cpp, wholly on the card, released after five idle minutes | The provider setting. Compared on real days in phase 2 |
 | Answering questions about the log | The provider setting | Phase 3 |
-| Reading pasted notes for import | The provider setting | Phase 5 |
+| Reading the dated parts of pasted notes | The provider setting | One small form for each part, about a second on the local model |
 
 - **Provider interface:** one internal interface with two adapters. An OpenAI-compatible adapter covers a local model server, Groq and OpenRouter. Claude goes through Anthropic's own SDK.
 - **Paid benchmark:** Claude through the Anthropic API, `claude-opus-5-5` by default. A smaller model is a cost choice to make after seeing the comparison.
@@ -695,6 +695,21 @@ Lists from pasted notes, built 2026-12-22. What was settled while building it:
 - What is ticked off with a date becomes an entry, "Read Circe", in May 2023. Without a date it goes on "Read, date unknown", the way a Goodreads import does it. A list of birthdays puts people in the log with their birthdays.
 - After that it is an import like any other: names you have already are asked about, the same note again brings in only what is new, and it can be undone.
 - Twelve messy notes, made up by the small model, were kept apart and read once before anything was learned from them. 83 of 106 names were right, all authors that were found were right, and 20 lines were taken for things that are none. Three common forms were behind most of it. With those learned it is 98 of 106 and 13 lines, but these notes are no longer unseen. What is left are notes that ramble.
+
+Dated notes, built 2026-12-22. What was settled while building it:
+
+- They go into the same box as lists, and one note can hold both. Rules take it apart: a date in front of, behind or above what happened, a year or month as a heading, a trip with its year in the title. What has no date is read as lists.
+- A day without its year gets the one that fits the dates around it, and says so. When a note never says a year, the page asks once, for the first date, and the others follow, also over New Year.
+- 36 made-up notes were taken apart. Of the 18 kept apart for it, 134 of 144 parts came out right on the first try, and all of them after what was learned from the rest.
+- A model reads each part by itself and fills in a small form: who, how you were in touch, where, what you ate and drank, what you watched, read, listened to or played. The way a day is read was tried first. It got 84% of the facts right and took five seconds for each part. The form got 96%, in one.
+- Rules put the form right from the note's own words. A film you talked about was not watched, "a Thai place downtown" is no place to look up later, "at Mom's" is a visit to Mom, and a dish nobody praised has no praise.
+- The text of an entry is always your own words, all of them. When a part becomes several entries, its sentences are shared out among them. A model never writes any of it.
+- On 97 parts kept apart, 94% of the facts came out right. With what was learned from those it was 92% on 70 fresh ones, written as a teacher, a student, a father of two and a nurse would. 50 of those 70 needed no correction at all. With what was learned from these it is 96% and 60 of 70, but they are no longer unseen. Often what counts as wrong is a matter of words, like "pasta from scratch" for "pasta".
+- So everything is shown before it comes in, each part with its own words next to what was read out of it. All names are on one card, and one put right there is right everywhere.
+- "Sam" is asked about when it could be two people in your log. The answer is kept, and the next note says which Sam it takes that for.
+- A part is known again by its date and its words, so a note pasted again, with a few lines more, has only those read. One import and one undo for all of it.
+- The title above the days, "Japan trip 2018", becomes a tag on them, unless you leave it off. "Journal" does not.
+- Without a model, or when it cannot be reached, a part goes in the way it is written.
 
 ### Phase 6: sharing
 

@@ -70,6 +70,11 @@ export function ImportLook(props: {
             ))}
           </View>
         ) : null}
+        {report.settled.map(({ name, is }) => (
+          <Text key={name} style={styles.muted}>
+            “{name}” is {is}, as you said before.
+          </Text>
+        ))}
         {staysPut(report).map((line) => (
           <Text key={line} style={styles.muted}>
             {line}

@@ -1,0 +1,94 @@
+import { z } from "zod";
+import { type LinkDetail, type LinkRole, PROGRESS, REACTIONS } from "./links.ts";
+import { MAX_JOURNAL_LENGTH, SAID_MEDIA } from "./sessions.ts";
+import { type ThingKind, WORK_MEDIA, type WorkMedium } from "./things.ts";
+
+/**
+ * Old notes that say what happened on a day. The app finds the parts of a note
+ * and their dates (see datedNotes.ts), a model reads each part, and what it
+ * makes of them is put right by hand before any of it is imported.
+ */
+
+/** One part of a note, with its date as exactly as the note says it. Without a year that is "05-12", or "05" for a month. */
+export const oldNote = z.strictObject({
+  date: z.string().regex(/^(?:\d{4}(?:-\d{2}(?:-\d{2})?)?|\d{2}(?:-\d{2})?)$/, "Expected a date"),
+  text: z.string().trim().min(1).max(MAX_JOURNAL_LENGTH),
+});
+export type OldNote = z.infer<typeof oldNote>;
+
+/** Numbers that differ for different texts, for telling them apart. No secret is kept with it (this is cyrb53). */
+function hashOf(text: string): string {
+  let [one, two] = [0xdeadbeef, 0x41c6ce57];
+  for (const letter of text) {
+    const code = letter.codePointAt(0) ?? 0;
+    one = Math.imul(one ^ code, 2654435761);
+    two = Math.imul(two ^ code, 1597334677);
+  }
+  one = Math.imul(one ^ (one >>> 16), 2246822507) ^ Math.imul(two ^ (two >>> 13), 3266489909);
+  two = Math.imul(two ^ (two >>> 16), 2246822507) ^ Math.imul(one ^ (one >>> 13), 3266489909);
+  return (4294967296 * (2097151 & two) + (one >>> 0)).toString(36);
+}
+
+/** What a part of a note is known by, made of its date and its own words, so that it is recognized when it is pasted again. Its entries are this with a number behind it. */
+export const noteKey = ({ date, text }: OldNote) => `note:${date}:${hashOf(text.toLowerCase().replace(/\s+/g, " ").trim())}`;
+
+/** Asks which parts of a note came in before. */
+export const knownNotesRequest = z.strictObject({ keys: z.array(z.string().min(1).max(100)).max(10_000) });
+export interface KnownNotesDTO {
+  known: string[];
+}
+
+const reaction = z.enum(REACTIONS).nullable();
+const tasted = z.array(z.object({ name: z.string(), reaction }));
+
+/** What a model fills in about one part of a note. A form with a place for everything is easier on a small one than a list of links, and done four times as fast. */
+export const extractedNote = z.object({
+  entries: z.array(
+    z.object({
+      title: z.string(),
+      people: z.array(z.string()),
+      how: z.enum(SAID_MEDIA).nullable(),
+      place: z.object({ name: z.string(), reaction }).nullable(),
+      ate: tasted,
+      drank: tasted,
+      works: z.array(z.object({ name: z.string(), what: z.enum(WORK_MEDIA), progress: z.enum(PROGRESS).nullable(), reaction })),
+    }),
+  ).min(1),
+});
+export type ExtractedNote = z.infer<typeof extractedNote>;
+
+/** Who, where or what an entry is about, by name. */
+export interface ReadLink {
+  role: LinkRole;
+  kind: ThingKind;
+  name: string;
+  /** Only for a film, a book and the like: which of those it is. */
+  medium: WorkMedium | null;
+  detail: LinkDetail;
+}
+
+/** An entry as it was read. Its text is always the note's own words. */
+export interface ReadEntry {
+  title: string | null;
+  body: string | null;
+  links: ReadLink[];
+}
+
+/** A part of a note as it stands, for when nothing reads it or there is nothing to make of it. A short one is its own title. */
+export function asWritten(text: string): ReadEntry {
+  const isShort = text.length <= 80 && !text.includes("\n");
+  return { title: isShort ? text.replace(/[.,;]+$/, "") : null, body: isShort ? null : text, links: [] };
+}
+
+/** An entry out of a dated note, once it is put right. */
+export interface NoteEntry extends ReadEntry {
+  /** The key of its part of the note, and which of its entries it is. */
+  id: string;
+  date: string;
+  tags: string[];
+}
+
+/** What was read out of one part of a note. */
+export interface ReadNote {
+  entries: ReadEntry[];
+}

@@ -1,16 +1,18 @@
-import { type ImportBatchDTO, type ImportFormat, type ImportReport, type ImportUndoneDTO, pastedFile, readPasted } from "@clio/schema";
+import { type DatedNote, type ImportBatchDTO, type ImportFormat, type ImportReport, type ImportUndoneDTO, inYear, pastedFile, readPasted, splitDated } from "@clio/schema";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Stack, useRouter } from "expo-router";
 import * as Crypto from "expo-crypto";
-import { type ComponentRef, useRef, useState } from "react";
+import { type ComponentRef, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
+import { DatedNotes, WhichYear } from "@/components/DatedNotes";
 import { ImportLook } from "@/components/ImportLook";
 import { PastedLists } from "@/components/PastedLists";
 import { Field, TextLink } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { dateOf, formatDate } from "@/lib/format";
 import { comesIn, counts, importName, sourceName } from "@/lib/importText";
+import { daysName, entriesOf, hasYear, plainly, type ReviewedNote, toReview, withEntries } from "@/lib/oldNotes";
 import { firstLook, pastedName, type ReviewedList } from "@/lib/pasted";
 import { canPickFile, pickFile, type PickedFile } from "@/lib/pickFile";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
@@ -25,18 +27,28 @@ interface Picked {
   format: ImportFormat;
   file: PickedFile;
 }
-/** A pasted note, as the lists that were read out of it and what you put right about them. */
+/** A pasted note, as the lists and the days that were read out of it and what you put right about them. */
 interface Pasted {
   id: string;
   lists: ReviewedList[];
+  /** Days whose year is still to be asked for. */
+  undated: DatedNote[];
+  notes: ReviewedNote[];
+  /** Tags you did not want on them. */
+  noTags: string[];
 }
 
-/** The lists as they are now, as a file. Null as long as one of them is not clear yet. */
-function fileOf({ id, lists }: Pasted): Picked | null {
+/** All of it as it is now, as a file. Null as long as something is not clear yet. */
+function fileOf({ id, lists, undated, notes, noTags }: Pasted): Picked | null {
   const taken = lists.filter(({ skip }) => !skip);
-  const isClear = taken.length > 0 && taken.every(({ sort, use, name }) => sort && (use === "did" || use === "log" || name));
-  return isClear ? { id, format: "clio", file: { name: pastedName(lists), text: pastedFile(taken) } } : null;
+  const isClear = undated.length === 0 && notes.every(({ state }) => state !== "waiting") && taken.every(({ sort, use, name }) => sort && (use === "did" || use === "log" || name));
+  const days = entriesOf(notes, noTags);
+  if (!isClear || (taken.length === 0 && days.length === 0)) return null;
+  return { id, format: "clio", file: { name: pastedName(lists, daysName(notes)), text: pastedFile(taken, days) } };
 }
+
+/** How long what was read out of a note is kept, for when you go back to the note and read it again. */
+const HOUR_MS = 3_600_000;
 
 /** Bringing in old records, from a file or a pasted note: look first, answer what is unclear, then import. Any of it can be undone. */
 export default function ImportScreen() {
@@ -49,6 +61,12 @@ export default function ImportScreen() {
   const [fromFile, setFromFile] = useState<Picked | null>(null);
   const [note, setNote] = useState("");
   const [pasted, setPasted] = useState<Pasted | null>(null);
+  /** The run that is reading days right now. Another one, or none, and it stops. */
+  const run = useRef<object | null>(null);
+  const [reading, setReading] = useState(false);
+  const [stuck, setStuck] = useState<string | null>(null);
+  /** Set when nothing on this server can read them. */
+  const [unread, setUnread] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   /** What you said about names that are in the log already. */
   const [said, setSaid] = useState<Record<string, string>>({});
@@ -95,20 +113,73 @@ export default function ImportScreen() {
       setProblem(error instanceof Error ? error.message : "That file could not be read. Pick it again.");
     }
   }
+  useEffect(
+    () => () => {
+      run.current = null;
+    },
+    [],
+  );
+
+  const changeNotes = (id: string, change: (notes: ReviewedNote[]) => ReviewedNote[]) => setPasted((now) => (now?.id === id ? { ...now, notes: change(now.notes) } : now));
+  function stopReading() {
+    run.current = null;
+    setReading(false);
+  }
+  /** Has the days read one after the other, except for the ones that came in before. */
+  async function readDays(id: string, notes: readonly ReviewedNote[]) {
+    const mine = {};
+    run.current = mine;
+    const goesOn = () => run.current === mine;
+    setReading(true);
+    setStuck(null);
+    try {
+      const { known } = await api.knownNotes(notes.map(({ key }) => key));
+      if (!goesOn()) return;
+      changeNotes(id, (all) => all.map((one) => (one.state === "waiting" && known.includes(one.key) ? { ...one, state: "known" } : one)));
+      for (const { key, date, text, state } of notes) {
+        if (state !== "waiting" || known.includes(key)) continue;
+        const { entries } = await client.fetchQuery({ queryKey: ["import", "note", key], queryFn: () => api.readOldNote({ date, text }), staleTime: Number.POSITIVE_INFINITY, gcTime: HOUR_MS, retry: false });
+        if (!goesOn()) return;
+        changeNotes(id, (all) => all.map((one) => (one.key === key && one.state === "waiting" ? withEntries(one, entries, "read") : one)));
+      }
+    } catch (error) {
+      if (!goesOn()) return;
+      if (error instanceof ApiError && error.status === 409) {
+        setUnread(error.message);
+        changeNotes(id, (all) => all.map((one) => (one.state === "waiting" ? plainly(one) : one)));
+      } else setStuck(error instanceof Error ? error.message : "That did not work.");
+    }
+    stopReading();
+  }
+
   function read() {
-    const lists = readPasted(note);
-    if (lists.every(({ items }) => items.every(({ out }) => out))) {
-      setProblem("There is no list in this text. Put each book, film or place on a line of its own.");
+    const { dated, rest } = splitDated(note);
+    const lists = readPasted(rest);
+    const isEmpty = ({ items }: { items: readonly { out: boolean }[] }) => items.every(({ out }) => out);
+    if (dated.length === 0 && lists.every(isEmpty)) {
+      setProblem("There is no list and no date in this text. Put each book, film or place on a line of its own, and the date in front of what happened.");
       return;
     }
     bring.reset();
     setProblem(null);
     setSaid({});
-    setPasted({ id: Crypto.randomUUID(), lists: lists.map((list) => firstLook(list, mine.data ?? [])) });
+    setUnread(null);
+    const isClear = dated.every(hasYear);
+    const next: Pasted = {
+      id: Crypto.randomUUID(),
+      // Between days, a few lines without a date are most likely titles and remarks.
+      lists: lists.map((list) => ({ ...firstLook(list, mine.data ?? []), skip: dated.length > 0 && isEmpty(list) })),
+      undated: isClear ? [] : dated,
+      notes: isClear ? toReview(dated, []) : [],
+      noTags: [],
+    };
+    setPasted(next);
+    if (next.notes.length > 0) void readDays(next.id, next.notes);
     // The button is under a long note, and what was read begins at the top.
     page.current?.scrollTo({ y: 0, animated: false });
   }
   function startOver() {
+    stopReading();
     bring.reset();
     setFromFile(null);
     setPasted(null);
@@ -144,12 +215,19 @@ export default function ImportScreen() {
                 <BigButton label="Pick the Goodreads file" onPress={() => void pick("goodreads")} />
               </View>
               <View style={styles.card}>
-                <Text style={styles.heading}>Lists from your notes</Text>
+                <Text style={styles.heading}>Your notes</Text>
                 <Text style={styles.text}>
-                  Books to read, favorite restaurants, films you saw. Paste a note as it is, with one thing on each line. It can hold several lists, each under its own heading, with authors, ratings, dates, check marks and
-                  remarks.
+                  Paste a note as it is. Lists: books to read, favorite restaurants, films you saw, with one thing on each line and each list under its heading. Days: what happened, with the date in front, behind or above it.
+                  Both can be in one note.
                 </Text>
-                <Field label="Your note" value={note} onChangeText={setNote} grow minHeight={160} placeholder={"Restaurants to try\n- Kasama (get the longanisa)\n- Avec, West Loop"} />
+                <Field
+                  label="Your note"
+                  value={note}
+                  onChangeText={setNote}
+                  grow
+                  minHeight={160}
+                  placeholder={"Restaurants to try\n- Kasama (get the longanisa)\n- Avec, West Loop\n\n5/12/19 - dinner w/ Sam at Joe's, short rib was amazing\n6/2/19 - called Grandma"}
+                />
                 <BigButton label="Read it" onPress={read} disabled={note.trim() === "" || mine.isPending} />
               </View>
               <View style={styles.card}>
@@ -175,11 +253,35 @@ export default function ImportScreen() {
       ) : (
         <>
           <View style={styles.row}>
-            <Text style={[styles.muted, styles.grow]}>{pasted ? "This is how your note was read. Put right what is not, then import it below." : picked?.file.name}</Text>
+            <Text style={[styles.muted, styles.grow]}>{!pasted ? picked?.file.name : reading ? "Your note is being read. You can put things right already." : "This is how your note was read. Put right what is not, then import it below."}</Text>
             <TextLink label={pasted ? "Back to the note" : "Pick another file"} onPress={startOver} disabled={bring.isPending} />
           </View>
-          {pasted ? <PastedLists lists={pasted.lists} mine={mine.data ?? []} onChange={(lists) => setPasted({ ...pasted, lists })} /> : null}
-          {pasted && !picked ? <Text style={styles.text}>{unclear(pasted.lists)}</Text> : null}
+          {pasted && pasted.lists.length > 0 ? <PastedLists lists={pasted.lists} mine={mine.data ?? []} onChange={(lists) => setPasted((now) => now && { ...now, lists })} /> : null}
+          {pasted?.undated[0] ? (
+            <WhichYear
+              first={pasted.undated[0].date}
+              count={pasted.undated.length}
+              onYear={(year) => {
+                const notes = toReview(inYear(pasted.undated, year), []);
+                setPasted({ ...pasted, undated: [], notes });
+                void readDays(pasted.id, notes);
+              }}
+            />
+          ) : null}
+          {pasted && pasted.notes.length > 0 ? (
+            <DatedNotes
+              notes={pasted.notes}
+              onChange={(change) => changeNotes(pasted.id, change)}
+              reading={reading}
+              onRead={() => void readDays(pasted.id, pasted.notes)}
+              onStop={stopReading}
+              problem={stuck}
+              unread={unread}
+              noTags={pasted.noTags}
+              onNoTags={(noTags) => setPasted((now) => now && { ...now, noTags })}
+            />
+          ) : null}
+          {pasted && !picked && !reading ? <Text style={styles.text}>{unclear(pasted)}</Text> : null}
           {picked && look.isPending ? <ActivityIndicator color={theme.muted} accessibilityLabel="Looking through the file" /> : null}
           {look.error ? (
             <View style={styles.card}>
@@ -205,11 +307,13 @@ export default function ImportScreen() {
   );
 }
 
-/** What is still missing before pasted lists can come in. */
-function unclear(lists: readonly ReviewedList[]): string {
+/** What is still missing before a pasted note can come in. */
+function unclear({ lists, undated, notes }: Pasted): string {
+  if (undated.length > 0) return "";
+  if (notes.some(({ state }) => state === "waiting")) return "Have the rest read, or take it the way it is written.";
   const taken = lists.filter(({ skip }) => !skip);
   const unsaid = taken.find(({ sort }) => !sort);
-  if (taken.length === 0) return "All of it is left out, so there is nothing to import.";
+  if (taken.length === 0) return notes.some(({ state }) => state === "known") ? "There is nothing new to import." : "All of it is left out, so there is nothing to import.";
   return unsaid ? `Say what is on “${unsaid.heading || "the list without a name"}”, or leave it out.` : "Give each list a name.";
 }
 

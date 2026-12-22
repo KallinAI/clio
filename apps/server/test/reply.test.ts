@@ -253,6 +253,8 @@ describe("how you found something", () => {
     expect(say("lunch w priya at little owl, short rib was so good")).toBe("loved");
     expect(say("I had a cortado which was fine, nothing special.", "Cortado")).toBe("fine");
     expect(say("We finished season 3 of The Bear, bit of a letdown honestly.", "The Bear")).toBe("disliked");
+    expect(say("Had the amazing short rib with Priya.")).toBe("loved");
+    expect(say("Mom made that casserole again. Still love it.", "casserole")).toBe("loved");
   });
 
   it("is left alone when it is about something or someone else, or not clear", () => {
@@ -268,6 +270,10 @@ describe("how you found something", () => {
       "The short rib was good but dry.",
       "Had the short rib. We got home late, great day.",
       "Had the ribs, amazing.",
+      "Short rib, great trout.",
+      "Short rib, good wine, long chat.",
+      "Not an amazing short rib.",
+      "The short rib was solid, though a bit dry.",
     ]) {
       expect(say(told), told).toBeNull();
     }

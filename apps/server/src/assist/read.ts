@@ -110,13 +110,11 @@ function join(first: Extraction, more: Extraction): Extraction {
 /** What was just proposed, told as if it were saved: a model keeps off a saved entry much more surely than it follows "only the rest". */
 const asSaved = (entry: ExtractedEntry): SavedEntry => ({ title: entry.title, body: entry.body, links: entry.links.map(({ role, name }) => ({ role, thing: { name } })) });
 
-/** Every request and what came back is added to `transcript`, also when it fails. Fails with an AssistantProblem. */
-export async function readDay(
-  assistant: Assistant,
-  whole: DayMaterial,
-  transcript: StoredExchange[] = [],
-): Promise<{ reply: CheckedReply; model: string | null }> {
-  async function askOnce<T>(request: AssistantRequest, shape: z.ZodType<T>): Promise<{ reply: T; model: string | null }> {
+type Ask = <T>(request: AssistantRequest, shape: z.ZodType<T>) => Promise<{ reply: T; model: string | null }>;
+
+/** Asks a model and holds its reply against the shape it should have. Every request and what came back is added to `transcript`, also when it fails with an AssistantProblem. */
+export function asker(assistant: Assistant, transcript: StoredExchange[]): { ask: Ask; askOnce: Ask } {
+  const askOnce: Ask = async (request, shape) => {
     const exchange: StoredExchange = {
       at: new Date().toISOString(),
       system: [request.instructions, request.known].filter(Boolean).join("\n\n"),
@@ -147,14 +145,23 @@ export async function readDay(
       exchange.problem = problem.detail ?? problem.message;
       throw problem;
     }
-  }
-
+  };
   // An unusable reply is asked for once more. Anything else is not worth repeating.
-  const ask = <T>(request: AssistantRequest, shape: z.ZodType<T>) =>
+  const ask: Ask = (request, shape) =>
     askOnce(request, shape).catch((problem: AssistantProblem) => {
       if (!problem.invalid) throw problem;
       return askOnce(request, shape);
     });
+  return { ask, askOnce };
+}
+
+/** Every request and what came back is added to `transcript`, also when it fails. Fails with an AssistantProblem. */
+export async function readDay(
+  assistant: Assistant,
+  whole: DayMaterial,
+  transcript: StoredExchange[] = [],
+): Promise<{ reply: CheckedReply; model: string | null }> {
+  const { ask, askOnce } = asker(assistant, transcript);
 
   // What goes on a list is read first and by itself, and the rest of the day is read without those sentences.
   let wishes: CheckedWish[] = [];

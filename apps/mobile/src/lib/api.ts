@@ -14,6 +14,7 @@ import type {
   ImportReport,
   ImportRequest,
   ImportUndoneDTO,
+  KnownNotesDTO,
   ListDTO,
   ListItemAdd,
   ListItemChange,
@@ -27,9 +28,11 @@ import type {
   NoteDTO,
   NoteUpload,
   NoteUploadResult,
+  OldNote,
   OpenDaysDTO,
   PhotoPersonChange,
   QuestionAnswer,
+  ReadNote,
   SameNameProblem,
   SuggestStart,
   ThingChange,
@@ -62,6 +65,9 @@ const QUESTION_WITHIN_MS = 60_000;
 
 /** A public catalog can be slow, and may be asked twice. */
 const LOOKUP_WITHIN_MS = 45_000;
+
+/** The first one waits until the model is loaded, and all of them for a day the assistant is still reading. */
+const OLD_NOTE_WITHIN_MS = 90_000;
 
 /** A file of old records can be large, and takes its time to send. */
 const IMPORT_WITHIN_MS = 180_000;
@@ -208,6 +214,10 @@ export const api = {
   lookAtImport: (file: ImportRequest) => request<ImportReport>("POST", "/api/imports/look", file, { within: IMPORT_WITHIN_MS }),
   /** Safe to repeat: the app makes up the id. */
   importFile: (id: string, file: ImportRequest) => request<ImportReport>("PUT", `/api/imports/${id}`, file, { within: IMPORT_WITHIN_MS }),
+  /** Which dated parts of a pasted note came in before, by their keys. */
+  knownNotes: (keys: string[]) => request<KnownNotesDTO>("POST", "/api/imports/notes/known", { keys }),
+  /** Has the assistant read one of them. Nothing is saved. */
+  readOldNote: (note: OldNote) => request<ReadNote>("POST", "/api/imports/notes/read", note, { within: OLD_NOTE_WITHIN_MS }),
   undoImport: (id: string) => request<ImportUndoneDTO>("DELETE", `/api/imports/${id}`, undefined, { within: IMPORT_WITHIN_MS }),
   inbox: () => request<NoteDTO[]>("GET", "/api/notes?status=inbox&limit=100"),
   /** Safe to repeat: the server stores a note with the same id once. */

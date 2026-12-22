@@ -58,7 +58,7 @@ export function alike(a: string, b: string): boolean {
 }
 
 /** True when every word of it was said, give or take the spelling or the ending: "hike" for "hiking" fits. */
-function isSaid(text: string, said: ReadonlySet<string>): boolean {
+export function isSaid(text: string, said: ReadonlySet<string>): boolean {
   const own = words(text);
   return own.length > 0 && own.every((word) => said.has(word) || [...said].some((other) => alike(word, other)));
 }
@@ -96,7 +96,7 @@ function isRoutine(entry: Pick<CheckedEntry, "title" | "body" | "notes" | "links
 }
 
 /** Whether a text says anything beyond the title and the links: "Finished Piranesi." under "Finished Piranesi" does not. */
-function addsTo(body: string, title: string, links: readonly ExtractedLink[]): boolean {
+export function addsTo(body: string, title: string, links: readonly Pick<ExtractedLink, "name">[]): boolean {
   const there = words([title, ...links.map((link) => link.name)].join("\n"));
   return words(body).some((word) => !SMALL.has(word) && !there.some((other) => other === word || alike(word, other)));
 }

@@ -1,0 +1,133 @@
+import { asWritten, extractedNote, type ExtractedEntry, type ExtractedLink, type LinkRole, type OldNote, type ReadEntry, type ReadLink, type ReadNote, type ThingKind } from "@clio/schema";
+import type { StoredExchange } from "../db/schema.ts";
+import { meant, type Named, namesOf } from "./fromPhotos.ts";
+import { norm, SMALL, words } from "./match.ts";
+import { entriesOf, homeOf, isCrowd, isSomewhere, sentencesOf } from "./oldNoteRules.ts";
+import type { DayMaterial } from "./prompt.ts";
+import type { Assistant, AssistantRequest } from "./provider.ts";
+import { asker } from "./read.ts";
+import { addsTo, alike, tidyReply } from "./reply.ts";
+
+/**
+ * Has a model read one part of an old note: a few words about a day, often in
+ * shorthand. There are many of them and nobody answers questions about each, so
+ * the model fills in a small form, and the rest is up to rules: what was still
+ * to come is kept from it, a name nobody would look for is left out, and the
+ * text of an entry is always the note's own words, all of them.
+ */
+
+/** What the log knows already, as far as names go. */
+export type LogNames = Pick<DayMaterial, "people" | "places" | "tags">;
+
+const INSTRUCTIONS = `You move one person's old notes into Clio, their private life log. A note is a few words they jotted down about a day, often in shorthand and without whole sentences. You fill in what happened: whom they were with, where it was, what they ate and drank, and what they watched, read, listened to or played.
+
+Write one entry for each thing that happened. An evening out is one entry with the people, the place and the food in it. A call, a film, a book or a concert that has nothing to do with the rest is an entry of its own. Every note has at least one entry.
+
+For each entry:
+
+- title: a few plain words, like "Dinner at Joe's with Ben".
+- people: the names of everyone who was there or whom they talked to. Whoever's birthday, party or visit it was counts too. Leave out the writer, people who were only talked about, actors, authors and bands, and groups without a name like "family" or "friends".
+- how: in_person, call, video or message. Null when there are no people.
+- place: the name of the restaurant, bar, cinema, park, shop or town it was at. Null when the note gives no name, like "a Thai place downtown" or "home".
+- ate, drank: each dish and each drink, one by one, the way a menu names them.
+- works: each film, show, book, album, song, podcast or game they watched, read, listened to or played. Leave out one that they only talked about, saw a trailer of, or that somebody else read. progress is started, continued, finished or abandoned, when the note says so.
+- reaction: loved, liked, fine or disliked, only when the note says how they found that very thing. Otherwise null.
+
+Use the names as the note writes them. Add nothing that is not in the note.
+
+Example: "Lunch with Tessa at Blue Fern, gnocchi (so good) & a lager. Omar was there too, he's reading Ulysses. Phoned Dad on the way home."
+{"entries":[{"title":"Lunch at Blue Fern with Tessa and Omar","people":["Tessa","Omar"],"how":"in_person","place":{"name":"Blue Fern","reaction":null},"ate":[{"name":"Gnocchi","reaction":"loved"}],"drank":[{"name":"Lager","reaction":null}],"works":[]},{"title":"Call with Dad","people":["Dad"],"how":"call","place":null,"ate":[],"drank":[],"works":[]}]}
+
+Example: "Nina's bday. Tapas place downtown, too loud."
+{"entries":[{"title":"Nina's birthday","people":["Nina"],"how":"in_person","place":null,"ate":[{"name":"Tapas","reaction":null}],"drank":[],"works":[]}]}
+
+Example: "finished Beloved, devastating. Fleabag s1 - meh"
+{"entries":[{"title":"Finished Beloved","people":[],"how":null,"place":null,"ate":[],"drank":[],"works":[{"name":"Beloved","what":"book","progress":"finished","reaction":"loved"}]},{"title":"Watched Fleabag","people":[],"how":null,"place":null,"ate":[],"drank":[],"works":[{"name":"Fleabag","what":"tv","progress":null,"reaction":"fine"}]}]}`;
+
+const requestFor = (told: string): AssistantRequest => ({ shape: "note", instructions: INSTRUCTIONS, text: `<note>\n${told}\n</note>` });
+
+// ---------------------------------------------------------------------------
+// What the model is given
+// ---------------------------------------------------------------------------
+
+const TO_COME =
+  /^(?:(?:i|we)\s+)?(?:(?:really |still |def(?:initely)? )?(?:need(?:s)? (?:to|a)\b|want to\b|wanna\b|gotta\b|have to\b|must\b|should\b)|(?:thinking (?:about|of)|planning|plans? to|hop(?:e|ing) to|looking forward|can['’]?t wait|excited (?:for|to)|remember to|don['’]?t forget|to-?do\b|idea\b|maybe\b))/i;
+const LATER = /\b(?:tomorrow|next (?:week|weekend|month|year|time|summer|winter|spring|fall)|coming up)\b/i;
+const PAST = /\b(?:\p{L}{3,}ed|saw|met|went|had|ate|drank|was|were|did|got|came|made|took|left|spoke|read|flew|drove|ran|told)\b/iu;
+
+/** "Need to try that new sushi spot next week": nothing that happened. */
+const isToCome = (sentence: string) => TO_COME.test(sentence) || (LATER.test(sentence) && !PAST.test(sentence));
+
+/** The note without what was still to come, and with its shorthand written out. */
+export const toldIn = (text: string) =>
+  text
+    .split("\n")
+    .map((line) => sentencesOf(line).filter((sentence) => !isToCome(sentence)).join(" "))
+    .filter(Boolean)
+    .join("\n")
+    .replace(/(^|\s)w\/\s*/gi, "$1with ")
+    .replace(/\s@\s*(?=\S)/g, " at ");
+
+// ---------------------------------------------------------------------------
+// Links
+// ---------------------------------------------------------------------------
+
+const KIND_OF: Partial<Record<LinkRole, ThingKind>> = { with: "person", at: "place", ate: "dish", drank: "dish", watched: "work", read: "work", listened: "work", played: "work" };
+
+function linkOf(link: ExtractedLink, told: string, log: LogNames): ReadLink | null {
+  const kind = KIND_OF[link.role];
+  if (!kind) return null;
+  const known: Named[] = kind === "person" ? log.people : kind === "place" ? log.places : [];
+  // "The diner" is not Joe's Diner, and "Mom's" is where Mom is.
+  const isNoName = kind === "person" ? isCrowd(link.name) : kind === "place" && (isSomewhere(link.name, told) || homeOf(link.name, log).length > 0);
+  if (isNoName && !known.some((thing) => namesOf(thing).some((name) => norm(name) === norm(link.name)))) return null;
+  const mine = meant(link.name, known);
+  const detail: ReadLink["detail"] = {};
+  if (link.role === "with" && link.medium) detail.medium = link.medium;
+  if (link.role !== "with" && link.reaction) detail.reaction = link.reaction;
+  if (kind === "work" && link.progress) detail.progress = link.progress;
+  return { role: link.role, kind, name: mine.length === 1 && mine[0] ? mine[0].name : link.name.trim().slice(0, 200), medium: kind === "work" ? (link.workMedium ?? "other") : null, detail };
+}
+
+// ---------------------------------------------------------------------------
+// Words
+// ---------------------------------------------------------------------------
+
+/** Shares the note's own words out among its entries: each sentence goes to the one it says most about, or stays with the one before it. */
+function shareOut(text: string, entries: readonly Pick<ExtractedEntry, "title" | "links">[]): string[] {
+  if (entries.length <= 1) return [text];
+  const about = entries.map((entry) => words([entry.title, ...entry.links.map((link) => link.name)].join("\n")));
+  const fits = (sentence: string, its: readonly string[]) =>
+    [...new Set(words(sentence))].filter((word) => !SMALL.has(word) && its.some((other) => other === word || alike(word, other))).length;
+  const bodies = entries.map(() => "");
+  let now = 0;
+  for (const line of text.split(/\n+/)) {
+    let isNew = true;
+    for (const sentence of sentencesOf(line)) {
+      const scores = about.map((its) => fits(sentence, its));
+      const best = Math.max(...scores);
+      if (best > (scores[now] ?? 0)) now = scores.indexOf(best);
+      const before = bodies[now];
+      bodies[now] = `${before}${before === "" ? "" : isNew ? "\n" : " "}${sentence}`;
+      isNew = false;
+    }
+  }
+  return bodies;
+}
+
+/** Reads one part of an old note. Fails with an AssistantProblem. */
+export async function readOldNote(assistant: Assistant, note: OldNote, log: LogNames, transcript: StoredExchange[] = []): Promise<ReadNote> {
+  const told = toldIn(note.text);
+  if (told === "") return { entries: [asWritten(note.text)] };
+  const { reply } = await asker(assistant, transcript).ask(requestFor(told), extractedNote);
+  const material: DayMaterial = { date: note.date, journal: told, notes: [], photos: [], events: [], saved: [], turnedDown: [], asked: [], ...log, lists: [] };
+  const { entries } = tidyReply({ outline: [], entries: entriesOf(reply, told, log), questions: [] }, material);
+  if (entries.length === 0) return { entries: [asWritten(note.text)] };
+  const bodies = shareOut(note.text, entries);
+  return {
+    entries: entries.map((entry, at): ReadEntry => {
+      const body = bodies[at] ?? "";
+      return { title: entry.title || null, body: body !== "" && addsTo(body, entry.title, entry.links) ? body : null, links: entry.links.flatMap((link) => linkOf(link, told, log) ?? []) };
+    }),
+  };
+}

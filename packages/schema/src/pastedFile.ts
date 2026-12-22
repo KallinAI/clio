@@ -1,12 +1,14 @@
 import type { ListSuggests } from "./lists.ts";
 import type { LinkRole } from "./links.ts";
+import type { NoteEntry } from "./oldNotes.ts";
 import type { PastedItem, PastedList, PastedSort } from "./pasted.ts";
 import type { ThingKind, WorkMedium } from "./things.ts";
 
 /**
- * Pasted lists, once they are put right, as a file in the import format, so
- * that everything an import can do goes for them too: a look first, questions
- * about names you have already, knowing a line again, and undo.
+ * What was read out of a pasted note, once it is put right, as a file in the
+ * import format: its lists, and its days as entries. So everything an import can
+ * do goes for them too: a look first, questions about names you have already,
+ * knowing a line again, and undo.
  */
 
 /** Where the records say they are from. */
@@ -47,7 +49,7 @@ interface Thing {
   tags: string[];
 }
 
-export function pastedFile(lists: readonly PastedList[]): string {
+export function pastedFile(lists: readonly PastedList[], notes: readonly NoteEntry[] = []): string {
   const things = new Map<string, Thing>();
   const entries = new Map<string, object>();
   const made = new Map<string, { type: "list"; id: string; name: string; ranked?: true; ticksOff?: true; suggests?: ListSuggests; items: Map<string, object> }>();
@@ -118,6 +120,18 @@ export function pastedFile(lists: readonly PastedList[]): string {
         );
       }
     }
+  }
+
+  for (const { id, date, title, body, tags, links } of notes) {
+    // A dish is its name together with its place, the same as when it is written by hand.
+    const where = links.find(({ role }) => role === "at")?.name;
+    const place = where && put("place", where);
+    const its = links.map(({ role, kind, name, medium, detail }) => {
+      const about = kind === "work" ? { sort: { kind, medium: medium ?? "other" } } : kind === "dish" && where ? { at: where, data: { place } } : {};
+      // How you were with someone always has to be said, if only that nobody knows.
+      return clean({ thing: put(kind, name, about), role, detail: role === "with" ? { ...detail, medium: detail.medium ?? "unknown" } : detail });
+    });
+    entries.set(id, clean({ type: "entry", id, date, title, body, tags, links: its }));
   }
 
   const records = [

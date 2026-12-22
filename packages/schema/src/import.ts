@@ -284,6 +284,8 @@ export interface ImportReport {
   /** Things that are something you have. Nothing about that is changed. */
   matched: { things: number };
   candidates: ImportCandidate[];
+  /** Names you settled in an import before, which your log has under another one: "Sam" is Sam Okafor. */
+  settled: { name: string; is: string }[];
   conflicts: ImportConflict[];
   /** What the new things are, the most first. */
   kinds: { kind: ThingKind; medium: WorkMedium | null; count: number }[];

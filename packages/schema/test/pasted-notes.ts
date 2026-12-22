@@ -353,6 +353,44 @@ Percival Everett - James`,
       },
     ],
   },
+  {
+    about: "one list of films seen, with the year above each part of it",
+    text: `Movies watched
+
+2023
+- Past Lives
+- Heat w/ Sam
+
+2022
+- Aftersun, loved it`,
+    right: [
+      {
+        name: "Movies watched",
+        sort: "movie",
+        use: "did",
+        items: [["Past Lives", { on: "2023" }], ["Heat", { on: "2023", note: "w/ Sam" }], ["Aftersun", { on: "2022", reaction: "loved", note: "loved it" }]],
+      },
+    ],
+  },
+  {
+    about: "films seen by year, with the day in front and no bullets",
+    text: `Movies watched
+
+2023
+1/5 - Past Lives
+1/9 - Heat
+
+2022
+12/30 - Aftersun`,
+    right: [
+      {
+        name: "Movies watched",
+        sort: "movie",
+        use: "did",
+        items: [["Past Lives", { on: "2023-01-05" }], ["Heat", { on: "2023-01-09" }], ["Aftersun", { on: "2022-12-30" }]],
+      },
+    ],
+  },
 ];
 
 /** Asked of a small model: notes "messy in the way real notes are". Only what can be told from the text is right here. */

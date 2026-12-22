@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sends the current code to the media server and restarts the stack.
+# Sends the current code to the media server, takes a backup there, and restarts the stack.
 #   scripts/deploy.sh            server and, if built, the browser app and the Android app file
 # The browser app is whatever is in apps/mobile/dist (make it with: pnpm --filter @clio/mobile build:web).
 # The Android app file is whatever scripts/android-install.sh --build last produced.
@@ -38,6 +38,10 @@ if [ -f "$APK" ]; then
   rsync -az "$APK" "$HOST:$DIR/web/clio.apk"
   echo "Android app sent"
 fi
+
+# There is a real log in there. A backup goes first, because a new version may change the database when it starts.
+# On a server without a stack yet there is nothing to back up.
+ssh "$HOST" "cd ~/$DIR && if docker compose ps --status running --services 2>/dev/null | grep -qx backup; then docker compose exec -T backup /bin/bash /backup.sh once; else echo 'nothing is running yet, so no backup'; fi"
 
 ssh "$HOST" "cd ~/$DIR && docker compose up -d --build --remove-orphans 2>&1 | tail -15 && docker compose ps --format 'table {{.Service}}\t{{.Status}}'"
 

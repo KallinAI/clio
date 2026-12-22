@@ -117,8 +117,8 @@ export function whatBecomes(list: PastedList): string {
   return parts.join(" ");
 }
 
-/** What the import is called where they are listed: "Books to read, Favorite restaurants and 2 more". */
-export function pastedName(lists: readonly ReviewedList[]): string {
-  const names = lists.filter(({ skip }) => !skip).map(({ heading, name }) => heading || name);
+/** What the import is called where they are listed: "Books to read, Favorite restaurants and 14 days". */
+export function pastedName(lists: readonly ReviewedList[], days: string | null = null): string {
+  const names = [...lists.filter(({ skip }) => !skip).map(({ heading, name }) => heading || name), ...(days ? [days] : [])];
   return names.length > 3 ? `${names.slice(0, 2).join(", ")} and ${names.length - 2} more` : listed(names);
 }
