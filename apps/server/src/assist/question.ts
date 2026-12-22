@@ -2,6 +2,7 @@ import { addDays, type AskedName, type AskedReading, askedReading, type Deed, is
 import { type AskedLists, listsAsked } from "./askedLists.ts";
 import { SMALL, words } from "./match.ts";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "./provider.ts";
+import { findTitle, type TitleFound, tokens } from "./titles.ts";
 import type { KnownList } from "./wishes.ts";
 
 /**
@@ -116,19 +117,22 @@ export interface NamedInLog {
   kind: ThingKind;
   name: string;
   aliases: string[];
+  /** For a work: what sort, and who made it. */
+  medium?: WorkMedium;
+  by?: string[];
 }
 
 export interface QuestionMaterial {
   question: string;
   today: string;
-  /** Names in the log that share a word with the question. */
-  known: NamedInLog[];
+  /** Everything in the log that has a name. The model is told only of what the question may mean (`knownIn`). */
+  log: readonly NamedInLog[];
   /** The lists there are. The model is not told about them. */
   lists: KnownList[];
 }
 
-export function questionRequest({ question, today, known }: Omit<QuestionMaterial, "lists">): AssistantRequest {
-  const names = known.map((thing) => `- ${thing.name} (${thing.kind}${thing.aliases.length > 0 ? `, also: ${thing.aliases.join(", ")}` : ""})`);
+export function questionRequest({ question, today, log }: Omit<QuestionMaterial, "lists">): AssistantRequest {
+  const names = knownIn(question, log).map((thing) => `- ${thing.name} (${thing.kind}${thing.aliases.length > 0 ? `, also: ${thing.aliases.join(", ")}` : ""})`);
   return {
     shape: "question",
     instructions: QUESTION_INSTRUCTIONS,
@@ -140,14 +144,29 @@ export function questionRequest({ question, today, known }: Omit<QuestionMateria
   };
 }
 
+/** Where a question names this work, by its title or by another name for it. */
+function titleOf(question: string, said: ReturnType<typeof tokens>, work: NamedInLog): TitleFound | null {
+  const found = [work.name, ...work.aliases].map((name) => findTitle(question, said, name, work.medium)).filter((title) => title !== null);
+  return found.sort((a, b) => b.length - a.length)[0] ?? null;
+}
+
 /**
  * The names in the log that have a word in common with the question, for the
- * model to tell a dish from a place by. The ones it has in full come first.
+ * model to tell a dish from a place by. The ones it has in full come first. Of
+ * a work it takes more than that, or a question about dinner would come with
+ * every book that has one in its title.
  */
 export function knownIn<T extends NamedInLog>(question: string, log: readonly T[]): T[] {
+  const all = tokens(question);
   const said = words(question).filter((word) => !SMALL.has(word));
-  const fits = (thing: T) =>
-    Math.max(...[thing.name, ...thing.aliases].map(words).map((name) => (within(name, said) ? 1 + name.length : name.some((word) => said.includes(word)) ? 1 : 0)));
+  const telling = ABOUT_WORKS.test(question) ? said.filter((word) => !ASKING.has(word)) : [];
+  const fits = (thing: T) => {
+    if (thing.kind === "work") {
+      const title = titleOf(question, all, thing);
+      return title ? 1 + title.length : [thing.name, ...thing.aliases].some((name) => words(name).some((word) => telling.includes(word))) ? 0.5 : 0;
+    }
+    return Math.max(...[thing.name, ...thing.aliases].map(words).map((name) => (within(name, said) ? 1 + name.length : name.some((word) => said.includes(word)) ? 1 : 0)));
+  };
   return log
     .map((thing) => ({ thing, fit: fits(thing) }))
     .filter(({ fit }) => fit > 0)
@@ -159,8 +178,22 @@ export function knownIn<T extends NamedInLog>(question: string, log: readonly T[
 const NOT_NAMES = new Set([
   ...SMALL,
   "i", "you", "everyone", "everybody", "anyone", "someone", "people", "friend", "friends", "family", "place", "places", "restaurant", "restaurants", "somewhere",
-  "food", "foods", "dish", "dishes", "meal", "drink", "drinks", "movie", "movies", "film", "films", "show", "shows", "series", "book", "books", "game", "games",
+  "shop", "shops", "spot", "spots", "joint", "food", "foods", "dish", "dishes", "meal", "drink", "drinks", "movie", "movies", "film", "films", "show", "shows", "series", "book", "books", "game", "games",
   "music", "song", "songs", "album", "albums", "podcast", "podcasts", "time", "times", "thing", "things", "everything", "anything", "something",
+]);
+
+/** Something is done with a film or a book, or thought of one. Otherwise half a title is only words. */
+const ABOUT_WORKS =
+  /\b(re-?)?(read(ing)?|watch(ed|ing)?|listen(ed|ing)?|play(ed|ing)?|finish(ed)?|start(ed)?|begin|began|begun|give up|gave up|given up|abandon(ed)?|quit|see|saw|seen|liked?|loved?|enjoy(ed)?|hated?|thought|think|how was|recommend(ed)?|suggest(ed)?|lists?|books?|novels?|audiobooks?|movies?|films?|series|shows?|albums?|songs?|podcasts?|games?)\b/i;
+/** Words any question may have. A title that shares only one of these with it is not meant. */
+const ASKING = new Set([
+  ...NOT_NAMES,
+  "what", "when", "how", "why", "did", "do", "does", "done", "is", "are", "am", "be", "been", "being", "will", "would", "can", "could", "should", "if", "than", "not", "no", "never", "ever", "any", "all", "every",
+  "last", "first", "next", "new", "old", "long", "many", "much", "more", "most", "best", "worst", "favorite", "favorites", "good", "great", "little", "big", "other", "one", "two", "three",
+  "read", "reading", "watch", "watched", "listen", "listened", "play", "played", "see", "saw", "seen", "go", "going", "gone", "come", "came", "eat", "ate", "eaten", "drink", "drank", "had", "get", "got", "make", "made",
+  "finish", "finished", "start", "started", "give", "gave", "given", "like", "liked", "love", "loved", "enjoy", "enjoyed", "hate", "hated", "think", "thought", "know", "tell", "told", "say", "said", "talk", "talked", "want", "need",
+  "year", "years", "month", "months", "week", "weeks", "weekend", "days", "nights", "hour", "hours", "life", "world", "man", "woman", "girl", "boy", "house", "home", "work", "again", "still", "yet", "since", "ago", "now", "where", "there", "here",
+  "list", "lists", "recommend", "recommended", "suggest", "suggested", "left", "right", "part", "end", "story", "stories", "novel", "novels", "author", "writer", "chapter", "page", "pages",
 ]);
 
 /** Words for when something was. A name or a word to look for is never one of these. */
@@ -225,38 +258,99 @@ const wantsBest = (question: string) => /\b(best|favou?rites?|top)\b/i.test(ques
 
 const first = <T>(list: readonly [RegExp, T][], question: string) => list.find(([said]) => said.test(question))?.[1] ?? null;
 
+const COUNTED: [RegExp, AskedReading["show"]][] = [
+  [/\b(people|friends)\b/i, "people"],
+  [/\b(places|restaurants|bars|cafes|cities)\b/i, "places"],
+  [/\b(dishes|foods)\b/i, "dishes"],
+];
+
 /** What counts as many when they ask "how many": times, or different people, places and so on. */
 function counted(question: string): AskedReading["show"] {
-  const what = /\bhow many (?:different |new )?([a-z]+)/i.exec(question)?.[1]?.toLowerCase() ?? "";
-  if (/^(people|friends)$/.test(what)) return "people";
-  if (/^(places|restaurants|bars|cafes|cities)$/.test(what)) return "places";
-  if (/^(dishes|foods)$/.test(what)) return "dishes";
-  return first(MEDIA_SAID, what) ? "works" : "entries";
+  // "How many Sally Rooney books have I": all of it up to the verb, of which the first that says what is the one.
+  const what = /\bhow many (.+?)(?= (?:have|has|had|did|do|does|are|is|am|were|was|can|could|will|would)\b|[?.!]|$)/i.exec(question)?.[1] ?? "";
+  if (/^times?\b/i.test(what)) return "entries";
+  const said = [...COUNTED, ...MEDIA_SAID.map(([word]): [RegExp, AskedReading["show"]] => [word, "works"])].map(([word, show]) => ({ show, at: what.search(word) })).filter(({ at }) => at >= 0);
+  return said.sort((a, b) => a.at - b.at)[0]?.show ?? "entries";
+}
+
+/** After a dish these make it a sort of place: a coffee shop, that ramen place. */
+const SORT_OF_PLACE = /^\s+(shop|house|place|spot|bar|joint|truck|stand|stall|restaurant)s?\b/i;
+
+interface NamesFound {
+  names: AskedName[];
+  /** Names that nothing in the log goes by. Their words are looked for like any others. */
+  unknown: string[];
+  /** Words to look for that are no name after all. */
+  loose: string[];
+  /** The question with "it" for every title, so that "Eat, Pray, Love" is not about eating. */
+  plain: string;
 }
 
 /**
  * The names as the question has them, without what the model added or made up,
- * and with those of the log it passed over. One that nothing in the log goes by
- * is unknown, and its words are looked for like any others.
+ * and with those of the log it passed over.
  */
-function namesIn(reading: AskedReading, { question, known }: QuestionMaterial): { names: AskedName[]; unknown: string[] } {
+function namesIn(reading: AskedReading, { question, log }: QuestionMaterial): NamesFound {
   const said = words(question);
+  const all = tokens(question);
   const names: AskedName[] = [];
   const unknown: string[] = [];
-  const add = (name: string, kind: ThingKind | null) => {
-    const own = words(name).filter((word) => said.includes(word));
-    const covered = [...names.map((other) => other.name), ...unknown].flatMap(words);
-    if (own.length === 0 || own.every((word) => NOT_NAMES.has(word)) || WHEN.test(own.join(" ")) || within(own, covered)) return;
-    const goBy = known.filter((thing) => [thing.name, ...thing.aliases].some((other) => within(own, words(other))));
-    // What the model takes it for counts when the log has one of that kind by this name.
-    const as = goBy.some((thing) => thing.kind === kind) ? kind : (goBy[0]?.kind ?? null);
-    if (as) names.push({ name: own.join(" "), kind: as });
-    else unknown.push(own.filter((word) => !NOT_NAMES.has(word)).join(" "));
+  const loose: string[] = [];
+  const titles: TitleFound[] = [];
+  const covered = (own: readonly string[]) => within(own, [...names.map((other) => other.name), ...unknown, ...loose].flatMap(words));
+  const same = (one: readonly string[], other: readonly string[]) => within(one, other) && within(other, one);
+  const ofPlace = (name: string) => {
+    const own = words(name);
+    const at = all.findIndex((_, index) => own.every((word, step) => all[index + step]?.word === word));
+    return at >= 0 && SORT_OF_PLACE.test(question.slice(all[at + own.length - 1]?.to));
   };
-  const inFull = known.flatMap((thing) => [thing.name, ...thing.aliases].filter((name) => within(words(name), said)).map((name) => ({ name, kind: thing.kind })));
-  for (const { name, kind } of inFull.sort((a, b) => words(b.name).length - words(a.name).length)) add(name, kind);
-  for (const { name, kind } of reading.names) add(name, kind);
-  return { names, unknown };
+
+  // What the log has in full comes first, the longest before what is only a part of it.
+  const inFull = log
+    .flatMap((thing): { own: string[]; kind: ThingKind; title: TitleFound | null }[] => {
+      const title = thing.kind === "work" ? titleOf(question, all, thing) : null;
+      if (title) return [{ own: words(question.slice(title.from, title.to)), kind: "work", title }];
+      if (thing.kind === "work") return [];
+      return [thing.name, ...thing.aliases].filter((name) => within(words(name), said) && !(thing.kind === "dish" && ofPlace(name))).map((name) => ({ own: words(name), kind: thing.kind, title: null }));
+    })
+    .sort((a, b) => b.own.length - a.own.length);
+  for (const { own } of inFull) {
+    if (covered(own)) continue;
+    const here = inFull.filter((other) => same(other.own, own));
+    const title = here.find((other) => other.title?.fit === "sure")?.title ?? here.find((other) => other.title)?.title ?? null;
+    const sure = title?.fit === "sure";
+    const kinds = here.map((other) => other.kind);
+    // "It" and "Friends" are books too, and so are "1984" and "Friday Black", but it takes more to mean them.
+    if (own.every((word) => NOT_NAMES.has(word)) && !(title && title.fit !== "maybe" && /^\p{Lu}/u.test(question.slice(title.from)))) continue;
+    if (WHEN.test(own.join(" ")) && !(sure || (title?.fit === "likely" && /^\d+$/.test(own.join(""))))) continue;
+    const model = reading.names.find((asked) => same(words(asked.name), own))?.kind;
+    const other = kinds.find((kind) => kind !== "work");
+    // What the model takes it for counts when the log has one of that kind by this name.
+    const as = sure ? "work" : model && kinds.includes(model) ? model : (other ?? (model && title?.fit === "maybe" ? null : "work"));
+    if (!as) continue;
+    names.push({ name: own.join(" "), kind: as });
+    if (as === "work" && title) titles.push(title);
+  }
+
+  for (const { name, kind } of reading.names) {
+    const own = words(name).filter((word) => said.includes(word));
+    if (own.length === 0 || own.every((word) => NOT_NAMES.has(word)) || WHEN.test(own.join(" ")) || covered(own)) continue;
+    if (kind === "dish" && ofPlace(own.join(" "))) {
+      loose.push(...own);
+      continue;
+    }
+    const goBy = log.filter((thing) => [thing.name, ...thing.aliases].some((other) => within(own, words(other))));
+    // "Dinner" is no book for being in the name of one. "Gatsby" is, after "read".
+    const standsLikeTitle = (work: NamedInLog) => (findTitle(question, all, own.join(" "), work.medium)?.fit ?? "maybe") !== "maybe";
+    const as = goBy.some((thing) => thing.kind === kind) ? kind : (goBy.find((thing) => thing.kind !== "work" || standsLikeTitle(thing))?.kind ?? null);
+    if (as) names.push({ name: own.join(" "), kind: as });
+    // Whoever wrote a book is not in the log, but the book says who it is by.
+    else if (log.some((thing) => thing.by?.some((maker) => within(own, words(maker))))) loose.push(...own);
+    else unknown.push(own.filter((word) => !NOT_NAMES.has(word)).join(" "));
+  }
+
+  const plain = titles.sort((a, b) => b.from - a.from).reduce((text, { from, to }) => `${text.slice(0, from)}it${text.slice(to)}`, question);
+  return { names, unknown, loose, plain };
 }
 
 /** A reading put right, with what the question says that the model is not asked about. */
@@ -277,8 +371,8 @@ export interface Asked extends AskedReading {
  * rest, most of which can be read off the question's own words.
  */
 export function tidyReading(reading: AskedReading, material: QuestionMaterial): Asked {
-  const question = material.question.trim();
-  const { names, unknown } = namesIn(reading, material);
+  const { names, unknown, loose, plain } = namesIn(reading, material);
+  const question = plain.trim();
   const best = wantsBest(question);
   const workMedium = first(MEDIA_SAID, question);
   const aboutWorks = reading.show === "works" || workMedium !== null || names.some((name) => name.kind === "work");
@@ -293,7 +387,8 @@ export function tidyReading(reading: AskedReading, material: QuestionMaterial): 
   const howMany = /\bhow (many|often)\b/i.test(question);
   // "Did I ever", "how long has it been since" and a plain "when did" are all after the last time, unless it says the first.
   const when = YES_OR_NO.test(question) || /^when\b/i.test(question);
-  const want = howMany ? "count" : /\bhow long (ago|since|has it been|is it since)\b/i.test(question) || (when && reading.want === "list") ? "last" : reading.want;
+  const how = !best && HOW_WAS_IT.test(question);
+  const want = howMany ? "count" : /\bhow long (ago|since|has it been|is it since)\b/i.test(question) || ((when || how) && reading.want === "list") ? "last" : reading.want;
   const show = howMany ? counted(question) : (first(SHOWN_BY, question) ?? reading.show);
 
   const dated = WHEN.test(question);
@@ -301,9 +396,9 @@ export function tidyReading(reading: AskedReading, material: QuestionMaterial): 
   const [from, to] = [day(reading.from), /\bsince\b/i.test(question) ? null : day(reading.to)];
   const span = from !== null && to !== null && from > to ? { from: null, to: null } : { from, to };
 
-  const said = words(question);
+  const said = words(material.question);
   const taken = names.flatMap((name) => words(name.name));
-  const extra = [...unknown, ...reading.words].flatMap(words)
+  const extra = [...unknown, ...loose, ...reading.words].flatMap(words)
     // What you liked best is a matter of order, and hardly ever says so.
     .filter((word) => said.includes(word) && !taken.includes(word) && !NOT_NAMES.has(word) && !WHEN.test(word) && !first(SAID, word) && !first(PROGRESS_SAID, word) && !wantsBest(word));
   return {
@@ -311,8 +406,7 @@ export function tidyReading(reading: AskedReading, material: QuestionMaterial): 
     reaction: reactionAsked(question, best),
     progress: first(PROGRESS_SAID, question),
     words: [...new Set(extra)],
-    unknown, best,
-    how: !best && HOW_WAS_IT.test(question),
+    unknown, best, how,
     lists: listsAsked(question, material.lists, { names, unknown, words: extra, dated }),
   };
 }

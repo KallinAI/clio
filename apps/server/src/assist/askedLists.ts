@@ -267,5 +267,5 @@ export function listsAsked(asked: string, lists: readonly KnownList[], parts: Qu
 function wordsLeft(found: readonly string[], question: string, on: readonly string[], lists: readonly KnownList[]): string[] {
   const meant = lists.filter((list) => on.includes(list.name));
   const called = [...(SPEAKS_OF_ONE.test(question) ? telling(CALLED.exec(question)?.[1] ?? "") : []), LEFT_TO.exec(question)?.[1]?.toLowerCase()];
-  return found.filter((word) => !LIST_TALK.has(word) && !DOING.test(word) && !WHAT_THEY_KEEP.test(word) && !called.includes(word) && !meant.some((list) => likeness(word, list) > 0));
+  return found.filter((word) => !LIST_TALK.has(word) && !(/^\d$/.test(word) && howMany(question) !== null) && !DOING.test(word) && !WHAT_THEY_KEEP.test(word) && !called.includes(word) && !meant.some((list) => likeness(word, list) > 0));
 }

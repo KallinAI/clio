@@ -91,9 +91,8 @@ A home server, called the media server here, as observed on 2026-12-21:
 
 ```
 apps/mobile          Expo app: Android, iOS, web
-apps/server          API, background jobs, share renderer
-packages/schema      Record definitions shared by app, server and importers
-packages/importers   Converters from Goodreads, notes, exports
+apps/server          API, background jobs, share renderer, importers
+packages/schema      Record definitions shared by app and server
 ```
 
 ### Default picks
@@ -327,23 +326,25 @@ Rules:
 
 - The first line names the source. Every record has an `id` that stays the same each time that source is exported or rewritten.
 - Owner, source, record type and `id` together identify a record across imports. Later lines also use `id` to point at earlier ones.
-- The importer only inserts. A record imported before is skipped if unchanged and reported as a conflict if the file now differs; it is never overwritten silently.
-- A thing matches an existing thing only by an outside id or by the same source and `id`. A name or alias match is listed as a candidate for you to decide.
+- The importer only inserts. A record imported before is skipped if unchanged and reported as a conflict if the file now differs; it is never overwritten.
+- A thing matches an existing thing only by an outside id or by the same source and `id`. A name or alias match is listed as a candidate for you to decide, and the decision is remembered for the next time.
 - A `with` link must state its medium.
-- A list item is either a thing's `id` or an object with `thing` and optional `note`, `suggestedBy` and `done`. A list may hold things of any kind.
-- Unknown fields are rejected with the line number.
+- A thing may have `tags`, like an entry.
+- A list item is either a thing's `id` or an object with `thing` and optional `note`, `suggestedBy`, `done`, `reaction` and `added` (the day it was put there). A list may hold things of any kind. Its items may come in over several imports, and a list you have by the same name gets them after its own.
+- Unknown fields are rejected with the line number. A file with any mistake in it changes nothing.
 - A dry run reports what would change without changing it.
-- Every import is a batch. Undo removes what the batch inserted; a record edited since the import is reported, not removed.
+- Every import is a batch. Undo removes what the batch inserted; a record edited or used since the import is reported, not removed.
+- Something from an import that you delete does not come back with the next one.
 - Export writes this same format. It is a portable copy with no lock-in, not the backup; see section 13.
 
-Planned importers, each of which converts a source into this format:
+Importers, each of which converts a source into this format:
 
-| Source | Notes |
-|---|---|
-| Goodreads | Its library export file |
-| Pasted notes | The model proposes records from free text; you review before import |
-| Immich history | Faces and GPS suggest past entries, including visits from before the app existed |
-| Google Timeline | The export made on the phone |
+| Source | Notes | |
+|---|---|---|
+| Goodreads | Its library export file | Built |
+| Pasted notes | The model proposes records from free text; you review before import | Next |
+| Immich history | Faces and GPS suggest past entries, including visits from before the app existed | Planned |
+| Google Timeline | The export made on the phone | Planned |
 
 ## 8. Connectors
 
@@ -668,6 +669,19 @@ Done when:
 - A changed row is reported as a conflict, and undo restores the earlier state without touching unrelated edits.
 - The Goodreads library and the existing favorites lists are in.
 - A full restore has been tested before any old notes are retired.
+
+Import page and Goodreads, built 2026-12-22. What was settled while building it:
+
+- Importing is done on a page in the browser, where the files are. It takes a Goodreads export or a file in the format of section 7. The phone says so and has no button for it.
+- It looks first and says what would come in: how many books and entries, over which years, what goes on which list, and the latest few entries. Nothing is saved before you press Import.
+- A book that has the name of something in your log is asked about: the same, or a different one. What is most likely is picked already, going by the author and by what sort of work it is, so a film and a book of one name stay two things. What cannot be told holds the import up until you say.
+- A date you finished a book becomes an entry, "Read Dune", with your stars, your review and how you read it. Stars become what Goodreads itself says they mean: five is loved, four and three are liked, two is fine, one is disliked.
+- A book you read without a date goes on a list, "Read, date unknown", because an entry has to say when.
+- "Want to read" becomes "To read", "Currently reading" becomes "Reading now", and both tick off. A favorites shelf becomes the ranked list "Favorite books" in the order it has there. A shelf like "did not finish" becomes a list by its name, and any other shelf a tag on the book.
+- The same file again brings in only what is new. What the file says differently now is shown next to what it said before, and your log keeps what it has.
+- Undo takes out what an import brought in, except what you changed or used since, and names what stayed.
+- A library fills the log with books called "Emma", "Home" and "The Dinner". With 480 of them, 45 of 283 made-up questions would have been read wrong, "When did I last call Emma?" among them. So a title counts only where it stands like one: after "read" or "how was", in quotes, or with its capitals where a person or a place would not be. With that rule the small model reads 92 of 93 right, 19 of 20 on questions kept apart for it, and without a library as many as before.
+- Books by a writer can be asked for: "What have I read by Toni Morrison?"
 
 ### Phase 6: sharing
 

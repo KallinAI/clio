@@ -1,32 +1,16 @@
 import type { AskedReading } from "@clio/schema";
 import { describe, expect, it } from "vitest";
-import { knownIn, tidyReading } from "../src/assist/question.ts";
-import { TRIAL_LOG, TRIAL_QUESTIONS, TRIAL_TODAY, type TrialQuestion, UNSEEN_ABOUT_LISTS, UNSEEN_QUESTIONS, wrongIn } from "../src/assist/questionTrial.ts";
+import { tidyReading } from "../src/assist/question.ts";
+import { TRIAL_LOG, TRIAL_QUESTIONS, TRIAL_TODAY, UNSEEN_ABOUT_LISTS, UNSEEN_QUESTIONS, wrongIn } from "../src/assist/questionTrial.ts";
 import { TRIAL_LISTS } from "../src/assist/wishTrial.ts";
+import { perfect } from "./perfect-reading.ts";
 
-/** What a model that finds every name and date would say. The rest is up to the rules. */
-function perfect(right: TrialQuestion): AskedReading {
-  const names = (right.names ?? []).map((name) => ({ kind: name.slice(0, name.indexOf(":")) as AskedReading["names"][number]["kind"], name: name.slice(name.indexOf(":") + 1) }));
-  const [from, to] = right.span ?? [null, null];
-  return {
-    want: right.want[0] ?? "list",
-    show: right.show[0] ?? "entries",
-    did: right.did[0] ?? "anything",
-    names,
-    workMedium: right.workMedium ?? null,
-    reaction: right.reaction ?? null,
-    progress: right.progress ?? null,
-    from,
-    to,
-    words: right.words ?? [],
-  };
-}
 const read = (question: string, model: Partial<AskedReading> = {}) =>
-  tidyReading({ ...perfect({ question, want: ["list"], show: ["entries"], did: ["anything"] }), ...model }, { question, today: TRIAL_TODAY, known: knownIn(question, TRIAL_LOG), lists: TRIAL_LISTS }).lists;
+  tidyReading({ ...perfect({ question, want: ["list"], show: ["entries"], did: ["anything"] }), ...model }, { question, today: TRIAL_TODAY, log: TRIAL_LOG, lists: TRIAL_LISTS }).lists;
 
 describe("telling a question about lists from one about the log", () => {
   it.each([...TRIAL_QUESTIONS, ...UNSEEN_QUESTIONS, ...UNSEEN_ABOUT_LISTS].map((right) => [right.question, right] as const))("%s", (question, right) => {
-    const reading = tidyReading(perfect(right), { question, today: TRIAL_TODAY, known: knownIn(question, TRIAL_LOG), lists: TRIAL_LISTS });
+    const reading = tidyReading(perfect(right), { question, today: TRIAL_TODAY, log: TRIAL_LOG, lists: TRIAL_LISTS });
     expect(wrongIn(reading, right)).toEqual([]);
   });
 });

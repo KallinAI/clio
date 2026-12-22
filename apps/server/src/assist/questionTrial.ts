@@ -19,8 +19,8 @@ export const TRIAL_LOG: NamedInLog[] = [
   { kind: "place", name: "Riverside Park", aliases: [] },
   { kind: "dish", name: "Short rib", aliases: [] },
   { kind: "dish", name: "Tonkotsu ramen", aliases: [] },
-  { kind: "work", name: "Arrival", aliases: [] },
-  { kind: "work", name: "Medium Raw", aliases: [] },
+  { kind: "work", name: "Arrival", aliases: [], medium: "movie" },
+  { kind: "work", name: "Medium Raw", aliases: [], medium: "book" },
 ];
 
 /** What a right reading has. Several values mean that any of them does. A field left out has to be null or empty, unless `any` lists it. */

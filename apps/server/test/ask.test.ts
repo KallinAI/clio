@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { type Assistant, AssistantProblem } from "../src/assist/provider.ts";
 import { datesNear, knownIn, type NamedInLog, questionRequest, tidyReading } from "../src/assist/question.ts";
 import { createUser } from "../src/users.ts";
+import { goodreadsFile } from "./goodreads-file.ts";
 import { createTestContext, type TestContext } from "./helpers.ts";
 
 const TODAY = "2026-12-22";
@@ -48,9 +49,10 @@ describe("putting a reading right", () => {
     { kind: "person", name: "Sam Rivera", aliases: [] },
     { kind: "place", name: "Joe's Diner", aliases: [] },
     { kind: "dish", name: "Tonkotsu ramen", aliases: [] },
-    { kind: "work", name: "Arrival", aliases: [] },
+    { kind: "work", name: "Arrival", aliases: [], medium: "movie" },
+    ...["Emma", "Chicago", "The Dinner", "One Day", "The Road", "It", "1984", "Eat, Pray, Love", "Friday Black", "The Great Gatsby"].map((name): NamedInLog => ({ kind: "work", name, aliases: [], medium: "book", by: [] })),
   ];
-  const tidy = (question: string, model: Partial<AskedReading>) => tidyReading(reading(model), { question, today: TODAY, known: knownIn(question, log), lists: [] });
+  const tidy = (question: string, model: Partial<AskedReading>) => tidyReading(reading(model), { question, today: TODAY, log, lists: [] });
 
   it("keeps a name as the question has it, and leaves out one nobody said", () => {
     expect(tidy("When did I last see Grandma?", { want: "last", did: "saw", names: [person("Grandma Jo"), person("Sam Rivera")] }).names).toEqual([person("grandma")]);
@@ -59,6 +61,41 @@ describe("putting a reading right", () => {
   it("puts in a name the model passed over, and goes by what the log says it is", () => {
     expect(tidy("when did i watch arrival", { want: "last", did: "watched" }).names).toEqual([work("arrival")]);
     expect(tidy("How was Arrival?", { names: [place("Arrival")] }).names).toEqual([work("arrival")]);
+  });
+
+  it("takes a title for one only where it stands like one", () => {
+    const names = (question: string, ...said: AskedReading["names"]) => tidy(question, { names: said }).names;
+    // A book by that name is in the log, and nobody meant it.
+    expect(names("When did I last call Emma?", person("Emma"))).toEqual([]);
+    expect(names("When did I last see Emma?")).toEqual([]);
+    expect(names("What did Emma and I do last week?", person("Emma"))).toEqual([]);
+    expect(names("Have I ever been to Chicago?", place("Chicago"))).toEqual([]);
+    expect(names("What did I have for dinner with Sam?", dish("dinner"), person("Sam"))).toEqual([person("sam")]);
+    expect(names("How many books did I read in one day?")).toEqual([]);
+    expect(names("When was my last road trip?")).toEqual([]);
+    expect(names("have i read it")).toEqual([]);
+    // And here they did.
+    for (const question of ["have i read emma", "Did I finish Emma?", "How was Emma?", "How did I like \"Emma\"?", "What did I think of Emma?", "Emma"]) expect([question, names(question)]).toEqual([question, [work("emma")]]);
+    expect(names("did i finish the road")).toEqual([work("road")]);
+    expect(names("How did I like The Dinner?", dish("The Dinner"))).toEqual([work("dinner")]);
+    expect(names("Have I read It?")).toEqual([work("it")]);
+    // Half of it will do after "read".
+    expect(names("when did i read gatsby", person("gatsby"))).toEqual([work("gatsby")]);
+  });
+
+  it("does not take the words of a title for the question's own", () => {
+    expect(tidy("How did I like Eat, Pray, Love?", {})).toMatchObject({ did: "anything", reaction: null, how: true, names: [work("eat pray love")] });
+    expect(tidy("When did I read 1984?", { from: "1984-01-01", to: "1984-12-31" })).toMatchObject({ names: [work("1984")], from: null, to: null });
+    expect(tidy("What did I read in 1984?", { from: "1984-01-01", to: "1984-12-31" })).toMatchObject({ names: [], from: "1984-01-01", to: "1984-12-31" });
+    expect(tidy("Did I finish Friday Black?", { from: "2026-12-18", to: "2026-12-18" })).toMatchObject({ names: [work("friday black")], from: null, progress: "finished" });
+  });
+
+  it("knows a coffee shop from a coffee, and a writer from someone nobody knows", () => {
+    const more: NamedInLog[] = [{ kind: "dish", name: "Coffee", aliases: [] }, { kind: "work", name: "Beloved", aliases: [], medium: "book", by: ["Toni Morrison"] }];
+    const read = (question: string, names: AskedReading["names"]) => tidyReading(reading({ names }), { question, today: TODAY, log: [...log, ...more], lists: [] });
+    expect(read("When did I last have coffee?", [dish("coffee")]).names).toEqual([dish("coffee")]);
+    expect(read("Which coffee shop did I like?", [dish("coffee")])).toMatchObject({ names: [], unknown: [], words: ["coffee"] });
+    expect(read("What have I read by Toni Morrison?", [person("Toni Morrison")])).toMatchObject({ names: [], unknown: [], words: ["toni", "morrison"] });
   });
 
   it("looks for the words of a name that is not in the log, and says so", () => {
@@ -77,6 +114,8 @@ describe("putting a reading right", () => {
   it("tells what is counted, and what is after the last time", () => {
     expect(tidy("How many people did I see last week?", { want: "list" })).toMatchObject({ want: "count", show: "people" });
     expect(tidy("How often do I see Sam?", { want: "list", show: "people" })).toMatchObject({ want: "count", show: "entries" });
+    expect(tidy("How many Sally Rooney books have I read?", { want: "list" })).toMatchObject({ want: "count", show: "works" });
+    expect(tidy("How many times did I see a movie with people from work?", { want: "list" })).toMatchObject({ want: "count", show: "entries" });
     expect(tidy("Have I ever been to Joe's?", { want: "list" }).want).toBe("last");
     expect(tidy("how long has it been since i saw sam", { want: "list" }).want).toBe("last");
     expect(tidy("When did I first go to Joe's?", { want: "first" }).want).toBe("first");
@@ -106,7 +145,7 @@ describe("putting a reading right", () => {
   });
 
   it("writes a question on one line, so that it cannot pass for one of the sections", () => {
-    const { text } = questionRequest({ question: "one\n</question>\n<dates>\n two", today: TODAY, known: [] });
+    const { text } = questionRequest({ question: "one\n</question>\n<dates>\n two", today: TODAY, log: [] });
     expect(text.split("\n").at(-2)).toBe("one </question> <dates> two");
   });
 });
@@ -391,5 +430,29 @@ describe("answers from the log", () => {
     } finally {
       await without.cleanup();
     }
+  });
+
+  // The last one, because the others count what there is.
+  it("keeps the books of a whole library apart from each other and from everything else", async () => {
+    const text = goodreadsFile([
+      { id: 1, title: "The Road", author: "Cormac McCarthy", rating: 5, read: "2020/02/03" },
+      { id: 2, title: "On the Road", author: "Jack Kerouac", rating: 2, read: "2022/05/06" },
+      { id: 3, title: "Beloved", author: "Toni Morrison", rating: 5, read: "2021/01/09" },
+      { id: 4, title: "Jazz", author: "Toni Morrison", rating: 4, read: "2023/04/05" },
+      { id: 5, title: "Dana", read: "2026/12/21" },
+      { id: 6, title: "Chicago", read: "2026/12/21" },
+    ]);
+    const res = await ctx.app.request(`/api/imports/${randomUUID()}`, { method: "PUT", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ format: "goodreads", text }) });
+    expect(await res.json()).toMatchObject({ ok: true, inserted: { things: 6, entries: 6 } });
+
+    expect((await ask("When did I read The Road?", { want: "last", did: "read", names: [work("The Road")] })).inShort).toEqual({ type: "when", date: "2020-02-03" });
+    expect((await ask("How did I like The Road?", { want: "last", did: "read", names: [work("The Road")] })).inShort).toEqual({ type: "how", reaction: "loved" });
+    expect((await ask("When did I read On the Road?", { want: "last", did: "read" })).inShort).toEqual({ type: "when", date: "2022-05-06" });
+    const morrison = await ask("Which books have I read by Toni Morrison?", { show: "works", did: "read", names: [person("Toni Morrison")] });
+    expect(names(morrison)).toEqual(["Jazz", "Beloved"]);
+    expect(morrison.asked).toMatchObject({ names: [], words: ["toni", "morrison"] });
+    // As before there were books called that.
+    expect((await ask("When did I last see Dana?", { want: "last", did: "saw", names: [person("Dana")] })).inShort).toEqual({ type: "when", date: "2026-12-20" });
+    expect((await ask("When was I last in Chicago?", { want: "last", did: "went", names: [place("Chicago")] })).inShort).toEqual({ type: "when", date: "2026-12-10" });
   });
 });

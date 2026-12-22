@@ -11,12 +11,12 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Status
 
-Early. Of nine planned phases, the first five are built: the foundations; quick capture; the nightly session, by hand or with an assistant that suggests the entries, next to the day's photos and calendar events; looking back, with search, questions, and covers for books and shows; and lists and rankings. The assistant runs on a small language model on the server's own graphics card, tried so far on made-up days and questions only.
+Early. Of nine planned phases, the first five are built and the sixth, bringing in old records, has begun: the foundations; quick capture; the nightly session, by hand or with an assistant that suggests the entries, next to the day's photos and calendar events; looking back, with search, questions, and covers for books and shows; and lists and rankings. The assistant runs on a small language model on the server's own graphics card, tried so far on made-up days and questions only.
 
 | Works today | Planned |
 |---|---|
 | Login by emailed code, with accounts made ahead of time and sign-up off | Looking up films, with covers |
-| Quick capture on Android: typed note, photo, voice note | Importing old records, sharing pages with other people |
+| Quick capture on Android: typed note, photo, voice note | Importing old notes and photo history, sharing pages with other people |
 | A home screen widget, a quick-add notification, and sharing into the app from other apps | An iPhone app |
 | Voice notes turned into text on your own machine | |
 | An inbox of your notes in the browser and on the phone | |
@@ -33,6 +33,7 @@ Early. Of nine planned phases, the first five are built: the foundations; quick 
 | Lists of anything: films to see, books to read, restaurants to try, favorites in order. Nothing on a list has to be in the log yet. When an entry says you watched the film, it offers to tick it off. A list can be searched and narrowed down, by city or by who suggested it | |
 | Saying "add Dune to my watch list" or "Sam says I should read Babel" while telling the day, or in a quick note, and getting it offered for that list | |
 | Favorites in order. Say how somewhere new was, answer "which was better?" up to three times, and it has its place. When you go back, it asks whether that still holds | |
+| Bringing in your Goodreads library: books, when you read them, your stars and reviews, and your shelves as lists. You see what would come in first, a book you already have is not added twice, and an import can be undone. Any other source can be written in [one plain format](PLAN.md#7-backfill-format) | |
 | Nightly backups with a restore test | |
 
 [PLAN.md](PLAN.md) is the full plan: scope, vocabulary, data model and what each phase must prove before it counts as done.

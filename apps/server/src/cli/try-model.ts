@@ -1,6 +1,7 @@
 import { type CheckedReply, wishExtraction } from "@clio/schema";
 import { AssistantProblem, createAssistant } from "../assist/provider.ts";
-import { knownIn, readQuestion } from "../assist/question.ts";
+import { readQuestion } from "../assist/question.ts";
+import { LIBRARY_QUESTIONS, TRIAL_LIBRARY, UNSEEN_WITH_LIBRARY } from "../assist/libraryTrial.ts";
 import { TRIAL_LOG, TRIAL_QUESTIONS, TRIAL_TODAY, UNSEEN_ABOUT_LISTS, UNSEEN_QUESTIONS, wrongIn } from "../assist/questionTrial.ts";
 import { readDay } from "../assist/read.ts";
 import { TRIAL_DAYS as ALL_DAYS, type TrialDay } from "../assist/trial.ts";
@@ -21,6 +22,7 @@ import { loadModelSettings } from "../env.ts";
  *   --questions   questions about the log instead of days
  *   --lists       sentences that may ask for something on a list instead of days
  *   --unseen      with one of those two: the ones kept apart
+ *   --library     the questions with a whole library in the log, and questions about it
  */
 
 const args = process.argv.slice(2);
@@ -29,6 +31,7 @@ const numbers = { "--times": 1, "--at-once": 1 };
 let show = false;
 let instead: "questions" | "lists" | null = null;
 let unseen = false;
+let library = false;
 let only = "";
 for (let index = 0; index < args.length; index++) {
   const arg = args[index] as string;
@@ -37,10 +40,11 @@ for (let index = 0; index < args.length; index++) {
   else if (arg === "--show") show = true;
   else if (arg === "--questions" || arg === "--lists") instead = arg === "--lists" ? "lists" : "questions";
   else if (arg === "--unseen") unseen = true;
+  else if (arg === "--library") library = true;
   else if (arg === "--only" && args[index + 1]) only = (args[++index] as string).toLowerCase();
   else if ((arg === "--times" || arg === "--at-once") && Number(args[index + 1]) >= 1) numbers[arg] = Math.floor(Number(args[++index]));
   else {
-    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists] [--unseen] [MODEL_URL=... MODEL_NAME=...]");
+    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
     process.exit(2);
   }
 }
@@ -61,9 +65,11 @@ if (instead === "lists") {
   });
   process.exit(0);
 }
-if (instead === "questions" || unseen) {
-  await tryEach(unseen ? [...UNSEEN_QUESTIONS, ...UNSEEN_ABOUT_LISTS] : TRIAL_QUESTIONS, "questions", (each) => each.question, async (each) => {
-    const got = await readQuestion(assistant!, { question: each.question, today: TRIAL_TODAY, known: knownIn(each.question, TRIAL_LOG), lists: TRIAL_LISTS });
+if (instead === "questions" || unseen || library) {
+  const about = unseen ? [...(library ? UNSEEN_WITH_LIBRARY : []), ...UNSEEN_QUESTIONS, ...UNSEEN_ABOUT_LISTS] : [...(library ? LIBRARY_QUESTIONS : []), ...TRIAL_QUESTIONS];
+  const log = library ? [...TRIAL_LOG, ...TRIAL_LIBRARY] : TRIAL_LOG;
+  await tryEach(about, "questions", (each) => each.question, async (each) => {
+    const got = await readQuestion(assistant!, { question: each.question, today: TRIAL_TODAY, log, lists: TRIAL_LISTS });
     return { got, wrong: wrongIn(got, each) };
   });
   process.exit(0);

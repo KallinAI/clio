@@ -1,9 +1,9 @@
-import type { AnswerDTO, AskRequest, ContactMedium, Deed, EntryDTO, InShort, LinkRole, ThingHit, ThingKind, ThingSummary } from "@clio/schema";
+import type { AnswerDTO, AskRequest, ContactMedium, Deed, EntryDTO, InShort, LinkRole, ThingHit, ThingKind, ThingSummary, WorkMedium } from "@clio/schema";
 import { and, asc, countDistinct, eq, exists, inArray, type SQL, sql } from "drizzle-orm";
 import { answerFromLists } from "./answerLists.ts";
 import { words } from "./assist/match.ts";
 import type { Assistant } from "./assist/provider.ts";
-import { type Asked, knownIn, type NamedInLog, readQuestion, within } from "./assist/question.ts";
+import { type Asked, type NamedInLog, readQuestion, within } from "./assist/question.ts";
 import type { Db } from "./db/client.ts";
 import { entries, entryLinks, things } from "./db/schema.ts";
 import { listLists } from "./lists.ts";
@@ -67,7 +67,8 @@ async function namesInLog(db: Db, ownerId: string): Promise<LogName[]> {
     .orderBy(asc(things.name), asc(things.id));
   return rows.map(({ data, ...thing }) => {
     const where = thing.kind === "place" ? [data.city, data.region, data.country].filter((part) => typeof part === "string") : [];
-    return { ...thing, called: [thing.name, ...thing.aliases], aliases: [...thing.aliases, ...where] };
+    const work = thing.kind === "work" ? { medium: data.medium as WorkMedium | undefined, by: Array.isArray(data.creators) ? data.creators.map(String) : [] } : {};
+    return { ...thing, ...work, called: [thing.name, ...thing.aliases], aliases: [...thing.aliases, ...where] };
   });
 }
 
@@ -171,16 +172,19 @@ const summary = ({ id, kind, name }: ThingSummary): ThingSummary => ({ id, kind,
 /** Fails with an AssistantProblem when the question cannot be read. */
 export async function answerAsked(db: Db, assistant: Assistant, ownerId: string, { question, today }: AskRequest): Promise<AnswerDTO> {
   const [log, lists] = await Promise.all([namesInLog(db, ownerId), listLists(db, ownerId)]);
-  const reading = await readQuestion(assistant, { question, today, known: knownIn(question, log), lists });
+  const reading = await readQuestion(assistant, { question, today, log, lists });
   return answerReading(db, ownerId, reading, log, today);
 }
 
 /** The part without a model: the same reading always gets the same answer. */
 export async function answerReading(db: Db, ownerId: string, reading: Asked, log: readonly LogName[], today: string): Promise<AnswerDTO> {
-  const names: Name[] = reading.names.map((asked) => ({
-    ...asked,
-    things: log.filter((thing) => thing.kind === asked.kind && [thing.name, ...thing.aliases].some((other) => within(words(asked.name), words(other)))),
-  }));
+  const names: Name[] = reading.names.map((asked) => {
+    const own = words(asked.name);
+    const goBy = (fits: (other: string[]) => boolean) => log.filter((thing) => thing.kind === asked.kind && [thing.name, ...thing.aliases].some((other) => fits(words(other))));
+    // "The Road" is not also "On the Road", and home is not also the Home Depot. A first name can be anyone who has it.
+    const exactly = asked.kind === "work" || asked.kind === "place" ? goBy((other) => within(own, other) && within(other, own)) : [];
+    return { ...asked, things: exactly.length > 0 ? exactly : goBy((other) => within(own, other)) };
+  });
   if (reading.lists) {
     const answer = await answerFromLists(db, ownerId, reading, reading.lists, names);
     if (answer) return answer;
