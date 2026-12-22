@@ -1,5 +1,5 @@
 import { CATALOGS, type newThing, type SameNameProblem, type thingChange, thingDataProblems, type ThingKind } from "@clio/schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db, DbOrTx } from "./db/client.ts";
 import { taggings, tags, thingIds, things } from "./db/schema.ts";
@@ -25,6 +25,15 @@ export const KIND_WORDS: Record<ThingKind, string> = {
 };
 
 const norm = (text: string) => text.trim().toLowerCase();
+
+/** A few words that tell a thing apart from another of the same name. */
+export function hintOf({ kind, data }: { kind: ThingKind; data: Record<string, unknown> }, placeName: string | null): string | null {
+  const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
+  if (kind === "person") return text(data.relationship);
+  if (kind === "place") return text(data.city) ?? text(data.address);
+  if (kind === "dish") return placeName && `at ${placeName}`;
+  return [text(data.medium), typeof data.year === "number" ? String(data.year) : null].filter(Boolean).join(", ") || null;
+}
 
 export interface NamedThing {
   id: string;
@@ -133,27 +142,22 @@ export async function addThings(tx: DbOrTx, ownerId: string, newThings: readonly
 }
 
 /** Puts tags on an entry or a thing, next to the ones it has. */
-export async function tagTarget(
-  tx: DbOrTx,
-  ownerId: string,
-  targetType: "entry" | "thing",
-  targetId: string,
-  names: string[],
-): Promise<void> {
-  const unique = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
+export const tagTarget = (tx: DbOrTx, ownerId: string, targetType: "entry" | "thing", targetId: string, names: string[]): Promise<void> =>
+  tagTargets(tx, ownerId, targetType, [{ id: targetId, names }]);
+
+/** The same for many at once. */
+export async function tagTargets(tx: DbOrTx, ownerId: string, targetType: "entry" | "thing", targets: readonly { id: string; names: string[] }[]): Promise<void> {
+  const wanted = targets.flatMap(({ id, names }) => [...new Set(names.map((name) => name.trim()).filter(Boolean))].map((name) => ({ id, name })));
+  const unique = [...new Set(wanted.map(({ name }) => name))];
   if (unique.length === 0) return;
-  await tx
-    .insert(tags)
-    .values(unique.map((name) => ({ ownerId, name })))
-    .onConflictDoNothing();
-  const rows = await tx
-    .select({ id: tags.id })
-    .from(tags)
-    .where(and(eq(tags.ownerId, ownerId), inArray(tags.name, unique)));
-  await tx
-    .insert(taggings)
-    .values(rows.map((r) => ({ tagId: r.id, targetType, targetId })))
-    .onConflictDoNothing();
+  // Sent as whole lists, so that it does not matter how many there are.
+  await tx.execute(sql`insert into ${tags} (owner_id, name) select ${ownerId}, name from unnest(${sql.param(unique)}::text[]) as name on conflict do nothing`);
+  await tx.execute(sql`
+    insert into ${taggings} (tag_id, target_type, target_id)
+    select ${tags.id}, ${targetType}, wanted.id
+    from unnest(${sql.param(wanted.map(({ id }) => id))}::uuid[], ${sql.param(wanted.map(({ name }) => name))}::text[]) as wanted(id, name)
+    join ${tags} on ${tags.ownerId} = ${ownerId} and ${tags.name} = wanted.name
+    on conflict do nothing`);
 }
 
 /**

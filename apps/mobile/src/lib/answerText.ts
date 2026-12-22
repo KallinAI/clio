@@ -35,7 +35,7 @@ export function ago(date: string, today: string): string {
 /** "Sunday, December 20, 2026", or only the month or year when that is all there is. */
 const inFull = (date: string) => (date.length === 10 ? formatDay(date) : formatDate(date));
 
-const WORKS: Record<WorkMedium, [one: string, many: string]> = {
+export const WORKS: Record<WorkMedium, [one: string, many: string]> = {
   movie: ["movie", "movies"],
   tv: ["show", "shows"],
   book: ["book", "books"],

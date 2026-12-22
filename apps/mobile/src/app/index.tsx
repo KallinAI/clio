@@ -14,6 +14,7 @@ import { authClient } from "@/lib/auth";
 import { CAPTURE_KINDS, captureLabel } from "@/lib/capture";
 import { clearDrafts } from "@/lib/drafts";
 import { KIND_HEADINGS, KIND_ORDER, plural, today } from "@/lib/format";
+import { canPickFile } from "@/lib/pickFile";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import {
   EVENING_HOURS,
@@ -165,6 +166,16 @@ export default function HomeScreen() {
       ) : null}
 
       <Connections theme={theme} />
+      {canPickFile ? (
+        <Section title="Import" theme={theme}>
+          <Link href="/import" asChild>
+            <Pressable style={styles.card} accessibilityRole="link" accessibilityLabel="Open import">
+              <Text style={styles.body}>Bring in your Goodreads library, or other old records from a file.</Text>
+              <Text style={styles.link}>Import ›</Text>
+            </Pressable>
+          </Link>
+        </Section>
+      ) : null}
       {eveningAvailable ? <EveningSetting theme={theme} /> : null}
       {quickAddAvailable ? <QuickAddSetting theme={theme} /> : null}
     </ScrollView>

@@ -9,6 +9,7 @@ import {
   entrySave,
   foundWork,
   immichConnect,
+  importRequest,
   isDay,
   journalSave,
   listItemAdd,
@@ -54,6 +55,8 @@ import { getDay, listDays, openDays, setDayStatus } from "./days.ts";
 import type { Db } from "./db/client.ts";
 import { deleteEntry, saveEntry } from "./entries.ts";
 import { type Env, trustedOrigins } from "./env.ts";
+import { listImports, undoImport } from "./import/batches.ts";
+import { importRecordsOf, readImport } from "./import/load.ts";
 import { addItem, changeItem, deleteList, getList, leaveOut, listLists, removeItem, saveList } from "./lists.ts";
 import { LookupProblem } from "./lookup/catalogs.ts";
 import type { Lookup } from "./lookup/lookup.ts";
@@ -512,6 +515,28 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, s
         throw error;
       }
     })
+    // Old records from a file. A look says what would come in and changes nothing.
+    .get("/imports", async (c) => c.json(await listImports(db, c.get("user").id)))
+    .post("/imports/look", async (c) => {
+      const body = await readImportRequest(c);
+      if ("problem" in body) return c.json({ error: body.problem }, 400);
+      return c.json(await importRecordsOf(db, c.get("user").id, body.parsed, { dryRun: true, decisions: body.decisions }));
+    })
+    // The app picks the id, so that the same import can be sent again. One that cannot go in changes nothing and says why.
+    .put("/imports/:id", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      if (!id.success) return c.json({ error: "Bad id" }, 400);
+      const body = await readImportRequest(c);
+      if ("problem" in body) return c.json({ error: body.problem }, 400);
+      const { parsed, decisions, filename } = body;
+      return c.json(await importRecordsOf(db, c.get("user").id, parsed, { batchId: id.data, decisions, filename }));
+    })
+    .delete("/imports/:id", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      if (!id.success) return c.json({ error: "Bad id" }, 400);
+      const undone = await undoImport(db, c.get("user").id, id.data);
+      return undone ? c.json(undone) : c.json({ error: "That import is not here any more." }, 404);
+    })
     // Connections to outside services. A key goes in and never comes back out.
     .get("/connections", async (c) => c.json(await readConnections(db, connect, c.get("user").id)))
     .put("/connections/immich", async (c) => {
@@ -604,6 +629,16 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, s
   }
 
   return app;
+}
+
+/** A file that was sent to be imported, read into records. */
+async function readImportRequest(c: Context) {
+  const sent: unknown = await c.req.json().catch(() => null);
+  const body = importRequest.safeParse(sent);
+  if (!body.success) return { problem: "That file cannot be read. Pick the one you exported, as it is." };
+  if (hasNul(sent)) return { problem: "That does not look like a text file. Pick the one you exported, as it is." };
+  const { format, text, decisions, filename } = body.data;
+  return { parsed: readImport(format, text), decisions, filename };
 }
 
 /** True when any text in what was sent holds the NUL character. */

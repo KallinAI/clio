@@ -1,0 +1,58 @@
+import type { ImportEntry, ImportItem, ImportList, ImportThing, LinkRole, Reaction } from "@clio/schema";
+
+/**
+ * What a record of a file says, in words and point by point, so that two
+ * versions of it can be put side by side.
+ */
+
+const ROLES: Record<LinkRole, string> = {
+  at: "at",
+  with: "with",
+  ate: "ate",
+  drank: "drank",
+  watched: "watched",
+  read: "read",
+  listened: "listened to",
+  played: "played",
+  mentioned: "mentioned",
+};
+const REACTIONS: Record<Reaction, string> = { loved: "loved it", liked: "liked it", fine: "it was fine", disliked: "didn't like it" };
+
+const list = (values: readonly string[] | undefined) => (values && values.length > 0 ? values.join(", ") : undefined);
+/** "original_language" and "ticksOff" become words. */
+const spaced = (key: string) => {
+  const words = key.replaceAll("_", " ").replace(/(?<=[a-z])[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`);
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+const plain = (value: unknown) => (Array.isArray(value) ? value.join(", ") : value === true ? "yes" : value === false ? "no" : String(value));
+
+export function saidIn(type: "thing" | "entry" | "list" | "item", record: Record<string, unknown>, nameOf: (fileId: string) => string): Map<string, string> {
+  const said: [string, string | undefined][] = [];
+  if (type === "thing") {
+    const { name, aliases, data = {}, ids = {}, tags } = record as unknown as ImportThing;
+    said.push(["Name", name], ["Also called", list(aliases)]);
+    for (const [key, value] of Object.entries(data)) said.push([spaced(key), key === "place" ? nameOf(String(value)) : plain(value)]);
+    for (const [key, value] of Object.entries(ids)) said.push([`Number in ${key}`, value]);
+    said.push(["Tags", list(tags)]);
+  } else if (type === "entry") {
+    const { date, title, body, links = [], tags } = record as unknown as ImportEntry;
+    said.push(["Date", date], ["Title", title], ["Text", body]);
+    const words = links.map(({ role, thing, detail = {} }) => {
+      const { reaction, ...rest } = detail;
+      // The database keeps a record's parts in an order of its own, so both versions are put in the same one.
+      const parts = Object.entries(rest).sort(([a], [b]) => (a < b ? -1 : 1));
+      const about = [...parts.map(([, value]) => plain(value).replaceAll("_", " ")), ...(reaction ? [REACTIONS[reaction]] : [])];
+      return `${ROLES[role]} ${nameOf(thing)}${about.length > 0 ? ` (${about.join(", ")})` : ""}`;
+    });
+    said.push(["What", list(words)], ["Tags", list(tags)]);
+  } else if (type === "list") {
+    const { name, description, ranked, ticksOff, suggests } = record as unknown as Omit<ImportList, "items">;
+    said.push(["Name", name], ["Description", description], ["Ranked", plain(ranked ?? false)], ["Ticked off", plain(ticksOff ?? false)]);
+    said.push(["Mostly for", suggests ? list(Object.values(suggests)) : undefined]);
+  } else {
+    const { note, suggestedBy, done, reaction, added } = record as unknown as ImportItem;
+    said.push(["Note", note], ["Suggested by", suggestedBy === undefined ? undefined : nameOf(suggestedBy)], ["Done", done]);
+    said.push(["How you found it", reaction ? REACTIONS[reaction] : undefined], ["Put on the list", added]);
+  }
+  return new Map(said.flatMap(([what, words]) => (words === undefined ? [] : [[what, words] as const])));
+}

@@ -25,6 +25,7 @@ import type { Db, DbOrTx } from "../db/client.ts";
 import { daySessions, days, entries, listItems, lists, notes, proposals, type StoredExchange, type StoredQuestion, taggings, tags, things } from "../db/schema.ts";
 import { mediaForNotes, toNoteDTO } from "../notes.ts";
 import { hydrateEntries } from "../queries.ts";
+import { hintOf } from "../things.ts";
 import { type BuiltLink, buildLinks, type KnownThing } from "./match.ts";
 import type { DayMaterial, PhotoGroup, PlannedEvent } from "./prompt.ts";
 import { type Assistant, AssistantProblem } from "./provider.ts";
@@ -115,14 +116,7 @@ async function knownThings(db: DbOrTx, ownerId: string): Promise<KnownThing[]> {
     placeId: row.placeId,
     located: typeof row.data.latitude === "number" && typeof row.data.longitude === "number",
     medium: row.kind === "work" ? (text(row.data.medium) as WorkMedium | null) : null,
-    hint:
-      row.kind === "person"
-        ? text(row.data.relationship)
-        : row.kind === "place"
-          ? (text(row.data.city) ?? text(row.data.address))
-          : row.kind === "dish"
-            ? row.placeName && `at ${row.placeName}`
-            : ([text(row.data.medium), typeof row.data.year === "number" ? String(row.data.year) : null].filter(Boolean).join(", ") || null),
+    hint: hintOf(row, row.placeName),
   }));
 }
 
@@ -601,10 +595,11 @@ async function gather(db: Db, ownerId: string, date: string): Promise<Gathered> 
       .slice(0, MAX_KNOWN_NAMES)
       .map((thing) => ({ name: thing.name, aliases: thing.aliases, located: thing.located }));
 
+  // Tags of entries only. A shelf of books that was imported says nothing about a day.
   const inUse = await db
     .selectDistinct({ name: tags.name })
     .from(tags)
-    .innerJoin(taggings, eq(taggings.tagId, tags.id))
+    .innerJoin(taggings, and(eq(taggings.tagId, tags.id), eq(taggings.targetType, "entry")))
     .where(eq(tags.ownerId, ownerId))
     .orderBy(asc(tags.name))
     .limit(MAX_KNOWN_TAGS);

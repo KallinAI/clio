@@ -14,6 +14,7 @@ import {
   TRANSCRIPT_STATES,
   type CheckedReply,
   type EventRef,
+  type ImportCounts,
   type LinkDetail,
   type ListSuggests,
   type PhotoRef,
@@ -137,9 +138,49 @@ export const importBatches = pgTable("import_batches", {
     .references(() => user.id, { onDelete: "cascade" }),
   source: text("source").notNull(),
   filename: text("filename"),
-  counts: jsonb("counts").$type<Record<string, number>>().notNull().default({}),
+  /** What came in and what was there already, as it was reported. */
+  counts: jsonb("counts").$type<{ inserted: ImportCounts; skipped: ImportCounts; matched: { things: number } }>().notNull(),
+  /** Set when it was undone and something of it had to stay. Without such a rest the row goes too. */
+  undoneAt: timestamp("undone_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
+
+/** What a record of an import file became. A thing on a list is one by itself, so that a list can grow from one import to the next. */
+export const IMPORTED_TYPES = ["thing", "entry", "list", "item"] as const;
+
+/**
+ * Every record that was imported, as the file had it, and what it is in the
+ * log. This is how the same file is recognized the next time, how a change in it
+ * is noticed, how a name you decided about is not asked about again, and what
+ * undoing an import goes by.
+ */
+export const importRecords = pgTable(
+  "import_records",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    batchId: uuid("batch_id")
+      .notNull()
+      .references(() => importBatches.id, { onDelete: "cascade" }),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    source: text("source").notNull(),
+    type: text("type", { enum: IMPORTED_TYPES }).notNull(),
+    /** Its id in the file. */
+    sourceId: text("source_id").notNull(),
+    /** Null for what was imported before this was kept. */
+    record: jsonb("record").$type<Record<string, unknown>>(),
+    /** The thing, entry, list or list item. It may be gone by now. */
+    targetId: uuid("target_id").notNull(),
+    /** This import made it. Otherwise it was in the log already. */
+    made: boolean("made").notNull(),
+  },
+  (t) => [
+    uniqueIndex("import_records_identity_idx").on(t.ownerId, t.source, t.type, t.sourceId),
+    index("import_records_batch_idx").on(t.batchId),
+    check("import_records_type_check", sql`${t.type} in (${inList(IMPORTED_TYPES)})`),
+  ],
+);
 
 const provenance = () => ({
   source: text("source").notNull().default("manual"),
@@ -347,6 +388,8 @@ export const listItems = pgTable(
     /** When its place was last given, kept or put off. */
     placedAt: timestamp("placed_at", { withTimezone: true }).notNull().defaultNow(),
     createdAt: createdAt(),
+    /** The same as when it was made for one nothing was done with. Others moving past it does not count. */
+    updatedAt: updatedAt(),
   },
   (t) => [
     uniqueIndex("list_items_once_idx").on(t.listId, t.thingId),

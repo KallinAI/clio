@@ -10,6 +10,10 @@ import type {
   EntryDTO,
   EntrySave,
   FoundWork,
+  ImportBatchDTO,
+  ImportReport,
+  ImportRequest,
+  ImportUndoneDTO,
   ListDTO,
   ListItemAdd,
   ListItemChange,
@@ -58,6 +62,9 @@ const QUESTION_WITHIN_MS = 60_000;
 
 /** A public catalog can be slow, and may be asked twice. */
 const LOOKUP_WITHIN_MS = 45_000;
+
+/** A file of old records can be large, and takes its time to send. */
+const IMPORT_WITHIN_MS = 180_000;
 
 /** Browsers finish a request for a closed page only up to 64 KB. This many letters stay under that in any script. */
 const OUTLIVES_THE_PAGE = 15_000;
@@ -195,6 +202,13 @@ export const api = {
   /** Who someone Immich recognizes is. */
   setPhotoPerson: (immichId: string, who: PhotoPersonChange) => request<ConnectionsDTO>("PUT", `/api/photo-people/${immichId}`, who),
   forgetPhotoPerson: (immichId: string) => request<ConnectionsDTO>("DELETE", `/api/photo-people/${immichId}`),
+  /** What was imported so far. */
+  imports: () => request<ImportBatchDTO[]>("GET", "/api/imports"),
+  /** What a file would bring in. Changes nothing. */
+  lookAtImport: (file: ImportRequest) => request<ImportReport>("POST", "/api/imports/look", file, { within: IMPORT_WITHIN_MS }),
+  /** Safe to repeat: the app makes up the id. */
+  importFile: (id: string, file: ImportRequest) => request<ImportReport>("PUT", `/api/imports/${id}`, file, { within: IMPORT_WITHIN_MS }),
+  undoImport: (id: string) => request<ImportUndoneDTO>("DELETE", `/api/imports/${id}`, undefined, { within: IMPORT_WITHIN_MS }),
   inbox: () => request<NoteDTO[]>("GET", "/api/notes?status=inbox&limit=100"),
   /** Safe to repeat: the server stores a note with the same id once. */
   putNote: (clientId: string, note: NoteUpload) => request<NoteUploadResult>("PUT", `/api/notes/${clientId}`, note),
