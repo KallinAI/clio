@@ -41,8 +41,9 @@ There are two modes of use, and they live on different devices:
 | Integrations | Every one is an optional connector | Other people will not have this media server |
 | First capture path | Home-screen widget | Chosen over share sheet and notification |
 | Lists | One generic kind of list holds any things: favorites, books to read, movies and shows to watch, restaurants to try. Every list is searchable | Asked for on 2026-12-21; one design instead of a separate feature per list |
+| Tags | A tag can carry details, and a list can fill itself from a tag. Gifts, and whatever comes next, are a tag with details, never a section of their own | Asked for on 2026-12-22; tags and lists should be good enough that nothing needs a special feature |
 
-The four choices that were open when this plan was first written are settled: the iCal feed is kept, gifts stay in phase 7, and Google Places became optional. Tailscale-only access was kept at first and dropped on 2026-12-21 (see Reachability).
+The four choices that were open when this plan was first written are settled: the iCal feed is kept, gifts became a tag like any other, and Google Places became optional. Tailscale-only access was kept at first and dropped on 2026-12-21 (see Reachability).
 
 ## 3. Vocabulary
 
@@ -122,7 +123,7 @@ Every table has an owner and provenance fields: `source` (manual, session, note,
 |---|---|---|
 | `things` | People, places, works, dishes | `kind`, `name`, `aliases`, `data` (fields per kind) |
 | `thing_ids` | Outside identifiers for matching | `thing`, `source` (tmdb, isbn13, google_place, immich_person, jellyfin), `external_id` |
-| `tags`, `taggings` | Freeform tags on entries and things | |
+| `tags`, `taggings` | Freeform tags on entries and things. A tag can have details, filled in each time it is used (planned, see phase 4) | name, the details it has; on each use, what they are |
 
 Fields per kind:
 
@@ -179,7 +180,7 @@ Rules that follow from this:
 
 Dates carry their own precision: `2014`, `2014-06` and `2014-06-21` are all valid, and a month-only date is shown as a month. An entry can also say that nobody knows when: "read it years ago". Then it counts as done, sits at the end of the log, and is never the first or the last time of anything. Things on a list need no date at all. The local date and timezone are stored explicitly so a day abroad stays the day it was there.
 
-### Lists, trips, gifts, shares
+### Lists, trips, shares
 
 | Table | Holds | Key fields |
 |---|---|---|
@@ -187,8 +188,6 @@ Dates carry their own precision: `2014`, `2014-06` and `2014-06-21` are all vali
 | `list_items` | One thing on one list | thing, position, whether the position is provisional, when it got it, how you found it when no entry says, note, who suggested it (optional person), added date, done date and the entry that completed it |
 | `comparisons` | The "which was better" answers, the latest about each two | winner, loser, list |
 | `collections`, `collection_entries` | Trips and albums | kind, name, date range |
-| `occasions` | Birthdays, holidays, anniversaries | month, day, person, recurring |
-| `gifts`, `gift_people` | Gifts and gift ideas | description, direction (given or received), occasion, year, `status` (idea, planned, done), price, link |
 | `shares` | Published snapshots | token, title, what it was built from, published, expiry, revoked |
 
 ### Plumbing
@@ -263,6 +262,22 @@ One kind of list covers every use. A list is a name plus things, and two switche
 - **Searching a list:** type to filter by name, and narrow by kind, medium, tag, creator, year, city or category of place, who suggested it, and done or not done. "Restaurants to try in Chicago" and "comedies on my watch list" are both one filter away.
 - **Searching everything:** list items are part of the main search too. Searching a title shows which lists it is on, and plain-language questions cover lists ("what's on my reading list that Sam recommended?").
 
+### Tags
+
+A tag is a word you put on an entry or a thing. It can also have details, which you choose once for the tag and fill in each time you use it. The details and the lists below are planned, see phase 4.
+
+| Tag | Details you might give it |
+|---|---|
+| gift | what it is, from, to, holiday |
+| concert | who played, seats |
+| car | what was done, cost |
+
+- **One system for all of them:** nothing in the app is made for gifts, or for any other tag. A new tag with new details needs no change to Clio.
+- **What a detail holds:** someone or something from the log, or plain words. The day and the year come from the entry.
+- **A list that fills itself:** a list can show everything with a tag, with its details beside it. It can be narrowed by each detail and by year: gifts, to Mom, Christmas, 2025. What you log later is on it by itself.
+- **By saying so:** "Gave Mom a wool blanket for Christmas #gift" fills in the details from your words, and you put right what is wrong.
+- **What has not happened yet** goes on an ordinary list that ticks off, such as "Gift ideas".
+
 ### Ranking
 
 1. Give a reaction: loved, liked, fine or disliked.
@@ -299,13 +314,6 @@ Rules:
 - Viewers need no login.
 - Unsharing stops new requests. It cannot recall a preview that a messaging service has already cached.
 
-### Gifts and occasions
-
-- Occasions come from people's birthdays plus holidays you add.
-- A gift is given or received, involves one or more people, and belongs to an occasion and year.
-- An idea is a gift with status *idea*, captured any time ("she mentioned wanting X").
-- Ahead of an occasion, a reminder shows the ideas list and what was given before.
-
 ## 7. Backfill format
 
 One JSON object per line, in the same shapes the app uses. The identifiers in this example are placeholders.
@@ -320,7 +328,6 @@ One JSON object per line, in the same shapes the app uses. The identifiers in th
 {"type":"entry","id":"e:medium-raw-2026","date":"2026-12","links":[{"thing":"w:medium-raw","role":"read","detail":{"progress":"started","format":"print"}}]}
 {"type":"list","id":"l:favorite-books","name":"Favorite books","ranked":true,"items":["w:medium-raw"]}
 {"type":"list","id":"l:to-try","name":"Restaurants to try","ticksOff":true,"suggests":{"kind":"place","category":"restaurant"},"items":[{"thing":"pl:joes","note":"Get the short rib","suggestedBy":"p:grandma","done":"2019-05"}]}
-{"type":"gift","id":"g:2025-blanket","direction":"received","people":["p:grandma"],"occasion":"Christmas","date":"2025","description":"Wool blanket"}
 ```
 
 Rules:
@@ -366,9 +373,9 @@ Importers, each of which converts a source into this format:
 | Open Library, TVmaze | Details and covers for books and shows | 3 |
 | A film catalog, still to be picked | Details and covers for films | 3 |
 | Place suggestions, optional | Nearby candidates for a stop | 3 or later |
-| Jellyfin | What was watched and when | 8 |
-| Audiobookshelf | Listening progress and finished books | 8 |
-| Phone gallery | Photos for people without Immich | 8 |
+| Jellyfin | What was watched and when | 7 |
+| Audiobookshelf | Listening progress and finished books | 7 |
+| Phone gallery | Photos for people without Immich | 7 |
 | Navidrome, Calibre-web | Music and ebook history | Later |
 | Gmail | Receipts and reservations | Deferred |
 
@@ -379,7 +386,7 @@ Notes:
 - **Place suggestions:** not needed for the core loop. Two options when wanted:
   - An open place dataset held on the server, such as Foursquare's open places or Overture. Its names can be stored and exported.
   - Google Places. Google allows storing its place id but restricts copying names and addresses, so store only the id, show results with attribution, and keep your own name for the place. The server caps lookups at about 150 a day. A working key is already in `.env` as `GOOGLE_PLACES_API_KEY`.
-- **Jellyfin and Audiobookshelf** are in phase 8 only because the nightly loop does not depend on them. Both are small and can move earlier.
+- **Jellyfin and Audiobookshelf** are in phase 7 only because the nightly loop does not depend on them. Both are small and can move earlier.
 
 ## 9. Models
 
@@ -607,6 +614,7 @@ Looking titles up, built 2026-12-22. What was settled while building it:
 - Generic lists as described in section 6: any kind of thing, ranked or not, ticking off or not, with reordering by hand. Favorites, "To watch", "To read" and "Restaurants to try" are all the same feature.
 - Adding to a list from a thing's page, a search result or a lookup, without needing an entry. Adding by voice or in the nightly session.
 - Making a new list by saying so, with the first things on it. Asked for on 2026-12-22, not built yet.
+- Tags with details, and lists that fill themselves from a tag. Asked for on 2026-12-22 in place of a phase for gifts, not built yet.
 - Filtering and searching inside a list, and list items in the main search and in plain-language questions.
 - The tick-off offer when a logged entry matches an item.
 - Reaction and comparison flow that gives an approximate position and refines it later.
@@ -621,6 +629,7 @@ Done when:
 - Searching the film's title from the main search shows it and the list it is on. Inside "Restaurants to try", filtering by a city shows only that city's places.
 - Logging that you watched the film offers to tick it off, and the ticked item links to that entry.
 - "Start a list of ramen places to try, with Kasama and Wasabi on it" makes that list with both on it after one yes, from a quick note and from the Lists page. Saying more about it later adds to the same list.
+- "What did I give Mom last year?" has an answer, and the list of gifts can be narrowed to Mom, to Christmas and to a year. A second tag, with other details, works the same way with no change to the app.
 
 Lists, built 2026-12-22. What was settled while building it:
 
@@ -674,7 +683,18 @@ Making a list by saying so, asked for on 2026-12-22 and **not built yet**:
 - It works from a quick note, from what you told about a day, and from a box on the Lists page, which answers right away instead of in the evening.
 - The whole list is shown first and made with one yes. Anything on it can be put right or left out. A name that is in the log already is asked about, as everywhere else.
 - When you have a list by that name, the new things go on it. There is never a second one.
-- Open: a list holds people, places, dishes and works. Whether it should also take plain lines, like things to pack, is for the owner to say.
+- A list should then also take plain lines, like things to pack or a wool blanket on "Gift ideas". Today it holds only people, places, dishes and works.
+
+Tags with details, and lists that fill themselves, asked for on 2026-12-22 and **not built yet**. Gifts were going to be a phase of their own. The owner wants them to be a tag like any other, on tags and lists that are good enough for it:
+
+- What works today: a tag is a word on an entry or a thing, and the log can be narrowed by a tag, a year and a kind. "Gave Mom a wool blanket #gift #christmas" already becomes an entry with both tags, tried on the local model, so gifts can be logged now.
+- What is missing: a tag cannot say who a gift is from and who it is for, and a list holds only what was put on it.
+- What is not right yet: when you tell about several things at once, a tag from one sentence also lands on another entry ("Christmas at Mom's" became a gift too). A tag has to stay with the sentence it stands in, or such a list fills with the wrong things.
+- A tag gets its details on its own page: a name for each, and whether it is a person, a place, something else from the log, or words. Entries that had the tag before keep it, and what they do not say yet can be filled in from the list.
+- Giving a list a tag makes it fill itself. It shows what each entry says for the tag, and has a filter for every detail.
+- The assistant fills in the details from what you said, by the same rules as everything else: only what your words say, and you put it right before it is saved.
+- A question can use them: "What did Sam give me for my birthday?" The answer comes from the entries, as always.
+- The import format and the export have the details too, so old gifts can come in from notes or a file.
 
 ### Phase 5: backfill
 
@@ -777,16 +797,7 @@ Done when:
 - A trip recap opens for someone who is not logged in.
 - After unsharing or expiry, the page and its direct image addresses both stop working, including after a server restart and after restoring a backup.
 
-### Phase 7: gifts and occasions
-
-- Occasions, gifts given and received, ideas.
-- Reminders ahead of occasions.
-
-Until then, keep one line per gift in a text file: year, occasion, given or received, people, item. Include at least one 2025 gift so the check below has data.
-
-Done when: this year's Christmas gifts are imported and "what did I give Mom last year" has an answer.
-
-### Phase 8: optional releases
+### Phase 7: optional releases
 
 Each is separate and has its own check.
 
@@ -797,6 +808,7 @@ Each is separate and has its own check.
 | Phone gallery as a photo source | The day draft shows the day's photos with Immich disconnected |
 | Continuous location from a tracker app | A day with no photos or notes still shows its stops |
 | iPhone | The phase 1 capture test passes on an iPhone |
+| A reminder ahead of a birthday or a holiday | A week before someone's birthday the phone says so, and leads to their page and to the lists they are on |
 | Public access and sign-up | A security review is done first; an invited person logs in and sees only their own records |
 | Gmail | A reservation email becomes a signal on the right day |
 
