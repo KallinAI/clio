@@ -598,6 +598,8 @@ The review queue, asked for the same day, "to handle ambiguity and provide clari
 
 - One page, on the phone and on the computer, with everything Clio was not sure about, from all days. The start page says how many questions there are.
 - It is filled at the end of the nightly run, so the rest of the day gets to answer first. "Sam" is not asked about when another note that day says "Sam Okafor".
+- The follow-up questions from step 2 stay, and the queue is a second way to them. When you tell about a day yourself, Clio asks right then, one question after the other. For a day nobody opened, the same questions wait in the queue, also about what is missing ("Who was at dinner?"), and are asked the same way. An answer in words is read right away and may lead to one more question.
+- The owner likes that flow but had not used it yet on 2026-12-22. Hear how it went on a real day before building the queue on it.
 - What goes in: a name that fits two people or places, a new name close to one you have, notes that were joined or split when that was not clear, who or where taken from photos or the calendar and not from your words, and a tag or a detail that was a guess.
 - Rules decide what counts as unsure. The model is not asked how sure it is.
 - A question shows your own words next to what Clio made of them. One tap answers it: right, one of the choices, or just my words. Or you write what it was, and Clio reads the entry again with that.
