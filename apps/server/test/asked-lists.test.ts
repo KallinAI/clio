@@ -29,6 +29,8 @@ describe("what a question about lists is after", () => {
   it("finds a title nothing goes by, also when the model passes over it", () => {
     expect(read("is slow horses still on my watch list")).toMatchObject({ after: "whether", words: ["slow", "horses"], unknown: ["slow horses"] });
     expect(read("who recommended dune?")).toMatchObject({ after: "who", words: ["dune"], unknown: ["dune"] });
+    expect(read("Who told me to read Dune?")).toMatchObject({ after: "who", words: ["dune"], unknown: ["dune"] });
+    expect(read("who said I should watch slow horses?")).toMatchObject({ after: "who", unknown: ["slow horses"] });
     expect(read("When did I add Piranesi to my reading list?")).toMatchObject({ after: "when", unknown: ["piranesi"], added: true });
     expect(read("Is that movie on my list?")).toMatchObject({ after: "what", unknown: [] });
   });

@@ -76,6 +76,9 @@ const WAS_SO = /\bdid\b/i;
 const WANTED_IT = /\b(?:want|mean|plan|hope)\b/i;
 
 const RECOMMENDED = /\b(?:recommend(?:s|ed|ing|ations?)?|suggest(?:s|ed|ing|ions?)?|recs?|picks|tips)\b/i;
+/** "What did Priya say I should read?", "who told me to watch Arrival". */
+const SHOULD = `(?:should|must|have to|had to|need to|ought to|gotta)(?: \\w+)? ${VERB}`;
+const TOLD_TO = new RegExp(`\\b(?:sa(?:id|ys?)|thinks?|thought) (?:that )?(?:i|we) ${SHOULD}\\b|\\bt(?:old|ells?) (?:me|us) (?:to(?: \\w+)? ${VERB}|(?:that )?(?:i|we) ${SHOULD})\\b`, "i");
 const TOLD_OF = /\b(?:t(?:old|ells?|elling) (?:me|us) (?:about|to)|mention(?:s|ed)?|sa(?:id|ys) (?:that )?(?:i|we) should|rav(?:es|ed|ing) about|sw(?:ore|ears) by)\b/i;
 const BY_ME = /\b(?:i|we) (?:\w+ )?(?:recommend|suggest)/i;
 /** What gets recommended. "What did Sam tell me about his trip" is not about a list. */
@@ -202,6 +205,7 @@ function howMany(question: string): number | null {
 const TITLE_IN = [
   /^(?:is|are|was|were|do (?:i|we) (?:still )?have|have (?:i|we) got|did (?:i|we) (?:ever )?(?:add|put))\s+(.+?)\s+(?:(?:still|already|also|now|even)\s+)*(?:on|to|in|off)\s+(?:my|our|the|any|one|a)\b/i,
   /^(?:who(?:\s+\w+)?|(?:did|has|have|was|is) (?:anyone|anybody|someone|somebody))\s+(?:recommend(?:ed)?|suggest(?:ed)?|t(?:old|ell) (?:me|us) about|mention(?:ed)?)\s+(.+?)(?:\s+to me)?\??$/i,
+  new RegExp(`^(?:who(?:\\s+\\w+)?|(?:did|has|have|was|is) (?:anyone|anybody|someone|somebody))\\s+(?:sa(?:id|y)|t(?:old|ell) (?:me|us)) (?:to|(?:that )?(?:i|we) should) ${VERB}\\s+(.+?)\\??$`, "i"),
   /^when did (?:i|we) (?:add|put|tick off|cross off|check off)\s+(.+?)(?:\s+(?:on|to|off|from)\s+(?:my|our|the)\b.*)?\??$/i,
 ];
 const NO_TITLE = /^(?:there|any|anything|something|some|that|this|these|those|it|the (?:new|last|latest|same|restaurants?|places?|books?|films?|movies?|shows?)|a|an|more|everything|all|my|items?|things?)\b/i;
@@ -232,7 +236,7 @@ export function listsAsked(asked: string, lists: readonly KnownList[], parts: Qu
   // Otherwise "show me" would be about shows.
   const question = asked.replace(/\bshow (?:me|us)\b/gi, " ").replace(/\s+/g, " ").trim();
   const spoken = spokenOf(question, lists);
-  const by = !BY_ME.test(question) && (RECOMMENDED.test(question) || (TOLD_OF.test(question) && (spoken !== null || WHAT_THEY_KEEP.test(question))));
+  const by = !BY_ME.test(question) && (RECOMMENDED.test(question) || TOLD_TO.test(question) || (TOLD_OF.test(question) && (spoken !== null || WHAT_THEY_KEEP.test(question))));
   const named = parts.names.some((name) => name.kind !== "person");
   const someone = parts.names.some((name) => name.kind === "person");
   const top = howMany(question) ?? (IS_FIRST.test(question) ? 1 : null);
