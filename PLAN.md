@@ -342,7 +342,8 @@ Importers, each of which converts a source into this format:
 | Source | Notes | |
 |---|---|---|
 | Goodreads | Its library export file | Built |
-| Pasted notes | The model proposes records from free text; you review before import | Next |
+| Lists pasted from your notes | One thing on each line, read by rules; you put it right before import | Built |
+| Dated notes, pasted | The model reads each the way it reads a day; you review before import | Next |
 | Immich history | Faces and GPS suggest past entries, including visits from before the app existed | Planned |
 | Google Timeline | The export made on the phone | Planned |
 
@@ -683,6 +684,17 @@ Import page and Goodreads, built 2026-12-22. What was settled while building it:
 - A library fills the log with books called "Emma", "Home" and "The Dinner". With 480 of them, 45 of 283 made-up questions would have been read wrong, "When did I last call Emma?" among them. So a title counts only where it stands like one: after "read" or "how was", in quotes, or with its capitals where a person or a place would not be. With that rule the small model reads 101 of 102 right, 19 of 20 on questions kept apart for it, and without a library as many as before.
 - An import brings "Reading now" next to "To read". Something you say you want to read goes on "To read", and "my reading list" means that one. "What am I reading right now?" is answered from the other.
 - Books by a writer can be asked for: "What have I read by Toni Morrison?"
+
+Lists from pasted notes, built 2026-12-22. What was settled while building it:
+
+- Old notes come in two sorts, and each is read its own way. A list, "Books to read" with a book on each line, has a form that rules can read, at once and the same every time. A note about a day is a story, and that is the model's work.
+- A note is pasted into the Import page as it is. It can hold several lists under their headings, with bullets, numbers, check boxes, bold, emoji, ratings, dates, authors, neighborhoods and "rec by Priya". Cells copied out of a spreadsheet work too.
+- What was read is shown list by list, and everything about it can be put right: what these are, what the list is for, which of your lists it goes on, and each line. A line that is no thing, like "need to check which of these are on Netflix", is left out and shown, and can be taken after all.
+- When the note does not say what a list is of, the page asks. When it was guessed from the list before it, the page says so.
+- Nothing a line says is lost. What is no name, author, year, place or date stays with it as its note.
+- What is ticked off with a date becomes an entry, "Read Circe", in May 2023. Without a date it goes on "Read, date unknown", the way a Goodreads import does it. A list of birthdays puts people in the log with their birthdays.
+- After that it is an import like any other: names you have already are asked about, the same note again brings in only what is new, and it can be undone.
+- Twelve messy notes, made up by the small model, were kept apart and read once before anything was learned from them. 83 of 106 names were right, all authors that were found were right, and 20 lines were taken for things that are none. Three common forms were behind most of it. With those learned it is 98 of 106 and 13 lines, but these notes are no longer unseen. What is left are notes that ramble.
 
 ### Phase 6: sharing
 

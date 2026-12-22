@@ -9,10 +9,13 @@ const KINDS: Record<Exclude<ThingKind, "work">, [one: string, many: string]> = {
   place: ["place", "places"],
   dish: ["dish", "dishes"],
 };
-const SOURCES: Record<string, string> = { goodreads: "Goodreads" };
+const SOURCES: Record<string, string> = { goodreads: "Goodreads", notes: "Your notes" };
 
-/** What a file is called after where it comes from. */
-export const sourceName = (source: string | null) => (source ? (SOURCES[source] ?? source) : "The file");
+/** What a file is called after where it comes from. With `within`, inside a sentence. */
+export function sourceName(source: string | null, within = false): string {
+  const name = source ? (SOURCES[source] ?? source) : "The file";
+  return within ? name.replace(/^(?:Your|The) /, (word) => word.toLowerCase()) : name;
+}
 
 const ofKind = (count: number, kind: ThingKind, medium: WorkMedium | null) => plural(count, ...(kind === "work" ? WORKS[medium ?? "other"] : KINDS[kind]));
 

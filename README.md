@@ -34,6 +34,7 @@ Early. Of nine planned phases, the first five are built and the sixth, bringing 
 | Saying "add Dune to my watch list" or "Sam says I should read Babel" while telling the day, or in a quick note, and getting it offered for that list | |
 | Favorites in order. Say how somewhere new was, answer "which was better?" up to three times, and it has its place. When you go back, it asks whether that still holds | |
 | Bringing in your Goodreads library: books, when you read them, your stars and reviews, and your shelves as lists. You see what would come in first, a book you already have is not added twice, and an import can be undone. Any other source can be written in [one plain format](PLAN.md#7-backfill-format) | |
+| Pasting lists out of your old notes, headings, check marks, ratings and all: books to read, favorite restaurants, birthdays. You see how each line was read and can put it right before it is saved | |
 | Nightly backups with a restore test | |
 
 [PLAN.md](PLAN.md) is the full plan: scope, vocabulary, data model and what each phase must prove before it counts as done.

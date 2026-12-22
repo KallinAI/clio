@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { EntryDTO, ImportBatchDTO, ImportReport, ImportUndoneDTO, ListDTO, ListPageDTO, ThingDTO } from "@clio/schema";
+import { type EntryDTO, type ImportBatchDTO, type ImportReport, type ImportUndoneDTO, type ListDTO, type ListPageDTO, pastedFile, readPasted, type ThingDTO } from "@clio/schema";
 import { count, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { entries, entryLinks, things } from "../src/db/schema.ts";
@@ -431,6 +431,47 @@ describe("importing from the app", () => {
     // What stayed is not doubled when the file comes in once more.
     const again = (await (await send("PUT", "/api/imports/44444444-4444-4444-8444-444444444444", { format: "goodreads", text: BOOKS })).json()) as ImportReport;
     expect(again).toMatchObject({ ok: true, candidates: [], inserted: { things: 1, entries: 0, lists: 2, items: 3 }, skipped: { things: 2, entries: 1 } });
+  });
+
+  it("takes a pasted note: goes in, is known again, and comes out again", async () => {
+    const NOTE = `Books to read
+- Middlemarch by George Eliot (rec by Priya)
+- [x] Circe - Madeline Miller, May 2023, loved it
+- [x] Dune
+
+Best ramen
+1. Kasama, Chicago
+2. Ramen Tatsu-Ya`;
+    const file = (note: string) => ({ format: "clio", filename: "Books to read, Best ramen", text: pastedFile(readPasted(note)) });
+    const before = await everything();
+    const look = (await (await send("POST", "/api/imports/look", file(NOTE))).json()) as ImportReport;
+    expect(look).toMatchObject({ ok: true, source: "notes", inserted: { things: 5, entries: 1, lists: 2, items: 4 } });
+    // There is a film and a book of that name in the log already, and the book is the likely one.
+    const [dune] = look.candidates;
+    expect(look.candidates).toHaveLength(1);
+    expect(dune?.existing.map(({ hint }) => hint).sort()).toEqual(["book", "movie"]);
+    expect(dune?.existing.find((one) => one.id === dune.likely)?.hint).toBe("book");
+    expect(look.entries?.latest).toEqual([{ date: "2023-05", title: "Read Circe" }]);
+    expect(look.lists.map(({ name, made, added }) => ({ name, made, added }))).toEqual([
+      { name: "Books to read", made: true, added: 1 },
+      { name: "Read, date unknown", made: false, added: 1 },
+      { name: "Best ramen", made: true, added: 2 },
+    ]);
+    expect(await everything()).toEqual(before);
+
+    const id = "55555555-5555-4555-8555-555555555555";
+    expect(await (await send("PUT", `/api/imports/${id}`, file(NOTE))).json()).toMatchObject({ ok: false, batchId: null });
+    expect(await (await send("PUT", `/api/imports/${id}`, { ...file(NOTE), decisions: { "book:dune": dune?.likely } })).json()).toMatchObject({ ok: true, batchId: id });
+    const priya = ((await (await t.get("/api/things", { cookie })).json()) as ThingDTO[]).find(({ name }) => name === "Priya");
+    expect(priya?.kind).toBe("person");
+
+    // The same note later, with one more line on it: only that line is new.
+    const more = (await (await send("POST", "/api/imports/look", file(NOTE.replace("\n\nBest", "\n- The Overstory\n\nBest")))).json()) as ImportReport;
+    expect(more).toMatchObject({ ok: true, inserted: { things: 1, entries: 0, lists: 0, items: 1 }, conflicts: [] });
+
+    const undone = (await (await send("DELETE", `/api/imports/${id}`)).json()) as ImportUndoneDTO;
+    expect(undone.kept).toEqual([]);
+    expect(await everything()).toEqual(before);
   });
 
   it("is refused in plain words when the file is not one of these", async () => {

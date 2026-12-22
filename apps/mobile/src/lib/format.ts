@@ -1,4 +1,4 @@
-import type { ContactMedium, EntryLinkDTO, LinkRole, PlaceCategory, Progress, Reaction, ThingDTO, WorkMedium } from "@clio/schema";
+import { type ContactMedium, type EntryLinkDTO, type LinkRole, type PlaceCategory, type Progress, type Reaction, takeDate, type ThingDTO, type WorkMedium } from "@clio/schema";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -111,19 +111,8 @@ export function formatBirthday(birthday: string): string {
  * how it is kept, "MM-DD" or "YYYY-MM-DD", or null when it is no such date.
  */
 export function readBirthday(text: string): string | null {
-  const said = text.trim().toLowerCase().replaceAll(/[.,]/g, " ").replaceAll(/\s+/g, " ");
-  const [, name, day, year] = /^([a-z]{3,}) (\d{1,2})(?:st|nd|rd|th)?(?: (\d{4}))?$/.exec(said) ?? [];
-  const [, dayFirst, nameAfter, yearAfter] = /^(\d{1,2})(?:st|nd|rd|th)? ([a-z]{3,})(?: (\d{4}))?$/.exec(said) ?? [];
-  const [, monthNumber, dayNumber, yearNumber] = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/.exec(said) ?? [];
-  const [, keptYear, keptMonth, keptDay] = /^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})$/.exec(said) ?? [];
-  const word = name ?? nameAfter;
-  const month = word ? MONTHS_LONG.findIndex((long) => long.toLowerCase().startsWith(word)) + 1 : Number(monthNumber ?? keptMonth);
-  const on = Number(day ?? dayFirst ?? dayNumber ?? keptDay);
-  const born = year ?? yearAfter ?? yearNumber ?? keptYear;
-  // Without a year February 29 is a day too, so it is tried in a year that has one.
-  const date = new Date(Date.UTC(Number(born ?? 2000), month - 1, on));
-  if (!month || !on || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== on) return null;
-  return [born, String(month).padStart(2, "0"), String(on).padStart(2, "0")].filter(Boolean).join("-");
+  const read = takeDate(text.trim().replace(/^(\d{1,2})-(\d{1,2})$/, "$1/$2"));
+  return read?.rest === "" && /^(\d{4}-)?\d{2}-\d{2}$/.test(read.date) ? read.date : null;
 }
 
 export function plural(count: number, one: string, many: string): string {

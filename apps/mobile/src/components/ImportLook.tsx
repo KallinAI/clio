@@ -57,7 +57,7 @@ export function ImportLook(props: {
             {line}
           </Text>
         ))}
-        {lines.length === 0 ? <Text style={styles.text}>Everything in this file is in your log already.</Text> : null}
+        {lines.length === 0 ? <Text style={styles.text}>All of it is in your log already.</Text> : null}
         {undated ? <Text style={styles.muted}>An entry needs a date, so books you read without one go on a list of their own.</Text> : null}
         {report.entries && report.entries.latest.length > 0 ? (
           <View style={styles.latest}>
@@ -93,7 +93,7 @@ export function ImportLook(props: {
         <View style={styles.card}>
           <Text style={styles.heading}>Different since the last import</Text>
           <Text style={styles.muted}>
-            {sourceName(report.source)} says something else about {plural(report.conflicts.length, "record", "records")} now. Your log keeps what it has. If the file is right, change it there by hand.
+            {plural(report.conflicts.length, "record is", "records are")} not the same as when {report.conflicts.length === 1 ? "it" : "they"} came in from {sourceName(report.source, true)} before. Your log keeps what it has. If the new version is right, change it there by hand.
           </Text>
           <Some all={report.conflicts} theme={theme} draw={(one, index) => <Changed key={index} conflict={one} theme={theme} />} />
         </View>
