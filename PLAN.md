@@ -1,6 +1,6 @@
 # Clio: build plan
 
-Named for Clio, the Greek Muse of history. It was called Log My Life while it was planned and first built. Planning finished 2026-12-21 and was revised the same day after an outside review. Phases 0 to 3 are built, apart from a few leftovers named there; the rest is planned.
+Named for Clio, the Greek Muse of history. It was called Log My Life while it was planned and first built. Planning finished 2026-12-21 and was revised the same day after an outside review. Phases 0 to 4 are built, apart from a few leftovers named there, and phase 5 is under way; the rest is planned.
 
 ## 1. What this is
 
@@ -257,6 +257,7 @@ One kind of list covers every use. A list is a name plus things, and two switche
 - **Any kind of thing:** movies, shows, books, albums, games, restaurants and other places, dishes, people. A list may suggest one kind so that adding looks up the right source (Open Library for a book, TVmaze for a show, your own places for a restaurant), but it never refuses another kind.
 - **No entry needed:** a movie you have not watched or a restaurant you have not visited becomes a thing the moment it goes on a list. Nothing is logged for it until it happens.
 - **Adding:** from a thing's page, from any search result, from a lookup by title or name, by sharing a link into the app, or by saying so in a quick note or the nightly session ("add Dune to my watch list"), which proposes the item for confirmation like any other record.
+- **Making one by saying so:** "start a list of ramen places to try, with Kasama and Wasabi on it" proposes the whole list, and one yes makes it. Not built yet, see phase 4.
 - **Who suggested it:** an item can name the person who recommended it and carry a note.
 - **Ticking off:** when a confirmed entry matches an item on a ticks-off list (watched the film, read the book, ate at the restaurant), the session offers to tick it, and then asks for a reaction, which can place it on a ranked favorites list. Nothing is ticked silently, and a ticked item keeps its date and a link to the entry.
 - **Searching a list:** type to filter by name, and narrow by kind, medium, tag, creator, year, city or category of place, who suggested it, and done or not done. "Restaurants to try in Chicago" and "comedies on my watch list" are both one filter away.
@@ -605,6 +606,7 @@ Looking titles up, built 2026-12-22. What was settled while building it:
 
 - Generic lists as described in section 6: any kind of thing, ranked or not, ticking off or not, with reordering by hand. Favorites, "To watch", "To read" and "Restaurants to try" are all the same feature.
 - Adding to a list from a thing's page, a search result or a lookup, without needing an entry. Adding by voice or in the nightly session.
+- Making a new list by saying so, with the first things on it. Asked for on 2026-12-22, not built yet.
 - Filtering and searching inside a list, and list items in the main search and in plain-language questions.
 - The tick-off offer when a logged entry matches an item.
 - Reaction and comparison flow that gives an approximate position and refines it later.
@@ -618,6 +620,7 @@ Done when:
 - A film that has never been logged is added to "To watch" from a title lookup, and a restaurant to "Restaurants to try" by name.
 - Searching the film's title from the main search shows it and the list it is on. Inside "Restaurants to try", filtering by a city shows only that city's places.
 - Logging that you watched the film offers to tick it off, and the ticked item links to that entry.
+- "Start a list of ramen places to try, with Kasama and Wasabi on it" makes that list with both on it after one yes, from a quick note and from the Lists page. Saying more about it later adds to the same list.
 
 Lists, built 2026-12-22. What was settled while building it:
 
@@ -664,12 +667,22 @@ Asking about lists, built 2026-12-22. What was settled while building it:
 - A list that does not exist is said not to exist. A word that nothing on the list says, like "vegetarian", is left out, and the answer says that too.
 - The rules were tried on questions they had not been written for, made up by the small model itself: four sets, each scored once before the rules learned from it. 20 of 27 were read right, then 27 of 39, 29 of 33 and 37 of 40.
 
+Making a list by saying so, asked for on 2026-12-22 and **not built yet**:
+
+- Today a new list is made by hand on the Lists page. "Add Dune to my watch list" works for the lists you have, and only the usual ones (to watch, to read, restaurants to try, and favorites of each) are offered along when they are missing. Any other list you name and do not have is asked about.
+- What you say is read as a whole: the name of the list, whether its things get ticked off or have an order, and what goes on it to begin with.
+- It works from a quick note, from what you told about a day, and from a box on the Lists page, which answers right away instead of in the evening.
+- The whole list is shown first and made with one yes. Anything on it can be put right or left out. A name that is in the log already is asked about, as everywhere else.
+- When you have a list by that name, the new things go on it. There is never a second one.
+- Open: a list holds people, places, dishes and works. Whether it should also take plain lines, like things to pack, is for the owner to say.
+
 ### Phase 5: backfill
 
 - General importer with dry run, conflict report and undo.
 - Goodreads importer.
 - Pasted-notes importer with review.
 - Immich history pass.
+- A queue of old photos to write about, group by group. Asked for on 2026-12-22.
 - Google Timeline importer.
 - Export, as a button and as a command.
 
@@ -678,6 +691,7 @@ Done when:
 - Importing the same file twice creates no duplicates.
 - A changed row is reported as a conflict, and undo restores the earlier state without touching unrelated edits.
 - The Goodreads library and the existing favorites lists are in.
+- An album from Immich and a loose group of old photos each become an entry with tags on the day they were taken, from a sentence said about them.
 - A full restore has been tested before any old notes are retired.
 
 Import page and Goodreads, built 2026-12-22. What was settled while building it:
@@ -739,6 +753,17 @@ Export, built 2026-12-22. What was settled while building it:
 - Quick notes are the exception: they are in the file to be read, and are not brought back in. What was made of them is. For everything as it was there is the nightly backup.
 - A day you told about comes back too, unless the log has something for that day already.
 - It is there without a browser as well: `pnpm --filter @clio/server log:export`, and the same inside the container.
+
+A queue of old photos to write about, asked for on 2026-12-22 and **not built yet**. It builds on the Immich history pass, which reads the years of photos and puts who and where in the log:
+
+- Once photos are in, they wait in a queue in groups. An album you made in Immich is a group already. The rest is grouped by when and where it was taken, as on the day page.
+- You see one group at a time, with its date, the place, and who Immich recognizes. You type or say a few words about it.
+- The assistant reads your words the way it reads old notes, and fills in who, where, what and tags. You put that right and save. It becomes an entry on the day the photos were taken, with the photos, and its text is your own words.
+- An album over several days is gone through day by day, and its name is offered as a tag for all of them.
+- When the history pass made an entry of that day and place already, your words go into that one. There is never a second one for the same photos.
+- A group can be skipped for good or left for later. You can stop at any time and go on another day, on the computer or on the phone.
+- Years of photos make thousands of groups, so the ones most likely worth a few words come first: albums, trips, days with people, and many photos at once.
+- Reading albums takes one more permission on the Immich key, `album.read`. Clio takes a key that has it already, checked against Immich 3.4.2, so one made with it now does not have to be made again.
 
 ### Phase 6: sharing
 

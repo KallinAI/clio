@@ -11,7 +11,7 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Progress
 
-Last updated 2026-12-22. Phases 0 to 4 are built and running on the server, and the owner started using it that day. Phase 5 is under way, with 5 of its 7 parts done. Everything so far was tested with made-up records, so the first real days, photos and notes are the next test. The first real import, a Goodreads library, showed that Clio had no way to say "read it, but I don't know when". Now it has one.
+Last updated 2026-12-22. Phases 0 to 4 are built and running on the server, and the owner started using it that day. Phase 5 is under way, with 5 of its 8 parts done. Everything so far was tested with made-up records, so the first real days, photos and notes are the next test. The first real import, a Goodreads library, showed that Clio had no way to say "read it, but I don't know when". Now it has one.
 
 | Phase | Status | Still open |
 |---|---|---|
@@ -19,8 +19,8 @@ Last updated 2026-12-22. Phases 0 to 4 are built and running on the server, and 
 | 1. Quick capture: notes, photos and voice from the phone | Built | Checked on an emulated phone, not yet on a real one |
 | 2. Nightly session: the assistant, photos, calendar | Built | A week of real days. Comparing the local model with cloud ones |
 | 3. Browse and search: pages, questions, covers | Built | Covers for films, which need a catalog |
-| 4. Lists and rankings | Built | Checking the newest screens on a phone |
-| 5. Bringing in old records | **In progress, 5 of 7** | The list below |
+| 4. Lists and rankings | Built | Making a new list by saying so. Checking the newest screens on a phone |
+| 5. Bringing in old records | **In progress, 5 of 8** | The list below |
 | 6. Sharing trips and albums | Not started | |
 | 7. Gifts and occasions | Not started | |
 | 8. Extras: iPhone, Jellyfin, Audiobookshelf and others | Not started | Optional, one at a time |
@@ -33,6 +33,7 @@ Phase 5, part by part:
 - [x] Dated notes, like "5/12/19 dinner with Sam", read by the assistant
 - [x] Export: the whole log as one file, which can be imported again
 - [ ] Years of photos from Immich. **Next**
+- [ ] A queue of old photos to write about: group by group, a few words become an entry on the day they were taken
 - [ ] Google Timeline
 
 Waiting on the owner:
