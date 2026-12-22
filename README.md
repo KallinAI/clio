@@ -19,7 +19,7 @@ Last updated 2026-12-22. Phases 0 to 4 are built and running on the server, and 
 | 1. Quick capture: notes, photos and voice from the phone | Built | Checked on an emulated phone, not yet on a real one |
 | 2. Nightly session: the assistant, photos, calendar | Built | A week of real days. Comparing the local model with cloud ones |
 | 3. Browse and search: pages, questions, covers | Built | Covers for films, which need a catalog |
-| 4. Lists and rankings | Built | Making a new list by saying so. Tags with details, such as who a gift is from and for, and lists that fill themselves from a tag. Checking the newest screens on a phone |
+| 4. Lists and rankings | Built | Making a new list by saying so. Tags worked out from your notes, with details such as who a gift is from and for, and lists that fill themselves from a tag. Checking the newest screens on a phone |
 | 5. Bringing in old records | **In progress, 5 of 8** | The list below |
 | 6. Sharing trips and albums | Not started | |
 | 7. Extras: iPhone, Jellyfin, Audiobookshelf and others | Not started | Optional, one at a time |

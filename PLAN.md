@@ -275,7 +275,7 @@ A tag is a word you put on an entry or a thing. It can also have details, which 
 - **One system for all of them:** nothing in the app is made for gifts, or for any other tag. A new tag with new details needs no change to Clio.
 - **What a detail holds:** someone or something from the log, or plain words. The day and the year come from the entry.
 - **A list that fills itself:** a list can show everything with a tag, with its details beside it. It can be narrowed by each detail and by year: gifts, to Mom, Christmas, 2025. What you log later is on it by itself.
-- **By saying so:** "Gave Mom a wool blanket for Christmas #gift" fills in the details from your words, and you put right what is wrong.
+- **Worked out from your notes:** you write the way you talk, and Clio finds the tags and fills in their details. "Gave Mom a wool blanket for Christmas" is a gift, to Mom, for Christmas. A # is never needed.
 - **What has not happened yet** goes on an ordinary list that ticks off, such as "Gift ideas".
 
 ### Ranking
@@ -516,7 +516,7 @@ The first local model, 2026-12-22. Six small models were tried on seven made-up 
 - Two mistakes were common to small models and are now caught by the app whatever the model: choosing between two people of the same name instead of leaving it to be asked, and naming a person or place that nothing in the day points to.
 - Letting the model think first took three times as long and got no more right.
 - It stopped too soon: with two or three things in a day it often wrote the first entry and forgot the rest (on one day, every other time). It now writes a short outline of the day first. Whatever in the outline or in your own sentences no entry came out of is asked for once more, which takes two or three seconds on those days. The day it cut short most went from 57% to all right in seven runs.
-- Tags: it put "dinner" on every dinner. Only a tag you already use, or a word you wrote with a # in front, is suggested now.
+- Tags: it put "dinner" on every dinner. Only a tag you already use, or a word you wrote with a # in front, is suggested now. The owner wants tags worked out from the notes instead, see phase 4.
 - Two more things are now up to the app and not the model: something saved or turned down is not suggested again, and when you went out to eat without saying where, you are asked.
 - With four more made-up days, three of them with photos, it scored 93% (162 of 174, three runs), 5 s on a usual day.
 - Later that day: more of the small slips are now put right by the app. A place that is only in the title, ramen that was "drunk", how you liked something when you said so right after naming it, filler such as "got home around nine", text that only repeats the title, the same question twice, and answers to pick from with made-up names.
@@ -614,6 +614,7 @@ Looking titles up, built 2026-12-22. What was settled while building it:
 - Generic lists as described in section 6: any kind of thing, ranked or not, ticking off or not, with reordering by hand. Favorites, "To watch", "To read" and "Restaurants to try" are all the same feature.
 - Adding to a list from a thing's page, a search result or a lookup, without needing an entry. Adding by voice or in the nightly session.
 - Making a new list by saying so, with the first things on it. Asked for on 2026-12-22, not built yet.
+- Tags worked out from your notes, with no # needed. Asked for on 2026-12-22, not built yet.
 - Tags with details, and lists that fill themselves from a tag. Asked for on 2026-12-22 in place of a phase for gifts, not built yet.
 - Filtering and searching inside a list, and list items in the main search and in plain-language questions.
 - The tick-off offer when a logged entry matches an item.
@@ -629,6 +630,7 @@ Done when:
 - Searching the film's title from the main search shows it and the list it is on. Inside "Restaurants to try", filtering by a city shows only that city's places.
 - Logging that you watched the film offers to tick it off, and the ticked item links to that entry.
 - "Start a list of ramen places to try, with Kasama and Wasabi on it" makes that list with both on it after one yes, from a quick note and from the Lists page. Saying more about it later adds to the same list.
+- "Got Mom a blanket for Christmas", typed as a quick note with no #, is waiting that evening as an entry tagged as a gift to Mom for Christmas. A plain dinner gets no tag.
 - "What did I give Mom last year?" has an answer, and the list of gifts can be narrowed to Mom, to Christmas and to a year. A second tag, with other details, works the same way with no change to the app.
 
 Lists, built 2026-12-22. What was settled while building it:
@@ -684,6 +686,17 @@ Making a list by saying so, asked for on 2026-12-22 and **not built yet**:
 - The whole list is shown first and made with one yes. Anything on it can be put right or left out. A name that is in the log already is asked about, as everywhere else.
 - When you have a list by that name, the new things go on it. There is never a second one.
 - A list should then also take plain lines, like things to pack or a wool blanket on "Gift ideas". Today it holds only people, places, dishes and works.
+
+Tags worked out from your notes, asked for on 2026-12-22 and **not built yet**. In the owner's words: "I want to just be able to type my notes and have them automatically categorized."
+
+- Tags come from what a note means, not from a word in it. "Got Mom a blanket" is a gift, and "oil change, $60" is about the car.
+- The tags you use already come first. A new one is suggested when none of them fits and it says something the entry does not say by itself. "Dinner" on a dinner is what this must not do again.
+- The tags are on the suggested entry already, with their details, so accepting the entry is the only step. One tap takes a wrong one off, and Clio remembers that.
+- Quick notes are read by themselves as they come in, so the entries are waiting when you open the day. Today you have to press "Suggest entries" first. Nothing joins the log without your yes, as before.
+- It works the same for a told day, old notes and the queue of old photos.
+- When a tag is new, Clio looks for older entries it fits too, and shows them together for one yes.
+- A # still works, for when you want to be sure.
+- Tried the usual way: made-up notes with their right tags written down first, including many that should get none.
 
 Tags with details, and lists that fill themselves, asked for on 2026-12-22 and **not built yet**. Gifts were going to be a phase of their own. The owner wants them to be a tag like any other, on tags and lists that are good enough for it:
 
