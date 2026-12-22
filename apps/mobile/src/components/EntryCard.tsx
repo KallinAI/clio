@@ -6,6 +6,7 @@ import { serverFiles } from "@/lib/noteFiles";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
 import { NoteFiles } from "./NoteFiles";
+import { Photos } from "./Photos";
 import { TextLink } from "./ui";
 
 /**
@@ -69,6 +70,7 @@ export function EntryCard({ entry, onEdit, onDay = false }: { entry: EntryDTO; o
         </View>
       ) : null}
       {media.length > 0 ? <SourceFiles media={media} /> : null}
+      {entry.sources.photos.length > 0 ? <Photos photos={entry.sources.photos} atFirst={onDay ? 8 : 4} /> : null}
     </View>
   );
 }

@@ -37,6 +37,11 @@ const envSchema = z.object({
   /** A sentence in the style the transcript should have. */
   TRANSCRIBE_PROMPT: z.string().default("A voice note for my journal, written with full punctuation and capital letters."),
   /**
+   * Address of an Immich server, for example http://host.docker.internal:2283. With it, people can
+   * connect their own Immich account and see a day's photos next to it. The key is theirs, not a setting.
+   */
+  IMMICH_URL: z.url().optional(),
+  /**
    * Which kind of model service suggests entries from a day's narration: "anthropic" for Claude
    * through Anthropic's own API, "openai" for any service with an OpenAI-style API (a local model
    * server, Groq, OpenRouter). Left out, it follows from which of the settings below are filled in.

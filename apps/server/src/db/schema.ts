@@ -1,10 +1,12 @@
 import {
+  CONNECTORS,
   DATE_PRECISIONS,
   DAY_STATUSES,
   ENTRY_STATUSES,
   LINK_ROLES,
   MEDIA_KINDS,
   NOTE_STATUSES,
+  PHOTO_KINDS,
   PROPOSAL_STATUSES,
   SESSION_STATUSES,
   THING_KINDS,
@@ -397,6 +399,68 @@ export const entrySources = pgTable(
     index("entry_sources_note_idx").on(t.noteId),
     index("entry_sources_media_idx").on(t.mediaId),
     check("entry_sources_one_source", sql`num_nonnulls(${t.noteId}, ${t.mediaId}) = 1`),
+  ],
+);
+
+/**
+ * Photos in Immich an entry was built from. They are pointed at, never copied:
+ * the picture itself is fetched from Immich when it is shown. When and where it
+ * was taken are kept here, so the entry knows them whatever becomes of Immich.
+ */
+export const entryPhotos = pgTable(
+  "entry_photos",
+  {
+    entryId: uuid("entry_id")
+      .notNull()
+      .references(() => entries.id, { onDelete: "cascade" }),
+    /** The photo's id in Immich. */
+    immichId: uuid("immich_id").notNull(),
+    kind: text("kind", { enum: PHOTO_KINDS }).notNull(),
+    takenAt: timestamp("taken_at", { withTimezone: true }).notNull(),
+    lat: doublePrecision("lat"),
+    lng: doublePrecision("lng"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.entryId, t.immichId] }),
+    index("entry_photos_photo_idx").on(t.immichId),
+    check("entry_photos_kind_check", sql`${t.kind} in (${inList(PHOTO_KINDS)})`),
+    check("entry_photos_location_check", sql`(${t.lat} is null) = (${t.lng} is null)`),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Connections to outside services, each made by its owner and optional.
+// ---------------------------------------------------------------------------
+
+/** What Clio remembers about a connection besides its secret. */
+export interface ConnectionData {
+  /** Immich: your own user id there, to tell your photos from ones a partner shares with you. */
+  userId?: string;
+  /** Immich: recognized people never to suggest, such as yourself. */
+  leaveOut?: string[];
+}
+
+export const connectorAccounts = pgTable(
+  "connector_accounts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    connector: text("connector", { enum: CONNECTORS }).notNull(),
+    /** The key or secret address, encrypted (secrets.ts). It never goes to the app or into a log. */
+    secret: text("secret").notNull(),
+    /** Whose account it is, as the service calls them. */
+    name: text("name"),
+    data: jsonb("data").$type<ConnectionData>().notNull().default({}),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("connector_accounts_one_immich_idx")
+      .on(t.ownerId)
+      .where(sql`${t.connector} = 'immich'`),
+    check("connector_accounts_connector_check", sql`${t.connector} in (${inList(CONNECTORS)})`),
   ],
 );
 

@@ -1,3 +1,4 @@
+import type { PhotoRef } from "./connections.ts";
 import type { DatePrecision } from "./dates.ts";
 import type { LinkDetail, LinkRole } from "./links.ts";
 import type { MediaDTO, NoteDTO } from "./notes.ts";
@@ -37,8 +38,8 @@ export interface EntryDTO {
   status: EntryStatus;
   links: EntryLinkDTO[];
   tags: string[];
-  /** The quick notes and files this entry was built from. */
-  sources: { notes: NoteDTO[]; media: MediaDTO[] };
+  /** The quick notes, files and Immich photos this entry was built from. */
+  sources: { notes: NoteDTO[]; media: MediaDTO[]; photos: PhotoRef[] };
 }
 
 export interface MeDTO {

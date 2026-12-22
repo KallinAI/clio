@@ -5,9 +5,11 @@ import {
   type LinkDetail,
   type LinkRole,
   type NoteDTO,
+  type PhotoRef,
   type ProposalDTO,
   ROLE_TARGET_KINDS,
   type SameNameProblem,
+  type StopDTO,
   type ThingDTO,
   type ThingKind,
   WORK_MEDIA,
@@ -23,12 +25,15 @@ import {
   describeLink,
   formatTime,
   KIND_WORDS,
+  listed,
   MEDIUM_CHOICES,
   PROGRESS_CHOICES,
   REACTION_CHOICES,
   WORK_MEDIUM_WORDS,
 } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
+import { Photos } from "./Photos";
+import type { StopAnswers } from "./StopCard";
 import { Chip, Field, TextLink } from "./ui";
 
 /** A person, place, dish or work on a link. `fresh` marks one that does not exist yet. */
@@ -45,6 +50,8 @@ export interface DraftLink {
   role: LinkRole;
   detail: LinkDetail;
   thing: DraftThing;
+  /** Set for someone new whom Immich recognized. Saving the entry teaches Clio who that face is. */
+  immichId?: string;
 }
 
 /** An entry while it is being written. Nothing here is saved until Save. */
@@ -60,6 +67,8 @@ export interface Draft {
   /** The quick notes it is built from. */
   notes: NoteDTO[];
   mediaIds: string[];
+  /** The photos in Immich it is built from. */
+  photos: PhotoRef[];
 }
 
 /** A blank entry for a day, optionally started from a quick note. */
@@ -77,6 +86,32 @@ export function newDraft(date: string, from?: NoteDTO): Draft {
     links: [],
     notes: from ? [from] : [],
     mediaIds: [],
+    photos: [],
+  };
+}
+
+/** An entry started from a stop: its photos, the place if it is known, and everyone who is. */
+export function draftOfStop(date: string, stop: StopDTO, { place, newPeople }: StopAnswers): Draft {
+  // Someone in a photo you took was there with you. Changeable on the card, like everything else.
+  const beside = (thing: DraftThing, immichId?: string): DraftLink => ({
+    key: Crypto.randomUUID(),
+    role: "with",
+    detail: { medium: "in_person" },
+    thing,
+    ...(immichId ? { immichId } : {}),
+  });
+  const people = [
+    ...stop.people.flatMap((face) => (face.person ? [beside(face.person)] : [])),
+    ...newPeople.map((face) =>
+      beside({ id: Crypto.randomUUID(), kind: "person", name: face.name, fresh: { data: {}, allowSameName: false } }, face.immichId),
+    ),
+  ];
+  const names = people.map((link) => link.thing.name);
+  return {
+    ...newDraft(date),
+    title: place ? [place.name, ...(names.length > 0 ? [`with ${listed(names)}`] : [])].join(" ") : "",
+    links: [...(place ? [{ key: Crypto.randomUUID(), role: "at" as const, detail: {}, thing: place }] : []), ...people],
+    photos: stop.photos,
   };
 }
 
@@ -91,6 +126,7 @@ export function draftOf(entry: EntryDTO): Draft {
     links: entry.links.map((link) => ({ key: Crypto.randomUUID(), role: link.role, detail: link.detail, thing: link.thing })),
     notes: entry.sources.notes,
     mediaIds: entry.sources.media.map((file) => file.id),
+    photos: entry.sources.photos,
   };
 }
 
@@ -109,6 +145,7 @@ export function draftOfProposal(date: string, proposal: ProposalDTO, dayNotes: N
     links: proposal.links.map((link) => ({ key: Crypto.randomUUID(), role: link.role, detail: link.detail, thing: link.thing })),
     notes: dayNotes.filter((note) => proposal.noteIds.includes(note.id)),
     mediaIds: [],
+    photos: [],
   };
 }
 
@@ -138,6 +175,10 @@ export function toSave(draft: Draft): EntrySave {
     })),
     noteIds: draft.notes.map((note) => note.id),
     mediaIds: draft.mediaIds,
+    photos: draft.photos,
+    photoPeople: draft.links.flatMap((link) =>
+      link.immichId && link.role === "with" ? [{ immichId: link.immichId, personId: link.thing.id }] : [],
+    ),
   };
 }
 
@@ -211,7 +252,7 @@ export function EntryEditor(props: {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   function refreshLists() {
-    for (const key of ["day", "days", "inbox", "entries", "things", "thing"]) {
+    for (const key of ["day", "days", "inbox", "entries", "things", "thing", "photos", "connections"]) {
       void client.invalidateQueries({ queryKey: [key] });
     }
   }
@@ -331,6 +372,13 @@ export function EntryEditor(props: {
               />
             </View>
           ))}
+        </View>
+      ) : null}
+
+      {draft.photos.length > 0 ? (
+        <View style={styles.sources}>
+          <Text style={styles.label}>Photos</Text>
+          <Photos photos={draft.photos} onRemove={(id) => change({ photos: draft.photos.filter((photo) => photo.id !== id) })} />
         </View>
       ) : null}
 

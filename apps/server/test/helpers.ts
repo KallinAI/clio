@@ -7,6 +7,7 @@ import { createApp } from "../src/app.ts";
 import type { Assistant } from "../src/assist/provider.ts";
 import { createSessionRunner } from "../src/assist/sessions.ts";
 import { createAuth } from "../src/auth.ts";
+import { createConnect } from "../src/connect/connections.ts";
 import { createDb, runMigrations } from "../src/db/client.ts";
 import { loadEnv } from "../src/env.ts";
 import { MemoryMailer } from "../src/mail.ts";
@@ -41,7 +42,7 @@ export async function createTestContext(settings: Record<string, string> = {}, o
   const mailer = new MemoryMailer();
   const auth = createAuth({ db, env, mailer });
   const sessions = createSessionRunner({ db, assistant: options.assistant ?? null });
-  const app = createApp({ db, auth, env, sessions });
+  const app = createApp({ db, auth, env, connect: createConnect(env), sessions });
 
   const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
     app.request(path, {

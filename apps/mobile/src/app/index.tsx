@@ -130,9 +130,29 @@ export default function HomeScreen() {
           })
         : null}
 
+      <Connections theme={theme} />
       {eveningAvailable ? <EveningSetting theme={theme} /> : null}
       {quickAddAvailable ? <QuickAddSetting theme={theme} /> : null}
     </ScrollView>
+  );
+}
+
+/** The way to the page where outside services are connected, saying what is connected already. */
+function Connections({ theme }: { theme: Theme }) {
+  const styles = makeStyles(theme);
+  const connections = useQuery({ queryKey: ["connections"], queryFn: api.connections });
+  const on = connections.data?.immich.connected ?? false;
+  return (
+    <Section title="Connections" theme={theme}>
+      <Link href="/connections" asChild>
+        <Pressable style={styles.card} accessibilityRole="link" accessibilityLabel="Open connections">
+          <Text style={styles.body}>
+            {on ? "Your photos from Immich show up next to each day." : "See your photos from Immich next to each day."}
+          </Text>
+          <Text style={styles.link}>{on ? "Change ›" : "Set up ›"}</Text>
+        </Pressable>
+      </Link>
+    </Section>
   );
 }
 

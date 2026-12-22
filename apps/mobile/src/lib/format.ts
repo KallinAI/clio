@@ -58,6 +58,16 @@ export function formatTime(iso: string, timezone?: string): string {
   return moment.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
+/** The time on the clock where something happened: "2026-12-21T18:04:11" becomes "6:04 PM", wherever this device is. */
+export function formatClock(local: string): string {
+  return formatTime(`${local}Z`, "UTC");
+}
+
+/** "A", "A and B", "A, B and C". */
+export function listed(names: readonly string[]): string {
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
 /** "MM-DD" becomes "Mar 14"; "YYYY-MM-DD" becomes "Mar 14, 1950". */
 export function formatBirthday(birthday: string): string {
   const parts = birthday.split("-");

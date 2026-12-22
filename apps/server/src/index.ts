@@ -3,6 +3,7 @@ import { createApp } from "./app.ts";
 import { createAssistant } from "./assist/provider.ts";
 import { createSessionRunner } from "./assist/sessions.ts";
 import { createAuth } from "./auth.ts";
+import { createConnect } from "./connect/connections.ts";
 import { createDb, runMigrations } from "./db/client.ts";
 import { loadEnv } from "./env.ts";
 import { createMailer } from "./mail.ts";
@@ -19,12 +20,14 @@ const transcriber = createTranscriber(env);
 const transcription = transcriber ? startTranscriptionWorker({ db, uploadsDir: env.UPLOADS_DIR, transcriber }) : null;
 const assistant = createAssistant(env);
 const sessions = createSessionRunner({ db, assistant });
-const app = createApp({ db, auth, env, onRecordingStored: transcription?.nudge, sessions });
+const connect = createConnect(env);
+const app = createApp({ db, auth, env, connect, onRecordingStored: transcription?.nudge, sessions });
 
 const server = serve({ fetch: app.fetch, hostname: env.HOST, port: env.PORT }, (info) => {
   console.log(`Clio server listening on http://${info.address}:${info.port} (public address ${env.BASE_URL})`);
   if (!env.SMTP_URL) console.log("No SMTP_URL set: login codes are printed to this log instead of emailed.");
   if (!transcriber) console.log("No TRANSCRIBE_URL set: voice notes are kept and wait to be transcribed.");
+  console.log(connect.immich ? "Photos: people can connect their Immich account." : "No IMMICH_URL set: days are shown without photos from Immich.");
   console.log(
     assistant
       ? `Suggestions come from ${assistant.model} (${assistant.provider}).`

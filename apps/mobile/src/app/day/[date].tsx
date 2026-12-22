@@ -1,4 +1,4 @@
-import { addDays, type DayDTO, type DayNoteDTO, isDay, type ProposalDTO } from "@clio/schema";
+import { addDays, type DayDTO, type DayNoteDTO, isDay, type ProposalDTO, type StopDTO } from "@clio/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -17,8 +17,9 @@ import {
 import { BigButton } from "@/capture/ui";
 import { Narration, ProposalCard, Questions } from "@/components/Assisted";
 import { EntryCard } from "@/components/EntryCard";
-import { type Draft, draftOf, draftOfProposal, EntryEditor, newDraft, toSave, whatIsMissing } from "@/components/EntryEditor";
+import { type Draft, draftOf, draftOfProposal, draftOfStop, EntryEditor, newDraft, toSave, whatIsMissing } from "@/components/EntryEditor";
 import { NoteFiles } from "@/components/NoteFiles";
+import { StopCard } from "@/components/StopCard";
 import { TextLink } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
@@ -103,6 +104,8 @@ function Day({ date, userId }: { date: string; userId: string }) {
     refetchInterval: (query) =>
       !showing ? false : query.state.data?.session?.status === "running" ? 2000 : stillArriving(query.state.data) ? 6000 : 30_000,
   });
+  // Read from Immich each time the day is opened, so what was still on its way there earlier shows up too.
+  const photos = useQuery({ queryKey: ["photos", date], queryFn: () => api.dayPhotos(date) });
   const things = useQuery({ queryKey: ["things"], queryFn: api.things });
   // The days still waiting, to offer the next one once this one is done.
   const waitingDays = useQuery({ queryKey: ["days", "open", today()], queryFn: () => api.openDays(today()) });
@@ -118,7 +121,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
     mutationFn: (item: Draft) => api.saveEntry(item.id, toSave(item)),
     onMutate: () => setNotAccepted(null),
     onSuccess: () => {
-      for (const key of ["day", "days", "inbox", "entries", "things", "thing"]) void client.invalidateQueries({ queryKey: [key] });
+      for (const key of ["day", "days", "inbox", "entries", "things", "thing", "photos"]) void client.invalidateQueries({ queryKey: [key] });
     },
     onError: (error, item) => {
       if (error instanceof ApiError && (error.status === 400 || error.status === 409)) {
@@ -180,6 +183,14 @@ function Day({ date, userId }: { date: string; userId: string }) {
     setDraft({ ...draft, notes: inside ? draft.notes.filter((other) => other.id !== note.id) : [...draft.notes, note] });
   }
 
+  const allIn = (stop: StopDTO) => draft !== null && stop.photos.every((photo) => draft.photos.some((other) => other.id === photo.id));
+
+  function toggleStop(stop: StopDTO) {
+    if (!draft) return;
+    const others = draft.photos.filter((photo) => !stop.photos.some((other) => other.id === photo.id));
+    setDraft({ ...draft, photos: allIn(stop) ? others : [...others, ...stop.photos] });
+  }
+
   const data = day.data;
   // Normally the entry being edited is in the list and the card opens in its place. A new one, or one
   // that has since been deleted somewhere else, has no place there, so its card goes at the end.
@@ -200,11 +211,13 @@ function Day({ date, userId }: { date: string; userId: string }) {
   // The newest open day before this one, so a catch-up walks back in time; failing that, any other.
   const next = nextOpen.find((other) => other < date) ?? nextOpen[0] ?? null;
 
-  const notes = (
-    <View style={styles.column}>
-      <Text style={styles.heading}>Notes from this day</Text>
-      {data && data.notes.length === 0 ? <Text style={styles.muted}>No quick notes from this day.</Text> : null}
-      {data?.notes.map((note) => (
+  const withPhotos = photos.data !== undefined && photos.data.state !== "off";
+  const stops = photos.data?.stops ?? [];
+  // The day in the order it went: what you jotted down, between the photos you took.
+  const timeline = [
+    ...(data?.notes ?? []).map((note) => ({
+      at: Date.parse(note.capturedAt),
+      card: (
         <NoteCard
           key={note.id}
           note={note}
@@ -217,7 +230,36 @@ function Day({ date, userId }: { date: string; userId: string }) {
           onRetry={(mediaIds) => retryWords.mutate(mediaIds)}
           theme={theme}
         />
-      ))}
+      ),
+    })),
+    ...stops.map((stop) => ({
+      at: Date.parse(stop.photos[0]?.takenAt ?? ""),
+      card: (
+        <StopCard
+          key={stop.id}
+          stop={stop}
+          inDraft={draft ? allIn(stop) : null}
+          onMake={(answers) => startDraft(draftOfStop(date, stop, answers))}
+          onToggle={() => toggleStop(stop)}
+        />
+      ),
+    })),
+  ].sort((a, b) => a.at - b.at);
+  const photoProblem = photos.data?.problem ?? null;
+
+  const notes = (
+    <View style={styles.column}>
+      <Text style={styles.heading}>{withPhotos ? "From this day" : "Notes from this day"}</Text>
+      {data && data.notes.length === 0 && stops.length === 0 && !photos.isPending ? (
+        <Text style={styles.muted}>{withPhotos && !photoProblem ? "No quick notes or photos from this day." : "No quick notes from this day."}</Text>
+      ) : null}
+      {timeline.map((item) => item.card)}
+      {photoProblem ? (
+        <View style={styles.finishedRow}>
+          <Text style={styles.smallMuted}>{photoProblem}</Text>
+          <TextLink label="Try again" onPress={() => void photos.refetch()} disabled={photos.isFetching} accessibilityLabel="Look for photos again" />
+        </View>
+      ) : null}
     </View>
   );
 
@@ -355,7 +397,14 @@ function Day({ date, userId }: { date: string; userId: string }) {
           scroller.current?.scrollToEnd({ animated: true });
         }}
         refreshControl={
-          <RefreshControl refreshing={day.isRefetching && !day.isPending} onRefresh={() => void day.refetch()} tintColor={theme.muted} />
+          <RefreshControl
+            refreshing={day.isRefetching && !day.isPending}
+            onRefresh={() => {
+              void day.refetch();
+              void photos.refetch();
+            }}
+            tintColor={theme.muted}
+          />
         }
       >
         <Stack.Screen options={{ title: isToday ? "Today" : formatDay(date, "short") }} />

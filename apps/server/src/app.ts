@@ -4,6 +4,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import {
   dayChange,
   entrySave,
+  immichConnect,
   isDay,
   journalSave,
   MAX_UPLOAD_BYTES,
@@ -11,6 +12,7 @@ import {
   noteChange,
   noteStatus,
   noteUpload,
+  photoPersonChange,
   proposalChange,
   questionAnswer,
   suggestStart,
@@ -23,6 +25,16 @@ import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import { answerQuestion, changeProposal, saveJournal, SessionProblem, type SessionRunner } from "./assist/sessions.ts";
 import type { Auth } from "./auth.ts";
+import {
+  answerFace,
+  type Connect,
+  ConnectionProblem,
+  connectImmich,
+  disconnectImmich,
+  readConnections,
+} from "./connect/connections.ts";
+import { ImmichProblem } from "./connect/immich.ts";
+import { dayPhotos, photoImage } from "./connect/photos.ts";
 import { getDay, listDays, openDays, setDayStatus } from "./days.ts";
 import type { Db } from "./db/client.ts";
 import { deleteEntry, EntryProblem, saveEntry } from "./entries.ts";
@@ -35,6 +47,8 @@ interface AppDeps {
   db: Db;
   auth: Auth;
   env: Env;
+  /** Where photos come from, and the lock on the keys. */
+  connect: Connect;
   /** Called when a voice note has just been stored, so transcription can start straight away. */
   onRecordingStored?: () => void;
   /** Runs the assistant on a day. Without one the day is written by hand. */
@@ -43,7 +57,7 @@ interface AppDeps {
 
 type Vars = { Variables: { user: MeDTO } };
 
-export function createApp({ db, auth, env, onRecordingStored, sessions }: AppDeps) {
+export function createApp({ db, auth, env, connect, onRecordingStored, sessions }: AppDeps) {
   const app = new Hono();
   const assisted = sessions?.ready ?? false;
 
@@ -154,6 +168,13 @@ export function createApp({ db, auth, env, onRecordingStored, sessions }: AppDep
       if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
       await setDayStatus(db, c.get("user").id, date, body.data);
       return c.json(await getDay(db, c.get("user").id, date, assisted));
+    })
+    // The day's photos, read from Immich when asked for. Its own request, so a slow or absent Immich
+    // never holds up the day itself.
+    .get("/days/:date/photos", async (c) => {
+      const date = c.req.param("date");
+      if (!isDay(date)) return c.json({ error: "Expected a date like 2026-12-21" }, 400);
+      return c.json(await dayPhotos(db, connect, c.get("user").id, date));
     })
     // What you wrote or said about the day. Kept as it is, whether or not a model ever reads it.
     .put("/days/:date/journal", async (c) => {
@@ -274,6 +295,58 @@ export function createApp({ db, auth, env, onRecordingStored, sessions }: AppDep
           "cache-control": "private, max-age=31536000, immutable",
         },
       });
+    })
+    // A photo in Immich, fetched with your key. What is not yours to see there is not found here.
+    .get("/photos/:id/image", async (c) => {
+      const id = z.uuid().toLowerCase().safeParse(c.req.param("id"));
+      if (!id.success) return c.json({ error: "Bad photo id" }, 400);
+      try {
+        const image = await photoImage(db, connect, c.get("user").id, id.data, c.req.query("size") === "large" ? "large" : "small");
+        if (!image) return c.json({ error: "No such photo" }, 404);
+        return new Response(image.body, {
+          headers: {
+            "content-type": image.mimeType,
+            "content-security-policy": "default-src 'none'; sandbox",
+            "x-content-type-options": "nosniff",
+            "cache-control": "private, max-age=604800",
+          },
+        });
+      } catch (error) {
+        if (error instanceof ImmichProblem) return c.json({ error: error.message }, 502);
+        throw error;
+      }
+    })
+    // Connections to outside services. A key goes in and never comes back out.
+    .get("/connections", async (c) => c.json(await readConnections(db, connect, c.get("user").id)))
+    .put("/connections/immich", async (c) => {
+      const body = immichConnect.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: "Paste the key you made in Immich." }, 400);
+      try {
+        await connectImmich(db, connect, c.get("user").id, body.data.key);
+      } catch (error) {
+        if (error instanceof ImmichProblem) return c.json({ error: error.message }, error.reason === "away" ? 502 : 400);
+        if (error instanceof ConnectionProblem) return c.json({ error: error.message }, error.status);
+        throw error;
+      }
+      return c.json(await readConnections(db, connect, c.get("user").id));
+    })
+    .delete("/connections/immich", async (c) => {
+      await disconnectImmich(db, c.get("user").id);
+      return c.json(await readConnections(db, connect, c.get("user").id));
+    })
+    // Who someone Immich recognizes is. Asked once, and changed here when it was wrong.
+    .on(["PUT", "DELETE"], "/photo-people/:id", async (c) => {
+      const id = z.uuid().toLowerCase().safeParse(c.req.param("id"));
+      if (!id.success) return c.json({ error: "Bad id" }, 400);
+      const body = c.req.method === "DELETE" ? { success: true as const, data: null } : photoPersonChange.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: "Pick someone from your log, or leave them out." }, 400);
+      try {
+        await answerFace(db, c.get("user").id, id.data, body.data);
+      } catch (error) {
+        if (error instanceof ConnectionProblem) return c.json({ error: error.message }, error.status);
+        throw error;
+      }
+      return c.json(await readConnections(db, connect, c.get("user").id));
     })
     .post("/media/:id/transcript/retry", async (c) => {
       const id = z.uuid().safeParse(c.req.param("id"));

@@ -143,6 +143,7 @@ A place's name and coordinates come from you: the name from your words, the coor
 | `entries` | Things that happened | `day`, `date_precision`, start and end time, timezone, title, body, `status` (proposed or confirmed) |
 | `entry_links` | Entry to thing | `role`, `detail` |
 | `entry_sources` | Which notes, media and signals an entry was built from | entry, source record |
+| `entry_photos` | Which photos in Immich an entry was built from | entry, the photo's id in Immich, when and where it was taken |
 | `days` | One row per date | `status` (open, reviewed, skipped, reopened), raw journal text, one-line summary |
 | `day_sessions` | Each time the assistant read a day: what it was given, its reply, the questions and your answers | day, `status` (running, done, failed), model used, what you told, reply, questions, exchange with the model |
 | `proposals` | The entries a run suggested | run, position in the reply, `status` (open, accepted, rejected). What a suggestion says is worked out from the run's reply each time it is shown |
@@ -195,7 +196,7 @@ Dates carry their own precision: `2014`, `2014-06` and `2014-06-21` are all vali
 | Table | Holds |
 |---|---|
 | `users` | Email, name, home timezone, settings |
-| `connector_accounts` | Per-connector address, credentials (encrypted), sync position |
+| `connector_accounts` | One row per connection someone made: its key or secret address (encrypted), whose account it is, what to leave out |
 | `import_batches` | One row per import, so an import can be undone |
 | `embeddings` | Vectors for semantic search |
 
@@ -498,6 +499,20 @@ The first local model, 2026-12-22. Six small models were tried on seven made-up 
 **Step 3: connectors, one at a time.**
 
 - Immich, then the calendar feed.
+
+Immich, built 2026-12-22 and checked against a throwaway Immich of the same version with made-up photos. What was settled while building it:
+
+- The server is told where Immich is (`IMMICH_URL`). Each person connects their own account on the Connections page with a key made in Immich that has four permissions and no more: `asset.read`, `asset.view`, `person.read`, `user.read`. A key that could change anything is turned away. It is stored encrypted and never shown again.
+- A day's photos are read from Immich each time the day is opened, and nothing is copied or kept. So there is no `signals` table yet: a face named later or a photo that was still on its way is simply there the next time. A day looks and works as before when Immich is away.
+- A stop is photos within 250 metres of each other with no gap over three hours. A photo without a location joins the ones taken within 45 minutes of it.
+- Left out: what is not on your Immich timeline (archived, hidden, trashed), screenshots, and photos a partner shares with you, which say nothing about where you were.
+- The day a photo belongs to is the date on the clock where it was taken.
+- A place learns where it is from the photos of the first entry at it that has any. After that, a stop within 150 metres suggests it. Several places that close make a question. Notes teach a place nothing: they are often written later, somewhere else.
+- Who Immich's people are is asked once each, on the day they turn up: someone in the log, someone new, or leave them out. Someone new joins the log with the entry that names them. You yourself are not asked about when the name matches the Immich account's. Answers can be taken back on the Connections page.
+- An entry keeps which photos it was built from, with when and where they were taken, and shows the pictures from Immich.
+- A photo that reaches Immich after a day was reviewed does not open the day again. Phones back up at odd hours, and every evening's last photos would reopen a day that was just finished. This departs from the rule in section 5 for photos only.
+- Not built: finding the same photo in Immich when it was also taken inside Clio, so it can show up twice on a day.
+
 - The same days run through local, free cloud and paid models to pick a default.
 
 Done when: a full week is logged, including one catch-up of two or more missed days, and you know how long a normal nightly review takes.

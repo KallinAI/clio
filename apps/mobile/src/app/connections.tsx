@@ -1,0 +1,186 @@
+import { type ConnectionsDTO, IMMICH_PERMISSIONS } from "@clio/schema";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Stack } from "expo-router";
+import { useState } from "react";
+import { ActivityIndicator, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from "react-native";
+import { BigButton } from "@/capture/ui";
+import { Field, TextLink } from "@/components/ui";
+import { api } from "@/lib/api";
+import { listed } from "@/lib/format";
+import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+
+/** Outside services that can add to a day. Each one is optional and can be taken away again. */
+export default function ConnectionsScreen() {
+  const theme = useTheme();
+  const styles = makeStyles(theme);
+  const connections = useQuery({ queryKey: ["connections"], queryFn: api.connections });
+
+  return (
+    <KeyboardAvoidingView style={styles.screen} behavior="padding">
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Stack.Screen options={{ title: "Connections" }} />
+        <Text style={styles.muted}>
+          Services Clio can look at to help you remember a day. They only make suggestions: nothing goes into your log until you save it.
+        </Text>
+        {connections.isPending ? <ActivityIndicator color={theme.muted} /> : null}
+        {connections.error ? (
+          <View style={styles.card}>
+            <Text style={styles.problem}>{connections.error.message}</Text>
+            <TextLink label="Try again" onPress={() => void connections.refetch()} />
+          </View>
+        ) : null}
+        {connections.data ? <Immich immich={connections.data.immich} theme={theme} /> : null}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+function Immich({ immich, theme }: { immich: ConnectionsDTO["immich"]; theme: Theme }) {
+  const styles = makeStyles(theme);
+  const client = useQueryClient();
+  const [key, setKey] = useState("");
+  const [replacing, setReplacing] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+
+  function took(data: ConnectionsDTO) {
+    client.setQueryData(["connections"], data);
+    void client.invalidateQueries({ queryKey: ["photos"] });
+  }
+  const connect = useMutation({
+    mutationFn: () => api.connectImmich(key.trim()),
+    onSuccess: (data) => {
+      took(data);
+      setKey("");
+      setReplacing(false);
+    },
+  });
+  const disconnect = useMutation({
+    mutationFn: api.disconnectImmich,
+    onSuccess: (data) => {
+      took(data);
+      setLeaving(false);
+    },
+  });
+  const forget = useMutation({ mutationFn: api.forgetPhotoPerson, onSuccess: took });
+  const known = immich.people.flatMap((face) => (face.person ? [{ ...face, person: face.person }] : []));
+  const leftOut = immich.people.filter((face) => !face.person);
+
+  if (!immich.available) {
+    return (
+      <View style={styles.card}>
+        <Text style={styles.heading}>Photos from Immich</Text>
+        <Text style={styles.muted}>This server has not been told where your Immich is. Set IMMICH_URL in its settings to turn this on.</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.card}>
+      <Text style={styles.heading}>Photos from Immich</Text>
+      <Text style={styles.text}>
+        Shows a day's photos next to your notes, grouped by where and when you took them. The photos stay in Immich.
+      </Text>
+
+      {immich.connected ? (
+        <>
+          <Text style={styles.on}>Connected{immich.name ? ` to ${immich.name}'s photos` : ""}.</Text>
+          {leaving ? (
+            <View style={styles.question}>
+              <Text style={styles.text}>Disconnect Immich? Entries keep pointing at their photos, but the pictures stop showing until you connect again.</Text>
+              <View style={styles.actions}>
+                <TextLink label="Yes, disconnect" danger onPress={() => disconnect.mutate()} disabled={disconnect.isPending} />
+                <TextLink label="Keep it" onPress={() => setLeaving(false)} disabled={disconnect.isPending} />
+              </View>
+            </View>
+          ) : replacing ? null : (
+            <View style={styles.actions}>
+              <TextLink label="Use another key" onPress={() => setReplacing(true)} />
+              <TextLink label="Disconnect" danger onPress={() => setLeaving(true)} />
+            </View>
+          )}
+          {disconnect.error ? <Text style={styles.problem}>{disconnect.error.message}</Text> : null}
+        </>
+      ) : null}
+
+      {!immich.connected || replacing ? (
+        <View style={styles.steps}>
+          <Text style={styles.text}>1. In Immich, open Account Settings, then API Keys, and make a new key.</Text>
+          <Text style={styles.text}>2. Give it only these permissions: {listed(IMMICH_PERMISSIONS)}. They let Clio look and nothing else.</Text>
+          <Text style={styles.text}>3. Immich shows the key once. Copy it and paste it here.</Text>
+          <Field
+            label="Immich key"
+            value={key}
+            onChangeText={setKey}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="off"
+            onSubmitEditing={() => key.trim() && !connect.isPending && connect.mutate()}
+          />
+          {connect.error ? <Text style={styles.problem}>{connect.error.message}</Text> : null}
+          <BigButton label="Connect" onPress={() => connect.mutate()} busy={connect.isPending} disabled={!key.trim()} />
+          {replacing ? <TextLink label="Keep the key I have" onPress={() => setReplacing(false)} disabled={connect.isPending} /> : null}
+          <Text style={styles.small}>The key is stored encrypted on your Clio server and is never shown again.</Text>
+        </View>
+      ) : null}
+
+      {known.length > 0 || leftOut.length > 0 ? (
+        <View style={styles.steps}>
+          <Text style={styles.label}>People recognized in your photos</Text>
+          {known.map((face) => (
+            <View key={face.immichId} style={styles.row}>
+              <Text style={[styles.text, styles.grow]}>{face.person.name}</Text>
+              <TextLink
+                label="Ask me again"
+                onPress={() => forget.mutate(face.immichId)}
+                disabled={forget.isPending}
+                accessibilityLabel={`Ask me again who ${face.person.name} is`}
+              />
+            </View>
+          ))}
+          {leftOut.length > 0 ? (
+            <View style={styles.row}>
+              <Text style={[styles.muted, styles.grow]}>
+                {leftOut.length === 1 ? "One face is" : `${leftOut.length} faces are`} left out.
+              </Text>
+              <TextLink
+                label="Ask me again"
+                onPress={() => leftOut.forEach((face) => forget.mutate(face.immichId))}
+                disabled={forget.isPending}
+                accessibilityLabel="Ask me again about the faces that are left out"
+              />
+            </View>
+          ) : null}
+          {forget.error ? <Text style={styles.problem}>{forget.error.message}</Text> : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function makeStyles(theme: Theme) {
+  return StyleSheet.create({
+    screen: { flex: 1, backgroundColor: theme.background },
+    content: { width: "100%", maxWidth: MAX_WIDTH, alignSelf: "center", padding: space.lg, gap: space.lg },
+    card: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+      borderWidth: 1,
+      borderRadius: 16,
+      padding: space.lg,
+      gap: space.md,
+    },
+    heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
+    text: { color: theme.text, fontSize: 15, lineHeight: 22 },
+    on: { color: theme.accent, fontSize: 15, fontWeight: "600" },
+    muted: { color: theme.muted, fontSize: 15, lineHeight: 21 },
+    small: { color: theme.muted, fontSize: 13, lineHeight: 18 },
+    label: { color: theme.muted, fontSize: 13, fontWeight: "600" },
+    problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
+    steps: { gap: space.sm },
+    question: { backgroundColor: theme.background, borderRadius: 12, padding: space.md, gap: space.sm },
+    row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md },
+    actions: { flexDirection: "row", gap: space.xl, flexWrap: "wrap" },
+    grow: { flex: 1 },
+  });
+}

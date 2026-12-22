@@ -39,6 +39,10 @@ services:
       UPLOADS_DIR: /data/uploads
       TRANSCRIBE_URL: http://whisper:8000/v1
       TRANSCRIBE_MODEL: ${TRANSCRIBE_MODEL:-Systran/faster-whisper-large-v3}
+      # Where Immich is, for people who want a day's photos next to their notes. Each connects their
+      # own account in the app with a key that can only look. An Immich on this same machine is
+      # http://host.docker.internal:2283
+      IMMICH_URL: ${IMMICH_URL:-}
       # The assistant that suggests entries from what you tell about a day. Claude needs only
       # ANTHROPIC_API_KEY; a service with an OpenAI-style API needs MODEL_URL and MODEL_NAME.
       # With none of these set the assistant is off and days are written by hand.
@@ -52,6 +56,9 @@ services:
       - ${DATA_DIR}/uploads:/data/uploads
     ports:
       - "127.0.0.1:${APP_PORT:-8790}:8787"
+    extra_hosts:
+      # This machine itself, as seen from inside the container.
+      - "host.docker.internal:host-gateway"
 
   # Turns voice notes into words on the graphics card. Reachable only by the app, inside this stack.
   # The model is loaded when a recording arrives and let go after five idle minutes, because

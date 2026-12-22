@@ -117,7 +117,8 @@ describe("voice note transcription", () => {
   it("tells the app a recording arrived, so work starts without waiting for the next check", async () => {
     let told = 0;
     const { createApp } = await import("../src/app.ts");
-    const app = createApp({ db: ctx.db, auth: ctx.auth, env: ctx.env, onRecordingStored: () => told++ });
+    const { createConnect } = await import("../src/connect/connections.ts");
+    const app = createApp({ db: ctx.db, auth: ctx.auth, env: ctx.env, connect: createConnect(ctx.env), onRecordingStored: () => told++ });
     const send = async (kind: "audio" | "photo") => {
       const bytes = randomBytes(64);
       const clientId = randomUUID();

@@ -1,0 +1,196 @@
+import { createHash, randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { crc32, deflateSync } from "node:zlib";
+import { z } from "zod";
+
+/**
+ * A stand-in for an Immich server, modelled on what v3.4.2 really answers. It is as strict
+ * as the real one about what it is asked, so a request Immich would refuse fails here too.
+ *
+ * The tests start it from code. On its own it holds a few made-up photos from today:
+ *   npx tsx apps/server/test/fake-immich.ts 8796      (the key is "stand-in-key")
+ */
+export interface FakePhoto {
+  id: string;
+  name: string;
+  /** The clock there: "2026-12-20T18:05:00". */
+  local: string;
+  /** Hours ahead of London. */
+  offset: number;
+  spot: [number, number] | null;
+  town: [string, string] | null;
+  people: { id: string; name: string; isHidden?: boolean }[];
+  type: "IMAGE" | "VIDEO";
+  ownerId: string;
+  visibility: "timeline" | "archive" | "locked";
+  isTrashed: boolean;
+}
+
+const moment = z.iso.datetime({ offset: true });
+const search = z.strictObject({
+  filter: z.strictObject({
+    takenAt: z.strictObject({ gte: moment, lt: moment }),
+    type: z.strictObject({ in: z.array(z.enum(["IMAGE", "VIDEO", "AUDIO", "OTHER"])).min(1) }).optional(),
+    visibility: z.strictObject({ eq: z.enum(["timeline", "archive", "hidden", "locked"]) }).optional(),
+    trashedAt: z.strictObject({ eq: z.null() }).optional(),
+  }),
+  orderBy: z.strictObject({ field: z.enum(["fileCreatedAt", "localDateTime"]), direction: z.enum(["asc", "desc"]) }),
+  size: z.number().int().min(1).max(1000),
+  withExif: z.boolean().optional(),
+  withPeople: z.boolean().optional(),
+  cursor: z.string().min(1).optional(),
+});
+
+export const READ_ONLY = ["asset.read", "asset.view", "person.read", "user.read"];
+
+export async function startFakeImmich(port = 0) {
+  const userId = randomUUID();
+  const keys = new Map<string, string[]>([["stand-in-key", READ_ONLY]]);
+  const photos: FakePhoto[] = [];
+  /** Paths asked for, with the key each came with. */
+  const seen: { path: string; key: string | null }[] = [];
+  const state = { down: false, garbled: false, version: { major: 3, minor: 4, patch: 2 }, userName: "Pat Tester" };
+
+  const taken = (photo: FakePhoto) => new Date(Date.parse(`${photo.local}Z`) - photo.offset * 3_600_000).toISOString();
+  const written = (photo: FakePhoto) => ({
+    id: photo.id,
+    ownerId: photo.ownerId,
+    type: photo.type,
+    originalFileName: photo.name,
+    fileCreatedAt: taken(photo),
+    localDateTime: `${photo.local}.000Z`,
+    isTrashed: photo.isTrashed,
+    visibility: photo.visibility,
+    duration: photo.type === "VIDEO" ? 2000 : null,
+    exifInfo: {
+      latitude: photo.spot?.[0] ?? null,
+      longitude: photo.spot?.[1] ?? null,
+      city: photo.town?.[0] ?? null,
+      state: photo.town?.[1] ?? null,
+      country: photo.town ? "United States" : null,
+      timeZone: `UTC${photo.offset < 0 ? "-" : "+"}${Math.abs(photo.offset)}`,
+    },
+    people: photo.people.map((person) => ({ birthDate: null, thumbnailPath: "", isHidden: false, ...person })),
+  });
+
+  const server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    req.on("end", () => {
+      const url = new URL(req.url ?? "/", "http://immich");
+      const key = req.headers["x-api-key"];
+      const allowed = typeof key === "string" ? keys.get(key) : undefined;
+      seen.push({ path: url.pathname, key: typeof key === "string" ? key : null });
+      const send = (status: number, body: unknown) => {
+        res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+      };
+      if (state.down) return send(503, { message: "down" });
+      if (state.garbled) return send(200, { surprise: true });
+      if (url.pathname === "/api/server/version") return send(200, { ...state.version, prerelease: null, featureLevel: 2 });
+      if (!allowed) return send(401, { message: "Invalid API key" });
+      const may = (permission: string) => allowed.includes("all") || allowed.includes(permission);
+      if (url.pathname === "/api/api-keys/me") return send(200, { id: randomUUID(), name: "Clio", permissions: allowed });
+      if (url.pathname === "/api/users/me") {
+        return may("user.read") ? send(200, { id: userId, name: state.userName, email: "pat@example.test" }) : send(403, { message: "no" });
+      }
+      if (req.method === "POST" && url.pathname === "/api/search/metadata") {
+        if (!may("asset.read")) return send(403, { message: "no" });
+        const body = search.safeParse(JSON.parse(Buffer.concat(chunks).toString("utf8") || "null"));
+        if (!body.success) return send(400, { message: "Validation failed", errors: body.error.issues });
+        const { filter, size, cursor } = body.data;
+        const start = cursor ? Number(Buffer.from(cursor, "base64").toString("utf8")) : 0;
+        const matching = photos
+          .filter((photo) => taken(photo) >= new Date(filter.takenAt.gte).toISOString() && taken(photo) < new Date(filter.takenAt.lt).toISOString())
+          .filter((photo) => !filter.type || filter.type.in.includes(photo.type))
+          .filter((photo) => photo.visibility === (filter.visibility?.eq ?? photo.visibility))
+          .filter((photo) => !filter.trashedAt || !photo.isTrashed)
+          .sort((a, b) => taken(a).localeCompare(taken(b)));
+        const items = matching.slice(start, start + size).map(written);
+        const more = matching.length > start + size;
+        const nextCursor = more ? Buffer.from(String(start + size)).toString("base64") : null;
+        return send(200, { albums: { items: [] }, assets: { total: items.length, count: items.length, items, facets: [], nextPage: null, nextCursor } });
+      }
+      const image = /^\/api\/assets\/([0-9a-f-]{36})\/thumbnail$/.exec(url.pathname);
+      if (image) {
+        const photo = photos.find((other) => other.id === image[1]);
+        if (!photo || !may("asset.view")) return send(400, { message: "Not found or no asset.view access" });
+        const side = url.searchParams.get("size") === "preview" ? 720 : 240;
+        res.writeHead(200, { "content-type": "image/png" }).end(picture(photo.id, side));
+        return;
+      }
+      send(404, { message: "Cannot find that" });
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve));
+
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    userId,
+    keys,
+    seen,
+    state,
+    /** Adds a photo. What is left out: a photo of your own on the timeline, six hours behind London, with no location. */
+    add(local: string, extra: Partial<FakePhoto> = {}): FakePhoto {
+      const photo: FakePhoto = {
+        id: randomUUID(),
+        name: "PXL_1.jpg",
+        local,
+        offset: -6,
+        spot: null,
+        town: null,
+        people: [],
+        type: "IMAGE",
+        ownerId: userId,
+        visibility: "timeline",
+        isTrashed: false,
+        ...extra,
+      };
+      photos.push(photo);
+      return photo;
+    },
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
+
+export type FakeImmich = Awaited<ReturnType<typeof startFakeImmich>>;
+
+/** A plain square in a colour of the photo's own, so two photos can be told apart on screen. */
+function picture(id: string, side: number): Buffer {
+  const [r = 0, g = 0, b = 0] = createHash("sha256").update(id).digest();
+  const row = Buffer.concat([Buffer.from([0]), Buffer.concat(Array.from({ length: side }, () => Buffer.from([r, g, b])))]);
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
+    const size = Buffer.alloc(4);
+    size.writeUInt32BE(data.length);
+    const sum = Buffer.alloc(4);
+    sum.writeUInt32BE(crc32(body));
+    return Buffer.concat([size, body, sum]);
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(side, 0);
+  head.writeUInt32BE(side, 4);
+  head.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", head),
+    chunk("IDAT", deflateSync(Buffer.concat(Array.from({ length: side }, () => row)))),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  const immich = await startFakeImmich(Number(process.argv[2] ?? 8796));
+  const now = new Date();
+  const two = (value: number) => String(value).padStart(2, "0");
+  const today = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+  const here = { offset: -now.getTimezoneOffset() / 60, town: ["Austin", "Texas"] as [string, string] };
+  const grandma = { id: randomUUID(), name: "Grandma" };
+  const sam = { id: randomUUID(), name: "Sam" };
+  const cafe: [number, number] = [30.2672, -97.7431];
+  immich.add(`${today}T12:05:00`, { ...here, spot: cafe, people: [grandma] });
+  immich.add(`${today}T12:20:00`, { ...here, spot: cafe, people: [grandma, sam] });
+  immich.add(`${today}T13:10:00`, { ...here, spot: cafe, type: "VIDEO" });
+  immich.add(`${today}T17:30:00`, { ...here, spot: [30.3005, -97.7201] });
+  console.log(`stand-in Immich on ${immich.url}, with four photos from ${today}`);
+}

@@ -68,6 +68,7 @@ export default function RootLayout() {
             <Stack.Screen name="index" options={{ title: "Clio" }} />
             <Stack.Screen name="day/[date]" options={{ title: "Day" }} />
             <Stack.Screen name="thing/[id]" options={{ title: "" }} />
+            <Stack.Screen name="connections" options={{ title: "Connections" }} />
           </Stack.Protected>
           <Stack.Protected guard={!loggedIn}>
             <Stack.Screen name="login" options={{ headerShown: false }} />

@@ -8,8 +8,10 @@ import {
 } from "@clio/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import type { z } from "zod";
+import { setFace } from "./connect/connections.ts";
+import { distance, middle, pointOf, SAME_SPOT_M } from "./connect/stops.ts";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { entries, entryLinks, entrySources, media, notes, proposals, taggings, things } from "./db/schema.ts";
+import { entries, entryLinks, entryPhotos, entrySources, media, notes, proposals, taggings, things } from "./db/schema.ts";
 import { tagTarget } from "./import/load.ts";
 import { hydrateEntries } from "./queries.ts";
 import { type NamedThing, sameNameThings } from "./things.ts";
@@ -204,6 +206,29 @@ export async function saveEntry(
     if (sources.length > 0) await tx.insert(entrySources).values(sources);
     await refreshNoteStatuses(tx, ownerId, [...new Set([...before, ...noteIds])]);
 
+    const photos = [...new Map(input.photos.map((photo) => [photo.id, photo])).values()];
+    await tx.delete(entryPhotos).where(eq(entryPhotos.entryId, entryId));
+    if (photos.length > 0) {
+      await tx.insert(entryPhotos).values(
+        photos.map(({ id, kind, takenAt, latitude, longitude }) => ({
+          entryId,
+          immichId: id,
+          kind,
+          takenAt: new Date(takenAt),
+          lat: latitude,
+          lng: longitude,
+        })),
+      );
+    }
+    const places = input.links.filter((link) => link.role === "at").map((link) => link.thingId);
+    if (places.length === 1 && places[0] && input.status === "confirmed") await learnWhere(tx, places[0], photos);
+    for (const named of input.photoPeople) {
+      if (byId.get(named.personId)?.kind !== "person" || !linked.has(`with:${named.personId}`)) {
+        throw new EntryProblem(400, "photoPeople: that person is not in this entry");
+      }
+      await setFace(tx, ownerId, named.immichId, named.personId);
+    }
+
     // An entry saved under a suggestion's id is that suggestion, accepted. It stays accepted
     // even if the entry is deleted later, so a deleted entry is not suggested all over again.
     const accepted = await tx
@@ -217,6 +242,24 @@ export async function saveEntry(
     if (!entry) throw new Error("entry saved but could not be read back");
     return { entry, created };
   });
+}
+
+/**
+ * A place learns where it is from the photos of the first entry at it that has
+ * any, so that a later stop there can suggest it. What it already knows is
+ * never changed, and photos from all over town teach it nothing.
+ */
+async function learnWhere(tx: DbOrTx, placeId: string, photos: { latitude: number | null; longitude: number | null }[]): Promise<void> {
+  const points = photos.map(pointOf).filter((point) => point !== null);
+  const center = middle(points);
+  if (!center || points.some((point) => distance(point, center) > SAME_SPOT_M)) return;
+  const [place] = await tx.select({ data: things.data }).from(things).where(eq(things.id, placeId)).for("update");
+  if (!place || place.data.category === "city" || place.data.latitude !== undefined || place.data.longitude !== undefined) return;
+  const round = (degrees: number) => Math.round(degrees * 1e6) / 1e6;
+  await tx
+    .update(things)
+    .set({ data: { ...place.data, latitude: round(center.latitude), longitude: round(center.longitude) } })
+    .where(eq(things.id, placeId));
 }
 
 /**

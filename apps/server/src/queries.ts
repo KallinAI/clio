@@ -5,6 +5,7 @@ import {
   formatPartialDate,
   type MediaDTO,
   type NoteDTO,
+  type PhotoRef,
   type ThingDTO,
   type ThingKind,
   type ThingPageDTO,
@@ -12,7 +13,7 @@ import {
 import { and, asc, count, desc, eq, exists, inArray, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { entries, entryLinks, entrySources, media, notes, taggings, tags, things } from "./db/schema.ts";
+import { entries, entryLinks, entryPhotos, entrySources, media, notes, taggings, tags, things } from "./db/schema.ts";
 import { mediaForNotes, toMediaDTO, toNoteDTO } from "./notes.ts";
 
 /** Every query here is scoped to one owner. Nothing reads across accounts. */
@@ -159,6 +160,18 @@ export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow
   const mediaById = new Map<string, MediaDTO>(mediaRows.map((m) => [m.id, toMediaDTO(m)]));
   const mediaOrder = new Map(mediaRows.map((m, index) => [m.id, index]));
 
+  const photoRows = await db
+    .select()
+    .from(entryPhotos)
+    .where(inArray(entryPhotos.entryId, ids))
+    .orderBy(asc(entryPhotos.takenAt), asc(entryPhotos.immichId));
+  const photosByEntry = new Map<string, PhotoRef[]>();
+  for (const p of photoRows) {
+    const list = photosByEntry.get(p.entryId) ?? [];
+    list.push({ id: p.immichId, kind: p.kind, takenAt: p.takenAt.toISOString(), latitude: p.lat, longitude: p.lng });
+    photosByEntry.set(p.entryId, list);
+  }
+
   const linksByEntry = new Map<string, EntryLinkDTO[]>();
   for (const l of linkRows) {
     const list = linksByEntry.get(l.entryId) ?? [];
@@ -196,6 +209,7 @@ export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow
       media: inOrder(sourceMedia.get(r.id) ?? [], mediaOrder)
         .map((id) => mediaById.get(id))
         .filter((file) => file !== undefined),
+      photos: photosByEntry.get(r.id) ?? [],
     },
   }));
 }

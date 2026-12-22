@@ -1,6 +1,8 @@
 import type {
+  ConnectionsDTO,
   DayChange,
   DayDTO,
+  DayPhotosDTO,
   DaySummaryDTO,
   EntryDTO,
   EntrySave,
@@ -9,6 +11,7 @@ import type {
   NoteUpload,
   NoteUploadResult,
   OpenDaysDTO,
+  PhotoPersonChange,
   QuestionAnswer,
   SameNameProblem,
   SuggestStart,
@@ -124,6 +127,15 @@ export const api = {
   answerQuestion: (sessionId: string, answer: QuestionAnswer) => request<DayDTO>("POST", `/api/sessions/${sessionId}/answers`, answer),
   /** Turns a suggestion down, or puts it back. Accepting one is saving its entry. */
   setProposal: (id: string, status: "open" | "rejected") => request<DayDTO>("PUT", `/api/proposals/${id}`, { status }),
+  /** The day's photos from Immich, grouped into stops. Apart from the day itself, because Immich may be slow or away. */
+  dayPhotos: (date: string) => request<DayPhotosDTO>("GET", `/api/days/${date}/photos`),
+  photoUrl: (id: string, size: "small" | "large") => `${API_URL}/api/photos/${id}/image?size=${size}`,
+  connections: () => request<ConnectionsDTO>("GET", "/api/connections"),
+  connectImmich: (key: string) => request<ConnectionsDTO>("PUT", "/api/connections/immich", { key }),
+  disconnectImmich: () => request<ConnectionsDTO>("DELETE", "/api/connections/immich"),
+  /** Who someone Immich recognizes is. */
+  setPhotoPerson: (immichId: string, who: PhotoPersonChange) => request<ConnectionsDTO>("PUT", `/api/photo-people/${immichId}`, who),
+  forgetPhotoPerson: (immichId: string) => request<ConnectionsDTO>("DELETE", `/api/photo-people/${immichId}`),
   inbox: () => request<NoteDTO[]>("GET", "/api/notes?status=inbox&limit=100"),
   /** Safe to repeat: the server stores a note with the same id once. */
   putNote: (clientId: string, note: NoteUpload) => request<NoteUploadResult>("PUT", `/api/notes/${clientId}`, note),
