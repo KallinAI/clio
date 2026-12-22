@@ -1,6 +1,6 @@
 # Clio: build plan
 
-Named for Clio, the Greek Muse of history. It was called Log My Life while it was planned and first built. Planning finished 2026-12-21 and was revised the same day after an outside review. Phases 0 and 1 are built; the later phases are planned.
+Named for Clio, the Greek Muse of history. It was called Log My Life while it was planned and first built. Planning finished 2026-12-21 and was revised the same day after an outside review. Phases 0 and 1 are built, and step 1 of phase 2; the rest is planned.
 
 ## 1. What this is
 
@@ -439,6 +439,19 @@ Check, with Immich, the calendar and the model all disconnected:
 3. Find it the next morning under both Grandma and Joe's on the phone.
 4. Repeat with a photo that arrives after the day was reviewed.
 
+Built 2026-12-21. What was settled while building it:
+
+- A new person, place, dish or work is made in the same save as the entry that first names it, so nothing new exists until you save. A new dish belongs to the place the entry is at.
+- A new name that is already in the log holds the save and asks: the same one, or a different one.
+- How you were with someone is asked for the first person on an entry and carried over to the next ones, where it can be changed.
+- Late material is a note, a file, or the words of a recording that reach the server after the day was marked reviewed or skipped. A dismissed note reopens nothing.
+- Entries made by hand are dated to a full day. Entries from the backfill that carry only a month or a year are shown but not edited here.
+- Finishing a day covers what was on the page. A note that reached the server while an older page was open brings the day straight back, marked new.
+- An entry being written survives leaving the day (the back button, a link) until the app or page is closed. Closing a browser tab with one half written asks first.
+- A save or delete whose answer was lost can simply be pressed again. Nothing is made twice.
+- Found while checking: on the phone, a send that started just as the connection changed could stay unanswered forever and hold up every note behind it until the app was restarted. Every request now gives up after a time limit, and the phone tries again by itself: after 15 seconds, then a minute, then every five minutes.
+- Not built: editing a person or place itself (name, other names, birthday). It waits for phase 3.
+
 **Step 2: assisted session.**
 
 - Narration by typing or talking, extraction, follow-up questions, confirmation.
@@ -549,7 +562,7 @@ Small tests to run before or at the start of the phase that depends on them.
 | Tailscale Serve next to Caddy, which already holds port 443. Settled: Serve uses port 8443 | Two services cannot share a port | 0 |
 | Delivery of the login email | Needs an email-sending service | 0 |
 | Queued notes syncing with the app closed | Samsung's battery management can delay or stop background work | 1 |
-| Typing a long entry in the browser build | Confirms spellcheck and dictation behave in real browser fields | 2 |
+| Typing a long entry in the browser build. Settled: the title and the text are ordinary browser text boxes with spellcheck on, the text box grows with what is typed, and closing the tab mid-entry asks first. Dictation was not tried; it types into ordinary text boxes | Confirms spellcheck and dictation behave in real browser fields | 2 |
 | The Google account exposes the secret calendar address | Administrators can turn it off | 2 |
 | Read-only Immich key: photos for a date range with time and GPS, people per photo, thumbnail fetch | The interface changed in v3 | 2 |
 | Local model against a cloud model on five real days | Decides the default provider | 2 |

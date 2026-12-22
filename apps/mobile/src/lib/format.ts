@@ -1,4 +1,4 @@
-import type { EntryLinkDTO, ThingDTO } from "@clio/schema";
+import type { ContactMedium, EntryLinkDTO, LinkRole, Progress, Reaction, ThingDTO, WorkMedium } from "@clio/schema";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -10,7 +10,68 @@ export function formatDate(date: string): string {
   return day ? `${monthName} ${Number(day)}, ${year}` : `${monthName} ${year}`;
 }
 
-const ROLE_WORDS: Record<EntryLinkDTO["role"], string> = {
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS_LONG = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** A full date with its weekday: "Monday, December 21, 2026", or short, "Mon, Dec 21". */
+export function formatDay(date: string, length: "long" | "short" = "long"): string {
+  const [year, month, day] = date.split("-").map(Number);
+  if (!year || !month || !day) return date;
+  const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] ?? "";
+  if (length === "short") return `${weekday.slice(0, 3)}, ${MONTHS[month - 1]} ${day}`;
+  return `${weekday}, ${MONTHS_LONG[month - 1]} ${day}, ${year}`;
+}
+
+/** Today's date where this device is, as YYYY-MM-DD. */
+export function today(): string {
+  const now = new Date();
+  const two = (value: number) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
+/**
+ * The time of day of a moment, such as "6:04 PM". With a timezone it is the
+ * time it was there, so a note from a trip reads as it did when it was written.
+ */
+export function formatTime(iso: string, timezone?: string): string {
+  const moment = new Date(iso);
+  if (timezone) {
+    try {
+      return moment.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", timeZone: timezone });
+    } catch {
+      // A timezone name this device does not know. Fall back to the device's own.
+    }
+  }
+  return moment.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+/** "MM-DD" becomes "Mar 14"; "YYYY-MM-DD" becomes "Mar 14, 1950". */
+export function formatBirthday(birthday: string): string {
+  const parts = birthday.split("-");
+  const [year, month, day] = parts.length === 3 ? parts : [undefined, parts[0], parts[1]];
+  const monthName = MONTHS[Number(month) - 1];
+  if (!monthName || !day) return birthday;
+  return year ? `${monthName} ${Number(day)}, ${year}` : `${monthName} ${Number(day)}`;
+}
+
+export function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+export const ROLE_WORDS: Record<LinkRole, string> = {
   at: "at",
   with: "with",
   ate: "ate",
@@ -36,6 +97,47 @@ export function describeLink(link: EntryLinkDTO): string {
   );
   return [`${ROLE_WORDS[link.role]} ${link.thing.name}`, ...extras].join(" · ");
 }
+
+export const MEDIUM_CHOICES: { value: ContactMedium; label: string }[] = [
+  { value: "in_person", label: "In person" },
+  { value: "call", label: "Call" },
+  { value: "video", label: "Video call" },
+  { value: "message", label: "Message" },
+  { value: "unknown", label: "Not sure" },
+];
+
+export const REACTION_CHOICES: { value: Reaction; label: string }[] = [
+  { value: "loved", label: "Loved it" },
+  { value: "liked", label: "Liked it" },
+  { value: "fine", label: "It was fine" },
+  { value: "disliked", label: "Didn't like it" },
+];
+
+export const PROGRESS_CHOICES: { value: Progress; label: string }[] = [
+  { value: "started", label: "Started" },
+  { value: "continued", label: "Kept going" },
+  { value: "finished", label: "Finished" },
+  { value: "abandoned", label: "Gave up" },
+];
+
+export const WORK_MEDIUM_WORDS: Record<WorkMedium, string> = {
+  movie: "Movie",
+  tv: "TV show",
+  book: "Book",
+  album: "Album",
+  song: "Song",
+  podcast: "Podcast",
+  game: "Game",
+  other: "Something else",
+};
+
+/** One of a kind, in a sentence: "a new person". */
+export const KIND_WORDS: Record<ThingDTO["kind"], string> = {
+  person: "person",
+  place: "place",
+  dish: "dish",
+  work: "book, film or show",
+};
 
 export const KIND_HEADINGS: Record<ThingDTO["kind"], string> = {
   person: "People",

@@ -4,6 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
 import { media } from "./db/schema.ts";
 import type { Env } from "./env.ts";
+import { materialArrived } from "./notes.ts";
 
 /**
  * Turns voice notes into words.
@@ -137,17 +138,23 @@ export async function transcribeNext(
   try {
     if (!file.startsWith(root + sep)) throw new RecordingRejected("the recording's path is outside the uploads folder");
     const text = (await transcriber.transcribe({ path: file, mimeType: row.mime_type })).trim();
-    await db
-      .update(media)
-      .set({
-        transcriptState: "done",
-        transcript: text === "" ? null : text,
-        transcriptModel: transcriber.model,
-        transcribedAt: new Date(),
-        transcriptNextAt: null,
-        transcriptError: null,
-      })
-      .where(mine);
+    await db.transaction(async (tx) => {
+      const saved = await tx
+        .update(media)
+        .set({
+          transcriptState: "done",
+          transcript: text === "" ? null : text,
+          transcriptModel: transcriber.model,
+          transcribedAt: sql`now()`,
+          transcriptNextAt: null,
+          transcriptError: null,
+        })
+        .where(mine)
+        .returning({ noteId: media.noteId });
+      // Words that show up after the day was reviewed bring the day back.
+      const noteId = saved[0]?.noteId;
+      if (noteId) await materialArrived(tx, row.owner_id, noteId);
+    });
     return "done";
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

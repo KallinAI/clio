@@ -1,5 +1,6 @@
 import {
   DATE_PRECISIONS,
+  DAY_STATUSES,
   ENTRY_STATUSES,
   LINK_ROLES,
   MEDIA_KINDS,
@@ -274,8 +275,10 @@ export const notes = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     clientId: uuid("client_id").notNull(),
     capturedAt: timestamp("captured_at", { withTimezone: true }).notNull(),
-    /** Timezone name where it was captured, so the local day can be worked out later. */
+    /** Timezone name where it was captured. */
     timezone: text("timezone").notNull(),
+    /** The date it was there at that moment. Worked out once, when the note arrives. */
+    day: date("day", { mode: "string" }).notNull(),
     lat: doublePrecision("lat"),
     lng: doublePrecision("lng"),
     accuracyM: doublePrecision("accuracy_m"),
@@ -287,6 +290,7 @@ export const notes = pgTable(
   (t) => [
     uniqueIndex("notes_owner_client_idx").on(t.ownerId, t.clientId),
     index("notes_owner_status_idx").on(t.ownerId, t.status, t.capturedAt),
+    index("notes_owner_day_idx").on(t.ownerId, t.day),
     check("notes_status_check", sql`${t.status} in (${inList(NOTE_STATUSES)})`),
     check("notes_location_check", sql`(${t.lat} is null) = (${t.lng} is null)`),
   ],
@@ -339,5 +343,53 @@ export const media = pgTable(
       "media_stored_check",
       sql`(${t.storedAt} is null and ${t.path} is null and ${t.sha256} is null) or (${t.storedAt} is not null and ${t.path} is not null and ${t.sha256} is not null)`,
     ),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Reviewing. A day has a row only once something was decided about it; no row
+// means open. An entry's sources are the notes and files it was built from.
+// ---------------------------------------------------------------------------
+
+export const days = pgTable(
+  "days",
+  {
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    day: date("day", { mode: "string" }).notNull(),
+    status: text("status", { enum: DAY_STATUSES }).notNull().default("open"),
+    /** When it was last marked reviewed or skipped. Whatever arrives after this is late. */
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.ownerId, t.day] }),
+    check("days_status_check", sql`${t.status} in (${inList(DAY_STATUSES)})`),
+  ],
+);
+
+export const entrySources = pgTable(
+  "entry_sources",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    entryId: uuid("entry_id")
+      .notNull()
+      .references(() => entries.id, { onDelete: "cascade" }),
+    noteId: uuid("note_id").references(() => notes.id, { onDelete: "cascade" }),
+    mediaId: uuid("media_id").references(() => media.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("entry_sources_entry_note_idx")
+      .on(t.entryId, t.noteId)
+      .where(sql`${t.noteId} is not null`),
+    uniqueIndex("entry_sources_entry_media_idx")
+      .on(t.entryId, t.mediaId)
+      .where(sql`${t.mediaId} is not null`),
+    index("entry_sources_note_idx").on(t.noteId),
+    index("entry_sources_media_idx").on(t.mediaId),
+    check("entry_sources_one_source", sql`num_nonnulls(${t.noteId}, ${t.mediaId}) = 1`),
   ],
 );

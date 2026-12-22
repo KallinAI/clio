@@ -1,45 +1,105 @@
-import type { EntryDTO, NoteChange, NoteDTO, NoteUpload, NoteUploadResult, ThingDTO } from "@clio/schema";
+import type {
+  DayChange,
+  DayDTO,
+  DaySummaryDTO,
+  EntryDTO,
+  EntrySave,
+  NoteChange,
+  NoteDTO,
+  NoteUpload,
+  NoteUploadResult,
+  SameNameProblem,
+  ThingDTO,
+  ThingPageDTO,
+} from "@clio/schema";
 import { Platform } from "react-native";
 import { sessionHeaders } from "./auth";
 import { API_URL } from "./config";
 
 export class ApiError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  /** Set when a save was held back because a new name is already in the log. */
+  readonly sameName?: SameNameProblem["sameName"];
+  constructor(status: number, message: string, sameName?: SameNameProblem["sameName"]) {
     super(message);
     this.status = status;
+    this.sameName = sameName;
   }
 }
 
 export const UNREACHABLE = "Could not reach the server. Check your connection and try again.";
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(`${API_URL}${path}`, {
-      method,
-      headers: {
-        Accept: "application/json",
-        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
-        ...(await sessionHeaders()),
-      },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-      // The browser sends its cookie itself; the phone sends the stored one as a header.
-      credentials: Platform.OS === "web" ? "include" : "omit",
-    });
-  } catch {
-    throw new ApiError(0, UNREACHABLE);
-  }
-  if (!response.ok) {
-    const problem = (await response.json().catch(() => null)) as { error?: string } | null;
-    throw new ApiError(response.status, problem?.error ?? `The server answered ${response.status}`);
-  }
-  return (await response.json()) as T;
+/** The longest an ordinary request may take. */
+const ANSWER_WITHIN_MS = 30_000;
+
+/**
+ * Runs one request with a time limit. When the time is up the request is cancelled and
+ * reported as unreachable, whatever the phone's network code does or fails to do about it.
+ * Without this, a request that never ends (seen on the phone when one starts just as the
+ * connection changes) holds up every note waiting behind it until the app is restarted.
+ * `stillMoving` starts the wait over, for an upload that is slow but getting somewhere.
+ */
+export function withTimeLimit<T>(
+  ms: number,
+  work: (signal: AbortSignal, stillMoving: (ms: number) => void) => Promise<T>,
+): Promise<T> {
+  const giveUp = new AbortController();
+  return new Promise<T>((resolve, reject) => {
+    const timeIsUp = () => {
+      reject(new ApiError(0, UNREACHABLE));
+      giveUp.abort();
+    };
+    let timer = setTimeout(timeIsUp, ms);
+    const stillMoving = (more: number) => {
+      clearTimeout(timer);
+      timer = setTimeout(timeIsUp, more);
+    };
+    work(giveUp.signal, stillMoving)
+      .then(resolve, reject)
+      .finally(() => clearTimeout(timer));
+  });
+}
+
+function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  return withTimeLimit(ANSWER_WITHIN_MS, async (signal) => {
+    let response: Response;
+    try {
+      response = await fetch(`${API_URL}${path}`, {
+        method,
+        headers: {
+          Accept: "application/json",
+          ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+          ...(await sessionHeaders()),
+        },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        // The browser sends its cookie itself; the phone sends the stored one as a header.
+        credentials: Platform.OS === "web" ? "include" : "omit",
+        signal,
+      });
+    } catch {
+      throw new ApiError(0, UNREACHABLE);
+    }
+    if (!response.ok) {
+      const problem = (await response.json().catch(() => null)) as Partial<SameNameProblem> | null;
+      throw new ApiError(response.status, problem?.error ?? `The server answered ${response.status}`, problem?.sameName);
+    }
+    return (await response.json()) as T;
+  });
 }
 
 export const api = {
   things: () => request<ThingDTO[]>("GET", "/api/things"),
+  /** One person, place, dish or work, with its history. */
+  thing: (id: string) => request<ThingPageDTO>("GET", `/api/things/${id}`),
   entries: () => request<EntryDTO[]>("GET", "/api/entries?limit=50"),
+  /** Safe to repeat: the app makes up the ids, so the same save never makes anything twice. */
+  saveEntry: (id: string, entry: EntrySave) => request<EntryDTO>("PUT", `/api/entries/${id}`, entry),
+  deleteEntry: (id: string) => request<{ ok: true }>("DELETE", `/api/entries/${id}`),
+  days: () => request<DaySummaryDTO[]>("GET", "/api/days?limit=30"),
+  day: (date: string) => request<DayDTO>("GET", `/api/days/${date}`),
+  /** `asOf` is the day's own `asOf` as it was on screen: what you reviewed is what you saw. */
+  setDay: (date: string, status: DayChange["status"], asOf?: string) =>
+    request<DayDTO>("PUT", `/api/days/${date}`, { status, ...(asOf ? { asOf } : {}) }),
   inbox: () => request<NoteDTO[]>("GET", "/api/notes?status=inbox&limit=100"),
   /** Safe to repeat: the server stores a note with the same id once. */
   putNote: (clientId: string, note: NoteUpload) => request<NoteUploadResult>("PUT", `/api/notes/${clientId}`, note),

@@ -12,17 +12,18 @@ import {
   type NoteDTO,
   type NoteStatus,
   type NoteUploadResult,
+  localDay,
   noteUpload,
 } from "@clio/schema";
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
-import type { Db } from "./db/client.ts";
-import { media, notes } from "./db/schema.ts";
+import type { Db, DbOrTx } from "./db/client.ts";
+import { days, media, notes } from "./db/schema.ts";
 
 /** Every function here is scoped to one owner. Nothing reads or writes across accounts. */
 
-type NoteRow = typeof notes.$inferSelect;
-type MediaRow = typeof media.$inferSelect;
+export type NoteRow = typeof notes.$inferSelect;
+export type MediaRow = typeof media.$inferSelect;
 
 /** A refusal the caller should pass on to the phone as-is. */
 export class UploadProblem extends Error {
@@ -33,7 +34,7 @@ export class UploadProblem extends Error {
   }
 }
 
-function toMediaDTO(row: MediaRow): MediaDTO {
+export function toMediaDTO(row: MediaRow): MediaDTO {
   return {
     id: row.id,
     clientId: row.clientId,
@@ -48,12 +49,13 @@ function toMediaDTO(row: MediaRow): MediaDTO {
   };
 }
 
-function toNoteDTO(row: NoteRow, files: MediaRow[]): NoteDTO {
+export function toNoteDTO(row: NoteRow, files: MediaRow[]): NoteDTO {
   return {
     id: row.id,
     clientId: row.clientId,
     capturedAt: row.capturedAt.toISOString(),
     timezone: row.timezone,
+    day: row.day,
     location:
       row.lat !== null && row.lng !== null
         ? { lat: row.lat, lng: row.lng, ...(row.accuracyM !== null ? { accuracyM: row.accuracyM } : {}) }
@@ -69,7 +71,7 @@ function toNoteDTO(row: NoteRow, files: MediaRow[]): NoteDTO {
   };
 }
 
-async function mediaForNotes(db: Db, ownerId: string, noteIds: string[]): Promise<Map<string, MediaRow[]>> {
+export async function mediaForNotes(db: DbOrTx, ownerId: string, noteIds: string[]): Promise<Map<string, MediaRow[]>> {
   const byNote = new Map<string, MediaRow[]>();
   if (noteIds.length === 0) return byNote;
   const rows = await db
@@ -87,6 +89,31 @@ async function mediaForNotes(db: Db, ownerId: string, noteIds: string[]): Promis
 }
 
 /**
+ * Something new arrived for a note: the note itself, one of its files, or the
+ * words of a recording. If its day was already reviewed (or skipped), the day is
+ * reopened so the new material gets looked at. Nothing else about the day
+ * changes: its entries stay exactly as they are. A dismissed note reopens nothing.
+ */
+export async function materialArrived(db: DbOrTx, ownerId: string, noteId: string): Promise<void> {
+  await db
+    .update(days)
+    .set({ status: "reopened" })
+    .where(
+      and(
+        eq(days.ownerId, ownerId),
+        inArray(days.status, ["reviewed", "skipped"]),
+        inArray(
+          days.day,
+          db
+            .select({ day: notes.day })
+            .from(notes)
+            .where(and(eq(notes.ownerId, ownerId), eq(notes.id, noteId), ne(notes.status, "dismissed"))),
+        ),
+      ),
+    );
+}
+
+/**
  * Stores a note sent by the phone. Safe to repeat: the same client id never
  * makes a second note. A repeat may carry edited text, which is taken while the
  * note is still in the inbox.
@@ -98,9 +125,11 @@ export async function saveNote(
   input: z.output<typeof noteUpload>,
 ): Promise<NoteUploadResult> {
   return db.transaction(async (tx) => {
+    const capturedAt = new Date(input.capturedAt);
     const fields = {
-      capturedAt: new Date(input.capturedAt),
+      capturedAt,
       timezone: input.timezone,
+      day: localDay(capturedAt, input.timezone),
       lat: input.location?.lat ?? null,
       lng: input.location?.lng ?? null,
       accuracyM: input.location?.accuracyM ?? null,
@@ -147,6 +176,8 @@ export async function saveNote(
         )
         .onConflictDoNothing({ target: [media.ownerId, media.clientId] });
     }
+
+    if (created) await materialArrived(tx, ownerId, note.id);
 
     const files = await tx
       .select()
@@ -282,17 +313,23 @@ export async function storeMedia(
     await mkdir(dirname(final), { recursive: true });
     await rename(incoming, final);
 
-    const claimed = await db
-      .update(media)
-      .set({
-        sha256,
-        path: relative,
-        storedAt: new Date(),
-        // A recording is now in line to be turned into words.
-        ...(row.kind === "audio" ? { transcriptState: "waiting" as const } : {}),
-      })
-      .where(and(eq(media.id, row.id), isNull(media.storedAt)))
-      .returning();
+    const claimed = await db.transaction(async (tx) => {
+      const updated = await tx
+        .update(media)
+        .set({
+          sha256,
+          path: relative,
+          // The database's clock, so it can be compared with when a day was reviewed.
+          storedAt: sql`now()`,
+          // A recording is now in line to be turned into words.
+          ...(row.kind === "audio" ? { transcriptState: "waiting" as const } : {}),
+        })
+        .where(and(eq(media.id, row.id), isNull(media.storedAt)))
+        .returning();
+      // A file that lands after its day was reviewed brings the day back.
+      if (updated[0] && row.noteId) await materialArrived(tx, ownerId, row.noteId);
+      return updated;
+    });
     if (claimed[0]) {
       if (row.kind === "audio") onRecordingStored?.();
       return { stored: true, byteSize: row.byteSize, sha256 };

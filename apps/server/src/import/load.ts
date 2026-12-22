@@ -9,6 +9,7 @@ import {
 import { and, eq, inArray } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { entries, entryLinks, importBatches, taggings, tags, thingIds, things } from "../db/schema.ts";
+import { sameNameThings } from "../things.ts";
 
 export interface NameCandidate {
   line: number;
@@ -46,8 +47,6 @@ interface Resolved {
 }
 
 class Rollback extends Error {}
-
-const norm = (s: string) => s.trim().toLowerCase();
 
 /**
  * Loads a backfill file. Insert-only: a record this source imported before is
@@ -165,14 +164,12 @@ export async function importText(db: Db, ownerId: string, text: string, options:
           }
         }
 
-        const names = new Set([norm(record.name), ...(record.aliases ?? []).map(norm)]);
-        const sameName = existingThings.filter(
-          (t) =>
-            t.kind === record.kind &&
-            // A dish is its name together with its place.
-            (record.kind !== "dish" || t.placeId === placeId) &&
-            (names.has(norm(t.name)) || t.aliases.some((a) => names.has(norm(a)))),
-        );
+        const sameName = sameNameThings(existingThings, {
+          kind: record.kind,
+          name: record.name,
+          aliases: record.aliases,
+          placeId,
+        });
         if (sameName.length > 0) {
           summary.candidates.push({
             line,

@@ -27,7 +27,7 @@ pnpm --filter @clio/mobile build:web            # browser build into apps/mobile
 scripts/deploy.sh                # send server and browser build to the media server, restart
 scripts/android-install.sh       # build the Android app and install it on a connected phone
 scripts/login-code.sh            # login code from the server log, for when the email could not be sent
-scripts/e2e/stack.sh [folder]    # throwaway server for the Android emulator: fresh database, stand-in speech service, fault proxy on :8791
+scripts/e2e/stack.sh [folder]    # throwaway server for the Android emulator: fresh database, stand-in speech service, fault proxy on :8791 (it can lose an answer or leave a request unanswered, see scripts/e2e/proxy.mjs)
 scripts/android-install.sh --e2e # emulator-only app that talks to that throwaway server (never deployed)
 ```
 
@@ -51,6 +51,15 @@ ssh media-server 'cd ~/clio && ./restore-test.sh'
 - The widget is `react-native-android-widget`, registered in `apps/mobile/index.ts`. Its buttons open `clio://capture?kind=...`.
 - Quick notes: the phone makes up the ids, so every upload can be repeated. The phone deletes its copy of a file only after the server confirms size and checksum. Keep both properties when changing `apps/mobile/src/capture/queue.native.ts` or `apps/server/src/notes.ts`.
 - Transcription has no separate queue. A stored recording with `transcript_state = 'waiting'` in the `media` table is the work list (`apps/server/src/transcribe.ts`).
+- Entries by hand: the app sends a whole entry with `PUT /api/entries/:id` and makes up the id of the entry and of any new person, place, dish or work, so a save can be repeated. A new thing is made only inside that save (`apps/server/src/entries.ts`). A new name that is already in the log is answered with 409 and the matches, never merged or made twice on its own; `apps/server/src/things.ts` holds the one rule for "same name", shared with the importer.
+- Only confirmed entries are the log. `listEntries` and the person and place pages leave suggestions out; the day view shows both.
+- A note's `day` is worked out once, when it arrives, from its time and timezone (`localDay`). A note, a file or a recording's words arriving for a day that was reviewed or skipped calls `materialArrived` (`apps/server/src/notes.ts`), which sets the day to reopened and touches nothing else. Review and arrival times are stamped with the database's `now()` and compared in SQL; a comparison in JavaScript loses the microseconds and gets it wrong.
+- Marking a day reviewed or skipped covers what was on the page: the app sends back the day's `asOf`, and anything that reached the server after that moment brings the day straight back as reopened (`setDayStatus` in `apps/server/src/days.ts`).
+- Ids are compared as text in places, so the server lowercases every id it is sent (`z.uuid().toLowerCase()`).
+- An entry being written is kept in `apps/mobile/src/lib/drafts.ts`, by account and day, so leaving the day does not lose it. It is gone when the app or page closes, or on logging out.
+- Every request the app makes has a time limit (`withTimeLimit` in `apps/mobile/src/lib/api.ts`). On the phone a request can stay unanswered forever when it starts just as the connection changes, and the notes waiting behind it then never send. After a try that could not reach the server the phone books the next try itself (`planNextTry` in `queue.native.ts`).
+- The React Compiler is on. A method called on an object a hook returned, like `router.canGoBack()`, is worked out on the first draw and then kept, even when the answer changes. Read anything that changes through a hook that follows it (`src/lib/useHasBack.ts`).
+- Under `<Link asChild>`, give the child one style object. A list or a function reaches the browser as a broken style and blanks the page.
 - A config plugin option set to `false` can remove a permission for the whole app. `expo-image-picker` with `cameraPermission: false` strips the camera permission that `expo-camera` needs. After changing plugins, read the permissions in the generated `AndroidManifest.xml`.
 - Links into the app: `clio://capture?kind=...` (widget and quick-add notification) and shares from other apps, which `src/app/+native-intent.ts` sends to `src/app/share.tsx`.
 - On the emulator, `uiautomator dump` waits for the screen to stop changing, so it stalls on the recording and playback screens. Use a screenshot or coordinates there.

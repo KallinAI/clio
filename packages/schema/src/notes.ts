@@ -88,6 +88,8 @@ export interface NoteDTO {
   clientId: string;
   capturedAt: string;
   timezone: string;
+  /** The date it was where the note was captured, as YYYY-MM-DD. */
+  day: string;
   location: NoteLocation | null;
   text: string | null;
   /** Words recognized in the note's recordings so far, in order. Null when there are none yet. */

@@ -1,19 +1,23 @@
 import type { NoteDTO } from "@clio/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useLocalNotes } from "@/capture/hooks";
 import { queue } from "@/capture/queue";
 import type { LocalNote } from "@/capture/types";
 import { api, UNREACHABLE } from "@/lib/api";
-import { sessionHeaders } from "@/lib/auth";
+import { serverFiles } from "@/lib/noteFiles";
 import { space, type Theme, useTheme } from "@/lib/theme";
+import { useSessionHeaders } from "@/lib/useSessionHeaders";
 import { type NoteFile, NoteFiles } from "./NoteFiles";
 
 /** One row in the inbox, whether it is still on the phone or already on the server. */
 interface InboxItem {
   key: string;
   serverId: string | null;
+  /** The day it belongs to, once the server has it. */
+  day: string | null;
   capturedAt: string;
   text: string | null;
   transcript: string | null;
@@ -29,16 +33,11 @@ function fromServer(note: NoteDTO, headers: Record<string, string> | null): Inbo
   return {
     key: note.clientId,
     serverId: note.id,
+    day: note.day,
     capturedAt: note.capturedAt,
     text: note.text,
     transcript: note.transcript,
-    files: note.media.map((file) => ({
-      key: file.clientId,
-      kind: file.kind,
-      durationMs: file.durationMs,
-      // Until the login is loaded there is nothing to fetch the file with.
-      source: file.stored && headers ? { uri: api.mediaFileUrl(file.id), headers } : null,
-    })),
+    files: serverFiles(note.media, headers),
     waiting: note.media.some((file) => !file.stored)
       ? "Files still arriving"
       : wordsPending
@@ -52,6 +51,7 @@ function fromPhone(note: LocalNote): InboxItem {
   return {
     key: note.clientId,
     serverId: null,
+    day: null,
     capturedAt: note.capturedAt,
     text: note.text,
     transcript: null,
@@ -100,17 +100,7 @@ export function Inbox() {
   });
   const [sending, setSending] = useState(false);
   const [stopped, setStopped] = useState<string | null>(null);
-  const [headers, setHeaders] = useState<Record<string, string> | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    void sessionHeaders().then((loaded) => {
-      if (active) setHeaders(loaded);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const headers = useSessionHeaders();
 
   // When the phone finishes sending something, the server's list has changed.
   useEffect(() => queue.subscribe(() => void client.invalidateQueries({ queryKey: ["inbox"] })), [client]);
@@ -164,14 +154,23 @@ export function Inbox() {
           <View style={styles.row}>
             <Text style={styles.time}>{when(item.capturedAt)}</Text>
             {item.serverId ? (
-              <Pressable
-                onPress={() => item.serverId && dismiss.mutate(item.serverId)}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Dismiss note"
-              >
-                <Text style={styles.link}>Dismiss</Text>
-              </Pressable>
+              <View style={styles.actions}>
+                {item.day ? (
+                  <Link href={{ pathname: "/day/[date]", params: { date: item.day } }} asChild>
+                    <Pressable hitSlop={8} accessibilityRole="link" accessibilityLabel="Review the day this note is from">
+                      <Text style={styles.link}>Review</Text>
+                    </Pressable>
+                  </Link>
+                ) : null}
+                <Pressable
+                  onPress={() => item.serverId && dismiss.mutate(item.serverId)}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Dismiss note"
+                >
+                  <Text style={styles.link}>Dismiss</Text>
+                </Pressable>
+              </View>
             ) : null}
           </View>
           {item.text ? <Text style={styles.text}>{item.text}</Text> : null}
@@ -226,6 +225,7 @@ function makeStyles(theme: Theme) {
       gap: space.xs,
     },
     row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+    actions: { flexDirection: "row", alignItems: "center", gap: space.xl },
     time: { color: theme.muted, fontSize: 13, fontWeight: "600" },
     text: { color: theme.text, fontSize: 16, lineHeight: 23 },
     transcript: { color: theme.muted, fontSize: 15, lineHeight: 22, fontStyle: "italic" },

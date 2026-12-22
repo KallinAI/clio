@@ -1,12 +1,29 @@
-import { type EntryDTO, type EntryLinkDTO, formatPartialDate, type ThingDTO, type ThingKind } from "@clio/schema";
-import { and, asc, desc, eq, exists, inArray, sql } from "drizzle-orm";
+import {
+  type EntryDTO,
+  type EntryLinkDTO,
+  type EntryStatus,
+  formatPartialDate,
+  type MediaDTO,
+  type NoteDTO,
+  type ThingDTO,
+  type ThingKind,
+  type ThingPageDTO,
+} from "@clio/schema";
+import { and, asc, count, desc, eq, exists, inArray, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { Db } from "./db/client.ts";
-import { entries, entryLinks, taggings, tags, things } from "./db/schema.ts";
+import type { Db, DbOrTx } from "./db/client.ts";
+import { entries, entryLinks, entrySources, media, notes, taggings, tags, things } from "./db/schema.ts";
+import { mediaForNotes, toMediaDTO, toNoteDTO } from "./notes.ts";
 
 /** Every query here is scoped to one owner. Nothing reads across accounts. */
 
-export async function listThings(db: Db, ownerId: string, filter: { kind?: ThingKind } = {}): Promise<ThingDTO[]> {
+export type EntryRow = typeof entries.$inferSelect;
+
+export async function listThings(
+  db: Db,
+  ownerId: string,
+  filter: { kind?: ThingKind; id?: string } = {},
+): Promise<ThingDTO[]> {
   const place = alias(things, "place");
   const rows = await db
     .select({
@@ -20,7 +37,13 @@ export async function listThings(db: Db, ownerId: string, filter: { kind?: Thing
     })
     .from(things)
     .leftJoin(place, eq(place.id, things.placeId))
-    .where(and(eq(things.ownerId, ownerId), filter.kind ? eq(things.kind, filter.kind) : undefined))
+    .where(
+      and(
+        eq(things.ownerId, ownerId),
+        filter.kind ? eq(things.kind, filter.kind) : undefined,
+        filter.id ? eq(things.id, filter.id) : undefined,
+      ),
+    )
     .orderBy(asc(things.kind), asc(things.name));
 
   return rows.map((r) => ({
@@ -33,34 +56,54 @@ export async function listThings(db: Db, ownerId: string, filter: { kind?: Thing
   }));
 }
 
+/**
+ * Newest first. A month or year sits at the start of its period, after any
+ * exact date that falls on that same day, so the order never depends on chance.
+ */
+const newestFirst = [
+  desc(entries.day),
+  sql`case ${entries.datePrecision} when 'day' then 0 when 'month' then 1 else 2 end`,
+  desc(entries.createdAt),
+  desc(entries.id),
+];
+
+/** An entry that is linked to this thing, optionally only in the ways that match `how`. */
+function linkedTo(db: DbOrTx, thingId: string, how?: SQL): SQL {
+  return exists(
+    db
+      .select({ id: entryLinks.id })
+      .from(entryLinks)
+      .where(and(eq(entryLinks.entryId, entries.id), eq(entryLinks.thingId, thingId), how)),
+  );
+}
+
+/**
+ * The log, newest first. Only confirmed entries are part of the log, so those
+ * are what you get unless you ask for another status.
+ */
 export async function listEntries(
   db: Db,
   ownerId: string,
-  filter: { thingId?: string; limit?: number } = {},
+  filter: { thingId?: string; limit?: number; status?: EntryStatus } = {},
 ): Promise<EntryDTO[]> {
   const limit = Math.min(filter.limit ?? 200, 500);
-  const linkedToThing = filter.thingId
-    ? exists(
-        db
-          .select({ id: entryLinks.id })
-          .from(entryLinks)
-          .where(and(eq(entryLinks.entryId, entries.id), eq(entryLinks.thingId, filter.thingId))),
-      )
-    : undefined;
-
   const rows = await db
     .select()
     .from(entries)
-    .where(and(eq(entries.ownerId, ownerId), linkedToThing))
-    // Newest first. A month or year sits at the start of its period, after any
-    // exact date that falls on that same day, so the order never depends on chance.
-    .orderBy(
-      desc(entries.day),
-      sql`case ${entries.datePrecision} when 'day' then 0 when 'month' then 1 else 2 end`,
-      desc(entries.createdAt),
-      desc(entries.id),
+    .where(
+      and(
+        eq(entries.ownerId, ownerId),
+        eq(entries.status, filter.status ?? "confirmed"),
+        filter.thingId ? linkedTo(db, filter.thingId) : undefined,
+      ),
     )
+    .orderBy(...newestFirst)
     .limit(limit);
+  return hydrateEntries(db, ownerId, rows);
+}
+
+/** Turns entry rows into what the app reads: each with its links, tags and sources, in the order given. */
+export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow[]): Promise<EntryDTO[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
 
@@ -86,6 +129,36 @@ export async function listEntries(
     .where(and(eq(taggings.targetType, "entry"), inArray(taggings.targetId, ids)))
     .orderBy(asc(tags.name));
 
+  const sourceRows = await db
+    .select({ entryId: entrySources.entryId, noteId: entrySources.noteId, mediaId: entrySources.mediaId })
+    .from(entrySources)
+    .where(inArray(entrySources.entryId, ids));
+  const noteIds = [...new Set(sourceRows.map((s) => s.noteId).filter((id) => id !== null))];
+  const mediaIds = [...new Set(sourceRows.map((s) => s.mediaId).filter((id) => id !== null))];
+
+  const noteRows =
+    noteIds.length > 0
+      ? await db
+          .select()
+          .from(notes)
+          .where(and(eq(notes.ownerId, ownerId), inArray(notes.id, noteIds)))
+          .orderBy(asc(notes.capturedAt), asc(notes.id))
+      : [];
+  const noteFiles = await mediaForNotes(db, ownerId, noteIds);
+  const notesById = new Map<string, NoteDTO>(noteRows.map((n) => [n.id, toNoteDTO(n, noteFiles.get(n.id) ?? [])]));
+  const noteOrder = new Map(noteRows.map((n, index) => [n.id, index]));
+
+  const mediaRows =
+    mediaIds.length > 0
+      ? await db
+          .select()
+          .from(media)
+          .where(and(eq(media.ownerId, ownerId), inArray(media.id, mediaIds)))
+          .orderBy(asc(media.createdAt), asc(media.id))
+      : [];
+  const mediaById = new Map<string, MediaDTO>(mediaRows.map((m) => [m.id, toMediaDTO(m)]));
+  const mediaOrder = new Map(mediaRows.map((m, index) => [m.id, index]));
+
   const linksByEntry = new Map<string, EntryLinkDTO[]>();
   for (const l of linkRows) {
     const list = linksByEntry.get(l.entryId) ?? [];
@@ -98,6 +171,14 @@ export async function listEntries(
     list.push(t.name);
     tagsByEntry.set(t.entryId, list);
   }
+  const sourceNotes = new Map<string, string[]>();
+  const sourceMedia = new Map<string, string[]>();
+  for (const s of sourceRows) {
+    if (s.noteId) sourceNotes.set(s.entryId, [...(sourceNotes.get(s.entryId) ?? []), s.noteId]);
+    if (s.mediaId) sourceMedia.set(s.entryId, [...(sourceMedia.get(s.entryId) ?? []), s.mediaId]);
+  }
+  const inOrder = (list: string[], order: Map<string, number>) =>
+    [...list].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
 
   return rows.map((r) => ({
     id: r.id,
@@ -108,5 +189,68 @@ export async function listEntries(
     status: r.status,
     links: linksByEntry.get(r.id) ?? [],
     tags: tagsByEntry.get(r.id) ?? [],
+    sources: {
+      notes: inOrder(sourceNotes.get(r.id) ?? [], noteOrder)
+        .map((id) => notesById.get(id))
+        .filter((note) => note !== undefined),
+      media: inOrder(sourceMedia.get(r.id) ?? [], mediaOrder)
+        .map((id) => mediaById.get(id))
+        .filter((file) => file !== undefined),
+    },
   }));
+}
+
+/**
+ * Which links count as "the last time" for each kind of thing. For a person
+ * only being with them in person counts: calls, messages, mentions and an
+ * unknown medium do not.
+ */
+const COUNTS_AS_LAST: Record<ThingKind, SQL> = {
+  person: sql`${entryLinks.role} = 'with' and ${entryLinks.detail} ->> 'medium' = 'in_person'`,
+  place: sql`${entryLinks.role} = 'at'`,
+  dish: sql`${entryLinks.role} in ('ate', 'drank')`,
+  work: sql`${entryLinks.role} in ('watched', 'read', 'listened', 'played')`,
+};
+
+/** One thing with its history. Only confirmed entries count; suggestions are not part of the log. */
+export async function getThingPage(db: Db, ownerId: string, thingId: string): Promise<ThingPageDTO | null> {
+  const [thing] = await listThings(db, ownerId, { id: thingId });
+  if (!thing) return null;
+
+  const counted = and(
+    eq(entries.ownerId, ownerId),
+    eq(entries.status, "confirmed"),
+    linkedTo(db, thingId, COUNTS_AS_LAST[thing.kind]),
+  );
+  const [last] = await db
+    .select({ id: entries.id, day: entries.day, precision: entries.datePrecision, title: entries.title })
+    .from(entries)
+    .where(counted)
+    .orderBy(...newestFirst)
+    .limit(1);
+  const [total] = await db.select({ times: count() }).from(entries).where(counted);
+
+  const dishes =
+    thing.kind === "place"
+      ? await db
+          .select({ id: things.id, kind: things.kind, name: things.name })
+          .from(things)
+          .where(and(eq(things.ownerId, ownerId), eq(things.placeId, thingId)))
+          .orderBy(asc(things.name))
+      : [];
+
+  return {
+    thing,
+    last: last
+      ? {
+          entryId: last.id,
+          date: formatPartialDate(last.day, last.precision),
+          precision: last.precision,
+          title: last.title,
+        }
+      : null,
+    times: total?.times ?? 0,
+    dishes,
+    entries: await listEntries(db, ownerId, { thingId, limit: 200 }),
+  };
 }

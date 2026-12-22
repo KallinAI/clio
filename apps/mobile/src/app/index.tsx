@@ -1,14 +1,17 @@
-import type { EntryDTO, ThingDTO } from "@clio/schema";
+import type { ThingDTO } from "@clio/schema";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { queue } from "@/capture/queue";
+import { Days } from "@/components/Days";
+import { EntryCard } from "@/components/EntryCard";
 import { Inbox } from "@/components/Inbox";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { CAPTURE_KINDS, captureLabel } from "@/lib/capture";
-import { describeLink, formatDate, KIND_HEADINGS } from "@/lib/format";
+import { clearDrafts } from "@/lib/drafts";
+import { KIND_HEADINGS } from "@/lib/format";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { isQuickAddOn, quickAddAvailable, turnQuickAddOff, turnQuickAddOn } from "@/notify/quickAdd";
 
@@ -30,6 +33,7 @@ export default function HomeScreen() {
     entries.refetch();
     things.refetch();
     void client.invalidateQueries({ queryKey: ["inbox"] });
+    void client.invalidateQueries({ queryKey: ["days"] });
     void queue.sync();
   }
 
@@ -43,7 +47,14 @@ export default function HomeScreen() {
         <Text style={styles.muted} numberOfLines={1}>
           {session?.user.email}
         </Text>
-        <Pressable onPress={() => authClient.signOut()} hitSlop={8} accessibilityRole="button">
+        <Pressable
+          onPress={() => {
+            clearDrafts();
+            void authClient.signOut();
+          }}
+          hitSlop={8}
+          accessibilityRole="button"
+        >
           <Text style={styles.link}>Log out</Text>
         </Pressable>
       </View>
@@ -57,6 +68,8 @@ export default function HomeScreen() {
           </Link>
         ))}
       </View>
+
+      <Days />
 
       <Inbox />
 
@@ -75,7 +88,7 @@ export default function HomeScreen() {
         <Section title="Recent" theme={theme}>
           {entries.data.length === 0 ? <Text style={styles.muted}>Nothing logged yet.</Text> : null}
           {entries.data.map((entry) => (
-            <EntryCard key={entry.id} entry={entry} theme={theme} />
+            <EntryCard key={entry.id} entry={entry} />
           ))}
         </Section>
       ) : null}
@@ -88,10 +101,17 @@ export default function HomeScreen() {
               <Section key={kind} title={KIND_HEADINGS[kind]} theme={theme}>
                 <View style={styles.card}>
                   {ofKind.map((thing, index) => (
-                    <View key={thing.id} style={[styles.thingRow, index > 0 && styles.thingRowDivider]}>
-                      <Text style={styles.thingName}>{thing.name}</Text>
-                      {thing.place ? <Text style={styles.muted}>{thing.place.name}</Text> : null}
-                    </View>
+                    <Link key={thing.id} href={{ pathname: "/thing/[id]", params: { id: thing.id } }} asChild>
+                      <Pressable
+                        // One style, not a list: a link passes its child's style on in a way that breaks a list in the browser.
+                        style={index > 0 ? styles.thingRowDivided : styles.thingRow}
+                        accessibilityRole="link"
+                        accessibilityLabel={`Open ${thing.name}`}
+                      >
+                        <Text style={styles.thingName}>{thing.name}</Text>
+                        {thing.place ? <Text style={styles.muted}>{thing.place.name}</Text> : null}
+                      </Pressable>
+                    </Link>
                   ))}
                 </View>
               </Section>
@@ -165,31 +185,6 @@ function Section(props: { title: string; theme: Theme; children: React.ReactNode
   );
 }
 
-function EntryCard({ entry, theme }: { entry: EntryDTO; theme: Theme }) {
-  const styles = makeStyles(theme);
-  return (
-    <View style={styles.card}>
-      <Text style={styles.date}>{formatDate(entry.date)}</Text>
-      {entry.title ? <Text style={styles.title}>{entry.title}</Text> : null}
-      {entry.body ? <Text style={styles.body}>{entry.body}</Text> : null}
-      {entry.links.length > 0 || entry.tags.length > 0 ? (
-        <View style={styles.chips}>
-          {entry.links.map((link, index) => (
-            <Text key={`${link.role}-${link.thing.id}-${index}`} style={styles.chip}>
-              {describeLink(link)}
-            </Text>
-          ))}
-          {entry.tags.map((tag) => (
-            <Text key={tag} style={[styles.chip, styles.tag]}>
-              #{tag}
-            </Text>
-          ))}
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: theme.background },
@@ -218,23 +213,17 @@ function makeStyles(theme: Theme) {
       padding: space.lg,
       gap: space.xs,
     },
-    date: { color: theme.muted, fontSize: 13, fontWeight: "600" },
-    title: { color: theme.text, fontSize: 17, fontWeight: "600" },
     body: { color: theme.text, fontSize: 15, lineHeight: 22 },
-    chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.sm },
-    chip: {
-      backgroundColor: theme.chip,
-      color: theme.text,
-      fontSize: 13,
-      paddingHorizontal: space.md,
-      paddingVertical: space.xs,
-      borderRadius: 999,
-      overflow: "hidden",
-    },
-    tag: { color: theme.muted },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
     thingRow: { flexDirection: "row", justifyContent: "space-between", gap: space.md, paddingVertical: space.sm },
-    thingRowDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },
+    thingRowDivided: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      gap: space.md,
+      paddingVertical: space.sm,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: theme.border,
+    },
     thingName: { color: theme.text, fontSize: 16, flexShrink: 1 },
   });
 }

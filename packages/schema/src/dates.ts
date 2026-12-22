@@ -42,3 +42,38 @@ export function formatPartialDate(date: string, precision: DatePrecision): strin
 export const partialDate = z
   .string()
   .refine((s) => parsePartialDate(s) !== null, { message: "Expected YYYY, YYYY-MM or YYYY-MM-DD" });
+
+/** True for a full date such as "2026-12-21" that exists on the calendar. */
+export function isDay(input: string): boolean {
+  return parsePartialDate(input)?.precision === "day";
+}
+
+/**
+ * The calendar date at a moment, in a timezone, as YYYY-MM-DD. This is the day
+ * it was where you were, which is what a day in the log means. A timezone name
+ * nobody recognizes falls back to UTC rather than failing.
+ */
+export function localDay(instant: Date, timezone: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(instant);
+    const part = (type: string) => parts.find((p) => p.type === type)?.value;
+    const year = part("year");
+    const month = part("month");
+    const day = part("day");
+    if (year && month && day) return `${year.padStart(4, "0")}-${month}-${day}`;
+  } catch {
+    // Unknown timezone name.
+  }
+  return instant.toISOString().slice(0, 10);
+}
+
+/** The date a number of days after (or, with a negative number, before) a full date. */
+export function addDays(day: string, count: number): string {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, (date ?? 1) + count)).toISOString().slice(0, 10);
+}

@@ -1,5 +1,6 @@
 import type { DatePrecision } from "./dates.ts";
 import type { LinkDetail, LinkRole } from "./links.ts";
+import type { MediaDTO, NoteDTO } from "./notes.ts";
 import type { ThingKind } from "./things.ts";
 
 /** Shapes the server returns and the app reads. */
@@ -36,6 +37,8 @@ export interface EntryDTO {
   status: EntryStatus;
   links: EntryLinkDTO[];
   tags: string[];
+  /** The quick notes and files this entry was built from. */
+  sources: { notes: NoteDTO[]; media: MediaDTO[] };
 }
 
 export interface MeDTO {

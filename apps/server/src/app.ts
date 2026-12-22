@@ -1,17 +1,29 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { MAX_UPLOAD_BYTES, type MeDTO, noteChange, noteStatus, noteUpload, thingKind } from "@clio/schema";
+import {
+  dayChange,
+  entrySave,
+  isDay,
+  MAX_UPLOAD_BYTES,
+  type MeDTO,
+  noteChange,
+  noteStatus,
+  noteUpload,
+  thingKind,
+} from "@clio/schema";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { createMiddleware } from "hono/factory";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import type { Auth } from "./auth.ts";
+import { getDay, listDays, setDayStatus } from "./days.ts";
 import type { Db } from "./db/client.ts";
+import { deleteEntry, EntryProblem, saveEntry } from "./entries.ts";
 import { type Env, trustedOrigins } from "./env.ts";
 import { changeNote, listNotes, openMedia, saveNote, storeMedia, UploadProblem } from "./notes.ts";
-import { listEntries, listThings } from "./queries.ts";
+import { getThingPage, listEntries, listThings } from "./queries.ts";
 import { retryTranscript } from "./transcribe.ts";
 
 interface AppDeps {
@@ -71,12 +83,63 @@ export function createApp({ db, auth, env, onRecordingStored }: AppDeps) {
       if (!query.success) return c.json({ error: "Unknown kind" }, 400);
       return c.json(await listThings(db, c.get("user").id, query.data));
     })
+    // One person, place, dish or work, with its history.
+    .get("/things/:id", async (c) => {
+      const id = z.uuid().safeParse(c.req.param("id"));
+      if (!id.success) return c.json({ error: "Bad id" }, 400);
+      const page = await getThingPage(db, c.get("user").id, id.data);
+      return page ? c.json(page) : c.json({ error: "Nothing here." }, 404);
+    })
     .get("/entries", async (c) => {
       const query = z
         .object({ thing: z.uuid().optional(), limit: z.coerce.number().int().min(1).max(500).optional() })
         .safeParse(c.req.query());
       if (!query.success) return c.json({ error: "Bad query" }, 400);
       return c.json(await listEntries(db, c.get("user").id, { thingId: query.data.thing, limit: query.data.limit }));
+    })
+    // Entries made and edited by hand. The app picks the id, so a save can be repeated safely.
+    .put("/entries/:id", async (c) => {
+      const id = z.uuid().toLowerCase().safeParse(c.req.param("id"));
+      if (!id.success) return c.json({ error: "Bad entry id" }, 400);
+      const sent: unknown = await c.req.json().catch(() => null);
+      // The database cannot store this character anywhere, so say so here instead of failing later.
+      if (hasNul(sent)) return c.json({ error: "That text has a character that cannot be saved." }, 400);
+      const body = entrySave.safeParse(sent);
+      if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
+      try {
+        const result = await saveEntry(db, c.get("user").id, id.data, body.data);
+        return c.json(result.entry, result.created ? 201 : 200);
+      } catch (error) {
+        if (error instanceof EntryProblem) {
+          return c.json({ error: error.message, ...(error.sameName ? { sameName: error.sameName } : {}) }, error.status);
+        }
+        throw error;
+      }
+    })
+    .delete("/entries/:id", async (c) => {
+      const id = z.uuid().toLowerCase().safeParse(c.req.param("id"));
+      if (!id.success) return c.json({ error: "Bad entry id" }, 400);
+      const gone = await deleteEntry(db, c.get("user").id, id.data);
+      return gone ? c.json({ ok: true }) : c.json({ error: "No such entry." }, 404);
+    })
+    // Reviewing: a day's quick notes next to the entries made from them.
+    .get("/days", async (c) => {
+      const query = z.object({ limit: z.coerce.number().int().min(1).max(366).optional() }).safeParse(c.req.query());
+      if (!query.success) return c.json({ error: "Bad query" }, 400);
+      return c.json(await listDays(db, c.get("user").id, query.data));
+    })
+    .get("/days/:date", async (c) => {
+      const date = c.req.param("date");
+      if (!isDay(date)) return c.json({ error: "Expected a date like 2026-12-21" }, 400);
+      return c.json(await getDay(db, c.get("user").id, date));
+    })
+    .put("/days/:date", async (c) => {
+      const date = c.req.param("date");
+      if (!isDay(date)) return c.json({ error: "Expected a date like 2026-12-21" }, 400);
+      const body = dayChange.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
+      await setDayStatus(db, c.get("user").id, date, body.data);
+      return c.json(await getDay(db, c.get("user").id, date));
     })
     // Quick notes. The phone picks the ids, so every upload here can be repeated safely.
     .put("/notes/:clientId", async (c) => {
@@ -181,6 +244,16 @@ export function createApp({ db, auth, env, onRecordingStored }: AppDeps) {
   }
 
   return app;
+}
+
+/** True when any text in what was sent holds the NUL character. */
+function hasNul(value: unknown): boolean {
+  if (typeof value === "string") return value.includes("\u0000");
+  if (Array.isArray(value)) return value.some(hasNul);
+  if (value !== null && typeof value === "object") {
+    return Object.entries(value).some(([name, inner]) => name.includes("\u0000") || hasNul(inner));
+  }
+  return false;
 }
 
 /** One plain sentence about what was wrong with a request body. */

@@ -1,0 +1,155 @@
+import { z } from "zod";
+import { ENTRY_STATUSES, type EntryDTO, type ThingDTO, type ThingSummary } from "./api.ts";
+import { type DatePrecision, partialDate } from "./dates.ts";
+import { linkDetail, linkDetailProblems, linkRole } from "./links.ts";
+import type { NoteDTO } from "./notes.ts";
+import { thingDataByKind, thingKind } from "./things.ts";
+
+/**
+ * Reviewing a day: looking at what was jotted down and turning it into entries.
+ *
+ * open: not looked at yet. reviewed: done. skipped: nothing notable happened.
+ * reopened: it was reviewed or skipped, and then something new arrived for it.
+ */
+export const DAY_STATUSES = ["open", "reviewed", "skipped", "reopened"] as const;
+export type DayStatus = (typeof DAY_STATUSES)[number];
+
+/**
+ * An id as the database writes it. Ids are compared as text in places, and a
+ * database gives them back in lowercase whatever was sent.
+ */
+const id = z.uuid().toLowerCase();
+
+/** What you can set a day to yourself. Only late material sets "reopened". */
+export const dayChange = z.strictObject({
+  status: z.enum(["open", "reviewed", "skipped"]),
+  /**
+   * The `asOf` of the day as it was on screen. What you reviewed is what you
+   * saw: anything that reached the server after this moment still counts as new.
+   */
+  asOf: z.iso.datetime({ offset: true }).optional(),
+});
+export type DayChange = z.infer<typeof dayChange>;
+
+/**
+ * A thing that does not exist yet and is made together with the entry that
+ * first mentions it. The app makes up the id, so saving again never makes it twice.
+ */
+export const newThing = z
+  .strictObject({
+    id,
+    kind: thingKind,
+    name: z.string().trim().min(1).max(200),
+    data: z.record(z.string(), z.unknown()).optional(),
+    /** Only for a dish: the place it belongs to. May be another new thing in the same save. */
+    placeId: id.optional(),
+    /** Set when you have said this really is a different thing from the one with the same name. */
+    allowSameName: z.boolean().optional(),
+  })
+  .superRefine((thing, ctx) => {
+    if (thing.placeId !== undefined && thing.kind !== "dish") {
+      ctx.addIssue({ code: "custom", path: ["placeId"], message: "Only a dish belongs to a place" });
+    }
+    const result = thingDataByKind[thing.kind].safeParse(thing.data ?? {});
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        ctx.addIssue({ code: "custom", path: ["data", ...issue.path], message: issue.message });
+      }
+    }
+  });
+export type NewThing = z.input<typeof newThing>;
+
+export const entryLinkSave = z
+  .strictObject({
+    thingId: id,
+    role: linkRole,
+    detail: linkDetail.default({}),
+  })
+  .superRefine((link, ctx) => {
+    for (const message of linkDetailProblems(link.role, link.detail)) {
+      ctx.addIssue({ code: "custom", path: ["detail"], message });
+    }
+  });
+
+/**
+ * A whole entry as it should be after saving: its words, links, tags and what
+ * it was built from. Saving replaces all of them. The app makes up the entry's
+ * id, so the same save can be sent again safely.
+ */
+export const entrySave = z
+  .strictObject({
+    date: partialDate,
+    title: z.string().max(300).nullish(),
+    body: z.string().max(50_000).nullish(),
+    /** Only confirmed entries are part of the log. */
+    status: z.enum(ENTRY_STATUSES).default("confirmed"),
+    tags: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
+    links: z.array(entryLinkSave).max(60).default([]),
+    newThings: z.array(newThing).max(30).default([]),
+    /** Quick notes this entry was built from. */
+    noteIds: z.array(id).max(100).default([]),
+    /** Files this entry was built from that are not already covered by one of those notes. */
+    mediaIds: z.array(id).max(200).default([]),
+  })
+  .superRefine((entry, ctx) => {
+    if (!entry.title?.trim() && !entry.body?.trim() && entry.links.length === 0) {
+      ctx.addIssue({ code: "custom", message: "An entry needs a title, some words or a link" });
+    }
+  });
+export type EntrySave = z.input<typeof entrySave>;
+
+/** A quick note as the day view shows it. */
+export interface DayNoteDTO extends NoteDTO {
+  /** True when the note, one of its files, or a recording's words arrived after the day was last reviewed. */
+  late: boolean;
+  /** Entries built from this note. */
+  usedIn: { id: string; title: string | null; date: string }[];
+}
+
+export interface DayDTO {
+  date: string;
+  status: DayStatus;
+  /** When it was last marked reviewed or skipped. */
+  reviewedAt: string | null;
+  /** The server's clock when this was read. Sent back when the day is marked reviewed or skipped. */
+  asOf: string;
+  /** The day's quick notes, in the order they were captured. */
+  notes: DayNoteDTO[];
+  /** Entries dated to exactly this day, confirmed or not. */
+  entries: EntryDTO[];
+}
+
+/** One line in the list of days. */
+export interface DaySummaryDTO {
+  date: string;
+  status: DayStatus;
+  /** Quick notes from this day, not counting dismissed ones. */
+  notes: number;
+  /** Of those, how many are not used in an entry yet. */
+  waiting: number;
+  /** Confirmed entries dated to this day. */
+  entries: number;
+}
+
+/** A person, place, dish or work, with its history. */
+export interface ThingPageDTO {
+  thing: ThingDTO;
+  /**
+   * The last time that counts. For a person: the last confirmed entry with them
+   * in person. For a place: the last confirmed entry at it. For a dish: the last
+   * time you ate or drank it. For a work: the last time you watched, read, heard or played it.
+   */
+  last: { entryId: string; date: string; precision: DatePrecision; title: string | null } | null;
+  /** How many confirmed entries count the same way. */
+  times: number;
+  /** For a place: the dishes that belong to it. */
+  dishes: ThingSummary[];
+  /** Confirmed entries linked to it in any way, newest first. */
+  entries: EntryDTO[];
+}
+
+/** Sent back when a new thing has the same name as one already in the log, so you can say which you meant. */
+export interface SameNameProblem {
+  error: string;
+  sameName: { id: string; kind: ThingSummary["kind"]; name: string; existing: ThingSummary[] }[];
+}

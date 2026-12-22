@@ -11,15 +11,17 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Status
 
-Early. The first two of nine planned phases are built: the foundations and quick capture.
+Early. The first two of nine planned phases are built, the foundations and quick capture, and the first step of the third: going through a day by hand.
 
 | Works today | Planned |
 |---|---|
-| Login by emailed code, with accounts made ahead of time and sign-up off | The nightly session that turns notes into records |
+| Login by emailed code, with accounts made ahead of time and sign-up off | The assisted nightly session: you talk, it drafts and asks |
 | Quick capture on Android: typed note, photo, voice note | Timeline, people, places and search |
 | A home screen widget, a quick-add notification, and sharing into the app from other apps | Lists: favorites, things to read and watch, restaurants to try |
 | Voice notes turned into text on your own machine | Photos and calendar as suggestions for the day |
 | An inbox of your notes in the browser and on the phone | Importing old records, sharing pages with other people |
+| A page per day: its notes next to the entries you make from them, with who, where and what | Suggestions that fill those entries in for you |
+| A page per person and place, with when you last saw them or were there | |
 | Nightly backups with a restore test | An iPhone app |
 
 [PLAN.md](PLAN.md) is the full plan: scope, vocabulary, data model and what each phase must prove before it counts as done.
