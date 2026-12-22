@@ -1,7 +1,8 @@
 import { z } from "zod";
 import type { EntryDTO, ThingSummary } from "./api.ts";
 import type { Reaction } from "./links.ts";
-import { THING_KINDS, type ThingKind } from "./things.ts";
+import type { ListDTO } from "./lists.ts";
+import { THING_KINDS, type ThingKind, type WorkMedium } from "./things.ts";
 
 /** Looking through the log: what to search for and how to narrow it down. Everything left out is not asked for. */
 export const logQuery = z.object({
@@ -27,6 +28,9 @@ export interface ThingHit extends ThingSummary {
   reaction: Reaction | null;
   /** For a work: the picture of its cover, see `coverRef`. */
   cover: string | null;
+  medium: WorkMedium | null;
+  /** The lists it is on. `done` when it is ticked off there. */
+  lists: { id: string; name: string; done: boolean }[];
 }
 
 /** Words found in a quick note or in what you told about a day, when no entry of that day says them. */
@@ -41,6 +45,8 @@ export interface TextHit {
 export interface LogDTO {
   /** The names that fit. Without words to look for: everything of the kind asked for, the most recent first. */
   things: ThingHit[];
+  /** Your lists that go by the words. */
+  lists: ListDTO[];
   entries: EntryDTO[];
   /** Only when there are words to look for. */
   texts: TextHit[];

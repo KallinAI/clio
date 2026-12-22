@@ -11,12 +11,12 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Status
 
-Early. Of nine planned phases, the foundations, quick capture and the nightly session are built: going through a day by hand, having an assistant suggest the entries, and seeing the day's photos and calendar events. So is looking back: browsing, searching, asking questions, and looking up books and shows with their covers. The assistant runs on a small language model on the server's own graphics card, tried so far on made-up days and questions only.
+Early. Of nine planned phases, the foundations, quick capture and the nightly session are built: going through a day by hand, having an assistant suggest the entries, and seeing the day's photos and calendar events. So is looking back: browsing, searching, asking questions, and looking up books and shows with their covers. So are lists. The assistant runs on a small language model on the server's own graphics card, tried so far on made-up days and questions only.
 
 | Works today | Planned |
 |---|---|
 | Login by emailed code, with accounts made ahead of time and sign-up off | Looking up films, with covers |
-| Quick capture on Android: typed note, photo, voice note | Lists: favorites, things to read and watch, restaurants to try |
+| Quick capture on Android: typed note, photo, voice note | Ranking favorites with a few "which was better" questions |
 | A home screen widget, a quick-add notification, and sharing into the app from other apps | Importing old records, sharing pages with other people |
 | Voice notes turned into text on your own machine | An iPhone app |
 | An inbox of your notes in the browser and on the phone | |
@@ -30,6 +30,7 @@ Early. Of nine planned phases, the foundations, quick capture and the nightly se
 | Questions in plain language: "When did I last see Grandma?", "What did I eat at Joe's?", "Which movies did I love last year?" The answer always comes from your log, with the entries it rests on | |
 | What happened on this day in earlier years | |
 | Looking up a book in [Open Library](https://openlibrary.org) or a show in [TVmaze](https://www.tvmaze.com), for its author, year and cover | |
+| Lists of anything: films to see, books to read, restaurants to try, favorites in order. Nothing on a list has to be in the log yet. When an entry says you watched the film, it offers to tick it off. A list can be searched and narrowed down, by city or by who suggested it | |
 | Nightly backups with a restore test | |
 
 [PLAN.md](PLAN.md) is the full plan: scope, vocabulary, data model and what each phase must prove before it counts as done.

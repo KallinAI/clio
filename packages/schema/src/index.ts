@@ -5,6 +5,7 @@ export * from "./dates.ts";
 export * from "./days.ts";
 export * from "./import.ts";
 export * from "./links.ts";
+export * from "./lists.ts";
 export * from "./log.ts";
 export * from "./lookup.ts";
 export * from "./notes.ts";

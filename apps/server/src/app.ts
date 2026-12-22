@@ -11,6 +11,9 @@ import {
   immichConnect,
   isDay,
   journalSave,
+  listItemAdd,
+  listItemChange,
+  listSave,
   logQuery,
   lookupQuery,
   MAX_UPLOAD_BYTES,
@@ -22,9 +25,10 @@ import {
   proposalChange,
   questionAnswer,
   suggestStart,
+  thingChange,
   thingKind,
 } from "@clio/schema";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { cors } from "hono/cors";
 import { createMiddleware } from "hono/factory";
 import { secureHeaders } from "hono/secure-headers";
@@ -47,14 +51,16 @@ import { ImmichProblem } from "./connect/immich.ts";
 import { dayPhotos, photoImage } from "./connect/photos.ts";
 import { getDay, listDays, openDays, setDayStatus } from "./days.ts";
 import type { Db } from "./db/client.ts";
-import { deleteEntry, EntryProblem, saveEntry } from "./entries.ts";
+import { deleteEntry, saveEntry } from "./entries.ts";
 import { type Env, trustedOrigins } from "./env.ts";
+import { addItem, changeItem, deleteList, getList, listLists, removeItem, saveList } from "./lists.ts";
 import { LookupProblem } from "./lookup/catalogs.ts";
 import type { Lookup } from "./lookup/lookup.ts";
 import { hasCover, identifyWork, lookUp } from "./lookup/works.ts";
 import { changeNote, listNotes, openMedia, saveNote, storeMedia, UploadProblem } from "./notes.ts";
 import { getThingPage, listEntries, listThings } from "./queries.ts";
 import { logFilters, onThisDay, searchLog } from "./search.ts";
+import { changeThing, SaveProblem } from "./things.ts";
 import { retryTranscript } from "./transcribe.ts";
 
 interface AppDeps {
@@ -74,6 +80,14 @@ interface AppDeps {
 }
 
 type Vars = { Variables: { user: MeDTO } };
+
+const anId = z.uuid().toLowerCase();
+
+/** Passes a refusal on to the app in its own words. Anything else is a fault, and is not dealt with here. */
+function refused(c: Context, error: unknown) {
+  if (!(error instanceof SaveProblem)) throw error;
+  return c.json({ error: error.message, ...(error.sameName ? { sameName: error.sameName } : {}) }, error.status);
+}
 
 export function createApp({ db, auth, env, connect, lookup, onRecordingStored, sessions, assistant }: AppDeps) {
   const app = new Hono();
@@ -129,6 +143,21 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, s
       if (!id.success) return c.json({ error: "Bad id" }, 400);
       const page = await getThingPage(db, c.get("user").id, id.data);
       return page ? c.json(page) : c.json({ error: "Nothing here." }, 404);
+    })
+    // Its name, what else it goes by, its facts and its tags, corrected by hand.
+    .put("/things/:id", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      if (!id.success) return c.json({ error: "Bad id" }, 400);
+      const sent: unknown = await c.req.json().catch(() => null);
+      if (hasNul(sent)) return c.json({ error: "That text has a character that cannot be saved." }, 400);
+      const body = thingChange.safeParse(sent);
+      if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
+      try {
+        await changeThing(db, c.get("user").id, id.data, body.data);
+      } catch (error) {
+        return refused(c, error);
+      }
+      return c.json(await getThingPage(db, c.get("user").id, id.data));
     })
     // Which one a work is in its catalog, with its cover and who made it. DELETE takes that back.
     .on(["PUT", "DELETE"], "/things/:id/catalog", async (c) => {
@@ -216,6 +245,60 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, s
       if (!isDay(date)) return c.json({ error: "Expected a date like 2026-12-21" }, 400);
       return c.json(await onThisDay(db, c.get("user").id, date));
     })
+    // Lists of things. The app picks the ids of a list and of what goes on it, so everything here can be repeated safely.
+    .get("/lists", async (c) => c.json(await listLists(db, c.get("user").id)))
+    .get("/lists/:id", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      if (!id.success) return c.json({ error: "Bad list id" }, 400);
+      const page = await getList(db, c.get("user").id, id.data);
+      return page ? c.json(page) : c.json({ error: "No such list." }, 404);
+    })
+    .put("/lists/:id", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      if (!id.success) return c.json({ error: "Bad list id" }, 400);
+      const sent: unknown = await c.req.json().catch(() => null);
+      if (hasNul(sent)) return c.json({ error: "That text has a character that cannot be saved." }, 400);
+      const body = listSave.safeParse(sent);
+      if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
+      try {
+        await saveList(db, c.get("user").id, id.data, body.data);
+      } catch (error) {
+        return refused(c, error);
+      }
+      return c.json(await getList(db, c.get("user").id, id.data));
+    })
+    .delete("/lists/:id", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      if (!id.success) return c.json({ error: "Bad list id" }, 400);
+      const gone = await deleteList(db, c.get("user").id, id.data);
+      return gone ? c.json({ ok: true }) : c.json({ error: "No such list." }, 404);
+    })
+    // PUT puts something on a list, PATCH changes what is said about it there, DELETE takes it off.
+    .on(["PUT", "PATCH", "DELETE"], "/lists/:id/items/:item", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      const item = anId.safeParse(c.req.param("item"));
+      if (!id.success || !item.success) return c.json({ error: "Bad id" }, 400);
+      const owner = c.get("user").id;
+      try {
+        if (c.req.method === "DELETE") await removeItem(db, owner, id.data, item.data);
+        else {
+          const sent: unknown = await c.req.json().catch(() => null);
+          if (hasNul(sent)) return c.json({ error: "That text has a character that cannot be saved." }, 400);
+          if (c.req.method === "PUT") {
+            const body = listItemAdd.safeParse(sent);
+            if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
+            await addItem(db, owner, id.data, item.data, body.data);
+          } else {
+            const body = listItemChange.safeParse(sent);
+            if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
+            await changeItem(db, owner, id.data, item.data, body.data);
+          }
+        }
+      } catch (error) {
+        return refused(c, error);
+      }
+      return c.json(await getList(db, owner, id.data));
+    })
     // Entries made and edited by hand. The app picks the id, so a save can be repeated safely.
     .put("/entries/:id", async (c) => {
       const id = z.uuid().toLowerCase().safeParse(c.req.param("id"));
@@ -229,10 +312,7 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, s
         const result = await saveEntry(db, c.get("user").id, id.data, body.data);
         return c.json(result.entry, result.created ? 201 : 200);
       } catch (error) {
-        if (error instanceof EntryProblem) {
-          return c.json({ error: error.message, ...(error.sameName ? { sameName: error.sameName } : {}) }, error.status);
-        }
-        throw error;
+        return refused(c, error);
       }
     })
     .delete("/entries/:id", async (c) => {

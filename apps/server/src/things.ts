@@ -1,4 +1,28 @@
-import type { ThingKind } from "@clio/schema";
+import { CATALOGS, type newThing, type SameNameProblem, type thingChange, thingDataProblems, type ThingKind } from "@clio/schema";
+import { and, eq, inArray } from "drizzle-orm";
+import type { z } from "zod";
+import type { Db, DbOrTx } from "./db/client.ts";
+import { taggings, tags, thingIds, things } from "./db/schema.ts";
+import { refKey, worksKnownAs } from "./lookup/works.ts";
+
+/** A refusal the caller should pass on to the app as-is. */
+export class SaveProblem extends Error {
+  readonly status: 400 | 404 | 409;
+  /** Set when the save was held back to ask which thing was meant. */
+  readonly sameName?: SameNameProblem["sameName"];
+  constructor(status: 400 | 404 | 409, message: string, sameName?: SameNameProblem["sameName"]) {
+    super(message);
+    this.status = status;
+    this.sameName = sameName;
+  }
+}
+
+export const KIND_WORDS: Record<ThingKind, string> = {
+  person: "person",
+  place: "place",
+  dish: "dish",
+  work: "book, film or show",
+};
 
 const norm = (text: string) => text.trim().toLowerCase();
 
@@ -26,4 +50,153 @@ export function sameNameThings<T extends NamedThing>(
       (candidate.kind !== "dish" || thing.placeId === candidate.placeId) &&
       (names.has(norm(thing.name)) || thing.aliases.some((alias) => names.has(norm(alias)))),
   );
+}
+
+/**
+ * Makes the new things of a save, and answers with everything you have, by id.
+ *
+ * Safe to repeat: the app makes up the ids, and one that is there already is
+ * not made again. A new thing with the same name as an existing one, or that is
+ * the same book or show in its catalog, is never merged or duplicated on its
+ * own. The save is held back and the matches are sent back, so the app can ask
+ * which was meant.
+ */
+export async function addThings(tx: DbOrTx, ownerId: string, newThings: readonly z.output<typeof newThing>[]): Promise<Map<string, NamedThing>> {
+  const mine: NamedThing[] = await tx
+    .select({ id: things.id, kind: things.kind, name: things.name, aliases: things.aliases, placeId: things.placeId })
+    .from(things)
+    .where(eq(things.ownerId, ownerId));
+  const byId = new Map(mine.map((thing) => [thing.id, thing]));
+  const looked = await worksKnownAs(tx, ownerId, newThings.flatMap((thing) => thing.catalog ?? []));
+  const sameName: SameNameProblem["sameName"] = [];
+  /** New places held back by the same-name question. Nothing is written once there is one. */
+  const heldPlaces = new Set<string>();
+
+  // Dishes point at places, so places and everything else go first.
+  const fresh = [...newThings.filter((thing) => thing.kind !== "dish"), ...newThings.filter((thing) => thing.kind === "dish")];
+  for (const thing of fresh) {
+    const already = byId.get(thing.id);
+    if (already) {
+      // This same save got through before. The thing is there; do not make it again.
+      if (already.kind !== thing.kind) {
+        throw new SaveProblem(400, `newThings: "${thing.name}" is already in your log as a ${KIND_WORDS[already.kind]}`);
+      }
+      continue;
+    }
+
+    let placeId: string | null = null;
+    if (thing.placeId) {
+      // Its place is waiting on the question, so this dish waits with it.
+      if (heldPlaces.has(thing.placeId)) continue;
+      const place = byId.get(thing.placeId);
+      if (place?.kind !== "place") {
+        throw new SaveProblem(400, `newThings: the place for "${thing.name}" is not one of your places`);
+      }
+      placeId = place.id;
+    }
+
+    const twin = thing.catalog && byId.get(looked.get(refKey(thing.catalog))?.id ?? "");
+    const matches = [...new Set([...(twin ? [twin] : []), ...sameNameThings(mine, { kind: thing.kind, name: thing.name, placeId })])];
+    if (matches.length > 0 && !thing.allowSameName) {
+      sameName.push({
+        id: thing.id,
+        kind: thing.kind,
+        name: thing.name,
+        existing: matches.map((match) => ({ id: match.id, kind: match.kind, name: match.name })),
+      });
+      if (thing.kind === "place") heldPlaces.add(thing.id);
+      continue;
+    }
+
+    const made = await tx
+      .insert(things)
+      .values({ id: thing.id, ownerId, kind: thing.kind, name: thing.name, data: thing.data ?? {}, placeId })
+      .onConflictDoNothing({ target: things.id })
+      .returning({ id: things.id });
+    if (!made[0]) throw new SaveProblem(409, "That could not be saved. Please try again.");
+    if (thing.catalog) await tx.insert(thingIds).values({ thingId: thing.id, source: thing.catalog.source, externalId: thing.catalog.id });
+    const added: NamedThing = { id: thing.id, kind: thing.kind, name: thing.name, aliases: [], placeId };
+    mine.push(added);
+    byId.set(added.id, added);
+  }
+
+  const [first] = sameName;
+  if (first) {
+    const others = first.existing.map((match) => `"${match.name}"`).join(" and ");
+    throw new SaveProblem(
+      409,
+      `You already have ${others} in your log. Pick that one, or say that "${first.name}" is a different ${KIND_WORDS[first.kind]}.`,
+      sameName,
+    );
+  }
+  return byId;
+}
+
+/** Puts tags on an entry or a thing, next to the ones it has. */
+export async function tagTarget(
+  tx: DbOrTx,
+  ownerId: string,
+  targetType: "entry" | "thing",
+  targetId: string,
+  names: string[],
+): Promise<void> {
+  const unique = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
+  if (unique.length === 0) return;
+  await tx
+    .insert(tags)
+    .values(unique.map((name) => ({ ownerId, name })))
+    .onConflictDoNothing();
+  const rows = await tx
+    .select({ id: tags.id })
+    .from(tags)
+    .where(and(eq(tags.ownerId, ownerId), inArray(tags.name, unique)));
+  await tx
+    .insert(taggings)
+    .values(rows.map((r) => ({ tagId: r.id, targetType, targetId })))
+    .onConflictDoNothing();
+}
+
+/**
+ * What is known about something, corrected by hand: its name, what else it goes
+ * by, its facts and its tags. All of it is replaced.
+ */
+export async function changeThing(db: Db, ownerId: string, thingId: string, input: z.output<typeof thingChange>): Promise<void> {
+  await db.transaction(async (tx) => {
+    const mine = await tx
+      .select({ id: things.id, kind: things.kind, name: things.name, aliases: things.aliases, placeId: things.placeId, data: things.data })
+      .from(things)
+      .where(eq(things.ownerId, ownerId))
+      .for("update");
+    const thing = mine.find(({ id }) => id === thingId);
+    if (!thing) throw new SaveProblem(404, "Nothing here.");
+    const [problem] = thingDataProblems(thing.kind, input.data);
+    if (problem) throw new SaveProblem(400, problem);
+
+    const aliases = [...new Map(input.aliases.filter((alias) => norm(alias) !== norm(input.name)).map((alias) => [norm(alias), alias])).values()];
+    // Only a name it did not go by before raises the question. Two people called Sam were settled when the second one came in.
+    const before = new Set([thing.name, ...thing.aliases].map(norm));
+    const [first, ...others] = [input.name, ...aliases].filter((name) => !before.has(norm(name)));
+    if (first !== undefined && !input.allowSameName) {
+      const twins = sameNameThings(
+        mine.filter((other) => other !== thing),
+        { kind: thing.kind, name: first, aliases: others, placeId: thing.placeId },
+      );
+      if (twins.length > 0) {
+        const names = twins.map((twin) => `"${twin.name}"`).join(" and ");
+        throw new SaveProblem(409, `You already have ${names} in your log. Save it anyway if this is a different ${KIND_WORDS[thing.kind]}.`, [
+          { id: thing.id, kind: thing.kind, name: input.name, existing: twins.map(({ id, kind, name }) => ({ id, kind, name })) },
+        ]);
+      }
+    }
+
+    const data = { ...input.data };
+    if (thing.kind === "work" && data.medium !== thing.data.medium) {
+      // What was a book and is a film now is not the one that was looked up.
+      delete data.cover;
+      await tx.delete(thingIds).where(and(eq(thingIds.thingId, thingId), inArray(thingIds.source, [...CATALOGS])));
+    }
+    await tx.update(things).set({ name: input.name, aliases, data }).where(eq(things.id, thingId));
+    await tx.delete(taggings).where(and(eq(taggings.targetType, "thing"), eq(taggings.targetId, thingId)));
+    await tagTarget(tx, ownerId, "thing", thingId, input.tags);
+  });
 }

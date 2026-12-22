@@ -1,0 +1,109 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
+import * as Crypto from "expo-crypto";
+import { useState } from "react";
+import { ActivityIndicator, KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { BigButton } from "@/capture/ui";
+import { ListForm } from "@/components/ListForm";
+import { ListRows } from "@/components/ListRows";
+import { Chip, TextLink } from "@/components/ui";
+import { api } from "@/lib/api";
+import { norm } from "@/lib/draftThing";
+import { STARTERS } from "@/lib/lists";
+import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { useHasBack } from "@/lib/useHasBack";
+
+/** All your lists, and making a new one. */
+export default function ListsScreen() {
+  const theme = useTheme();
+  const styles = makeStyles(theme);
+  const router = useRouter();
+  const hasBack = useHasBack();
+  const client = useQueryClient();
+  const lists = useQuery({ queryKey: ["log", "lists"], queryFn: api.lists });
+  const [making, setMaking] = useState(false);
+  const [starting, setStarting] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const open = (id: string) => router.push({ pathname: "/list/[id]", params: { id } });
+  const starters = STARTERS.filter((starter) => lists.data && !lists.data.some((list) => norm(list.name) === norm(starter.name)));
+
+  async function start(starter: (typeof STARTERS)[number]) {
+    setStarting(starter.name);
+    setProblem(null);
+    try {
+      const page = await api.saveList(Crypto.randomUUID(), starter);
+      client.setQueryData(["log", "list", page.id], page);
+      void client.invalidateQueries({ queryKey: ["log", "lists"] });
+      open(page.id);
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : "That did not work. Please try again.");
+    } finally {
+      setStarting(null);
+    }
+  }
+
+  return (
+    <KeyboardAvoidingView style={styles.screen} behavior="padding">
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={lists.isRefetching && !lists.isPending} onRefresh={() => void lists.refetch()} tintColor={theme.muted} />}
+      >
+        {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}
+        {lists.isPending ? <ActivityIndicator color={theme.muted} style={styles.spinner} /> : null}
+        {lists.error ? (
+          <View style={styles.section}>
+            <Text style={styles.problem}>{lists.error.message}</Text>
+            <TextLink label="Try again" onPress={() => void lists.refetch()} />
+          </View>
+        ) : null}
+
+        {lists.data && lists.data.length > 0 ? <ListRows lists={lists.data} /> : null}
+        {lists.data?.length === 0 ? (
+          <Text style={styles.body}>
+            A list can hold anything: films to see, books to read, restaurants to try, or your favorites in order. Nothing on it has to be in your log yet.
+          </Text>
+        ) : null}
+
+        {making ? (
+          <ListForm
+            onSaved={(page) => {
+              setMaking(false);
+              open(page.id);
+            }}
+            onCancel={() => setMaking(false)}
+          />
+        ) : lists.data ? (
+          <BigButton label="Make a list" onPress={() => setMaking(true)} quiet={lists.data.length > 0} />
+        ) : null}
+
+        {!making && starters.length > 0 ? (
+          <View style={styles.section}>
+            <Text style={styles.label}>Or start with one of these</Text>
+            <View style={styles.chips}>
+              {starters.map((starter) => (
+                <Chip key={starter.name} label={starter.name} selected={starting === starter.name} onPress={() => (starting ? undefined : void start(starter))} accessibilityLabel={`Start the list ${starter.name}`} />
+              ))}
+            </View>
+          </View>
+        ) : null}
+        {problem ? <Text style={styles.problem}>{problem}</Text> : null}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+function makeStyles(theme: Theme) {
+  return StyleSheet.create({
+    screen: { flex: 1, backgroundColor: theme.background },
+    content: { width: "100%", maxWidth: MAX_WIDTH, alignSelf: "center", padding: space.lg, gap: space.lg },
+    spinner: { marginVertical: space.xl },
+    section: { gap: space.sm },
+    label: { color: theme.muted, fontSize: 13, fontWeight: "600" },
+    chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+    body: { color: theme.text, fontSize: 15, lineHeight: 22 },
+    problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
+  });
+}

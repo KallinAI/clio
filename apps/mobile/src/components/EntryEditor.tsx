@@ -1,5 +1,4 @@
 import {
-  type CatalogRef,
   type EntryDTO,
   type EntrySave,
   type EventDTO,
@@ -15,17 +14,16 @@ import {
   type SameNameProblem,
   type StopDTO,
   type ThingDTO,
-  type ThingKind,
-  WORK_MEDIA,
   type WorkData,
   type WorkMedium,
 } from "@clio/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
-import { type ComponentRef, useEffect, useEffectEvent, useRef, useState } from "react";
-import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { ApiError, api } from "@/lib/api";
+import { type DraftThing, thingOf, toNewThing } from "@/lib/draftThing";
 import {
   describeLink,
   formatTime,
@@ -34,42 +32,17 @@ import {
   MEDIUM_CHOICES,
   PROGRESS_CHOICES,
   REACTION_CHOICES,
-  WORK_MEDIUM_WORDS,
   workWord,
 } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
+import type { MakeRoom } from "@/lib/useBringUp";
 import { Cover } from "./Cover";
 import { Photos } from "./Photos";
+import { SameName } from "./SameName";
 import type { StopAnswers } from "./StopCard";
+import { ThingPicker } from "./ThingPicker";
 import { Chip, Field, TextLink } from "./ui";
 import { LOOKUPS, useLookupMedia, WorkLookup } from "./WorkLookup";
-
-/** A person, place, dish or work on a link. `fresh` marks one that does not exist yet. */
-export interface DraftThing {
-  id: string;
-  kind: ThingKind;
-  name: string;
-  /** It is made when the entry is saved, and not before. */
-  fresh?: { data: Record<string, unknown>; allowSameName: boolean; catalog?: CatalogRef };
-}
-
-/** A title picked from a catalog: the one in the log that it already is, or a new one with what the catalog says about it. */
-function thingOf(hit: LookupHit, things: ThingDTO[]): DraftThing {
-  if (hit.inLog) return hit.inLog;
-  const { catalog, title, medium, creators, year, cover } = hit;
-  // The film of a book is another thing with the same name. Only for two books of one name does saving have to ask.
-  const twins = things.filter((thing) => thing.kind === "work" && norm(thing.name) === norm(title));
-  return {
-    id: Crypto.randomUUID(),
-    kind: "work",
-    name: title,
-    fresh: {
-      data: { medium, ...(creators.length > 0 ? { creators } : {}), ...(year === null ? {} : { year }), ...(cover ? { cover } : {}) },
-      allowSameName: twins.length > 0 && twins.every((thing) => thing.data.medium !== medium),
-      catalog,
-    },
-  };
-}
 
 export interface DraftLink {
   key: string;
@@ -223,15 +196,7 @@ export function toSave(draft: Draft): EntrySave {
       .map((tag) => tag.trim().replace(/^#/, ""))
       .filter(Boolean),
     links: draft.links.map((link) => ({ thingId: link.thing.id, role: link.role, detail: link.detail })),
-    newThings: [...fresh.values()].map((thing) => ({
-      id: thing.id,
-      kind: thing.kind,
-      name: thing.name,
-      data: thing.fresh?.data,
-      ...(thing.kind === "dish" && place ? { placeId: place.id } : {}),
-      ...(thing.fresh?.allowSameName ? { allowSameName: true } : {}),
-      ...(thing.fresh?.catalog ? { catalog: thing.fresh.catalog } : {}),
-    })),
+    newThings: [...fresh.values()].map((thing) => toNewThing(thing, place)),
     noteIds: draft.notes.map((note) => note.id),
     mediaIds: draft.mediaIds,
     photos: draft.photos,
@@ -300,8 +265,7 @@ export function EntryEditor(props: {
   onSaved: (entry: EntryDTO) => void;
   onCancel: () => void;
   onDeleted: () => void;
-  /** Told when the part you are typing in opens or grows, so the page can bring it out from behind the keyboard. */
-  onGrow?: (part: ComponentRef<typeof View>) => void;
+  onGrow?: MakeRoom;
 }) {
   const { draft, onChange, things } = props;
   const theme = useTheme();
@@ -498,14 +462,17 @@ export function EntryEditor(props: {
           />
         ))}
         {adding ? (
-          <LinkPicker
-            role={adding}
+          <ThingPicker
+            prompt={PROMPTS[adding]}
+            kinds={ROLE_TARGET_KINDS[adding]}
+            likely={LIKELY_MEDIA[adding]}
             things={things}
-            links={draft.links}
+            pending={draft.links.map((link) => link.thing)}
+            taken={new Set(draft.links.filter((link) => link.role === adding).map((link) => link.thing.id))}
+            place={place}
             onPick={(thing) => addLink(adding, thing)}
             onCancel={() => setAdding(null)}
             onGrow={props.onGrow}
-            theme={theme}
           />
         ) : (
           <View style={styles.chips}>
@@ -534,18 +501,7 @@ export function EntryEditor(props: {
       />
 
       {sameName.map((item) => (
-        <View key={item.id} style={styles.question}>
-          <Text style={styles.questionText}>
-            You already have {item.existing.map((match) => `"${match.name}"`).join(" and ")} in your log. Is "{item.name}"{" "}
-            {item.existing.length === 1 ? "the same" : "one of them"}?
-          </Text>
-          <View style={styles.chips}>
-            {item.existing.map((match) => (
-              <Chip key={match.id} label={`Yes, ${match.name}`} onPress={() => pickExisting(item.id, match)} />
-            ))}
-            <Chip label={`No, a different ${KIND_WORDS[item.kind]}`} onPress={() => keepAsNew(item.id)} />
-          </View>
-        </View>
+        <SameName key={item.id} item={item} onExisting={(match) => pickExisting(item.id, match)} onNew={() => keepAsNew(item.id)} />
       ))}
 
       {problem ? <Text style={styles.problem}>{problem}</Text> : null}
@@ -693,183 +649,6 @@ function LinkRow(props: {
   );
 }
 
-const norm = (text: string) => text.trim().toLowerCase();
-
-/**
- * Finds someone or something already in the log, or offers to add a new one.
- * A new one is only kept on the card: it joins the log when the entry is saved.
- */
-function LinkPicker(props: {
-  role: LinkRole;
-  things: ThingDTO[];
-  links: DraftLink[];
-  onPick: (thing: DraftThing) => void;
-  onCancel: () => void;
-  onGrow: ((part: ComponentRef<typeof View>) => void) | undefined;
-  theme: Theme;
-}) {
-  const { role, links, onGrow } = props;
-  const styles = makeStyles(props.theme);
-  const box = useRef<ComponentRef<typeof View>>(null);
-  const [query, setQuery] = useState("");
-  /** For a mention, which can be anything: set once "book, film or show" is picked, to ask which. */
-  const [askingMedium, setAskingMedium] = useState(false);
-  /** Set once the name is to be looked up, to what it would be. */
-  const [looking, setLooking] = useState<WorkMedium | null>(null);
-  const canLookUp = useLookupMedia();
-
-  const kinds = ROLE_TARGET_KINDS[role];
-  const q = norm(query);
-  const place = links.find((link) => link.role === "at")?.thing ?? null;
-  const taken = new Set(links.filter((link) => link.role === role).map((link) => link.thing.id));
-
-  // Things added on this card that are not saved yet can be picked again too.
-  const known = new Set(props.things.map((thing) => thing.id));
-  const pending = new Map<string, DraftThing>();
-  for (const link of links) {
-    if (link.thing.fresh && !known.has(link.thing.id)) pending.set(link.thing.id, link.thing);
-  }
-  const candidates: ThingDTO[] = [
-    ...props.things,
-    ...[...pending.values()].map((thing) => ({ ...thing, aliases: [], data: thing.fresh?.data ?? {}, place: null })),
-  ].filter((thing) => kinds.includes(thing.kind) && !taken.has(thing.id));
-
-  const named = (thing: ThingDTO) => norm(thing.name).includes(q) || thing.aliases.some((alias) => norm(alias).includes(q));
-  const here = (thing: ThingDTO) => (thing.kind === "dish" && place && thing.place?.id === place.id ? 0 : 1);
-  const starts = (thing: ThingDTO) => (q !== "" && norm(thing.name).startsWith(q) ? 0 : 1);
-  const matches = candidates
-    .filter((thing) => q === "" || named(thing))
-    .sort((a, b) => here(a) - here(b) || starts(a) - starts(b) || a.name.localeCompare(b.name));
-  const shown = matches.slice(0, 8);
-
-  /** Things of this kind that already go by exactly this name. A dish only counts at the same place. */
-  function sameNamed(kind: ThingKind): ThingDTO[] {
-    return candidates.filter(
-      (thing) =>
-        thing.kind === kind &&
-        (kind !== "dish" || (thing.place?.id ?? null) === (place?.id ?? null)) &&
-        (norm(thing.name) === q || thing.aliases.some((alias) => norm(alias) === q)),
-    );
-  }
-
-  function pickNew(kind: ThingKind, data: Record<string, unknown> = {}) {
-    props.onPick({
-      id: Crypto.randomUUID(),
-      kind,
-      name: query.trim(),
-      fresh: { data, allowSameName: sameNamed(kind).length > 0 },
-    });
-  }
-
-  const likely = LIKELY_MEDIA[role] ?? [];
-  const media = [...likely, ...WORK_MEDIA.filter((medium) => !likely.includes(medium))];
-  const lookUpAs = canLookUp.filter((medium) => likely.length === 0 || likely.includes(medium));
-  const onlyKind = kinds.length === 1 ? kinds[0] : undefined;
-  const already = onlyKind ? sameNamed(onlyKind) : [];
-
-  function makeRoom() {
-    if (box.current) onGrow?.(box.current);
-  }
-  const makeRoomNow = useEffectEvent(makeRoom);
-  useEffect(() => {
-    const shown = Keyboard.addListener("keyboardDidShow", () => makeRoomNow());
-    return () => shown.remove();
-  }, []);
-
-  return (
-    <View ref={box} style={styles.picker} onLayout={makeRoom}>
-      <View style={styles.sourceRow}>
-        <Text style={styles.optionLabel}>{PROMPTS[role]}</Text>
-        <TextLink label="Cancel" onPress={props.onCancel} />
-      </View>
-      <TextInput
-        style={styles.search}
-        value={query}
-        onChangeText={(text) => {
-          setQuery(text);
-          setAskingMedium(false);
-          setLooking(null);
-        }}
-        placeholder="Type a name"
-        placeholderTextColor={props.theme.muted}
-        accessibilityLabel={PROMPTS[role]}
-        autoFocus
-        autoCorrect={false}
-      />
-
-      {shown.map((thing) => (
-        <Pressable
-          key={thing.id}
-          style={styles.result}
-          onPress={() => props.onPick(pending.get(thing.id) ?? { id: thing.id, kind: thing.kind, name: thing.name })}
-          accessibilityRole="button"
-          accessibilityLabel={`Choose ${thing.name}`}
-        >
-          <Text style={styles.resultName}>{thing.name}</Text>
-          <Text style={styles.resultNote}>
-            {[
-              kinds.length > 1 ? KIND_WORDS[thing.kind] : null,
-              thing.place ? `at ${thing.place.name}` : null,
-              thing.aliases.length > 0 ? `also ${thing.aliases.join(", ")}` : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </Text>
-        </Pressable>
-      ))}
-      {matches.length > shown.length ? <Text style={styles.resultNote}>Keep typing to narrow it down.</Text> : null}
-      {q !== "" && matches.length === 0 ? <Text style={styles.resultNote}>Nothing in your log by that name yet.</Text> : null}
-      {q === "" && candidates.length === 0 ? <Text style={styles.resultNote}>Type a name to add the first one.</Text> : null}
-
-      {q === "" ? null : onlyKind && onlyKind !== "work" ? (
-        <Pressable style={styles.result} onPress={() => pickNew(onlyKind)} accessibilityRole="button">
-          <Text style={styles.resultNew}>
-            {already.length > 0
-              ? `Add a different ${KIND_WORDS[onlyKind]} also called "${query.trim()}"`
-              : `Add "${query.trim()}" as a new ${KIND_WORDS[onlyKind]}`}
-          </Text>
-          {onlyKind === "dish" && place ? <Text style={styles.resultNote}>It will belong to {place.name}.</Text> : null}
-        </Pressable>
-      ) : onlyKind === "work" || askingMedium ? (
-        <View style={styles.options}>
-          {lookUpAs.map((medium) =>
-            looking === medium ? (
-              <WorkLookup key={medium} words={query.trim()} medium={medium} onPick={(hit) => props.onPick(thingOf(hit, props.things))} />
-            ) : (
-              <Pressable key={medium} style={styles.result} onPress={() => setLooking(medium)} accessibilityRole="button">
-                <Text style={styles.resultNew}>
-                  Look up "{query.trim()}" as a {workWord(medium)}
-                </Text>
-                <Text style={styles.resultNote}>
-                  Adds its {LOOKUPS[medium]?.brings} from {LOOKUPS[medium]?.from}.
-                </Text>
-              </Pressable>
-            ),
-          )}
-          <Text style={styles.optionLabel}>
-            {lookUpAs.length > 0 ? `Or add "${query.trim()}" as it is. It is a…` : `New: "${query.trim()}" is a…`}
-          </Text>
-          <View style={styles.chips}>
-            {media.map((medium) => (
-              <Chip key={medium} label={WORK_MEDIUM_WORDS[medium]} onPress={() => pickNew("work", { medium })} />
-            ))}
-          </View>
-        </View>
-      ) : (
-        <View style={styles.options}>
-          <Text style={styles.optionLabel}>New: "{query.trim()}" is a…</Text>
-          <View style={styles.chips}>
-            <Chip label="Person" onPress={() => pickNew("person")} />
-            <Chip label="Place" onPress={() => pickNew("place")} />
-            <Chip label="Dish or drink" onPress={() => pickNew("dish")} />
-            <Chip label="Book, film or show" onPress={() => setAskingMedium(true)} />
-          </View>
-        </View>
-      )}
-    </View>
-  );
-}
-
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
     card: {
@@ -902,21 +681,6 @@ function makeStyles(theme: Theme) {
     linkNote: { color: theme.muted, fontSize: 13, lineHeight: 18 },
     options: { gap: space.xs },
     optionLabel: { color: theme.muted, fontSize: 14, flex: 1 },
-    picker: { borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: space.md, gap: space.sm },
-    search: {
-      borderWidth: 1,
-      borderColor: theme.border,
-      backgroundColor: theme.background,
-      color: theme.text,
-      borderRadius: 12,
-      paddingHorizontal: space.md,
-      paddingVertical: space.sm + 2,
-      fontSize: 16,
-    },
-    result: { paddingVertical: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },
-    resultName: { color: theme.text, fontSize: 16 },
-    resultNew: { color: theme.accent, fontSize: 16, fontWeight: "600" },
-    resultNote: { color: theme.muted, fontSize: 13, lineHeight: 18 },
     question: {
       backgroundColor: theme.background,
       borderColor: theme.border,

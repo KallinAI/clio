@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Keyboard, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Answer } from "@/components/Answer";
 import { EntryCard } from "@/components/EntryCard";
+import { ListRows } from "@/components/ListRows";
 import { ThingRows } from "@/components/ThingRow";
 import { Chip, TextLink } from "@/components/ui";
 import { looksLikeQuestion } from "@/lib/answerText";
@@ -78,10 +79,11 @@ export default function LogScreen() {
 
   const first = log.data?.pages[0];
   const things = first?.things ?? [];
+  const lists = first?.lists ?? [];
   const texts = first?.texts ?? [];
   // An entry saved between two pages moves the rest down by one, and would show up twice.
   const entries = [...new Map(log.data?.pages.flatMap((page) => page.entries).map((entry) => [entry.id, entry])).values()];
-  const nothing = first !== undefined && things.length === 0 && texts.length === 0 && entries.length === 0;
+  const nothing = first !== undefined && things.length === 0 && lists.length === 0 && texts.length === 0 && entries.length === 0;
   const narrowed = Boolean(q || kind || tag || year);
 
   const words = typed.trim();
@@ -194,6 +196,13 @@ export default function LogScreen() {
               <FirstFew key={`names-${q}-${kind}`} heading={kind ? KIND_HEADINGS[kind] : "Names"} count={things.length} atFirst={FIRST_NAMES} theme={theme}>
                 {(shown) => <ThingRows things={things.slice(0, shown)} />}
               </FirstFew>
+            ) : null}
+
+            {lists.length > 0 ? (
+              <View style={styles.section}>
+                <Text style={styles.heading}>Lists</Text>
+                <ListRows lists={lists} />
+              </View>
             ) : null}
 
             {texts.length > 0 ? (

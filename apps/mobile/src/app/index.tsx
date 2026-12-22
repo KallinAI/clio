@@ -7,6 +7,7 @@ import { queue } from "@/capture/queue";
 import { Days } from "@/components/Days";
 import { EntryCard } from "@/components/EntryCard";
 import { Inbox } from "@/components/Inbox";
+import { ListRows } from "@/components/ListRows";
 import { Chip } from "@/components/ui";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
@@ -25,6 +26,9 @@ import {
 } from "@/notify/evening";
 import { isQuickAddOn, quickAddAvailable, turnQuickAddOff, turnQuickAddOn } from "@/notify/quickAdd";
 
+/** How many lists to show here before "All your lists". */
+const FIRST_LISTS = 5;
+
 const yearsBetween = (earlier: string, date: string) => Number(date.slice(0, 4)) - Number(earlier.slice(0, 4));
 
 export default function HomeScreen() {
@@ -36,6 +40,7 @@ export default function HomeScreen() {
   // All of it goes stale together when an entry changes, so it all sits under "log".
   const recent = useQuery({ queryKey: ["log", "recent"], queryFn: api.recent });
   const filters = useQuery({ queryKey: ["log", "filters"], queryFn: api.logFilters });
+  const lists = useQuery({ queryKey: ["log", "lists"], queryFn: api.lists });
   const thisDay = useQuery({ queryKey: ["log", "this day", now], queryFn: () => api.onThisDay(now) });
 
   const loading = recent.isPending;
@@ -91,6 +96,18 @@ export default function HomeScreen() {
       <Days />
 
       <Inbox />
+
+      {lists.data ? (
+        <Section title="Lists" theme={theme}>
+          {lists.data.length > 0 ? <ListRows lists={lists.data.slice(0, FIRST_LISTS)} /> : null}
+          <Link href="/lists" asChild>
+            <Pressable style={lists.data.length > 0 ? undefined : styles.card} hitSlop={8} accessibilityRole="link">
+              {lists.data.length > 0 ? null : <Text style={styles.body}>Films to see, books to read, places to try, or your favorites in order.</Text>}
+              <Text style={styles.link}>{lists.data.length === 0 ? "Start a list ›" : lists.data.length > FIRST_LISTS ? `All ${lists.data.length} lists ›` : "Make another list ›"}</Text>
+            </Pressable>
+          </Link>
+        </Section>
+      ) : null}
 
       {loading ? <ActivityIndicator color={theme.muted} style={styles.spinner} /> : null}
 

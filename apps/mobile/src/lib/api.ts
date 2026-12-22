@@ -10,6 +10,11 @@ import type {
   EntryDTO,
   EntrySave,
   FoundWork,
+  ListDTO,
+  ListItemAdd,
+  ListItemChange,
+  ListPageDTO,
+  ListSave,
   LogDTO,
   LogFiltersDTO,
   LogQuery,
@@ -23,6 +28,7 @@ import type {
   QuestionAnswer,
   SameNameProblem,
   SuggestStart,
+  ThingChange,
   ThingDTO,
   ThingPageDTO,
   WorkMedium,
@@ -120,6 +126,16 @@ export const api = {
   things: () => request<ThingDTO[]>("GET", "/api/things"),
   /** One person, place, dish or work, with its history. */
   thing: (id: string) => request<ThingPageDTO>("GET", `/api/things/${id}`),
+  /** Corrects its name, what else it goes by, its facts and its tags. All of it is replaced. */
+  changeThing: (id: string, change: ThingChange) => request<ThingPageDTO>("PUT", `/api/things/${id}`, change),
+  lists: () => request<ListDTO[]>("GET", "/api/lists"),
+  list: (id: string) => request<ListPageDTO>("GET", `/api/lists/${id}`),
+  /** Everything about lists is safe to repeat: the app makes up the ids. Each change answers with the list as it is then. */
+  saveList: (id: string, list: ListSave) => request<ListPageDTO>("PUT", `/api/lists/${id}`, list),
+  deleteList: (id: string) => request<{ ok: true }>("DELETE", `/api/lists/${id}`),
+  addToList: (list: string, item: string, what: ListItemAdd) => request<ListPageDTO>("PUT", `/api/lists/${list}/items/${item}`, what),
+  changeListItem: (list: string, item: string, change: ListItemChange) => request<ListPageDTO>("PATCH", `/api/lists/${list}/items/${item}`, change),
+  takeOffList: (list: string, item: string) => request<ListPageDTO>("DELETE", `/api/lists/${list}/items/${item}`),
   /** What kinds of titles can be looked up. */
   lookupMedia: () => request<WorkMedium[]>("GET", "/api/lookup/media"),
   /** Asks the server to look a title up in a public catalog. Only the words are sent there. */

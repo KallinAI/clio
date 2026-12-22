@@ -7,17 +7,19 @@ import {
   formatPartialDate,
   type MediaDTO,
   type NoteDTO,
+  type OnListDTO,
   type PhotoRef,
   type Reaction,
   type ThingDTO,
   type ThingHit,
   type ThingKind,
   type ThingPageDTO,
+  type WorkMedium,
 } from "@clio/schema";
 import { and, asc, count, desc, eq, exists, inArray, type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { entries, entryEvents, entryLinks, entryPhotos, entrySources, media, notes, taggings, tags, things } from "./db/schema.ts";
+import { entries, entryEvents, entryLinks, entryPhotos, entrySources, listItems, lists, media, notes, taggings, tags, things } from "./db/schema.ts";
 import { catalogOf } from "./lookup/works.ts";
 import { mediaForNotes, toMediaDTO, toNoteDTO } from "./notes.ts";
 
@@ -247,7 +249,7 @@ const COUNTS_AS_LAST: Record<ThingKind, SQL> = {
   work: sql`${entryLinks.role} in ('watched', 'read', 'listened', 'played')`,
 };
 
-const countsForItsKind = sql`case ${things.kind} ${sql.join(
+export const countsForItsKind = sql`case ${things.kind} ${sql.join(
   Object.entries(COUNTS_AS_LAST).map(([kind, how]) => sql`when ${sql.raw(`'${kind}'`)} then ${how}`),
   sql` `,
 )} else false end`;
@@ -257,6 +259,39 @@ export const dishPlace = alias(things, "place");
 
 /** The ones you liked most first. Something you said nothing about goes after what you liked and before what was only fine. */
 const BEST_FIRST = (reaction: SQL.Aliased) => sql`case ${reaction} when 'loved' then 0 when 'liked' then 1 when 'fine' then 3 when 'disliked' then 4 else 2 end`;
+
+const ON_LISTS = sql<ThingHit["lists"]>`coalesce((
+  select json_agg(json_build_object('id', ${lists.id}, 'name', ${lists.name}, 'done', ${lists.ticksOff} and ${listItems.doneOn} is not null) order by lower(${lists.name}))
+  from ${listItems} join ${lists} on ${lists.id} = ${listItems.listId}
+  where ${listItems.thingId} = ${things.id}), '[]')`;
+
+/** The lists something is on, with its place on the ranked ones. */
+async function listsWith(db: Db, ownerId: string, thingId: string): Promise<OnListDTO[]> {
+  const above = alias(listItems, "above");
+  const rows = await db
+    .select({
+      id: lists.id,
+      name: lists.name,
+      itemId: listItems.id,
+      ticksOff: lists.ticksOff,
+      ranked: lists.ranked,
+      doneOn: listItems.doneOn,
+      donePrecision: listItems.donePrecision,
+      above: sql<number>`(select count(*)::int from ${listItems} as ${above} where ${above.listId} = ${lists.id} and (${above.position}, ${above.id}) < (${listItems.position}, ${listItems.id}))`,
+    })
+    .from(listItems)
+    .innerJoin(lists, eq(lists.id, listItems.listId))
+    .where(and(eq(lists.ownerId, ownerId), eq(listItems.thingId, thingId)))
+    .orderBy(sql`lower(${lists.name})`);
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    itemId: row.itemId,
+    ticksOff: row.ticksOff,
+    done: row.ticksOff && row.doneOn && row.donePrecision ? formatPartialDate(row.doneOn, row.donePrecision) : null,
+    rank: row.ranked ? row.above + 1 : null,
+  }));
+}
 
 /**
  * Things with the last time that counts, how often there was one, and how you
@@ -301,6 +336,8 @@ export async function thingHits(
       kind: things.kind,
       name: things.name,
       cover: sql<string | null>`${things.data} ->> 'cover'`,
+      medium: sql<WorkMedium | null>`${things.data} ->> 'medium'`,
+      lists: ON_LISTS,
       placeId: dishPlace.id,
       placeName: dishPlace.name,
       times: history.times,
@@ -331,6 +368,8 @@ export async function thingHits(
     times: row.times ?? 0,
     reaction: row.reaction,
     cover: row.cover,
+    medium: row.medium,
+    lists: row.lists,
   }));
 }
 
@@ -353,10 +392,18 @@ export async function getThingPage(db: Db, ownerId: string, thingId: string): Pr
   const [total] = await db.select({ times: count() }).from(entries).where(counted);
 
   const dishes = thing.kind === "place" ? await thingHits(db, ownerId, { where: eq(things.placeId, thingId), limit: 200 }) : [];
+  const tagRows = await db
+    .select({ name: tags.name })
+    .from(taggings)
+    .innerJoin(tags, eq(tags.id, taggings.tagId))
+    .where(and(eq(tags.ownerId, ownerId), eq(taggings.targetType, "thing"), eq(taggings.targetId, thingId)))
+    .orderBy(asc(tags.name));
 
   return {
     thing,
+    tags: tagRows.map(({ name }) => name),
     catalog: thing.kind === "work" ? await catalogOf(db, thingId) : null,
+    lists: await listsWith(db, ownerId, thingId),
     last: last
       ? {
           entryId: last.id,

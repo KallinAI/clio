@@ -6,10 +6,10 @@ import {
   ROLE_TARGET_KINDS,
   type ThingKind,
 } from "@clio/schema";
-import { and, eq, inArray } from "drizzle-orm";
-import type { Db, DbOrTx } from "../db/client.ts";
-import { entries, entryLinks, importBatches, taggings, tags, thingIds, things } from "../db/schema.ts";
-import { sameNameThings } from "../things.ts";
+import { and, eq } from "drizzle-orm";
+import type { Db } from "../db/client.ts";
+import { entries, entryLinks, importBatches, thingIds, things } from "../db/schema.ts";
+import { sameNameThings, tagTarget } from "../things.ts";
 
 export interface NameCandidate {
   line: number;
@@ -294,27 +294,4 @@ export async function importText(db: Db, ownerId: string, text: string, options:
   const blockedByCandidates = summary.candidates.length > 0 && !dryRun && !options.allowNameMatches;
   summary.ok = summary.errors.length === 0 && !blockedByCandidates;
   return summary;
-}
-
-export async function tagTarget(
-  tx: DbOrTx,
-  ownerId: string,
-  targetType: "entry" | "thing",
-  targetId: string,
-  names: string[],
-): Promise<void> {
-  const unique = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
-  if (unique.length === 0) return;
-  await tx
-    .insert(tags)
-    .values(unique.map((name) => ({ ownerId, name })))
-    .onConflictDoNothing();
-  const rows = await tx
-    .select({ id: tags.id })
-    .from(tags)
-    .where(and(eq(tags.ownerId, ownerId), inArray(tags.name, unique)));
-  await tx
-    .insert(taggings)
-    .values(rows.map((r) => ({ tagId: r.id, targetType, targetId })))
-    .onConflictDoNothing();
 }

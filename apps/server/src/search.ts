@@ -3,7 +3,8 @@ import { and, desc, eq, exists, ne, notInArray, type SQL, sql } from "drizzle-or
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import { words } from "./assist/match.ts";
 import type { Db } from "./db/client.ts";
-import { days, entries, entryLinks, entryWords, logWords, media, notes, taggings, tags, things } from "./db/schema.ts";
+import { days, entries, entryLinks, entryWords, lists, logWords, media, notes, taggings, tags, things } from "./db/schema.ts";
+import { listLists } from "./lists.ts";
 import { dishPlace, hydrateEntries, newestFirst, thingHits } from "./queries.ts";
 
 /**
@@ -42,6 +43,10 @@ const says = (text: SQL | AnyPgColumn, look: Look) => sql`${logWords(text)} @@ $
 /** A thing with everything it goes by. */
 const namesOf = (thing: { name: AnyPgColumn; aliases: AnyPgColumn; data: AnyPgColumn }) =>
   sql`concat_ws(' ', ${thing.name}, array_to_string(${thing.aliases}, ' '), ${thing.data} ->> 'creators')`;
+
+/** A thing's own tags, such as "comedy" on a film. */
+const tagsOf = (thing: { id: AnyPgColumn }) =>
+  sql`(select string_agg(${tags.name}, ' ') from ${taggings} join ${tags} on ${tags.id} = ${taggings.tagId} where ${taggings.targetType} = 'thing' and ${taggings.targetId} = ${thing.id})`;
 
 const taggedWith = (tag: SQL) => sql`select ${taggings.targetId} from ${taggings} join ${tags} on ${tags.id} = ${taggings.tagId} where ${taggings.targetType} = 'entry' and ${tag}`;
 
@@ -92,10 +97,10 @@ async function findEntries(db: Db, ownerId: string, query: LogQuery, look: Look 
   return { entries: await hydrateEntries(db, ownerId, rows.slice(0, PAGE)), more: rows.length > PAGE };
 }
 
-/** People, places, dishes and works by name. A dish is also found by the place it belongs to. */
+/** People, places, dishes and works by name or by their own tags. A dish is also found by the place it belongs to. */
 function findNames(db: Db, ownerId: string, { kind }: LogQuery, look: Look | null) {
   return thingHits(db, ownerId, {
-    where: and(kind ? eq(things.kind, kind) : undefined, look ? says(sql`concat_ws(' ', ${namesOf(things)}, ${dishPlace.name})`, look) : undefined),
+    where: and(kind ? eq(things.kind, kind) : undefined, look ? says(sql`concat_ws(' ', ${namesOf(things)}, ${dishPlace.name}, ${tagsOf(things)})`, look) : undefined),
     // Someone who goes by the words comes before a dish that is merely served at a place that does.
     first: look ? sql`${says(namesOf(things), look)} desc` : undefined,
     limit: look ? NAMES : ALL_OF_A_KIND,
@@ -172,16 +177,17 @@ async function findTexts(db: Db, ownerId: string, look: Look, year: number | und
 export async function searchLog(db: Db, ownerId: string, query: LogQuery): Promise<LogDTO> {
   const look = lookFor(query.q, { typing: true });
   // Something was typed, but nothing in it can be looked for.
-  if (query.q && !look) return { things: [], entries: [], texts: [], more: false };
+  if (query.q && !look) return { things: [], lists: [], entries: [], texts: [], more: false };
   const firstPage = !query.offset;
   // A name has no tag and no year of its own.
   const wantsNames = firstPage && (look !== null || query.kind !== undefined) && query.tag === undefined && query.year === undefined;
-  const [found, names, texts] = await Promise.all([
+  const [found, names, named, texts] = await Promise.all([
     findEntries(db, ownerId, query, look),
     wantsNames ? findNames(db, ownerId, query, look) : [],
+    wantsNames && look && !query.kind ? listLists(db, ownerId, says(sql`concat_ws(' ', ${lists.name}, ${lists.description})`, look)) : [],
     firstPage && look && !query.kind && !query.tag ? findTexts(db, ownerId, look, query.year) : [],
   ]);
-  return { ...found, things: names, texts };
+  return { ...found, things: names, lists: named, texts };
 }
 
 /** What the log can be narrowed down by. Only tags and years that confirmed entries have. */

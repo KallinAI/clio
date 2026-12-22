@@ -160,7 +160,7 @@ describe("looking for words", () => {
   });
 
   it("finds nothing for signs and spaces, and refuses what cannot be looked for", async () => {
-    expect(await search({ q: "?!" })).toEqual({ things: [], entries: [], texts: [], more: false });
+    expect(await search({ q: "?!" })).toEqual({ things: [], lists: [], entries: [], texts: [], more: false });
     expect(titles(await search({ q: "  " }))).toHaveLength(4);
     for (const bad of ["q=%00", "kind=ghost", "year=soon", "offset=-1", `q=${"a".repeat(201)}`]) {
       expect([bad, (await ctx.get(`/api/log?${bad}`, { cookie })).status]).toEqual([bad, 400]);

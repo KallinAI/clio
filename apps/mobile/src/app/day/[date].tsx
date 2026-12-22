@@ -32,6 +32,7 @@ import {
 import { EventCard } from "@/components/EventCard";
 import { NoteFiles } from "@/components/NoteFiles";
 import { StopCard } from "@/components/StopCard";
+import { TickOffers } from "@/components/TickOffers";
 import { TextLink } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
@@ -39,11 +40,9 @@ import { draftFor, keepDraft } from "@/lib/drafts";
 import { eitherOf, formatDay, formatTime, plural, today } from "@/lib/format";
 import { serverFiles } from "@/lib/noteFiles";
 import { space, type Theme, useTheme } from "@/lib/theme";
+import { useBringUp, WIDE_FROM } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
-
-/** Wide enough to put the notes beside the entries, as on a desktop. */
-const TWO_COLUMNS_FROM = 960;
 
 export default function DayScreen() {
   const params = useLocalSearchParams<{ date?: string }>();
@@ -91,7 +90,8 @@ function Day({ date, userId }: { date: string; userId: string }) {
   const hasBack = useHasBack();
   const client = useQueryClient();
   const headers = useSessionHeaders();
-  const wide = useWindowDimensions().width >= TWO_COLUMNS_FROM;
+  // The notes go beside the entries where there is room for both.
+  const wide = useWindowDimensions().width >= WIDE_FROM;
   const headerHeight = useHeaderHeight();
   const showing = useIsFocused();
   // Picked up again if you left this day with an entry half written.
@@ -107,12 +107,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
     showTheEnd.current = !wide;
     setDraft(next);
   }
-  // What is found while you type a name shows under it, which on a phone is where the keyboard is.
-  function bringUp(part: ComponentRef<typeof View>) {
-    const page = scroller.current?.getInnerViewRef();
-    if (wide || !page) return;
-    part.measureLayout(page, (_x, y) => scroller.current?.scrollTo({ y: Math.max(0, y - space.md), animated: true }));
-  }
+  const bringUp = useBringUp(scroller);
 
   const day = useQuery({
     queryKey: ["day", date],
@@ -434,6 +429,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
       {data && data.entries.length === 0 && !draft ? <Text style={styles.muted}>Nothing logged for this day yet.</Text> : null}
       {cards}
       {!draft ? <BigButton label="New entry" onPress={() => startDraft(newDraft(date))} quiet /> : null}
+      {data && !draft ? <TickOffers date={date} offers={data.ticks} /> : null}
       {/* Finishing the day waits until the entry being written is saved or cancelled. */}
       {!draft ? finish : null}
     </View>

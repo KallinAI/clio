@@ -1,4 +1,4 @@
-import type { ContactMedium, EntryLinkDTO, LinkRole, Progress, Reaction, ThingDTO, WorkMedium } from "@clio/schema";
+import type { ContactMedium, EntryLinkDTO, LinkRole, PlaceCategory, Progress, Reaction, ThingDTO, WorkMedium } from "@clio/schema";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -102,6 +102,27 @@ export function formatBirthday(birthday: string): string {
   return year ? `${monthName} ${Number(day)}, ${year}` : `${monthName} ${Number(day)}`;
 }
 
+/**
+ * Reads a birthday the way people write one: "March 14", "Mar 14, 1950",
+ * "14 March 1950", "3/14/1950" (the month first) or "1950-03-14". Answers with
+ * how it is kept, "MM-DD" or "YYYY-MM-DD", or null when it is no such date.
+ */
+export function readBirthday(text: string): string | null {
+  const said = text.trim().toLowerCase().replaceAll(/[.,]/g, " ").replaceAll(/\s+/g, " ");
+  const [, name, day, year] = /^([a-z]{3,}) (\d{1,2})(?:st|nd|rd|th)?(?: (\d{4}))?$/.exec(said) ?? [];
+  const [, dayFirst, nameAfter, yearAfter] = /^(\d{1,2})(?:st|nd|rd|th)? ([a-z]{3,})(?: (\d{4}))?$/.exec(said) ?? [];
+  const [, monthNumber, dayNumber, yearNumber] = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/.exec(said) ?? [];
+  const [, keptYear, keptMonth, keptDay] = /^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})$/.exec(said) ?? [];
+  const word = name ?? nameAfter;
+  const month = word ? MONTHS_LONG.findIndex((long) => long.toLowerCase().startsWith(word)) + 1 : Number(monthNumber ?? keptMonth);
+  const on = Number(day ?? dayFirst ?? dayNumber ?? keptDay);
+  const born = year ?? yearAfter ?? yearNumber ?? keptYear;
+  // Without a year February 29 is a day too, so it is tried in a year that has one.
+  const date = new Date(Date.UTC(Number(born ?? 2000), month - 1, on));
+  if (!month || !on || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== on) return null;
+  return [born, String(month).padStart(2, "0"), String(on).padStart(2, "0")].filter(Boolean).join("-");
+}
+
 export function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
@@ -182,11 +203,61 @@ export const KIND_WORDS: Record<ThingDTO["kind"], string> = {
   work: "book, film or show",
 };
 
+export const PLACE_WORDS: Record<PlaceCategory, string> = {
+  restaurant: "Restaurant",
+  bar: "Bar",
+  cafe: "Cafe",
+  home: "Home",
+  work: "Work",
+  lodging: "Place to stay",
+  venue: "Venue",
+  park: "Park",
+  shop: "Shop",
+  city: "City or town",
+  other: "Something else",
+};
+
+/** What doing something with a work is called: a film is watched, a book is read. */
+const DONE_WITH: Record<WorkMedium, string> = {
+  movie: "watched",
+  tv: "watched",
+  book: "read",
+  album: "heard",
+  song: "heard",
+  podcast: "heard",
+  game: "played",
+  other: "",
+};
+
+/** What "the last time" is called for something, and what to say when there was none. */
+export function lastTime({ kind, medium }: { kind: ThingDTO["kind"]; medium: WorkMedium | null }): { label: string; never: string } {
+  if (kind === "person") return { label: "Last seen in person", never: "Not seen in person yet" };
+  if (kind === "place") return { label: "Last there", never: "No visits yet" };
+  if (kind === "dish") return { label: "Last had", never: "Not had yet" };
+  const done = medium ? DONE_WITH[medium] : "";
+  return done ? { label: `Last ${done}`, never: `Not ${done} yet` } : { label: "Last time", never: "Not yet" };
+}
+
+/** What a new one can be, as choices. */
+export const KIND_CHIPS: Record<ThingDTO["kind"], string> = {
+  person: "Person",
+  place: "Place",
+  dish: "Dish or drink",
+  work: "Book, film or show",
+};
+
 /** One of a medium, in a sentence: "a new book", "a new TV show". */
 export const workWord = (medium: unknown): string => {
   const word = medium === "other" ? undefined : WORK_MEDIUM_WORDS[medium as WorkMedium];
   return word?.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase()) ?? KIND_WORDS.work;
 };
+
+/** What something is, in a word or two: "book", "restaurant", "person". */
+export function whatItIs({ kind, data }: Pick<ThingDTO, "kind" | "data">): string {
+  if (kind === "work") return workWord(data.medium);
+  const category = kind === "place" ? PLACE_WORDS[data.category as PlaceCategory] : undefined;
+  return category && data.category !== "other" ? category.toLowerCase() : KIND_WORDS[kind];
+}
 
 /** The order the kinds are shown in. */
 export const KIND_ORDER: readonly ThingDTO["kind"][] = ["person", "place", "dish", "work"];

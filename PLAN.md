@@ -608,6 +608,18 @@ Done when:
 - Searching the film's title from the main search shows it and the list it is on. Inside "Restaurants to try", filtering by a city shows only that city's places.
 - Logging that you watched the film offers to tick it off, and the ticked item links to that entry.
 
+Lists, built 2026-12-22. What was settled while building it:
+
+- A list has a page of its own, and the start page shows the first few. Adding stays open for the next thing, so a whole list goes in without going back and forth. The newest goes on top, on a ranked list at the end.
+- A film, a book or a restaurant is on a list with its name and one tap that says what it is. A book or show can be looked up on the way. A name that is in the log already is offered first, and a second one of the same name makes the same question as in an entry.
+- A thing is on a list once. What a list is mostly for only decides what adding offers first.
+- An entry offers to tick something off when it was confirmed after the thing was put on the list. The offer is on that day and on the list. A chapter does not finish a book and an episode does not finish a show, unless you said so. "Not yet" is remembered for that entry, and so is putting something back.
+- A ticked item keeps the date of its entry, also when the entry moves to another day, and leads to it. Ticking by hand works too and takes today's date.
+- What was ticked off stays in its place until the page is left, so a slip of the finger is easy to put right. After that it is under "Done".
+- From six things on, a list can be searched and narrowed down by city, by who made it, by decade, by tag and by who suggested it. Only choices that make a difference are shown.
+- What is known about a person, place, dish or work can be corrected on its page: its name, other names, facts and tags. This came with lists, because a restaurant added by name has no city yet. The city can also be filled in on the list itself.
+- Deleting a list, or taking something off one, leaves the things in the log.
+
 ### Phase 5: backfill
 
 - General importer with dry run, conflict report and undo.

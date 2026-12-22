@@ -14,6 +14,7 @@ import {
   type CheckedReply,
   type EventRef,
   type LinkDetail,
+  type ListSuggests,
   type PhotoRef,
   type QuestionKind,
 } from "@clio/schema";
@@ -279,6 +280,66 @@ export const taggings = pgTable(
   (t) => [
     primaryKey({ columns: [t.tagId, t.targetType, t.targetId] }),
     index("taggings_target_idx").on(t.targetType, t.targetId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Lists. A list holds any things, whether or not they were ever logged.
+// ---------------------------------------------------------------------------
+
+export const lists = pgTable(
+  "lists",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description"),
+    /** Its order means something: the first is the best. */
+    ranked: boolean("ranked").notNull().default(false),
+    /** Things still to do, ticked off when done. */
+    ticksOff: boolean("ticks_off").notNull().default(false),
+    /** What it is mostly for. Null when that is anything. */
+    suggests: jsonb("suggests").$type<ListSuggests>(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("lists_owner_name_idx").on(t.ownerId, sql`lower(${t.name})`)],
+);
+
+export const listItems = pgTable(
+  "list_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    listId: uuid("list_id")
+      .notNull()
+      .references(() => lists.id, { onDelete: "cascade" }),
+    thingId: uuid("thing_id")
+      .notNull()
+      .references(() => things.id),
+    /** Smaller goes first. Only the order means something, not the numbers. */
+    position: integer("position").notNull(),
+    note: text("note"),
+    /** Who suggested it. */
+    suggestedBy: uuid("suggested_by").references(() => things.id, { onDelete: "set null" }),
+    /** Ticked off: when, as exactly as it is known, and the entry that did it. */
+    doneOn: date("done_on", { mode: "string" }),
+    donePrecision: text("done_precision", { enum: DATE_PRECISIONS }),
+    doneEntryId: uuid("done_entry_id").references(() => entries.id, { onDelete: "set null" }),
+    /** Entries that did not finish it, as you said when asked. */
+    notBy: uuid("not_by")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("list_items_once_idx").on(t.listId, t.thingId),
+    index("list_items_thing_idx").on(t.thingId),
+    index("list_items_done_entry_idx").on(t.doneEntryId),
+    check("list_items_done_check", sql`(${t.doneOn} is null) = (${t.donePrecision} is null) and (${t.doneEntryId} is null or ${t.doneOn} is not null)`),
+    check("list_items_precision_check", sql`${t.donePrecision} in (${inList(DATE_PRECISIONS)})`),
   ],
 );
 

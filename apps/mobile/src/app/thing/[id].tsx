@@ -1,42 +1,29 @@
 import { catalogPage, type LookupHit, type PersonData, type PlaceData, type ThingDTO, type ThingKind, type ThingPageDTO, type WorkData } from "@clio/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { useState } from "react";
-import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Cover } from "@/components/Cover";
 import { EntryCard } from "@/components/EntryCard";
+import { OnLists } from "@/components/OnLists";
+import { ThingForm } from "@/components/ThingForm";
 import { ThingRows } from "@/components/ThingRow";
 import { TextLink } from "@/components/ui";
 import { LOOKUPS, useLookupMedia, WorkLookup, workOf } from "@/components/WorkLookup";
 import { api } from "@/lib/api";
-import { formatBirthday, formatDate, plural, WORK_MEDIUM_WORDS } from "@/lib/format";
+import { formatBirthday, formatDate, lastTime, PLACE_WORDS, plural, WORK_MEDIUM_WORDS } from "@/lib/format";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useHasBack } from "@/lib/useHasBack";
 
 const KIND_LABELS: Record<ThingKind, string> = { person: "Person", place: "Place", dish: "Dish", work: "Book, film or show" };
 
-/** What "the last time" means for each kind, and what to say when there is none. */
-const LAST: Record<ThingKind, { label: string; never: string; times: (count: number) => string }> = {
-  person: {
-    label: "Last seen in person",
-    never: "Not seen in person yet, as far as your log knows.",
-    times: (count) => `Seen in person ${plural(count, "time", "times")}`,
-  },
-  place: {
-    label: "Last time here",
-    never: "No visits in your log yet.",
-    times: (count) => plural(count, "visit", "visits"),
-  },
-  dish: {
-    label: "Last had",
-    never: "Not had yet, as far as your log knows.",
-    times: (count) => `Had ${plural(count, "time", "times")}`,
-  },
-  work: {
-    label: "Last time",
-    never: "Nothing in your log yet.",
-    times: (count) => plural(count, "time", "times"),
-  },
+/** How often something happened, in words that fit each kind. */
+const TIMES: Record<ThingKind, (count: number) => string> = {
+  person: (count) => `Seen in person ${plural(count, "time", "times")}`,
+  place: (count) => plural(count, "visit", "visits"),
+  dish: (count) => `Had ${plural(count, "time", "times")}`,
+  work: (count) => plural(count, "time", "times"),
 };
 
 /** The few facts kept about a thing, as short lines. */
@@ -48,7 +35,7 @@ function facts(thing: ThingDTO): string[] {
     lines.push(data.relationship, data.birthday ? `Birthday ${formatBirthday(data.birthday)}` : null, data.notes);
   } else if (thing.kind === "place") {
     const data = thing.data as PlaceData;
-    lines.push(data.category, [data.city, data.region, data.country].filter(Boolean).join(", "), data.address);
+    lines.push(data.category ? PLACE_WORDS[data.category] : null, [data.city, data.region, data.country].filter(Boolean).join(", "), data.address);
   } else if (thing.kind === "work") {
     const data = thing.data as WorkData;
     lines.push([WORK_MEDIUM_WORDS[data.medium], data.year].filter(Boolean).join(", "), data.creators?.join(", "));
@@ -66,37 +53,46 @@ export default function ThingScreen() {
   const styles = makeStyles(theme);
   const router = useRouter();
   const hasBack = useHasBack();
+  const headerHeight = useHeaderHeight();
   const page = useQuery({ queryKey: ["thing", id], queryFn: () => api.thing(id), enabled: id !== "" });
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.content}
-      refreshControl={
-        <RefreshControl refreshing={page.isRefetching && !page.isPending} onRefresh={() => void page.refetch()} tintColor={theme.muted} />
-      }
-    >
-      <Stack.Screen options={{ title: page.data?.thing.name ?? "" }} />
-      {/* Opened straight from its address there is no back arrow, so offer a way to the start. */}
-      {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}
-      {page.isPending ? <ActivityIndicator color={theme.muted} style={styles.spinner} /> : null}
-      {page.error ? (
-        <View style={styles.card}>
-          <Text style={styles.problem}>{page.error.message}</Text>
-          <TextLink label="Try again" onPress={() => void page.refetch()} />
-        </View>
-      ) : null}
-      {page.data ? <Thing page={page.data} theme={theme} /> : null}
-    </ScrollView>
+    // On a phone the keyboard would otherwise cover the box being typed in.
+    <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl refreshing={page.isRefetching && !page.isPending} onRefresh={() => void page.refetch()} tintColor={theme.muted} />
+        }
+      >
+        <Stack.Screen options={{ title: page.data?.thing.name ?? "" }} />
+        {/* Opened straight from its address there is no back arrow, so offer a way to the start. */}
+        {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}
+        {page.isPending ? <ActivityIndicator color={theme.muted} style={styles.spinner} /> : null}
+        {page.error ? (
+          <View style={styles.card}>
+            <Text style={styles.problem}>{page.error.message}</Text>
+            <TextLink label="Try again" onPress={() => void page.refetch()} />
+          </View>
+        ) : null}
+        {/* Another one starts afresh, with nothing typed or open from the one before. */}
+        {page.data ? <Thing key={page.data.thing.id} page={page.data} theme={theme} /> : null}
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 function Thing({ page, theme }: { page: ThingPageDTO; theme: Theme }) {
   const styles = makeStyles(theme);
-  const { thing, last } = page;
-  const words = LAST[thing.kind];
-  const cover = thing.kind === "work" ? (thing.data as WorkData).cover : undefined;
+  const { thing, last, tags } = page;
+  const work = thing.kind === "work" ? (thing.data as WorkData) : null;
+  const words = lastTime({ kind: thing.kind, medium: work?.medium ?? null });
+  const cover = work?.cover;
+  const [changing, setChanging] = useState(false);
 
+  if (changing) return <ThingForm page={page} onSaved={() => setChanging(false)} onCancel={() => setChanging(false)} />;
   return (
     <>
       <View style={styles.head}>
@@ -116,10 +112,22 @@ function Thing({ page, theme }: { page: ThingPageDTO; theme: Theme }) {
               {line}
             </Text>
           ))}
+          {tags.length > 0 ? (
+            <View style={styles.tags}>
+              {tags.map((tag) => (
+                <Link key={tag} href={{ pathname: "/log", params: { q: tag } }} asChild>
+                  <Pressable accessibilityRole="link" accessibilityLabel={`Everything with the tag ${tag}`}>
+                    <Text style={styles.tag}>#{tag}</Text>
+                  </Pressable>
+                </Link>
+              ))}
+            </View>
+          ) : null}
+          <TextLink label="Change" onPress={() => setChanging(true)} accessibilityLabel={`Change what is known about ${thing.name}`} />
         </View>
       </View>
-      {/* Another one starts afresh, with nothing typed or open from the one before. */}
-      {thing.kind === "work" ? <InCatalog key={thing.id} page={page} theme={theme} /> : null}
+      {thing.kind === "work" ? <InCatalog page={page} theme={theme} /> : null}
+      <OnLists page={page} />
 
       <View style={styles.card}>
         <Text style={styles.label}>{words.label}</Text>
@@ -127,10 +135,10 @@ function Thing({ page, theme }: { page: ThingPageDTO; theme: Theme }) {
           <>
             <Text style={styles.lastDate}>{formatDate(last.date)}</Text>
             {last.title ? <Text style={styles.body}>{last.title}</Text> : null}
-            <Text style={styles.muted}>{words.times(page.times)}</Text>
+            <Text style={styles.muted}>{TIMES[thing.kind](page.times)}</Text>
           </>
         ) : (
-          <Text style={styles.body}>{words.never}</Text>
+          <Text style={styles.body}>{words.never}, as far as your log knows.</Text>
         )}
       </View>
 
@@ -222,6 +230,8 @@ function makeStyles(theme: Theme) {
     spinner: { marginVertical: space.xl },
     head: { flexDirection: "row", gap: space.lg, alignItems: "flex-start" },
     top: { flex: 1, gap: space.xs },
+    tags: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+    tag: { color: theme.muted, fontSize: 14, lineHeight: 20 },
     links: { flexDirection: "row", flexWrap: "wrap", gap: space.lg },
     searchRow: { flexDirection: "row", alignItems: "center", gap: space.md, paddingTop: space.xs },
     search: {

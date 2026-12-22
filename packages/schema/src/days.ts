@@ -3,6 +3,7 @@ import { ENTRY_STATUSES, type EntryDTO, type ThingDTO, type ThingSummary } from 
 import { eventRef, photoPersonNamed, photoRef } from "./connections.ts";
 import { type DatePrecision, partialDate } from "./dates.ts";
 import { linkDetail, linkDetailProblems, linkRole } from "./links.ts";
+import type { OnListDTO, TickOfferDTO } from "./lists.ts";
 import type { ThingHit } from "./log.ts";
 import { type CatalogRef, catalogRef } from "./lookup.ts";
 import type { NoteDTO } from "./notes.ts";
@@ -132,6 +133,8 @@ export interface DayDTO {
   notes: DayNoteDTO[];
   /** Entries dated to exactly this day, confirmed or not. */
   entries: EntryDTO[];
+  /** Things on your lists that an entry of this day may have finished. Nothing is ticked off without asking. */
+  ticks: TickOfferDTO[];
   /** What you wrote or said about the day, exactly as you left it. */
   journal: string | null;
   /** Whether this server has a model set up to suggest entries. Without one the day is written by hand. */
@@ -157,8 +160,11 @@ export interface DaySummaryDTO {
 /** A person, place, dish or work, with its history. */
 export interface ThingPageDTO {
   thing: ThingDTO;
+  tags: string[];
   /** For a work that was looked up: which one it is there. */
   catalog: CatalogRef | null;
+  /** The lists it is on. */
+  lists: OnListDTO[];
   /**
    * The last time that counts. For a person: the last confirmed entry with them
    * in person. For a place: the last confirmed entry at it. For a dish: the last

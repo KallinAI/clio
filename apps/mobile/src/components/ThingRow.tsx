@@ -1,28 +1,27 @@
-import type { ThingHit, ThingKind } from "@clio/schema";
+import type { ThingHit } from "@clio/schema";
 import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { formatDate, plural, REACTION_WORDS } from "@/lib/format";
+import { formatDate, lastTime, listed, plural, REACTION_WORDS } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { Cover } from "./Cover";
 
-/** What "the last time" is called for each kind, and what to say when there was none. */
-const LAST: Record<ThingKind, { on: (date: string) => string; never: string }> = {
-  person: { on: (date) => `Last seen in person ${date}`, never: "Not seen in person yet" },
-  place: { on: (date) => `Last there ${date}`, never: "No visits yet" },
-  dish: { on: (date) => `Last had ${date}`, never: "Not had yet" },
-  work: { on: (date) => `Last time ${date}`, never: "Only mentioned" },
-};
-
-function describe(thing: ThingHit): string {
-  const words = LAST[thing.kind];
-  if (!thing.last) return words.never;
+/** The last time something came up, how often, and how you found it: "Last watched Dec 20, 2026 · 2 times · loved it". */
+export function describeHit(thing: ThingHit): string {
+  const { label, never } = lastTime(thing);
+  if (!thing.last) return never;
   return [
-    words.on(formatDate(thing.last.date)),
+    `${label} ${formatDate(thing.last.date)}`,
     thing.times > 1 ? plural(thing.times, "time", "times") : null,
     thing.reaction ? REACTION_WORDS[thing.reaction] : null,
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** The same, with the lists it is on. */
+function describe(thing: ThingHit): string {
+  const on = thing.lists.map(({ name, done }) => `“${name}”${done ? " (done)" : ""}`);
+  return [describeHit(thing), on.length > 0 ? `on ${listed(on)}` : null].filter(Boolean).join(" · ");
 }
 
 /** Among the entries of an answer, "the last time" can as well be a call, so the line only says when and how often. */
@@ -68,6 +67,7 @@ export function ThingRows({ things, showPlace = true, among = false }: { things:
 }
 
 function makeStyles(theme: Theme) {
+  const row = { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.md } as const;
   return StyleSheet.create({
     card: {
       backgroundColor: theme.surface,
@@ -77,15 +77,8 @@ function makeStyles(theme: Theme) {
       paddingHorizontal: space.lg,
       paddingVertical: space.xs,
     },
-    row: { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.md },
-    rowDivided: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: space.md,
-      paddingVertical: space.md,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.border,
-    },
+    row,
+    rowDivided: { ...row, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },
     words: { flex: 1, gap: 2 },
     name: { color: theme.text, fontSize: 16, fontWeight: "600" },
     muted: { color: theme.muted, fontSize: 14, fontWeight: "400", lineHeight: 20 },
