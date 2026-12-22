@@ -15,9 +15,20 @@ import { TextLink } from "./ui";
  *
  * In a list (the default) it shows its date and only the start of a long text.
  * On its own day, pass `onDay`: the date is left out and the text is shown whole.
- * `onEdit` adds an Edit action.
+ * `onEdit` adds an Edit action. A tag opens the log with only that tag, unless
+ * the page has its own idea of it (`onTag`), as the log itself does.
  */
-export function EntryCard({ entry, onEdit, onDay = false }: { entry: EntryDTO; onEdit?: () => void; onDay?: boolean }) {
+export function EntryCard({
+  entry,
+  onEdit,
+  onTag,
+  onDay = false,
+}: {
+  entry: EntryDTO;
+  onEdit?: () => void;
+  onTag?: (tag: string) => void;
+  onDay?: boolean;
+}) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const media = [...entry.sources.notes.flatMap((note) => note.media), ...entry.sources.media];
@@ -62,11 +73,19 @@ export function EntryCard({ entry, onEdit, onDay = false }: { entry: EntryDTO; o
               </Pressable>
             </Link>
           ))}
-          {entry.tags.map((tag) => (
-            <Text key={tag} style={[styles.chip, styles.tag]}>
-              #{tag}
-            </Text>
-          ))}
+          {entry.tags.map((tag) =>
+            onTag ? (
+              <Pressable key={tag} onPress={() => onTag(tag)} accessibilityRole="button" accessibilityLabel={`Only the tag ${tag}`}>
+                <Text style={[styles.chip, styles.tag]}>#{tag}</Text>
+              </Pressable>
+            ) : (
+              <Link key={tag} href={{ pathname: "/log", params: { tag } }} asChild>
+                <Pressable accessibilityRole="link" accessibilityLabel={`Everything with the tag ${tag}`}>
+                  <Text style={[styles.chip, styles.tag]}>#{tag}</Text>
+                </Pressable>
+              </Link>
+            ),
+          )}
         </View>
       ) : null}
       {media.length > 0 ? <SourceFiles media={media} /> : null}

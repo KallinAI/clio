@@ -287,7 +287,7 @@ export function EntryEditor(props: {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   function refreshLists() {
-    for (const key of ["day", "days", "inbox", "entries", "things", "thing", "photos", "events", "connections"]) {
+    for (const key of ["day", "days", "inbox", "log", "things", "thing", "photos", "events", "connections"]) {
       void client.invalidateQueries({ queryKey: [key] });
     }
   }

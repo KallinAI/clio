@@ -8,6 +8,7 @@ import {
   immichConnect,
   isDay,
   journalSave,
+  logQuery,
   MAX_UPLOAD_BYTES,
   type MeDTO,
   noteChange,
@@ -44,6 +45,7 @@ import { deleteEntry, EntryProblem, saveEntry } from "./entries.ts";
 import { type Env, trustedOrigins } from "./env.ts";
 import { changeNote, listNotes, openMedia, saveNote, storeMedia, UploadProblem } from "./notes.ts";
 import { getThingPage, listEntries, listThings } from "./queries.ts";
+import { logFilters, onThisDay, searchLog } from "./search.ts";
 import { retryTranscript } from "./transcribe.ts";
 
 interface AppDeps {
@@ -121,6 +123,20 @@ export function createApp({ db, auth, env, connect, onRecordingStored, sessions 
         .safeParse(c.req.query());
       if (!query.success) return c.json({ error: "Bad query" }, 400);
       return c.json(await listEntries(db, c.get("user").id, { thingId: query.data.thing, limit: query.data.limit }));
+    })
+    // Looking through the log: by words, by kind, by tag and by year, a page at a time.
+    .get("/log", async (c) => {
+      const sent = c.req.query();
+      const query = logQuery.safeParse(sent);
+      if (!query.success || hasNul(sent)) return c.json({ error: "That cannot be looked for." }, 400);
+      return c.json(await searchLog(db, c.get("user").id, query.data));
+    })
+    .get("/log/filters", async (c) => c.json(await logFilters(db, c.get("user").id)))
+    // What happened on this date in earlier years.
+    .get("/log/on-this-day", async (c) => {
+      const date = c.req.query("date") ?? "";
+      if (!isDay(date)) return c.json({ error: "Expected a date like 2026-12-21" }, 400);
+      return c.json(await onThisDay(db, c.get("user").id, date));
     })
     // Entries made and edited by hand. The app picks the id, so a save can be repeated safely.
     .put("/entries/:id", async (c) => {

@@ -134,7 +134,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
     mutationFn: (item: Draft) => api.saveEntry(item.id, toSave(item)),
     onMutate: () => setNotAccepted(null),
     onSuccess: () => {
-      for (const key of ["day", "days", "inbox", "entries", "things", "thing", "photos", "events"]) void client.invalidateQueries({ queryKey: [key] });
+      for (const key of ["day", "days", "inbox", "log", "things", "thing", "photos", "events"]) void client.invalidateQueries({ queryKey: [key] });
     },
     onError: (error, item) => {
       if (error instanceof ApiError && (error.status === 400 || error.status === 409)) {

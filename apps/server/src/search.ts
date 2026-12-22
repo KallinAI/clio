@@ -1,0 +1,231 @@
+import type { EntryDTO, LogDTO, LogFiltersDTO, LogQuery, TextHit } from "@clio/schema";
+import { and, desc, eq, exists, ne, notInArray, type SQL, sql } from "drizzle-orm";
+import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
+import { words } from "./assist/match.ts";
+import type { Db } from "./db/client.ts";
+import { days, entries, entryLinks, entryWords, logWords, media, notes, taggings, tags, things } from "./db/schema.ts";
+import { dishPlace, hydrateEntries, newestFirst, thingHits } from "./queries.ts";
+
+/**
+ * Looking through the log. Words are looked for in everything an entry says:
+ * its title, its text, its tags, and the names and other names of whoever and
+ * whatever it is linked to, so "ramen Grandma" finds the dinner where one was a
+ * dish and the other a guest.
+ *
+ * Each word is looked up by itself, in the indexes migration 0009 made. An
+ * entry is found when all of them turn up somewhere in it. Names are read as
+ * they are now, so a search is never out of step with a name that was changed.
+ */
+
+const PAGE = 30;
+/** How many names to show for words you typed. Looking at all of a kind has room for more. */
+const NAMES = 12;
+const ALL_OF_A_KIND = 500;
+const TEXTS = 20;
+
+/** What was typed, as one question for the database per word: in any form, or as it is written. */
+type Look = SQL[];
+
+/** The last word is open at the end, since it may still be half typed. Null when there are no words. */
+function lookFor(text: string | undefined): Look | null {
+  const found = words(text ?? "").slice(0, 12);
+  if (found.length === 0) return null;
+  return found.map((word, index) => {
+    const wanted = index === found.length - 1 ? `${word}:*` : word;
+    return sql`(to_tsquery('english', ${wanted}) || to_tsquery('simple', ${wanted}))`;
+  });
+}
+
+const allOf = (look: Look) => sql`(${sql.join(look, sql` && `)})`;
+const says = (text: SQL | AnyPgColumn, look: Look) => sql`${logWords(text)} @@ ${allOf(look)}`;
+
+/** A thing with everything it goes by. */
+const namesOf = (thing: { name: AnyPgColumn; aliases: AnyPgColumn; data: AnyPgColumn }) =>
+  sql`concat_ws(' ', ${thing.name}, array_to_string(${thing.aliases}, ' '), ${thing.data} ->> 'creators')`;
+
+const taggedWith = (tag: SQL) => sql`select ${taggings.targetId} from ${taggings} join ${tags} on ${tags.id} = ${taggings.tagId} where ${taggings.targetType} = 'entry' and ${tag}`;
+
+/** Entries in which every one of the words turns up: in what they say, in a name they are linked to, or in a tag. */
+function entriesSaying(db: Db, ownerId: string, look: Look): SQL {
+  const said = alias(entries, "said");
+  const word = (wanted: SQL) => sql`${entries.id} in (
+    ${db.select({ id: said.id }).from(said).where(and(eq(said.ownerId, ownerId), sql`${entryWords(said)} @@ ${wanted}`))}
+    union all ${db
+      .select({ id: entryLinks.entryId })
+      .from(entryLinks)
+      .innerJoin(things, eq(things.id, entryLinks.thingId))
+      .where(and(eq(things.ownerId, ownerId), sql`${logWords(namesOf(things))} @@ ${wanted}`))}
+    union all ${taggedWith(sql`${tags.ownerId} = ${ownerId} and ${logWords(tags.name)} @@ ${wanted}`)})`;
+  return sql.join(look.map(word), sql` and `);
+}
+
+const inYear = (day: typeof entries.day | typeof notes.day | typeof days.day, year: number | undefined) =>
+  year === undefined ? undefined : sql`extract(year from ${day}) = ${year}`;
+
+async function findEntries(db: Db, ownerId: string, query: LogQuery, look: Look | null): Promise<Pick<LogDTO, "entries" | "more">> {
+  const rows = await db
+    .select()
+    .from(entries)
+    .where(
+      and(
+        eq(entries.ownerId, ownerId),
+        eq(entries.status, "confirmed"),
+        inYear(entries.day, query.year),
+        // Being talked about is not being there, and a film that came up was not watched.
+        query.kind
+          ? exists(
+              db
+                .select({ id: entryLinks.id })
+                .from(entryLinks)
+                .innerJoin(things, eq(things.id, entryLinks.thingId))
+                .where(and(eq(entryLinks.entryId, entries.id), eq(things.kind, query.kind), ne(entryLinks.role, "mentioned"))),
+            )
+          : undefined,
+        query.tag ? sql`${entries.id} in (${taggedWith(sql`${tags.ownerId} = ${ownerId} and lower(${tags.name}) = lower(${query.tag})`)})` : undefined,
+        look ? entriesSaying(db, ownerId, look) : undefined,
+      ),
+    )
+    .orderBy(...newestFirst)
+    .limit(PAGE + 1)
+    .offset(query.offset ?? 0);
+  return { entries: await hydrateEntries(db, ownerId, rows.slice(0, PAGE)), more: rows.length > PAGE };
+}
+
+/** People, places, dishes and works by name. A dish is also found by the place it belongs to. */
+function findNames(db: Db, ownerId: string, { kind }: LogQuery, look: Look | null) {
+  return thingHits(db, ownerId, {
+    where: and(kind ? eq(things.kind, kind) : undefined, look ? says(sql`concat_ws(' ', ${namesOf(things)}, ${dishPlace.name})`, look) : undefined),
+    // Someone who goes by the words comes before a dish that is merely served at a place that does.
+    first: look ? sql`${says(namesOf(things), look)} desc` : undefined,
+    limit: look ? NAMES : ALL_OF_A_KIND,
+  });
+}
+
+/** Marks around the words found, as characters nobody types. */
+const [START, STOP] = ["\u0002", "\u0003"];
+const AROUND = `StartSel=${START}, StopSel=${STOP}, MaxFragments=1, MaxWords=26, MinWords=10`;
+
+/** "had the \u0002ramen\u0003 at" as what was found and what is around it. */
+function toParts(marked: string): TextHit["parts"] {
+  return marked
+    .replace(/\s+/g, " ")
+    .split(new RegExp(`(${START}[^${STOP}]*${STOP})`))
+    .filter((part) => part !== "")
+    .map((part) => (part.startsWith(START) ? { text: part.slice(1, -1), found: true } : { text: part, found: false }));
+}
+
+/**
+ * Quick notes and what you told about a day. What was said into a voice note
+ * counts as its text. A day that has an entry saying the same is left out: the
+ * entry is already in the list, and it opens that day.
+ */
+async function findTexts(db: Db, ownerId: string, look: Look, year: number | undefined): Promise<TextHit[]> {
+  const written = alias(notes, "written");
+  const word = (wanted: SQL) => sql`${notes.id} in (
+    ${db.select({ id: written.id }).from(written).where(and(eq(written.ownerId, ownerId), sql`${logWords(written.text)} @@ ${wanted}`))}
+    union all ${db.select({ id: media.noteId }).from(media).where(and(eq(media.ownerId, ownerId), sql`${logWords(media.transcript)} @@ ${wanted}`))})`;
+  const noEntrySaysSo = (day: typeof notes.day | typeof days.day) =>
+    notInArray(
+      day,
+      db
+        .select({ day: entries.day })
+        .from(entries)
+        .where(and(eq(entries.ownerId, ownerId), eq(entries.status, "confirmed"), eq(entries.datePrecision, "day"), entriesSaying(db, ownerId, look))),
+    );
+  const said = db
+    .select({ words: sql<string | null>`string_agg(${media.transcript}, ' ' order by ${media.position})`.as("words") })
+    .from(media)
+    .where(eq(media.noteId, notes.id))
+    .as("said");
+
+  // Cutting out the part around the words is slow, so it is done for what is shown and nothing else.
+  const around = (text: SQL) => sql<string>`ts_headline('english', ${text}, ${allOf(look)}, ${AROUND})`;
+  const inNotes = db
+    .select({ date: notes.day, text: sql<string>`concat_ws(' ', ${notes.text}, ${said.words})`.as("text") })
+    .from(notes)
+    .leftJoinLateral(said, sql`true`)
+    .where(and(eq(notes.ownerId, ownerId), ne(notes.status, "dismissed"), inYear(notes.day, year), ...look.map(word), noEntrySaysSo(notes.day)))
+    .orderBy(desc(notes.day), desc(notes.capturedAt))
+    .limit(TEXTS)
+    .as("in_notes");
+  const inDays = db
+    .select({ date: days.day, text: sql<string>`${days.journal}`.as("text") })
+    .from(days)
+    .where(and(eq(days.ownerId, ownerId), inYear(days.day, year), says(days.journal, look), noEntrySaysSo(days.day)))
+    .orderBy(desc(days.day))
+    .limit(TEXTS)
+    .as("in_days");
+  const [fromNotes, fromDays] = await Promise.all([
+    db.select({ date: inNotes.date, marked: around(sql`${inNotes.text}`) }).from(inNotes),
+    db.select({ date: inDays.date, marked: around(sql`${inDays.text}`) }).from(inDays),
+  ]);
+  return [
+    ...fromDays.map((hit) => ({ ...hit, from: "day" as const })),
+    ...fromNotes.map((hit) => ({ ...hit, from: "note" as const })),
+  ]
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+    .slice(0, TEXTS)
+    .map(({ from, date, marked }) => ({ from, date, parts: toParts(marked) }));
+}
+
+export async function searchLog(db: Db, ownerId: string, query: LogQuery): Promise<LogDTO> {
+  const look = lookFor(query.q);
+  // Something was typed, but nothing in it can be looked for.
+  if (query.q && !look) return { things: [], entries: [], texts: [], more: false };
+  const firstPage = !query.offset;
+  // A name has no tag and no year of its own.
+  const wantsNames = firstPage && (look !== null || query.kind !== undefined) && query.tag === undefined && query.year === undefined;
+  const [found, names, texts] = await Promise.all([
+    findEntries(db, ownerId, query, look),
+    wantsNames ? findNames(db, ownerId, query, look) : [],
+    firstPage && look && !query.kind && !query.tag ? findTexts(db, ownerId, look, query.year) : [],
+  ]);
+  return { ...found, things: names, texts };
+}
+
+/** What the log can be narrowed down by. Only tags and years that confirmed entries have. */
+export async function logFilters(db: Db, ownerId: string): Promise<LogFiltersDTO> {
+  const [kindRows, tagRows, yearRows] = await Promise.all([
+    db
+      .select({ kind: things.kind, count: sql<number>`count(*)::int`.as("count") })
+      .from(things)
+      .where(eq(things.ownerId, ownerId))
+      .groupBy(things.kind),
+    db
+      .select({ name: tags.name, count: sql<number>`count(*)::int`.as("count") })
+      .from(tags)
+      .innerJoin(taggings, and(eq(taggings.tagId, tags.id), eq(taggings.targetType, "entry")))
+      .innerJoin(entries, and(eq(entries.id, taggings.targetId), eq(entries.status, "confirmed")))
+      .where(eq(tags.ownerId, ownerId))
+      .groupBy(tags.id, tags.name)
+      .orderBy(sql`count(*) desc`, tags.name)
+      .limit(60),
+    db
+      .selectDistinct({ year: sql<number>`extract(year from ${entries.day})::int`.as("year") })
+      .from(entries)
+      .where(and(eq(entries.ownerId, ownerId), eq(entries.status, "confirmed")))
+      .orderBy(sql`year desc`),
+  ]);
+  const kinds = { person: 0, place: 0, dish: 0, work: 0 };
+  for (const { kind, count } of kindRows) kinds[kind] = count;
+  return { kinds, tags: tagRows, years: yearRows.map((row) => row.year) };
+}
+
+/** What happened on this date in earlier years. Only what is dated to the day. */
+export async function onThisDay(db: Db, ownerId: string, date: string): Promise<EntryDTO[]> {
+  const rows = await db
+    .select()
+    .from(entries)
+    .where(
+      and(
+        eq(entries.ownerId, ownerId),
+        eq(entries.status, "confirmed"),
+        eq(entries.datePrecision, "day"),
+        sql`${entries.day} < ${date}`,
+        sql`to_char(${entries.day}, 'MM-DD') = ${date.slice(5)}`,
+      ),
+    )
+    .orderBy(...newestFirst)
+    .limit(20);
+  return hydrateEntries(db, ownerId, rows);
+}

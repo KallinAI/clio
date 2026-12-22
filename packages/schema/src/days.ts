@@ -3,6 +3,7 @@ import { ENTRY_STATUSES, type EntryDTO, type ThingDTO, type ThingSummary } from 
 import { eventRef, photoPersonNamed, photoRef } from "./connections.ts";
 import { type DatePrecision, partialDate } from "./dates.ts";
 import { linkDetail, linkDetailProblems, linkRole } from "./links.ts";
+import type { ThingHit } from "./log.ts";
 import type { NoteDTO } from "./notes.ts";
 import type { SessionDTO } from "./sessions.ts";
 import { thingDataByKind, thingKind } from "./things.ts";
@@ -158,8 +159,8 @@ export interface ThingPageDTO {
   last: { entryId: string; date: string; precision: DatePrecision; title: string | null } | null;
   /** How many confirmed entries count the same way. */
   times: number;
-  /** For a place: the dishes that belong to it. */
-  dishes: ThingSummary[];
+  /** For a place: the dishes that belong to it, with how you found them. The last one you had comes first. */
+  dishes: ThingHit[];
   /** Confirmed entries linked to it in any way, newest first. */
   entries: EntryDTO[];
 }

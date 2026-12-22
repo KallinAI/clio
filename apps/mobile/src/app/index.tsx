@@ -1,4 +1,4 @@
-import type { ThingDTO } from "@clio/schema";
+import type { EntryDTO } from "@clio/schema";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "expo-router";
 import { useEffect, useState } from "react";
@@ -12,7 +12,7 @@ import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { CAPTURE_KINDS, captureLabel } from "@/lib/capture";
 import { clearDrafts } from "@/lib/drafts";
-import { KIND_HEADINGS } from "@/lib/format";
+import { KIND_HEADINGS, KIND_ORDER, plural, today } from "@/lib/format";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import {
   EVENING_HOURS,
@@ -25,23 +25,25 @@ import {
 } from "@/notify/evening";
 import { isQuickAddOn, quickAddAvailable, turnQuickAddOff, turnQuickAddOn } from "@/notify/quickAdd";
 
-const KIND_ORDER: ThingDTO["kind"][] = ["person", "place", "dish", "work"];
+const yearsBetween = (earlier: string, date: string) => Number(date.slice(0, 4)) - Number(earlier.slice(0, 4));
 
 export default function HomeScreen() {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const { data: session } = authClient.useSession();
   const client = useQueryClient();
-  const entries = useQuery({ queryKey: ["entries"], queryFn: api.entries });
-  const things = useQuery({ queryKey: ["things"], queryFn: api.things });
+  const now = today();
+  // All of it goes stale together when an entry changes, so it all sits under "log".
+  const recent = useQuery({ queryKey: ["log", "recent"], queryFn: api.recent });
+  const filters = useQuery({ queryKey: ["log", "filters"], queryFn: api.logFilters });
+  const thisDay = useQuery({ queryKey: ["log", "this day", now], queryFn: () => api.onThisDay(now) });
 
-  const loading = entries.isPending || things.isPending;
-  const problem = entries.error ?? things.error;
-  const refreshing = (entries.isRefetching || things.isRefetching) && !loading;
+  const loading = recent.isPending;
+  const problem = recent.error;
+  const refreshing = recent.isRefetching && !loading;
 
   function refresh() {
-    entries.refetch();
-    things.refetch();
+    void client.invalidateQueries({ queryKey: ["log"] });
     void client.invalidateQueries({ queryKey: ["inbox"] });
     void client.invalidateQueries({ queryKey: ["days"] });
     void queue.sync();
@@ -80,6 +82,12 @@ export default function HomeScreen() {
         ))}
       </View>
 
+      <Link href={{ pathname: "/log", params: { focus: "1" } }} asChild>
+        <Pressable style={styles.search} accessibilityRole="link" accessibilityLabel="Search your log">
+          <Text style={styles.searchText}>Search your log</Text>
+        </Pressable>
+      </Link>
+
       <Days />
 
       <Inbox />
@@ -95,45 +103,65 @@ export default function HomeScreen() {
         </View>
       ) : null}
 
-      {entries.data ? (
-        <Section title="Recent" theme={theme}>
-          {entries.data.length === 0 ? <Text style={styles.muted}>Nothing logged yet.</Text> : null}
-          {entries.data.map((entry) => (
-            <EntryCard key={entry.id} entry={entry} />
+      {thisDay.data && thisDay.data.length > 0 ? (
+        <Section title="On this day" theme={theme}>
+          {thisDay.data.map((entry) => (
+            <Earlier key={entry.id} entry={entry} now={now} theme={theme} />
           ))}
         </Section>
       ) : null}
 
-      {things.data
-        ? KIND_ORDER.map((kind) => {
-            const ofKind = things.data.filter((thing) => thing.kind === kind);
-            if (ofKind.length === 0) return null;
-            return (
-              <Section key={kind} title={KIND_HEADINGS[kind]} theme={theme}>
-                <View style={styles.card}>
-                  {ofKind.map((thing, index) => (
-                    <Link key={thing.id} href={{ pathname: "/thing/[id]", params: { id: thing.id } }} asChild>
-                      <Pressable
-                        // One style, not a list: a link passes its child's style on in a way that breaks a list in the browser.
-                        style={index > 0 ? styles.thingRowDivided : styles.thingRow}
-                        accessibilityRole="link"
-                        accessibilityLabel={`Open ${thing.name}`}
-                      >
-                        <Text style={styles.thingName}>{thing.name}</Text>
-                        {thing.place ? <Text style={styles.muted}>{thing.place.name}</Text> : null}
-                      </Pressable>
-                    </Link>
-                  ))}
-                </View>
-              </Section>
-            );
-          })
-        : null}
+      {recent.data ? (
+        <Section title="Recent" theme={theme}>
+          {recent.data.length === 0 ? <Text style={styles.muted}>Nothing logged yet.</Text> : null}
+          {recent.data.map((entry) => (
+            <EntryCard key={entry.id} entry={entry} />
+          ))}
+          {recent.data.length > 0 ? (
+            <Link href="/log" asChild>
+              <Pressable hitSlop={8} accessibilityRole="link">
+                <Text style={styles.link}>Your whole log ›</Text>
+              </Pressable>
+            </Link>
+          ) : null}
+        </Section>
+      ) : null}
+
+      {filters.data && KIND_ORDER.some((kind) => filters.data.kinds[kind] > 0) ? (
+        <Section title="In your log" theme={theme}>
+          <View style={styles.card}>
+            {KIND_ORDER.filter((kind) => filters.data.kinds[kind] > 0).map((kind, index) => (
+              <Link key={kind} href={{ pathname: "/log", params: { kind } }} asChild>
+                <Pressable
+                  // One style, not a list: a link passes its child's style on in a way that breaks a list in the browser.
+                  style={index > 0 ? styles.kindRowDivided : styles.kindRow}
+                  accessibilityRole="link"
+                  accessibilityLabel={`${KIND_HEADINGS[kind]}, ${filters.data.kinds[kind]}`}
+                >
+                  <Text style={styles.kindName}>{KIND_HEADINGS[kind]}</Text>
+                  <Text style={styles.muted}>{filters.data.kinds[kind]} ›</Text>
+                </Pressable>
+              </Link>
+            ))}
+          </View>
+        </Section>
+      ) : null}
 
       <Connections theme={theme} />
       {eveningAvailable ? <EveningSetting theme={theme} /> : null}
       {quickAddAvailable ? <QuickAddSetting theme={theme} /> : null}
     </ScrollView>
+  );
+}
+
+/** Something that happened on this date in an earlier year. */
+function Earlier({ entry, now, theme }: { entry: EntryDTO; now: string; theme: Theme }) {
+  const styles = makeStyles(theme);
+  return (
+    <View style={styles.section}>
+      <Text style={styles.ago}>{plural(yearsBetween(entry.date, now), "year", "years")} ago</Text>
+      <EntryCard entry={entry} />
+    </View>
   );
 }
 
@@ -308,6 +336,16 @@ function makeStyles(theme: Theme) {
       backgroundColor: theme.accent,
     },
     captureLabel: { color: theme.onAccent, fontSize: 16, fontWeight: "600" },
+    search: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+      borderWidth: 1,
+      borderRadius: 14,
+      paddingHorizontal: space.lg,
+      paddingVertical: space.md,
+    },
+    searchText: { color: theme.muted, fontSize: 16 },
+    ago: { color: theme.muted, fontSize: 14, fontWeight: "600" },
     spinner: { marginVertical: space.xl },
     section: { gap: space.sm },
     heading: { color: theme.text, fontSize: 20, fontWeight: "700", marginTop: space.sm },
@@ -322,8 +360,8 @@ function makeStyles(theme: Theme) {
     body: { color: theme.text, fontSize: 15, lineHeight: 22 },
     hours: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.sm },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
-    thingRow: { flexDirection: "row", justifyContent: "space-between", gap: space.md, paddingVertical: space.sm },
-    thingRowDivided: {
+    kindRow: { flexDirection: "row", justifyContent: "space-between", gap: space.md, paddingVertical: space.sm },
+    kindRowDivided: {
       flexDirection: "row",
       justifyContent: "space-between",
       gap: space.md,
@@ -331,6 +369,6 @@ function makeStyles(theme: Theme) {
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: theme.border,
     },
-    thingName: { color: theme.text, fontSize: 16, flexShrink: 1 },
+    kindName: { color: theme.text, fontSize: 16, flexShrink: 1 },
   });
 }

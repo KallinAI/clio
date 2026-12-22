@@ -10,6 +10,13 @@ export function formatDate(date: string): string {
   return day ? `${monthName} ${Number(day)}, ${year}` : `${monthName} ${year}`;
 }
 
+/** The month something is from, as a heading: "December 2026". Only a year stays a year. */
+export function formatMonth(date: string): string {
+  const [year, month] = date.split("-");
+  const monthName = month ? MONTHS_LONG[Number(month) - 1] : undefined;
+  return year && monthName ? `${monthName} ${year}` : date;
+}
+
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS_LONG = [
   "January",
@@ -26,12 +33,15 @@ const MONTHS_LONG = [
   "December",
 ];
 
-/** A full date with its weekday: "Monday, December 21, 2026", or short, "Mon, Dec 21". */
+/** A full date with its weekday: "Monday, December 21, 2026", or short, "Mon, Dec 21". Another year is always named. */
 export function formatDay(date: string, length: "long" | "short" = "long"): string {
   const [year, month, day] = date.split("-").map(Number);
   if (!year || !month || !day) return date;
   const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] ?? "";
-  if (length === "short") return `${weekday.slice(0, 3)}, ${MONTHS[month - 1]} ${day}`;
+  if (length === "short") {
+    const otherYear = year === Number(today().slice(0, 4)) ? "" : `, ${year}`;
+    return `${weekday.slice(0, 3)}, ${MONTHS[month - 1]} ${day}${otherYear}`;
+  }
   return `${weekday}, ${MONTHS_LONG[month - 1]} ${day}, ${year}`;
 }
 
@@ -138,6 +148,14 @@ export const REACTION_CHOICES: { value: Reaction; label: string }[] = [
   { value: "disliked", label: "Didn't like it" },
 ];
 
+/** How you found something, at the end of a line about it. */
+export const REACTION_WORDS: Record<Reaction, string> = {
+  loved: "loved it",
+  liked: "liked it",
+  fine: "it was fine",
+  disliked: "didn't like it",
+};
+
 export const PROGRESS_CHOICES: { value: Progress; label: string }[] = [
   { value: "started", label: "Started" },
   { value: "continued", label: "Kept going" },
@@ -163,6 +181,9 @@ export const KIND_WORDS: Record<ThingDTO["kind"], string> = {
   dish: "dish",
   work: "book, film or show",
 };
+
+/** The order the kinds are shown in. */
+export const KIND_ORDER: readonly ThingDTO["kind"][] = ["person", "place", "dish", "work"];
 
 export const KIND_HEADINGS: Record<ThingDTO["kind"], string> = {
   person: "People",

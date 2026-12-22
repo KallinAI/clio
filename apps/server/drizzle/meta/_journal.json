@@ -64,6 +64,13 @@
       "when": 1797951730325,
       "tag": "0008_session_events",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797954314635,
+      "tag": "0009_search",
+      "breakpoints": true
     }
   ]
 }

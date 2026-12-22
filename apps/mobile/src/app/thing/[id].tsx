@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { EntryCard } from "@/components/EntryCard";
+import { ThingRows } from "@/components/ThingRow";
 import { TextLink } from "@/components/ui";
 import { api } from "@/lib/api";
 import { formatBirthday, formatDate, plural, WORK_MEDIUM_WORDS } from "@/lib/format";
@@ -127,15 +128,7 @@ function Thing({ page, theme }: { page: ThingPageDTO; theme: Theme }) {
       {page.dishes.length > 0 ? (
         <View style={styles.section}>
           <Text style={styles.heading}>Dishes here</Text>
-          <View style={styles.chips}>
-            {page.dishes.map((dish) => (
-              <Link key={dish.id} href={{ pathname: "/thing/[id]", params: { id: dish.id } }} asChild>
-                <Pressable accessibilityRole="link">
-                  <Text style={styles.chip}>{dish.name}</Text>
-                </Pressable>
-              </Link>
-            ))}
-          </View>
+          <ThingRows things={page.dishes} showPlace={false} />
         </View>
       ) : null}
 
@@ -173,16 +166,6 @@ function makeStyles(theme: Theme) {
     body: { color: theme.text, fontSize: 15, lineHeight: 22 },
     section: { gap: space.sm },
     heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
-    chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-    chip: {
-      backgroundColor: theme.chip,
-      color: theme.text,
-      fontSize: 14,
-      paddingHorizontal: space.md,
-      paddingVertical: space.sm,
-      borderRadius: 999,
-      overflow: "hidden",
-    },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
   });
 }

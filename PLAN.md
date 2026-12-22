@@ -556,6 +556,17 @@ Done when:
 - Joe's page shows the short rib and its "loved" reaction.
 - A second person called Grandma, a second restaurant with the same name, and a same-named dish at another place each produce a question, not a merge.
 
+Browsing and searching, built 2026-12-22. What was settled while building it:
+
+- One page, "Your log", does both: a search box, the four kinds of things, years and tags. With nothing chosen it is the timeline, newest first, under the month each entry is from.
+- Typing a name is the quickest answer to "when did I last see Grandma": the name comes first, with the last time that counts, how often there was one, and how you found it. A call or a mention is in the list below and does not count.
+- Words are looked for in everything an entry says: its title and text, its tags, and the names of whoever and whatever is in it. All of them have to turn up. The last one may be half typed, "hiked" finds "hiking", and "cafe" finds "Café".
+- Quick notes and what you told about a day are searched too. They are shown only for days where no entry says the same, since the entry already leads to its day.
+- Each word is looked up in an index, so a made-up log of ten years (11,000 entries, 20,000 notes) answers in 5 to 55 ms on a laptop.
+- "On this day" shows entries dated to the same day in earlier years. One known only by its month is not shown.
+- The start page no longer lists everything: search, the days of the last month, this day in earlier years, the last five entries, and a line for each kind of thing.
+- A tag on an entry opens everything with that tag. A place's page lists its dishes with how you last found them.
+
 ### Phase 4: lists and rankings
 
 - Generic lists as described in section 6: any kind of thing, ranked or not, ticking off or not, with reordering by hand. Favorites, "To watch", "To read" and "Restaurants to try" are all the same feature.

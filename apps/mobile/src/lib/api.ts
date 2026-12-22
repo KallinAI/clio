@@ -7,6 +7,9 @@ import type {
   DaySummaryDTO,
   EntryDTO,
   EntrySave,
+  LogDTO,
+  LogFiltersDTO,
+  LogQuery,
   NoteChange,
   NoteDTO,
   NoteUpload,
@@ -106,7 +109,16 @@ export const api = {
   things: () => request<ThingDTO[]>("GET", "/api/things"),
   /** One person, place, dish or work, with its history. */
   thing: (id: string) => request<ThingPageDTO>("GET", `/api/things/${id}`),
-  entries: () => request<EntryDTO[]>("GET", "/api/entries?limit=50"),
+  recent: () => request<EntryDTO[]>("GET", "/api/entries?limit=5"),
+  /** Looking through the log, a page of entries at a time. */
+  log: (query: LogQuery) => {
+    const asked = Object.entries(query).filter(([, value]) => value !== undefined && value !== "");
+    return request<LogDTO>("GET", `/api/log?${new URLSearchParams(asked.map(([name, value]) => [name, String(value)]))}`);
+  },
+  /** What there is to narrow the log down by. */
+  logFilters: () => request<LogFiltersDTO>("GET", "/api/log/filters"),
+  /** What happened on this date in earlier years. */
+  onThisDay: (date: string) => request<EntryDTO[]>("GET", `/api/log/on-this-day?date=${date}`),
   /** Safe to repeat: the app makes up the ids, so the same save never makes anything twice. */
   saveEntry: (id: string, entry: EntrySave) => request<EntryDTO>("PUT", `/api/entries/${id}`, entry),
   deleteEntry: (id: string) => request<{ ok: true }>("DELETE", `/api/entries/${id}`),

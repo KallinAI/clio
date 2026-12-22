@@ -1,4 +1,5 @@
 import {
+  type DatePrecision,
   type EntryDTO,
   type EntryLinkDTO,
   type EntryStatus,
@@ -7,7 +8,9 @@ import {
   type MediaDTO,
   type NoteDTO,
   type PhotoRef,
+  type Reaction,
   type ThingDTO,
+  type ThingHit,
   type ThingKind,
   type ThingPageDTO,
 } from "@clio/schema";
@@ -62,7 +65,7 @@ export async function listThings(
  * Newest first. A month or year sits at the start of its period, after any
  * exact date that falls on that same day, so the order never depends on chance.
  */
-const newestFirst = [
+export const newestFirst = [
   desc(entries.day),
   sql`case ${entries.datePrecision} when 'day' then 0 when 'month' then 1 else 2 end`,
   desc(entries.createdAt),
@@ -240,6 +243,66 @@ const COUNTS_AS_LAST: Record<ThingKind, SQL> = {
   work: sql`${entryLinks.role} in ('watched', 'read', 'listened', 'played')`,
 };
 
+const countsForItsKind = sql`case ${things.kind} ${sql.join(
+  Object.entries(COUNTS_AS_LAST).map(([kind, how]) => sql`when ${sql.raw(`'${kind}'`)} then ${how}`),
+  sql` `,
+)} else false end`;
+
+/** The place a dish belongs to, read along with the dish. */
+export const dishPlace = alias(things, "place");
+
+/**
+ * Things with the last time that counts, how often there was one, and how you
+ * last found them. The most recent first, after whatever `first` says goes before.
+ */
+export async function thingHits(db: Db, ownerId: string, which: { where?: SQL; first?: SQL; limit: number }): Promise<ThingHit[]> {
+  const latest = sql`order by ${sql.join(newestFirst, sql`, `)}`;
+  const history = db
+    .select({
+      times: sql<number>`count(distinct ${entries.id})::int`.as("times"),
+      entryId: sql<string | null>`(array_agg(${entries.id} ${latest}))[1]`.as("last_entry"),
+      day: sql<string | null>`(array_agg(${entries.day}::text ${latest}))[1]`.as("last_day"),
+      precision: sql<DatePrecision | null>`(array_agg(${entries.datePrecision} ${latest}))[1]`.as("last_precision"),
+      reaction: sql<Reaction | null>`(array_agg(${entryLinks.detail} ->> 'reaction' ${latest}) filter (where ${entryLinks.detail} ? 'reaction'))[1]`.as(
+        "last_reaction",
+      ),
+    })
+    .from(entryLinks)
+    .innerJoin(entries, eq(entries.id, entryLinks.entryId))
+    .where(and(eq(entryLinks.thingId, things.id), eq(entries.status, "confirmed"), countsForItsKind))
+    .as("history");
+
+  const rows = await db
+    .select({
+      id: things.id,
+      kind: things.kind,
+      name: things.name,
+      placeId: dishPlace.id,
+      placeName: dishPlace.name,
+      times: history.times,
+      entryId: history.entryId,
+      day: history.day,
+      precision: history.precision,
+      reaction: history.reaction,
+    })
+    .from(things)
+    .leftJoin(dishPlace, eq(dishPlace.id, things.placeId))
+    .leftJoinLateral(history, sql`true`)
+    .where(and(eq(things.ownerId, ownerId), which.where))
+    .orderBy(...(which.first ? [which.first] : []), sql`${history.day} desc nulls last`, asc(things.name), asc(things.id))
+    .limit(which.limit);
+
+  return rows.map((row) => ({
+    id: row.id,
+    kind: row.kind,
+    name: row.name,
+    place: row.placeId && row.placeName ? { id: row.placeId, kind: "place", name: row.placeName } : null,
+    last: row.entryId && row.day && row.precision ? { entryId: row.entryId, date: formatPartialDate(row.day, row.precision) } : null,
+    times: row.times ?? 0,
+    reaction: row.reaction,
+  }));
+}
+
 /** One thing with its history. Only confirmed entries count; suggestions are not part of the log. */
 export async function getThingPage(db: Db, ownerId: string, thingId: string): Promise<ThingPageDTO | null> {
   const [thing] = await listThings(db, ownerId, { id: thingId });
@@ -258,14 +321,7 @@ export async function getThingPage(db: Db, ownerId: string, thingId: string): Pr
     .limit(1);
   const [total] = await db.select({ times: count() }).from(entries).where(counted);
 
-  const dishes =
-    thing.kind === "place"
-      ? await db
-          .select({ id: things.id, kind: things.kind, name: things.name })
-          .from(things)
-          .where(and(eq(things.ownerId, ownerId), eq(things.placeId, thingId)))
-          .orderBy(asc(things.name))
-      : [];
+  const dishes = thing.kind === "place" ? await thingHits(db, ownerId, { where: eq(things.placeId, thingId), limit: 200 }) : [];
 
   return {
     thing,

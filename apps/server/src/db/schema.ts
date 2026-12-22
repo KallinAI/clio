@@ -17,7 +17,7 @@ import {
   type PhotoRef,
   type QuestionKind,
 } from "@clio/schema";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   bigint,
@@ -42,6 +42,15 @@ const updatedAt = () =>
     .notNull()
     .defaultNow()
     .$onUpdate(() => new Date());
+
+/**
+ * What search looks through: the words of a text in all their forms and as they
+ * are written, without accents. `log_words` is made in migration 0009. A query
+ * uses the index only when it asks for exactly the same thing, so it asks with this.
+ */
+export const logWords = (text: SQL | AnyPgColumn) => sql`log_words(${text})`;
+export const entryWords = (entry: { title: AnyPgColumn; body: AnyPgColumn }) =>
+  logWords(sql`coalesce(${entry.title}, '') || ' ' || coalesce(${entry.body}, '')`);
 
 const inList = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(", "));
 
@@ -211,6 +220,7 @@ export const entries = pgTable(
   },
   (t) => [
     index("entries_owner_day_idx").on(t.ownerId, t.day),
+    index("entries_words_idx").using("gin", entryWords(t)),
     uniqueIndex("entries_source_identity_idx")
       .on(t.ownerId, t.source, t.sourceId)
       .where(sql`${t.sourceId} is not null`),
@@ -299,6 +309,7 @@ export const notes = pgTable(
     uniqueIndex("notes_owner_client_idx").on(t.ownerId, t.clientId),
     index("notes_owner_status_idx").on(t.ownerId, t.status, t.capturedAt),
     index("notes_owner_day_idx").on(t.ownerId, t.day),
+    index("notes_words_idx").using("gin", logWords(t.text)),
     check("notes_status_check", sql`${t.status} in (${inList(NOTE_STATUSES)})`),
     check("notes_location_check", sql`(${t.lat} is null) = (${t.lng} is null)`),
   ],
@@ -344,6 +355,7 @@ export const media = pgTable(
   (t) => [
     uniqueIndex("media_owner_client_idx").on(t.ownerId, t.clientId),
     index("media_note_idx").on(t.noteId),
+    index("media_words_idx").using("gin", logWords(t.transcript)),
     index("media_transcript_waiting_idx").on(t.transcriptNextAt).where(sql`${t.transcriptState} = 'waiting'`),
     check("media_kind_check", sql`${t.kind} in (${inList(MEDIA_KINDS)})`),
     check("media_transcript_state_check", sql`${t.transcriptState} in (${inList(TRANSCRIPT_STATES)})`),
@@ -376,6 +388,7 @@ export const days = pgTable(
   },
   (t) => [
     primaryKey({ columns: [t.ownerId, t.day] }),
+    index("days_words_idx").using("gin", logWords(t.journal)),
     check("days_status_check", sql`${t.status} in (${inList(DAY_STATUSES)})`),
   ],
 );

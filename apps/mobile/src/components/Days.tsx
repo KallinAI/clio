@@ -1,4 +1,4 @@
-import type { DaySummaryDTO } from "@clio/schema";
+import { addDays, type DaySummaryDTO } from "@clio/schema";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "expo-router";
 import { useEffect } from "react";
@@ -9,8 +9,9 @@ import { formatDay, plural, today } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { refreshEvening } from "@/notify/evening";
 
-/** How many past days the start screen lists. Older ones are reached from a day's own page. */
-const SHOWN = 10;
+/** How many past days the start screen lists, and from how far back. Older ones are found in the log. */
+const SHOWN = 6;
+const RECENT_DAYS = 30;
 
 const STATUS_WORDS: Record<DaySummaryDTO["status"], string | null> = {
   open: null,
@@ -59,7 +60,9 @@ export function Days() {
   if (days.error && !days.data && days.error.message === UNREACHABLE) return null;
   const listed = days.data ?? [];
   const todays: DaySummaryDTO = listed.find((day) => day.date === now) ?? { date: now, status: "open", notes: 0, waiting: 0, entries: 0, told: false };
-  const rows = [todays, ...listed.filter((day) => day.date !== now).slice(0, SHOWN)];
+  const since = addDays(now, -RECENT_DAYS);
+  // An older day is listed only while a note of it still waits.
+  const rows = [todays, ...listed.filter((day) => day.date !== now && (day.date >= since || day.waiting > 0)).slice(0, SHOWN)];
 
   return (
     <View style={styles.section}>

@@ -11,11 +11,11 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Status
 
-Early. The first two of nine planned phases are built, the foundations and quick capture, and most of the third: going through a day by hand, having an assistant suggest the entries, and seeing the day's photos and calendar events. The assistant runs on a small language model on the server's own graphics card, tried so far on made-up days only.
+Early. Of nine planned phases, the foundations, quick capture and the nightly session are built: going through a day by hand, having an assistant suggest the entries, and seeing the day's photos and calendar events. Looking back is partly there: browsing and searching work, looking up titles and covers does not yet. The assistant runs on a small language model on the server's own graphics card, tried so far on made-up days only.
 
 | Works today | Planned |
 |---|---|
-| Login by emailed code, with accounts made ahead of time and sign-up off | Timeline, people, places and search |
+| Login by emailed code, with accounts made ahead of time and sign-up off | Looking up books and films, with covers |
 | Quick capture on Android: typed note, photo, voice note | Lists: favorites, things to read and watch, restaurants to try |
 | A home screen widget, a quick-add notification, and sharing into the app from other apps | Importing old records, sharing pages with other people |
 | Voice notes turned into text on your own machine | An iPhone app |
@@ -25,7 +25,9 @@ Early. The first two of nine planned phases are built, the foundations and quick
 | The day's photos from your own [Immich](https://immich.app), grouped by where and when you took them. A place you saved is suggested the next time you are near it, people Immich recognizes are matched to your log once, and a suggested entry gets who was there and where it was from its photos | |
 | What was in your calendar that day, next to your notes. An event is only what was planned: it becomes part of the log when you make an entry of it. For something you told about, it fills in who and where if you left that out | |
 | A count of the days you have not looked at yet, a quick way through them, and an evening reminder on the phone | |
-| A page per person and place, with when you last saw them or were there | |
+| A page per person, place, dish, book and film, with the last time and everything logged about it | |
+| The whole log by month, narrowed down by kind, year and tag, and searched by any word in it. Typing a name shows when you last saw them, were there or had it, and how you liked it | |
+| What happened on this day in earlier years | |
 | Nightly backups with a restore test | |
 
 [PLAN.md](PLAN.md) is the full plan: scope, vocabulary, data model and what each phase must prove before it counts as done.
