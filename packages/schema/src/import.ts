@@ -1,17 +1,30 @@
 import { z } from "zod";
 import type { ThingSummary } from "./api.ts";
+import { eventRef, photoRef } from "./connections.ts";
 import { entryDate, isDay, partialDate } from "./dates.ts";
+import { DAY_STATUSES } from "./days.ts";
 import { linkDetail, linkDetailProblems, linkRole, REACTIONS } from "./links.ts";
 import { listSuggests } from "./lists.ts";
+import { mediaKind, noteLocation, noteStatus } from "./notes.ts";
 import { thingDataByKind, type ThingKind, thingKind, type WorkMedium } from "./things.ts";
 
 /**
  * The backfill format: one JSON object per line.
  * The first line is a header naming the source. Every other record has an `id`
  * that stays the same each time that source is exported, so re-importing is safe.
+ *
+ * An export of a log is written in it too, with everything you recorded or
+ * answered. What only an export has to say is marked "Export" below.
  */
 
+/** The source an export names. The ids in it are the log's own. */
+export const EXPORT_SOURCE = "clio";
+/** What the records are called in the zip file an export comes as. */
+export const EXPORT_FILE = "log.jsonl";
+
 const recordId = z.string().min(1).max(200);
+const moment = z.iso.datetime({ offset: true });
+const aDay = z.string().refine(isDay, { message: "Expected YYYY-MM-DD" });
 
 export const importHeader = z.strictObject({
   type: z.literal("header"),
@@ -32,8 +45,8 @@ export const importThing = z
     aliases: z.array(z.string().min(1)).optional(),
     /** Fields for this kind. A dish may also carry `place`, the id of the place it belongs to. */
     data: z.record(z.string(), z.unknown()).optional(),
-    /** Outside identifiers, such as {"isbn13": "..."} or {"tmdb": "..."}. */
-    ids: z.record(z.string().min(1), z.string().min(1)).optional(),
+    /** Outside identifiers, such as {"isbn13": "..."}. Several of one sort as a list. */
+    ids: z.record(z.string().min(1), z.union([z.string().min(1), z.array(z.string().min(1)).min(1)])).optional(),
     tags: z.array(z.string().min(1)).optional(),
   })
   .superRefine((thing, ctx) => {
@@ -73,6 +86,14 @@ export const importEntry = z.strictObject({
   body: z.string().optional(),
   links: z.array(importLink).optional(),
   tags: z.array(z.string().min(1)).optional(),
+  /** Export: when it was written down. */
+  written: moment.optional(),
+  /** Export: the photos in Immich and the calendar events it was built from. */
+  photos: z.array(photoRef).optional(),
+  events: z.array(eventRef).optional(),
+  /** Export: the quick notes it was built from, or single files of them. */
+  fromNotes: z.array(recordId).optional(),
+  fromFiles: z.array(recordId).optional(),
 });
 
 /** Something on a list. One that is only on it, with nothing else to say, is written as its id alone. */
@@ -87,7 +108,14 @@ export const importItem = z.preprocess(
     done: partialDate.optional(),
     reaction: z.enum(REACTIONS).optional(),
     /** The day it was put on the list. */
-    added: z.string().refine(isDay, { message: "Expected YYYY-MM-DD" }).optional(),
+    added: aDay.optional(),
+    /** Export: the entry that did it, and the ones that did not, as you said when asked. */
+    doneBy: recordId.optional(),
+    notBy: z.array(recordId).optional(),
+    /** Export: on a ranked list, its place is only a guess. */
+    guess: z.literal(true).optional(),
+    /** Export: the quick note that asked for it. */
+    fromNote: recordId.optional(),
   }),
 );
 
@@ -102,6 +130,10 @@ export const importList = z
     suggests: listSuggests.optional(),
     /** In their order, the first on top. */
     items: z.array(importItem).default([]),
+    /** Export: things you do not want on it, as you said when asked. */
+    leaveOut: z.array(recordId).optional(),
+    /** Export: which of two was better, the better one first, in the order you said so. */
+    better: z.array(z.tuple([recordId, recordId])).optional(),
   })
   .superRefine((list, ctx) => {
     const seen = new Set<string>();
@@ -111,7 +143,42 @@ export const importList = z
     });
   });
 
-export const importRecord = z.discriminatedUnion("type", [importHeader, importThing, importEntry, importList]);
+/** Export: what you told about a day, and whether you are done with it. */
+export const importDay = z.strictObject({
+  type: z.literal("day"),
+  id: aDay,
+  status: z.enum(DAY_STATUSES),
+  /** Exactly as you left it. */
+  told: z.string().min(1).optional(),
+});
+
+/** Export: a quick note, with its photos and recordings. It is not read back in. */
+export const importNote = z.strictObject({
+  type: z.literal("note"),
+  id: recordId,
+  captured: moment,
+  timezone: z.string().min(1),
+  /** The date it was there at that moment. */
+  day: aDay,
+  status: noteStatus,
+  text: z.string().min(1).optional(),
+  location: noteLocation.optional(),
+  files: z
+    .array(
+      z.strictObject({
+        id: recordId,
+        kind: mediaKind,
+        /** Where it is, next to this file. Left out when it never arrived. */
+        file: z.string().min(1).optional(),
+        durationMs: z.number().int().nonnegative().optional(),
+        /** The words in a recording. */
+        transcript: z.string().min(1).optional(),
+      }),
+    )
+    .optional(),
+});
+
+export const importRecord = z.discriminatedUnion("type", [importHeader, importThing, importEntry, importList, importDay, importNote]);
 
 export type ImportHeader = z.infer<typeof importHeader>;
 export type ImportThing = z.infer<typeof importThing>;
@@ -119,6 +186,8 @@ export type ImportLink = z.infer<typeof importLink>;
 export type ImportEntry = z.infer<typeof importEntry>;
 export type ImportItem = z.infer<typeof importItem>;
 export type ImportList = z.infer<typeof importList>;
+export type ImportDay = z.infer<typeof importDay>;
+export type ImportNote = z.infer<typeof importNote>;
 export type ImportRecord = z.infer<typeof importRecord>;
 
 /** Record types the format defines but this build does not load yet. */
@@ -134,6 +203,8 @@ export interface ParsedImport {
   things: { line: number; record: ImportThing }[];
   entries: { line: number; record: ImportEntry }[];
   lists: { line: number; record: ImportList }[];
+  days: { line: number; record: ImportDay }[];
+  notes: { line: number; record: ImportNote }[];
   errors: ImportLineError[];
 }
 
@@ -154,7 +225,7 @@ export function parseImportText(text: string): ParsedImport {
 
 /** Holds records against the format. Whatever turned another kind of file into them goes through here as well. */
 export function checkImport(records: readonly { line: number; json: unknown }[], errors: readonly ImportLineError[] = []): ParsedImport {
-  const out: ParsedImport = { header: null, things: [], entries: [], lists: [], errors: [...errors] };
+  const out: ParsedImport = { header: null, things: [], entries: [], lists: [], days: [], notes: [], errors: [...errors] };
   const NO_HEADER = "The first line must be the header";
   let sawFirstRecord = false;
 
@@ -185,13 +256,15 @@ export function checkImport(records: readonly { line: number; json: unknown }[],
       else out.header = record;
     } else if (record.type === "thing") out.things.push({ line, record });
     else if (record.type === "entry") out.entries.push({ line, record });
-    else out.lists.push({ line, record });
+    else if (record.type === "list") out.lists.push({ line, record });
+    else if (record.type === "day") out.days.push({ line, record });
+    else out.notes.push({ line, record });
   }
 
   if (!out.header && out.errors.every(({ message }) => message !== NO_HEADER)) out.errors.push({ line: 1, message: NO_HEADER });
 
   const seen = new Map<string, number>();
-  for (const { line, record } of [...out.things, ...out.entries, ...out.lists]) {
+  for (const { line, record } of [...out.things, ...out.entries, ...out.lists, ...out.days, ...out.notes]) {
     const key = `${record.type}\u0000${record.id}`;
     const first = seen.get(key);
     if (first !== undefined) out.errors.push({ line, message: `Duplicate ${record.type} id "${record.id}" (first used on line ${first})` });
@@ -228,6 +301,8 @@ export interface ImportCounts {
   lists: number;
   /** Things put on lists. */
   items: number;
+  /** Days you told about or are done with. */
+  days: number;
 }
 
 /** A thing with a few words to tell it from another of the same name. */
@@ -250,10 +325,13 @@ export interface ImportCandidate {
   decided: string | null;
 }
 
-/** Something that was imported before and is different in the file now. The log keeps what it has. */
+/**
+ * Something that was imported before and is different in the file now. For an
+ * export, something in the log that is different in the file. The log keeps what it has.
+ */
 export interface ImportConflict {
   line: number;
-  type: "thing" | "entry" | "list" | "item";
+  type: "thing" | "entry" | "list" | "item" | "day";
   name: string;
   changes: { what: string; was: string | null; is: string | null }[];
   /** What it is in the log. */
@@ -293,6 +371,8 @@ export interface ImportReport {
   lists: ImportedList[];
   /** The new entries: from when to when, how many have no date, and the latest few. */
   entries: { dated: { first: string; last: string } | null; undated: number; latest: { date: string; title: string | null }[] } | null;
+  /** Quick notes in the file that are not in the log. They are not brought in. */
+  notes: number;
   batchId: string | null;
 }
 
@@ -310,6 +390,7 @@ export interface ImportBatchDTO {
 /** What undoing an import took away, and what it left because you changed or used it since. */
 export interface ImportUndoneDTO {
   removed: ImportCounts;
-  kept: { type: "thing" | "entry" | "list"; id: string; name: string }[];
+  /** A day goes by its date. */
+  kept: { type: "thing" | "entry" | "list" | "day"; id: string; name: string }[];
   imports: ImportBatchDTO[];
 }

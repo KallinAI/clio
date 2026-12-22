@@ -225,6 +225,8 @@ export const api = {
   putNote: (clientId: string, note: NoteUpload) => request<NoteUploadResult>("PUT", `/api/notes/${clientId}`, note),
   changeNote: (id: string, change: NoteChange) => request<NoteDTO>("PATCH", `/api/notes/${id}`, change),
   mediaUploadUrl: (clientId: string) => `${API_URL}/api/media/${clientId}`,
+  /** Everything in the log as one file, named after the day it is where you are. */
+  exportUrl: (today: string) => `${API_URL}/api/export?today=${today}`,
   mediaFileUrl: (id: string) => `${API_URL}/api/media/${id}/file`,
   /** Asks the server to have another go at turning a recording into words. */
   retryTranscript: (mediaId: string) => request<{ ok: true }>("POST", `/api/media/${mediaId}/transcript/retry`),

@@ -73,7 +73,7 @@ export default function RootLayout() {
             <Stack.Screen name="lists" options={{ title: "Your lists" }} />
             <Stack.Screen name="list/[id]" options={{ title: "" }} />
             <Stack.Screen name="connections" options={{ title: "Connections" }} />
-            <Stack.Screen name="import" options={{ title: "Import" }} />
+            <Stack.Screen name="import" options={{ title: "Import and export" }} />
           </Stack.Protected>
           <Stack.Protected guard={!loggedIn}>
             <Stack.Screen name="login" options={{ headerShown: false }} />

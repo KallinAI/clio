@@ -10,16 +10,16 @@ import { ImportLook } from "@/components/ImportLook";
 import { PastedLists } from "@/components/PastedLists";
 import { Field, TextLink } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { dateOf, formatDate } from "@/lib/format";
-import { comesIn, counts, importName, sourceName } from "@/lib/importText";
+import { dateOf, formatDate, today } from "@/lib/format";
+import { calledBy, comesIn, counts, importName, sourceName } from "@/lib/importText";
 import { daysName, entriesOf, hasYear, plainly, type ReviewedNote, toReview, withEntries } from "@/lib/oldNotes";
 import { firstLook, pastedName, type ReviewedList } from "@/lib/pasted";
-import { canPickFile, pickFile, type PickedFile } from "@/lib/pickFile";
+import { canPickFile, download, pickFile, type PickedFile } from "@/lib/pickFile";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useHasBack } from "@/lib/useHasBack";
 
 const GOODREADS_PAGE = "https://www.goodreads.com/review/import";
-const ACCEPTS: Record<ImportFormat, string> = { goodreads: ".csv,text/csv", clio: ".jsonl,.ndjson,.txt" };
+const ACCEPTS: Record<ImportFormat, string> = { goodreads: ".csv,text/csv", clio: ".zip,.jsonl,.ndjson,.txt" };
 
 interface Picked {
   /** The import's own id, so that sending it twice brings it in once. */
@@ -50,7 +50,11 @@ function fileOf({ id, lists, undated, notes, noTags }: Pasted): Picked | null {
 /** How long what was read out of a note is kept, for when you go back to the note and read it again. */
 const HOUR_MS = 3_600_000;
 
-/** Bringing in old records, from a file or a pasted note: look first, answer what is unclear, then import. Any of it can be undone. */
+/**
+ * Bringing in old records, from a file or a pasted note: look first, answer what
+ * is unclear, then import. Any of it can be undone. And the way out: everything
+ * in the log as one file.
+ */
 export default function ImportScreen() {
   const theme = useTheme();
   const styles = makeStyles(theme);
@@ -190,7 +194,7 @@ export default function ImportScreen() {
   const report = look.data;
   return (
     <ScrollView ref={page} style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: "Import" }} />
+      <Stack.Screen options={{ title: "Import and export" }} />
       {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}
 
       {picked === null && pasted === null ? (
@@ -231,10 +235,11 @@ export default function ImportScreen() {
                 <BigButton label="Read it" onPress={read} disabled={note.trim() === "" || mine.isPending} />
               </View>
               <View style={styles.card}>
-                <Text style={styles.heading}>A file in Clio's own format</Text>
-                <Text style={styles.text}>People, places, entries and lists from anywhere else, one record on each line. The project's PLAN.md describes it.</Text>
+                <Text style={styles.heading}>A Clio export, or a file like it</Text>
+                <Text style={styles.text}>What you downloaded below, to bring back what is gone from your log. Or records from anywhere else, one on each line. The project's PLAN.md describes the format.</Text>
                 <BigButton label="Pick a file" onPress={() => void pick("clio")} quiet />
               </View>
+              <TakeAlong theme={theme} />
             </>
           ) : (
             <Text style={styles.text}>Files are picked on a computer. Open Clio in a browser there, and this page will ask you for one.</Text>
@@ -340,6 +345,30 @@ function Done({ report, onAnother, theme }: { report: ImportReport; onAnother: (
   );
 }
 
+/** The whole log as one file to keep. */
+function TakeAlong({ theme }: { theme: Theme }) {
+  const styles = makeStyles(theme);
+  const [asked, setAsked] = useState(false);
+  return (
+    <View style={styles.card}>
+      <Text style={styles.heading}>Take it with you</Text>
+      <Text style={styles.text}>
+        Everything in your log as one file to keep: your entries, people, places and lists, what you told about your days, and your quick notes with their photos and recordings. Photos that are in Immich stay there. The file can be read
+        without Clio, and picked above to bring things back.
+      </Text>
+      <BigButton
+        label="Download everything"
+        onPress={() => {
+          setAsked(true);
+          download(api.exportUrl(today()));
+        }}
+        quiet
+      />
+      {asked ? <Text style={styles.muted}>It is with your browser's downloads. It holds your whole log and has no password, so keep it somewhere safe.</Text> : null}
+    </View>
+  );
+}
+
 /** The imports there were, each to be undone. */
 function Imported({ theme }: { theme: Theme }) {
   const styles = makeStyles(theme);
@@ -414,7 +443,7 @@ function Undone({ undone: { removed, kept }, theme }: { undone: ImportUndoneDTO;
       <Text style={styles.text}>Taken out: {counts(removed)}.</Text>
       {kept.length > 0 ? (
         <Text style={styles.muted}>
-          {kept.length} stayed, because you changed or used {kept.length === 1 ? "it" : "them"} since: {kept.slice(0, NAMED).map(({ name }) => name).join(", ")}
+          {kept.length} stayed, because you changed or used {kept.length === 1 ? "it" : "them"} since: {kept.slice(0, NAMED).map(({ name }) => calledBy(name)).join(", ")}
           {kept.length > NAMED ? ` and ${kept.length - NAMED} more` : ""}.
         </Text>
       ) : null}

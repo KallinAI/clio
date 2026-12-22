@@ -213,7 +213,7 @@ async function sourceNoteIds(tx: DbOrTx, entryId: string): Promise<string[]> {
  * on a list, and goes back to the inbox when neither is so. A suggestion that
  * has not been accepted does not use up a note.
  */
-async function refreshNoteStatuses(tx: DbOrTx, ownerId: string, noteIds: string[]): Promise<void> {
+export async function refreshNoteStatuses(tx: DbOrTx, ownerId: string, noteIds: string[]): Promise<void> {
   if (noteIds.length === 0) return;
   const usedRows = await tx
     .selectDistinct({ noteId: entrySources.noteId })

@@ -167,11 +167,11 @@ export default function HomeScreen() {
 
       <Connections theme={theme} />
       {canPickFile ? (
-        <Section title="Import" theme={theme}>
+        <Section title="Import and export" theme={theme}>
           <Link href="/import" asChild>
-            <Pressable style={styles.card} accessibilityRole="link" accessibilityLabel="Open import">
-              <Text style={styles.body}>Bring in your Goodreads library, or other old records from a file.</Text>
-              <Text style={styles.link}>Import ›</Text>
+            <Pressable style={styles.card} accessibilityRole="link" accessibilityLabel="Open import and export">
+              <Text style={styles.body}>Bring in your Goodreads library, old notes or other records, or download everything in your log.</Text>
+              <Text style={styles.link}>Import and export ›</Text>
             </Pressable>
           </Link>
         </Section>

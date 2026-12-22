@@ -8,6 +8,7 @@ await build({
     "cli/migrate": "src/cli/migrate.ts",
     "cli/create-user": "src/cli/create-user.ts",
     "cli/load-fixture": "src/cli/load-fixture.ts",
+    "cli/export-log": "src/cli/export-log.ts",
     "cli/try-model": "src/cli/try-model.ts",
   },
   outdir: "dist",

@@ -1,3 +1,4 @@
+import { withoutEmpty as clean } from "./clean.ts";
 import { UNKNOWN_DATE } from "./dates.ts";
 import type { ListSuggests } from "./lists.ts";
 import type { LinkRole } from "./links.ts";
@@ -17,9 +18,6 @@ export const PASTED_SOURCE = "notes";
 
 const lower = (text: string) => text.trim().toLowerCase();
 const capital = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
-/** Without what says nothing: null, "", [] and {}. */
-const clean = <T extends object>(record: T): T =>
-  Object.fromEntries(Object.entries(record).filter(([, value]) => value !== null && value !== undefined && value !== "" && !(typeof value === "object" && Object.keys(value).length === 0))) as T;
 
 interface PastedDeed {
   role: LinkRole;

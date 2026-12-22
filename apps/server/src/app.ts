@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { Readable } from "node:stream";
 import { serveStatic } from "@hono/node-server/serve-static";
 import {
   askRequest,
@@ -58,6 +59,8 @@ import { getDay, listDays, openDays, setDayStatus } from "./days.ts";
 import type { Db } from "./db/client.ts";
 import { deleteEntry, saveEntry } from "./entries.ts";
 import { type Env, trustedOrigins } from "./env.ts";
+import { collectLog } from "./export/log.ts";
+import { zipOf } from "./export/zip.ts";
 import { knownNotes, listImports, undoImport } from "./import/batches.ts";
 import { importRecordsOf, readImport } from "./import/load.ts";
 import { addItem, changeItem, deleteList, getList, leaveOut, listLists, removeItem, saveList } from "./lists.ts";
@@ -522,6 +525,21 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, s
         if (error instanceof ImmichProblem) return c.json({ error: error.message }, 502);
         throw error;
       }
+    })
+    // Everything in your log as one file to keep, which can also be imported again.
+    .get("/export", async (c) => {
+      const today = c.req.query("today") ?? "";
+      const day = isDay(today) ? today : new Date().toISOString().slice(0, 10);
+      const { stream, size } = await zipOf(await collectLog(db, c.get("user").id, env.UPLOADS_DIR), day);
+      return new Response(Readable.toWeb(stream) as ReadableStream<Uint8Array>, {
+        headers: {
+          "content-type": "application/zip",
+          "content-length": String(size),
+          "content-disposition": `attachment; filename="clio-${day}.zip"`,
+          "cache-control": "no-store",
+          "x-content-type-options": "nosniff",
+        },
+      });
     })
     // Old records from a file. A look says what would come in and changes nothing.
     .get("/imports", async (c) => c.json(await listImports(db, c.get("user").id)))

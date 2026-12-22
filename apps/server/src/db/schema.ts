@@ -147,7 +147,7 @@ export const importBatches = pgTable("import_batches", {
 });
 
 /** What a record of an import file became. A thing on a list is one by itself, so that a list can grow from one import to the next. */
-export const IMPORTED_TYPES = ["thing", "entry", "list", "item"] as const;
+export const IMPORTED_TYPES = ["thing", "entry", "list", "item", "day"] as const;
 
 /**
  * Every record that was imported, as the file had it, and what it is in the
@@ -171,7 +171,7 @@ export const importRecords = pgTable(
     sourceId: text("source_id").notNull(),
     /** Null for what was imported before this was kept. */
     record: jsonb("record").$type<Record<string, unknown>>(),
-    /** The thing, entry, list or list item. It may be gone by now. */
+    /** The thing, entry, list, list item or day. It may be gone by now. */
     targetId: uuid("target_id").notNull(),
     /** This import made it. Otherwise it was in the log already. */
     made: boolean("made").notNull(),
@@ -520,6 +520,8 @@ export const media = pgTable(
 export const days = pgTable(
   "days",
   {
+    /** For what points at a row of any table, as an import does. */
+    id: uuid("id").notNull().defaultRandom().unique(),
     ownerId: text("owner_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),

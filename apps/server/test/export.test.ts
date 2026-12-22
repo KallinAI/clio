@@ -1,0 +1,497 @@
+import { createHash, randomUUID } from "node:crypto";
+import { join } from "node:path";
+import {
+  type DayDTO,
+  type EntryDTO,
+  type EntrySave,
+  type ImportReport,
+  type ImportUndoneDTO,
+  type ListItemAdd,
+  type ListItemChange,
+  type ListPageDTO,
+  type ListSave,
+  type NewThing,
+  type NoteUploadResult,
+  parseImportText,
+  textInZip,
+  type ThingPageDTO,
+} from "@clio/schema";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ZipFile } from "yazl";
+import { days, entries, notes, thingIds } from "../src/db/schema.ts";
+import { collectLog, linesOf } from "../src/export/log.ts";
+import { zipOf } from "../src/export/zip.ts";
+import { createUser, findUserByEmail } from "../src/users.ts";
+import { BASE_URL, createTestContext, type TestContext } from "./helpers.ts";
+
+/** Everything in a log as one file, and that file brought in again. */
+
+const TODAY = "2026-12-22";
+
+/** One person's log on one server. */
+async function person(ctx: TestContext, email: string) {
+  await createUser(ctx.db, { email, name: "Someone" });
+  const cookie = await ctx.login(email);
+  const id = (await findUserByEmail(ctx.db, email))?.id ?? "";
+  async function send<T>(method: string, path: string, body?: unknown, status?: number): Promise<T> {
+    const isBytes = body instanceof Uint8Array;
+    const res = await ctx.app.request(path, {
+      method,
+      headers: { "content-type": isBytes ? "application/octet-stream" : "application/json", origin: BASE_URL, cookie },
+      body: body === undefined ? undefined : isBytes ? body : JSON.stringify(body),
+    });
+    const text = await res.text();
+    if (status) expect(res.status, text).toBe(status);
+    else expect(res.status, text).toBeLessThan(300);
+    return JSON.parse(text) as T;
+  }
+  const exported = async () => linesOf((await collectLog(ctx.db, id, ctx.env.UPLOADS_DIR)).records);
+  return {
+    ctx,
+    id,
+    cookie,
+    send,
+    get: <T>(path: string) => send<T>("GET", path),
+    entry: (save: EntrySave, entryId: string = randomUUID()) => send<EntryDTO>("PUT", `/api/entries/${entryId}`, save),
+    list: (save: ListSave) => send<ListPageDTO>("PUT", `/api/lists/${randomUUID()}`, save),
+    put: (list: { id: string }, item: ListItemAdd) => send<ListPageDTO>("PUT", `/api/lists/${list.id}/items/${randomUUID()}`, item),
+    change: (list: { id: string }, item: string, body: ListItemChange) => send<ListPageDTO>("PATCH", `/api/lists/${list.id}/items/${item}`, body),
+    exported,
+    look: (text: string) => send<ImportReport>("POST", "/api/imports/look", { format: "clio", text }),
+    bring: (text: string, batch: string = randomUUID()) => send<ImportReport>("PUT", `/api/imports/${batch}`, { format: "clio", filename: "clio-2026-12-22.zip", text }),
+    undo: (batch: string) => send<ImportUndoneDTO>("DELETE", `/api/imports/${batch}`),
+  };
+}
+type Person = Awaited<ReturnType<typeof person>>;
+
+const records = (text: string) => text.trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown> & { type: string; id: string });
+/** An export without quick notes and without what points at them, which is what an import brings back. */
+const withoutNotes = (text: string) =>
+  records(text)
+    .filter(({ type }) => type !== "note")
+    .map(({ fromNotes: _notes, fromFiles: _files, ...record }) => ({
+      ...record,
+      ...(Array.isArray(record.items) ? { items: (record.items as Record<string, unknown>[]).map(({ fromNote: _note, ...item }) => item) } : {}),
+    }));
+
+const [joes, rib, okafor, otherSam, dune, emma, babel, chicago] = Array.from({ length: 8 }, () => randomUUID()) as [string, string, string, string, string, string, string, string];
+const [face, photo] = [randomUUID(), randomUUID()];
+const [dinner, coffee, secondCoffee, readDune] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+const picture = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8, 0xff, 0xd9]);
+const book = (id: string, name: string, more: Record<string, unknown> = {}): NewThing => ({ id, kind: "work", name, data: { medium: "book", ...more } });
+
+let here: TestContext;
+let there: TestContext;
+let me: Person;
+let other: Person;
+let noteId = "";
+let text = "";
+let favorites = "";
+let toRead = "";
+/** Which of two books was better, as answered: the better one first. */
+let answer: string[] = [];
+
+beforeAll(async () => {
+  [here, there] = await Promise.all([createTestContext(), createTestContext()]);
+  [me, other] = await Promise.all([person(here, "me@example.com"), person(here, "other@example.com")]);
+
+  // A quick note with a photo, and a recording that never arrived.
+  const [client, shot, voice] = [randomUUID(), randomUUID(), randomUUID()];
+  const { note } = await me.send<NoteUploadResult>("PUT", `/api/notes/${client}`, {
+    capturedAt: "2026-12-20T19:04:11.000-06:00",
+    timezone: "America/Chicago",
+    text: "Short rib at Joe's",
+    location: { lat: 41.88, lng: -87.63, accuracyM: 12 },
+    attachments: [
+      { clientId: shot, kind: "photo", mimeType: "image/jpeg", byteSize: picture.length, sha256: createHash("sha256").update(picture).digest("hex") },
+      { clientId: voice, kind: "audio", mimeType: "audio/mp4", byteSize: 4000, durationMs: 9000 },
+    ],
+  });
+  noteId = note.id;
+  await me.send("PUT", `/api/media/${shot}`, picture);
+  await me.send("PUT", `/api/notes/${randomUUID()}`, { capturedAt: "2026-12-21T08:00:00.000-06:00", timezone: "America/Chicago", text: "Someone told me to read Babel" });
+
+  await me.entry(
+    {
+      date: "2026-12-20",
+      title: "Dinner at Joe's",
+      body: "Loud, but “worth it”.\nWe stayed until ten.",
+      tags: ["birthday", "Family"],
+      newThings: [
+        { id: joes, kind: "place", name: "Joe's", data: { category: "restaurant", city: "Chicago" } },
+        { id: rib, kind: "dish", name: "Short rib", data: {}, placeId: joes },
+        { id: okafor, kind: "person", name: "Sam Okafor", data: {} },
+      ],
+      links: [
+        { thingId: joes, role: "at" },
+        { thingId: rib, role: "ate", detail: { reaction: "loved" } },
+        { thingId: okafor, role: "with", detail: { medium: "in_person" } },
+      ],
+      noteIds: [note.id],
+      photos: [{ id: photo, kind: "photo", takenAt: "2026-12-20T19:10:00.000Z", latitude: 41.88, longitude: -87.63 }],
+      events: [{ id: "a".repeat(32), title: "Dinner with Sam", startsAt: "2026-12-21T01:00:00.000Z" }],
+      photoPeople: [{ immichId: face, personId: okafor }],
+    },
+    dinner,
+  );
+  // Two of a name, two coffees on one day, and a book read twice, nobody knows when.
+  await me.entry({ date: "2026-12-19", title: "Coffee", newThings: [{ id: otherSam, kind: "person", name: "Sam Okafor", data: { relationship: "neighbor" }, allowSameName: true } as NewThing], links: [{ thingId: otherSam, role: "with", detail: { medium: "in_person" } }] }, coffee);
+  await me.entry({ date: "2026-12-19", title: "Coffee", links: [{ thingId: otherSam, role: "with", detail: { medium: "in_person" } }] }, secondCoffee);
+  await me.entry({ date: "unknown", title: "Read Dune", newThings: [book(dune, "Dune", { creators: ["Frank Herbert"] })], links: [{ thingId: dune, role: "read", detail: { progress: "finished", reaction: "loved" } }] }, readDune);
+  await me.entry({ date: "unknown", title: "Read Dune", links: [{ thingId: dune, role: "read", detail: { progress: "finished", reaction: "loved" } }] });
+  await me.entry({ date: "2014", title: "Read Emma", newThings: [book(emma, "Emma")], links: [{ thingId: emma, role: "read", detail: { progress: "finished" } }] });
+  await me.entry({ date: "2019-05", body: "Two weeks in Chicago", newThings: [{ id: chicago, kind: "place", name: "Chicago", data: { category: "city" } }], links: [{ thingId: chicago, role: "at" }] });
+  await here.db.insert(thingIds).values([
+    { thingId: dune, source: "isbn13", externalId: "9780441013593" },
+    { thingId: dune, source: "isbn13", externalId: "9780340960196" },
+    { thingId: dune, source: "goodreads", externalId: "44767458" },
+  ]);
+  await me.send("PUT", `/api/things/${okafor}`, { name: "Sam Okafor", aliases: ["Sam", "Sammy"], data: { birthday: "05-12" }, tags: ["friend"] });
+
+  // A suggestion you never accepted is not something you said.
+  await here.db.insert(entries).values({ ownerId: me.id, day: "2026-12-18", title: "Perhaps a walk", status: "proposed" });
+
+  // A ranked list with a settled order, a guess, an answer about two, and something that does not belong.
+  let page = await me.list({ name: "Favorite books", description: "Read more than once", ranked: true, suggests: { kind: "work", medium: "book" } });
+  favorites = page.id;
+  page = await me.put(page, { thingId: dune, found: { reaction: "loved" } });
+  page = await me.put(page, { thingId: emma, found: { reaction: "loved" } });
+  const lear = randomUUID();
+  page = await me.put(page, { thingId: lear, newThings: [book(lear, "King Lear")], found: { reaction: "loved" } });
+  const [first, , last] = page.items;
+  answer = [first?.thing.id ?? "", last?.thing.id ?? ""];
+  page = await me.change(page, last?.id ?? "", { compared: { with: first?.id ?? "", was: "worse" } });
+  expect(page.items.some(({ against }) => against.length > 0)).toBe(true);
+
+  // Things to do: one that an entry did, one that an entry did not, one by a friend out of a quick note.
+  page = await me.list({ name: "To read", ticksOff: true, suggests: { kind: "work", medium: "book" } });
+  toRead = page.id;
+  const emmaAgain = await me.entry({ date: "2026-12-18", title: "Read Emma again", links: [{ thingId: emma, role: "read", detail: { progress: "started" } }] });
+  page = await me.put(page, { thingId: emma, note: "For the club", suggestedBy: okafor });
+  page = await me.change(page, page.items[0]?.id ?? "", { notBy: emmaAgain.id });
+  page = await me.put(page, { thingId: babel, newThings: [book(babel, "Babel")], noteId: note.id });
+  page = await me.put(page, { thingId: dune, done: { date: "2026-12-10" } });
+  const finished = await me.entry({ date: "2026-12-12", title: "Finished King Lear", links: [{ thingId: lear, role: "read", detail: { progress: "finished" } }] });
+  await me.put(page, { thingId: lear, done: { entryId: finished.id, date: "2026-12-12" } });
+  await me.send("POST", `/api/lists/${favorites}/leave-out`, { thingId: babel });
+  await me.list({ name: "Empty on purpose" });
+
+  // Days: one told about and done with, one skipped, one only told about, one opened again.
+  const say = (date: string, journal: string) => me.send("PUT", `/api/days/${date}/journal`, { text: journal });
+  const mark = async (date: string, status: string) => me.send("PUT", `/api/days/${date}`, { status, asOf: (await me.get<DayDTO>(`/api/days/${date}`)).asOf });
+  await say("2026-12-20", "  Dinner at Joe's with Sam.\n\nThe short rib!  ");
+  await mark("2026-12-20", "reviewed");
+  await mark("2026-12-17", "skipped");
+  await say("2026-12-19", "Two coffees");
+  await mark("2026-12-16", "reviewed");
+  await mark("2026-12-16", "open");
+
+  // Somebody else on the same server.
+  const somebody = randomUUID();
+  await other.entry({ date: "2026-12-20", title: "Not yours", newThings: [{ id: somebody, kind: "person", name: "Somebody Else", data: {} }], links: [{ thingId: somebody, role: "mentioned" }] });
+  text = await me.exported();
+});
+afterAll(() => Promise.all([here.cleanup(), there.cleanup()]));
+
+describe("an export", () => {
+  it("has everything you recorded, in the format an import reads", () => {
+    const parsed = parseImportText(text);
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.header).toMatchObject({ source: "clio" });
+    const all = records(text);
+    const one = (id: string) => all.find((record) => record.id === id);
+
+    expect(one(okafor)).toEqual({ type: "thing", id: okafor, kind: "person", name: "Sam Okafor", aliases: ["Sam", "Sammy"], data: { birthday: "05-12" }, ids: { immich_person: face }, tags: ["friend"] });
+    expect(one(rib)).toEqual({ type: "thing", id: rib, kind: "dish", name: "Short rib", data: { place: joes } });
+    expect(one(dune)).toMatchObject({ ids: { goodreads: "44767458", isbn13: ["9780340960196", "9780441013593"] } });
+    expect(one(dinner)).toEqual({
+      type: "entry",
+      id: dinner,
+      date: "2026-12-20",
+      title: "Dinner at Joe's",
+      body: "Loud, but “worth it”.\nWe stayed until ten.",
+      links: [
+        { thing: joes, role: "at" },
+        { thing: rib, role: "ate", detail: { reaction: "loved" } },
+        { thing: okafor, role: "with", detail: { medium: "in_person" } },
+      ],
+      tags: ["Family", "birthday"],
+      written: expect.any(String),
+      photos: [{ id: photo, kind: "photo", takenAt: "2026-12-20T19:10:00.000Z", latitude: 41.88, longitude: -87.63 }],
+      events: [{ id: "a".repeat(32), title: "Dinner with Sam", startsAt: "2026-12-21T01:00:00.000Z" }],
+      fromNotes: [noteId],
+    });
+    expect(all.filter(({ type }) => type === "entry").map(({ date }) => date)).toEqual(["2014", "2019-05", "2026-12-12", "2026-12-18", "2026-12-19", "2026-12-19", "2026-12-20", "unknown", "unknown"]);
+    expect(all.filter(({ type }) => type === "day")).toEqual([
+      { type: "day", id: "2026-12-17", status: "skipped" },
+      { type: "day", id: "2026-12-19", status: "open", told: "Two coffees" },
+      { type: "day", id: "2026-12-20", status: "reviewed", told: "  Dinner at Joe's with Sam.\n\nThe short rib!  " },
+    ]);
+    expect(one(noteId)).toMatchObject({
+      type: "note",
+      captured: "2026-12-21T01:04:11.000Z",
+      timezone: "America/Chicago",
+      day: "2026-12-20",
+      status: "used",
+      text: "Short rib at Joe's",
+      location: { lat: 41.88, lng: -87.63, accuracyM: 12 },
+      files: [{ kind: "photo", file: "files/2026-12-20 19.04.11.jpg" }, { kind: "audio", durationMs: 9000 }],
+    });
+    const list = one(toRead) as unknown as { items: Record<string, unknown>[] };
+    expect(list.items).toMatchObject([
+      { done: "2026-12-12", doneBy: expect.any(String) },
+      { thing: dune, done: "2026-12-10" },
+      { thing: babel, fromNote: noteId },
+      { thing: emma, note: "For the club", suggestedBy: okafor, notBy: [expect.any(String)] },
+    ]);
+    expect(one(favorites)).toMatchObject({ ranked: true, description: "Read more than once", leaveOut: [babel], better: [answer] });
+  });
+
+  it("has nothing of anyone else, no suggestions and no keys", () => {
+    expect(text).not.toContain("Not yours");
+    expect(text).not.toContain("Somebody Else");
+    expect(text).not.toContain("Perhaps a walk");
+    expect(text).not.toContain("@example.com");
+  });
+
+  it("is the same each time", async () => {
+    expect(await me.exported()).toBe(text);
+  });
+
+  it("comes as one zip file whose size is known", async () => {
+    const res = await here.get(`/api/export?today=${TODAY}`, { cookie: me.cookie });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-disposition")).toBe(`attachment; filename="clio-${TODAY}.zip"`);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const zip = new Blob([await res.arrayBuffer()]);
+    expect(Number(res.headers.get("content-length"))).toBe(zip.size);
+    expect(await textInZip(zip, "log.jsonl")).toBe(text);
+    expect(await textInZip(zip, "2026-12-20 19.04.11.jpg")).toBe(new TextDecoder().decode(picture));
+    const about = (await textInZip(zip, "READ ME.txt")) ?? "";
+    for (const line of ["  9 entries", "  9 people, places, dishes and titles", "  3 lists", "  3 days you told about or finished", "  2 quick notes", "  1 photo or recording from your quick notes", "1 file is not in here"]) expect(about).toContain(line);
+  });
+
+  it("needs a login", async () => {
+    expect((await here.get("/api/export")).status).toBe(401);
+  });
+
+  it("does not look complete when a file could not be read, and stops when nobody wants it any more", async () => {
+    const log = await collectLog(here.db, me.id, here.env.UPLOADS_DIR);
+    const lost = { ...log, files: log.files.map((file) => ({ ...file, path: join(here.env.UPLOADS_DIR, "gone.jpg") })) };
+    const { stream } = await zipOf(lost, TODAY);
+    await expect(stream.toArray()).rejects.toThrow("ENOENT");
+
+    const { stream: unwanted } = await zipOf(log, TODAY);
+    unwanted.destroy();
+    await new Promise((closed) => unwanted.once("close", closed));
+  });
+});
+
+describe("an export that is imported", () => {
+  it("adds nothing to the log it is from", async () => {
+    const report = await me.look(text);
+    expect(report).toMatchObject({ ok: true, errors: [], candidates: [], conflicts: [], notes: 0, inserted: { things: 0, entries: 0, lists: 0, items: 0, days: 0 }, skipped: { things: 9, entries: 9, lists: 3, items: 7, days: 3 } });
+    const batch = randomUUID();
+    await me.bring(text, batch);
+    expect(await me.exported()).toBe(text);
+    await me.undo(batch);
+    expect(await me.exported()).toBe(text);
+  });
+
+  it("makes the same log on another server, and leaves nothing when it is undone", async () => {
+    const again = await person(there, "me@example.com");
+    const empty = await again.exported();
+    const look = await again.look(text);
+    expect(look).toMatchObject({ ok: true, candidates: [], conflicts: [], notes: 2, inserted: { things: 9, entries: 9, lists: 3, items: 7, days: 3 } });
+    const batch = randomUUID();
+    const report = await again.bring(text, batch);
+    expect(report).toMatchObject({ ok: true, inserted: look.inserted });
+    // The answer got lost, and it is sent once more.
+    expect(await again.bring(text, batch)).toMatchObject({ ok: true, inserted: look.inserted, batchId: batch });
+    const copy = await again.exported();
+    expect(withoutNotes(copy)).toEqual(withoutNotes(text));
+    expect(parseImportText(copy).errors).toEqual([]);
+
+    // The pages say the same as well: a place that is still a guess, and what is asked about it.
+    const page = (list: string, whose: Person) => whose.get<ListPageDTO>(`/api/lists/${list}`);
+    const names = ({ items }: ListPageDTO) => items.map(({ thing, against, done, note }) => [thing.name, against.length, done?.date, done?.entryId, note]);
+    for (const list of [favorites, toRead]) expect(names(await page(list, again))).toEqual(names(await page(list, me)));
+    const { times, last } = await again.get<ThingPageDTO>(`/api/things/${dune}`);
+    expect({ times, last }).toEqual((({ times, last }) => ({ times, last }))(await me.get<ThingPageDTO>(`/api/things/${dune}`)));
+    expect((await again.get<DayDTO>("/api/days/2026-12-20")).status).toBe("reviewed");
+    // Nothing on the day asks about what was settled long ago.
+    expect((await again.get<DayDTO>("/api/days/2026-12-20")).ranks).toEqual([]);
+
+    expect(await again.look(copy)).toMatchObject({ conflicts: [], inserted: { things: 0, entries: 0, lists: 0, items: 0, days: 0 } });
+    const undone = await again.undo(batch);
+    expect(undone).toMatchObject({ removed: look.inserted, kept: [], imports: [] });
+    expect(await again.exported()).toBe(empty);
+  });
+
+  it("keeps what you did with it since when it is undone", async () => {
+    const again = await person(there, "careful@example.com");
+    const batch = randomUUID();
+    await again.bring(text, batch);
+    await again.send("PUT", "/api/days/2026-12-19/journal", { text: "Two coffees, and cake" });
+    await again.entry({ date: "2026-12-22", title: "Lunch at Joe's", links: [{ thingId: joes, role: "at" }] });
+    const { removed, kept } = await again.undo(batch);
+    expect(removed).toMatchObject({ entries: 9, days: 2, things: 8 });
+    expect(kept).toEqual([
+      { type: "day", id: expect.any(String), name: "2026-12-19" },
+      { type: "thing", id: joes, name: "Joe's" },
+    ]);
+    expect(records(await again.exported()).map(({ type }) => type)).toEqual(["header", "thing", "day", "entry"]);
+  });
+
+  it("brings back what was deleted, and leaves alone what was changed", async () => {
+    const mine = await person(there, "back@example.com");
+    // The ids are free here: the ones before took theirs along when they were undone, except for Joe's.
+    await mine.bring(text);
+    const whole = await mine.exported();
+    const duneHere = records(whole).find(({ name }) => name === "Dune")?.id ?? "";
+    expect(duneHere).toBe(dune);
+
+    await mine.send("DELETE", `/api/entries/${coffee}`);
+    await mine.send("DELETE", `/api/entries/${readDune}`);
+    const list = await mine.get<ListPageDTO>(`/api/lists/${toRead}`);
+    const babelItem = list.items.find(({ thing }) => thing.name === "Babel");
+    await mine.send("DELETE", `/api/lists/${toRead}/items/${babelItem?.id}`);
+    await mine.send("DELETE", `/api/lists/${favorites}`);
+    const { entry } = { entry: await mine.get<EntryDTO>(`/api/entries/${dinner}`) };
+    await mine.entry({ date: entry.date, title: "Dinner at Joe's, again", body: entry.body, tags: entry.tags, links: entry.links.map(({ thing, role, detail }) => ({ thingId: thing.id, role, detail })) }, dinner);
+    await mine.send("PUT", "/api/days/2026-12-20/journal", { text: "Something else" });
+
+    const look = await mine.look(whole);
+    expect(look.inserted).toEqual({ things: 0, entries: 2, lists: 1, items: 4, days: 0 });
+    expect(look.candidates).toEqual([]);
+    expect(look.conflicts.map(({ type, name, changes }) => ({ type, name, changes }))).toEqual([
+      { type: "entry", name: "Dinner at Joe's", changes: [{ what: "Title", was: "Dinner at Joe's, again", is: "Dinner at Joe's" }] },
+      { type: "day", name: "2026-12-20", changes: [{ what: "What you told", was: "Something else", is: "  Dinner at Joe's with Sam.\n\nThe short rib!  " }] },
+    ]);
+    const batch = randomUUID();
+    await mine.bring(whole, batch);
+    const since = records(await mine.exported());
+    const was = records(whole);
+    for (const id of [coffee, readDune, favorites]) expect(since.find((one) => one.id === id)).toEqual(was.find((one) => one.id === id));
+    expect(since.find(({ id }) => id === dinner)).toMatchObject({ title: "Dinner at Joe's, again" });
+    // Back on its list, at the end.
+    expect((since.find(({ id }) => id === toRead)?.items as { thing: string }[]).at(-1)?.thing).toBe(babel);
+
+    await mine.undo(batch);
+    expect(records(await mine.exported()).filter(({ id }) => [coffee, readDune, favorites].includes(id))).toEqual([]);
+    expect(records(await mine.exported()).filter(({ type }) => type === "thing")).toEqual(was.filter(({ type }) => type === "thing"));
+  });
+
+  it("gets ids of its own where someone else has them, and is known again by the file's", async () => {
+    const before = await me.exported();
+    const batch = randomUUID();
+    const report = await other.bring(text, batch);
+    expect(report).toMatchObject({ ok: true, notes: 2, inserted: { things: 9, entries: 9, lists: 3, items: 7, days: 3 } });
+    expect(await me.exported()).toBe(before);
+    const its = await other.exported();
+    expect(its).not.toContain(dune);
+    expect(parseImportText(its).errors).toEqual([]);
+    const shape = (all: ReturnType<typeof records>) => all.map(({ type, name, title, date, told }) => [type, name, title, date, told].join("|")).sort();
+    expect(shape(records(its)).filter((line) => !/Not yours|Somebody/.test(line))).toEqual(shape(withoutNotes(text) as ReturnType<typeof records>));
+
+    expect((await other.look(text)).inserted).toEqual({ things: 0, entries: 0, lists: 0, items: 0, days: 0 });
+    const coffees = records(its).filter(({ title }) => title === "Coffee");
+    await other.send("DELETE", `/api/entries/${coffees[0]?.id}`);
+    expect((await other.look(text)).inserted).toMatchObject({ things: 0, entries: 1 });
+    await other.bring(text);
+    expect(records(await other.exported()).filter(({ title }) => title === "Coffee")).toHaveLength(2);
+  });
+
+  it("uses quick notes again that are still there", async () => {
+    const whole = await me.exported();
+    const list = await me.get<ListPageDTO>(`/api/lists/${toRead}`);
+    await me.send("DELETE", `/api/lists/${toRead}/items/${list.items.find(({ thing }) => thing.name === "Babel")?.id}`);
+    await me.send("DELETE", `/api/entries/${dinner}`);
+    const statusOf = async () => (await here.db.select({ status: notes.status }).from(notes).where(eq(notes.id, noteId)))[0]?.status;
+    expect(await statusOf()).toBe("inbox");
+    const batch = randomUUID();
+    expect(await me.bring(whole, batch)).toMatchObject({ inserted: { things: 0, entries: 1, items: 1 } });
+    expect(await statusOf()).toBe("used");
+    expect(records(await me.exported()).find(({ id }) => id === dinner)).toMatchObject({ fromNotes: [noteId] });
+    await me.undo(batch);
+    expect(await statusOf()).toBe("inbox");
+  });
+
+  it("puts a day where one was that says nothing", async () => {
+    const mine = await person(there, "days@example.com");
+    await mine.send("PUT", "/api/days/2026-12-20/journal", { text: "Something" });
+    await mine.send("PUT", "/api/days/2026-12-20/journal", { text: "" });
+    expect(await there.db.select({ day: days.day }).from(days).where(eq(days.ownerId, mine.id))).toHaveLength(1);
+    const batch = randomUUID();
+    expect((await mine.bring(text, batch)).inserted.days).toBe(3);
+    expect((await mine.get<DayDTO>("/api/days/2026-12-20")).journal).toContain("The short rib!");
+    expect((await mine.undo(batch)).removed.days).toBe(3);
+  });
+});
+
+describe("what an export says, from another source", () => {
+  it("is taken as far as it fits", async () => {
+    const mine = await person(there, "elsewhere@example.com");
+    const file = (list: string) =>
+      [
+        { type: "header", format: 1, source: "my-notes" },
+        { type: "thing", id: "b", kind: "work", name: "Persuasion", data: { medium: "book" }, ids: { isbn13: ["9780141439686", "9780199535552"] } },
+        { type: "entry", id: "e", date: "2020-02-01", title: "Read Persuasion", written: "2020-02-02T08:00:00Z", fromNotes: ["n"], links: [{ thing: "b", role: "read" }] },
+        { type: "list", id: list, name: `Done ${list}`, ticksOff: true, items: [{ thing: "b", done: "2020-02-01", doneBy: "e", notBy: ["x"], fromNote: "n" }] },
+        { type: "day", id: "2020-02-01", status: "reviewed", told: "Read all day" },
+        { type: "note", id: "n", captured: "2020-02-01T08:00:00Z", timezone: "Europe/Berlin", day: "2020-02-01", status: "inbox", text: "Persuasion" },
+      ]
+        .map((record) => JSON.stringify(record))
+        .join("\n");
+    expect(await mine.bring(file("one"))).toMatchObject({ ok: true, notes: 1, inserted: { things: 1, entries: 1, lists: 1, items: 1, days: 1 } });
+    const all = records(await mine.exported());
+    const entry = all.find(({ type }) => type === "entry");
+    expect(entry).toMatchObject({ written: "2020-02-02T08:00:00.000Z" });
+    expect(entry).not.toHaveProperty("fromNotes");
+    expect(all.find(({ type }) => type === "list")).toMatchObject({ items: [{ done: "2020-02-01", doneBy: entry?.id }] });
+    expect(all.find(({ type }) => type === "thing")).toMatchObject({ ids: { isbn13: ["9780141439686", "9780199535552"] } });
+
+    // Its entry was deleted since, and does not come back. A new list still says when it was done.
+    await mine.send("DELETE", `/api/entries/${entry?.id}`);
+    expect(await mine.bring(file("two"))).toMatchObject({ ok: true, inserted: { things: 0, entries: 0, lists: 1, items: 1, days: 0 } });
+    const second = records(await mine.exported()).find(({ name }) => name === "Done two");
+    expect(second).toMatchObject({ items: [{ done: "2020-02-01" }] });
+    expect((second?.items as object[])[0]).not.toHaveProperty("doneBy");
+  });
+});
+
+describe("a zip file", () => {
+  const zipped = async (fill: (zip: ZipFile) => void, end: { comment?: string; forceZip64Format?: boolean } = {}) => {
+    const zip = new ZipFile();
+    fill(zip);
+    zip.end({ comment: "", forceZip64Format: false, ...end });
+    return new Blob(await (zip.outputStream as unknown as AsyncIterable<Buffer> & { toArray(): Promise<Buffer<ArrayBuffer>[]> }).toArray());
+  };
+  const words = "Grüße aus Chicago\n".repeat(200);
+
+  it("is read whether or not it was packed again", async () => {
+    expect(await textInZip(await zipped((zip) => zip.addBuffer(Buffer.from(words), "log.jsonl", { compress: false })), "log.jsonl")).toBe(words);
+    const again = await zipped((zip) => {
+      zip.addEmptyDirectory("clio-2026-12-22");
+      zip.addBuffer(Buffer.from("x"), "clio-2026-12-22/other-log.jsonl");
+      zip.addBuffer(Buffer.from(words), "clio-2026-12-22/log.jsonl", { compress: true });
+    }, { comment: "Packed by hand" });
+    expect(again.size).toBeLessThan(words.length);
+    expect(await textInZip(again, "log.jsonl")).toBe(words);
+  });
+
+  it("can be a very large one", async () => {
+    const large = await zipped((zip) => {
+      zip.addBuffer(Buffer.from("before"), "READ ME.txt", { forceZip64Format: true });
+      zip.addBuffer(Buffer.from(words), "log.jsonl", { forceZip64Format: true });
+    }, { forceZip64Format: true });
+    expect(await textInZip(large, "log.jsonl")).toBe(words);
+  });
+
+  it("is nothing without the file, or when it is no zip file", async () => {
+    expect(await textInZip(await zipped((zip) => zip.addBuffer(Buffer.from(words), "photo.jpg")), "log.jsonl")).toBeNull();
+    expect(await textInZip(new Blob([words]), "log.jsonl")).toBeNull();
+    expect(await textInZip(new Blob([]), "log.jsonl")).toBeNull();
+  });
+});

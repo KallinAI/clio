@@ -260,7 +260,7 @@ describe("a file that says something else than before", () => {
       LIST.replace("Classics", "Old books").replace("Again", "Once more"),
     );
     const report = await importText(t.db, mine, changed);
-    expect(report).toMatchObject({ ok: true, inserted: { things: 0, entries: 0, lists: 0, items: 0 }, skipped: { things: 0, entries: 0, lists: 0, items: 0 } });
+    expect(report).toMatchObject({ ok: true, inserted: { things: 0, entries: 0, lists: 0, items: 0 }, skipped: { things: 0, entries: 0, lists: 0, items: 0, days: 0 } });
     expect(report.conflicts.map(({ line, type, name, changes }) => ({ line, type, name, changes }))).toEqual([
       { line: 2, type: "thing", name: "Emma", changes: [{ what: "Year", was: "1815", is: "1816" }] },
       {
@@ -421,7 +421,7 @@ describe("importing from the app", () => {
     await send("PUT", "/api/entries/33333333-3333-4333-8333-333333333333", { date: "2026-12-22", title: "Emma again", links: [{ role: "read", thingId: emma, detail: {} }] });
 
     const undone = (await (await send("DELETE", "/api/imports/22222222-2222-4222-8222-222222222222")).json()) as ImportUndoneDTO;
-    expect(undone.removed).toEqual({ things: 1, entries: 1, lists: 1, items: 2 });
+    expect(undone.removed).toEqual({ things: 1, entries: 1, lists: 1, items: 2, days: 0 });
     expect(undone.kept.map(({ type, name }) => `${type} ${name}`)).toEqual(["entry Read Dune on the beach", "thing Dune", "thing Emma"]);
     expect(undone.imports[0]).toMatchObject({ source: "goodreads" });
     expect(undone.imports[0]?.undoneAt).not.toBeNull();

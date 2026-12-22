@@ -1,4 +1,4 @@
-import { type ImportEntry, type ImportItem, type ImportList, type ImportThing, type LinkRole, type Reaction, UNKNOWN_DATE } from "@clio/schema";
+import { type ImportConflict, type ImportDay, type ImportEntry, type ImportItem, type ImportList, type ImportThing, type LinkRole, type Reaction, UNKNOWN_DATE } from "@clio/schema";
 
 /**
  * What a record of a file says, in words and point by point, so that two
@@ -26,13 +26,13 @@ const spaced = (key: string) => {
 };
 const plain = (value: unknown) => (Array.isArray(value) ? value.join(", ") : value === true ? "yes" : value === false ? "no" : String(value));
 
-export function saidIn(type: "thing" | "entry" | "list" | "item", record: Record<string, unknown>, nameOf: (fileId: string) => string): Map<string, string> {
+export function saidIn(type: ImportConflict["type"], record: Record<string, unknown>, nameOf: (fileId: string) => string): Map<string, string> {
   const said: [string, string | undefined][] = [];
   if (type === "thing") {
     const { name, aliases, data = {}, ids = {}, tags } = record as unknown as ImportThing;
     said.push(["Name", name], ["Also called", list(aliases)]);
     for (const [key, value] of Object.entries(data)) said.push([spaced(key), key === "place" ? nameOf(String(value)) : plain(value)]);
-    for (const [key, value] of Object.entries(ids)) said.push([`Number in ${key}`, value]);
+    for (const [key, value] of Object.entries(ids)) said.push([`Number in ${key}`, plain(value)]);
     said.push(["Tags", list(tags)]);
   } else if (type === "entry") {
     const { date, title, body, links = [], tags } = record as unknown as ImportEntry;
@@ -49,6 +49,8 @@ export function saidIn(type: "thing" | "entry" | "list" | "item", record: Record
     const { name, description, ranked, ticksOff, suggests } = record as unknown as Omit<ImportList, "items">;
     said.push(["Name", name], ["Description", description], ["Ranked", plain(ranked ?? false)], ["Ticked off", plain(ticksOff ?? false)]);
     said.push(["Mostly for", suggests ? list(Object.values(suggests)) : undefined]);
+  } else if (type === "day") {
+    said.push(["What you told", (record as unknown as ImportDay).told]);
   } else {
     const { note, suggestedBy, done, reaction, added } = record as unknown as ImportItem;
     said.push(["Note", note], ["Suggested by", suggestedBy === undefined ? undefined : nameOf(suggestedBy)], ["Done", done]);

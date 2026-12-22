@@ -338,6 +338,14 @@ Rules:
 - Something from an import that you delete does not come back with the next one.
 - Export writes this same format. It is a portable copy with no lock-in, not the backup; see section 13.
 
+What only an export says, under the source `clio`. Another source can leave all of it out:
+
+- The ids are the log's own. Importing one keeps them where they are free, so a record whose id is in the log is that very thing, and one you deleted since comes back.
+- An entry also has `written` (the moment it was written down), `photos` and `events` (what it was built from in Immich and the calendar), and `fromNotes` and `fromFiles` (the quick notes it was built from).
+- A thing on a list also has `doneBy` and `notBy` (the entries that did it, and the ones you said did not), `guess` (on a ranked list, its place is not settled) and `fromNote`. A list also has `leaveOut` (things you did not want on it) and `better` (which of two was better, in the order you said so).
+- `{"type":"day","id":"2026-12-20","status":"reviewed","told":"..."}` is what you told about a day and whether you are done with it.
+- `{"type":"note",...}` is a quick note with its files. Notes are there to be read and are not imported.
+
 Importers, each of which converts a source into this format:
 
 | Source | Notes | |
@@ -663,7 +671,7 @@ Asking about lists, built 2026-12-22. What was settled while building it:
 - Pasted-notes importer with review.
 - Immich history pass.
 - Google Timeline importer.
-- Export command.
+- Export, as a button and as a command.
 
 Done when:
 
@@ -721,6 +729,16 @@ Without a date, built 2026-12-22, after the first import of a real Goodreads lib
 - Books that came in before this got their entries with the update, as part of the same import. The list they were put on stayed as it was.
 - Clio never says that you have not read or seen something. It cannot know that, only what is in the log.
 - "How many books have I read?" counts the ones you finished, or said nothing else about. One you are in the middle of or gave up on is not counted.
+
+Export, built 2026-12-22. What was settled while building it:
+
+- One button on the Import page downloads the whole log as one zip file: a short note about what is in it, every record as a line of text, and the photos and recordings of your quick notes, named after when they were taken.
+- What you recorded and what you answered goes in, down to which of two restaurants was better. What Clio made up by itself does not: suggestions you never accepted. Nor do logins, and the keys to Immich and the calendar.
+- Photos that live in Immich stay there. The file says which ones belong to an entry.
+- The same file can be picked on the Import page. In an empty log it makes the same log again, which a test checks record by record. In your own log it brings back what you deleted since and leaves alone what is there. What the file says differently is shown next to what your log says now.
+- Quick notes are the exception: they are in the file to be read, and are not brought back in. What was made of them is. For everything as it was there is the nightly backup.
+- A day you told about comes back too, unless the log has something for that day already.
+- It is there without a browser as well: `pnpm --filter @clio/server log:export`, and the same inside the container.
 
 ### Phase 6: sharing
 

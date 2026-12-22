@@ -1,9 +1,9 @@
-import type { ImportCandidate, ImportConflict, ImportReport } from "@clio/schema";
+import { EXPORT_SOURCE, type ImportCandidate, type ImportConflict, type ImportReport } from "@clio/schema";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { formatDate, plural } from "@/lib/format";
-import { comesIn, cut, sourceName, staysPut } from "@/lib/importText";
+import { calledBy, comesIn, cut, sourceName, staysPut } from "@/lib/importText";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { Chip, TextLink } from "./ui";
 
@@ -47,6 +47,7 @@ export function ImportLook(props: {
   // What is unclear goes first. The rest only needs a look.
   const questions = [...report.candidates.filter(({ likely }) => likely === null), ...report.candidates.filter(({ likely }) => likely !== null)];
   const undated = report.entries?.undated ?? 0;
+  const [isOne, isExport] = [report.conflicts.length === 1, report.source === EXPORT_SOURCE];
 
   return (
     <>
@@ -96,9 +97,11 @@ export function ImportLook(props: {
 
       {report.conflicts.length > 0 ? (
         <View style={styles.card}>
-          <Text style={styles.heading}>Different since the last import</Text>
+          <Text style={styles.heading}>{isExport ? "Different in your log now" : "Different since the last import"}</Text>
           <Text style={styles.muted}>
-            {plural(report.conflicts.length, "record is", "records are")} not the same as when {report.conflicts.length === 1 ? "it" : "they"} came in from {sourceName(report.source, true)} before. Your log keeps what it has. If the new version is right, change it there by hand.
+            {isExport
+              ? `${plural(report.conflicts.length, "record is", "records are")} not the same in this file as in your log: first what your log says, then the file. Your log keeps what it has. If the file is right, change it there by hand.`
+              : `${plural(report.conflicts.length, "record is", "records are")} not the same as when ${isOne ? "it" : "they"} came in from ${sourceName(report.source, true)} before. Your log keeps what it has. If the new version is right, change it there by hand.`}
           </Text>
           <Some all={report.conflicts} theme={theme} draw={(one, index) => <Changed key={index} conflict={one} theme={theme} />} />
         </View>
@@ -136,7 +139,7 @@ function Changed({ conflict: { name, changes }, theme }: { conflict: ImportConfl
   const styles = makeStyles(theme);
   return (
     <View style={styles.change}>
-      <Text style={styles.name}>{name}</Text>
+      <Text style={styles.name}>{calledBy(name)}</Text>
       {changes.map(({ what, was, is }) => (
         <Text key={what} style={styles.muted}>
           {what}: {cut(was ?? "nothing")} → {cut(is ?? "nothing")}
