@@ -1,6 +1,6 @@
 # Clio: build plan
 
-Named for Clio, the Greek Muse of history. It was called Log My Life while it was planned and first built. Planning finished 2026-12-21 and was revised the same day after an outside review. Phases 0 and 1 are built, and step 1 of phase 2; the rest is planned.
+Named for Clio, the Greek Muse of history. It was called Log My Life while it was planned and first built. Planning finished 2026-12-21 and was revised the same day after an outside review. Phases 0 and 1 are built, and most of phase 2; the rest is planned.
 
 ## 1. What this is
 
@@ -144,6 +144,7 @@ A place's name and coordinates come from you: the name from your words, the coor
 | `entry_links` | Entry to thing | `role`, `detail` |
 | `entry_sources` | Which notes, media and signals an entry was built from | entry, source record |
 | `entry_photos` | Which photos in Immich an entry was built from | entry, the photo's id in Immich, when and where it was taken |
+| `entry_events` | Which calendar events an entry was built from | entry, the event's id, its title and start |
 | `days` | One row per date | `status` (open, reviewed, skipped, reopened), raw journal text, one-line summary |
 | `day_sessions` | Each time the assistant read a day: what it was given, its reply, the questions and your answers | day, `status` (running, done, failed), model used, what you told, reply, questions, exchange with the model |
 | `proposals` | The entries a run suggested | run, position in the reply, `status` (open, accepted, rejected). What a suggestion says is worked out from the run's reply each time it is shown |
@@ -478,7 +479,7 @@ Built 2026-12-21 and checked with a stand-in for the model. Since 2026-12-22 a s
 - Catching up starts at the most recent open day and walks back. Yesterday still gets the full session. An older day is a catch-up day: two questions at most, and a "Nothing notable, next day" button while it has no entries.
 - The evening reminder is the phone's own, so it comes with no connection. A week of nights is scheduled ahead, each written with the count it will have that night, and worked out again whenever the app opens, a day is finished, or notes are sent in the background. The hour is 7 to 10 PM, 9 by default. It is off until switched on at the bottom of the start page, and tapping it opens that evening's day. Android may deliver it some minutes late, up to an hour: exact timing needs a special permission the app does not ask for.
 - Talking. The microphone on the phone's keyboard types into the box on any day. For today there is also "Record a voice note" under the box: the recording is transcribed on the server like any voice note, and its words join the day's notes, which the assistant reads. A recording belongs to the day it was made on, so there is no recorder for an earlier day's narration.
-- Not built: a recorder that writes straight into the narration, and everything in step 3.
+- Not built: a recorder that writes straight into the narration.
 
 The first local model, 2026-12-22. Six small models were tried on seven made-up days (`model:try`), chosen for size first, since the card is shared:
 
@@ -518,6 +519,17 @@ Immich, built 2026-12-22 and checked against a throwaway Immich of the same vers
 - The assistant is told about the day's photos in groups: when, where and which people from your log are in them. It cannot see them. It only says which group shows which entry. Who was there and where it was is then filled in by fixed rules, and the suggestion marks what came "From your photos". So "went out for dinner, had the ramen" becomes the dinner at Joe's with Priya, and "coffee with Sam" becomes the right Sam.
 - Photos of something you did not tell about never become a suggestion. The day page offers those as stops, one tap from an entry. Someone Immich recognizes whom you have not named yet is not passed on. When Immich is away or slow, the day is read without photos.
 - Not built: finding the same photo in Immich when it was also taken inside Clio, so it can show up twice on a day.
+
+The calendar feed, built 2026-12-22 and checked with a made-up calendar. What was settled while building it:
+
+- Each person adds their own on the Connections page, up to ten, by pasting the "Secret address in iCal format" from Google Calendar's settings. It is read once to see that it is a calendar, stored encrypted and never shown again. To replace it, reset it in Google and paste the new one.
+- The address could be anything, and the server sits on a home network. So it is followed only over https and only to addresses on the public internet, redirects included.
+- A feed is the whole calendar, whatever day is asked for. A copy is kept in memory for ten minutes, never on disk. When the calendar does not answer, the last copy will do for up to a day.
+- An event says what was planned, not what happened. It is shown on the day between the notes and photos, all-day ones on top, and goes no further until you make an entry of it. The entry keeps the event's title and time.
+- Left out: what was called off, what you declined, and a location that is only a link to a call.
+- Hours are by the clock where you were: the timezone of the day's last quick note, or else of where you connected the calendar.
+- People and places from your log are recognized in an event's title, its location, and the names of whoever else was invited, up to twelve. A wrong name is worse than a missing one, so a first name counts only after "with", and a name that fits two people counts for neither.
+- iCloud and Outlook publish the same kind of feed, so their addresses should work, but this has not been tried.
 
 - The same days run through local, free cloud and paid models to pick a default.
 

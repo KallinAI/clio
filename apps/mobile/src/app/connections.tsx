@@ -6,7 +6,7 @@ import { ActivityIndicator, KeyboardAvoidingView, ScrollView, StyleSheet, Text, 
 import { BigButton } from "@/capture/ui";
 import { Field, TextLink } from "@/components/ui";
 import { api } from "@/lib/api";
-import { listed } from "@/lib/format";
+import { listed, thisTimezone } from "@/lib/format";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 
 /** Outside services that can add to a day. Each one is optional and can be taken away again. */
@@ -29,7 +29,12 @@ export default function ConnectionsScreen() {
             <TextLink label="Try again" onPress={() => void connections.refetch()} />
           </View>
         ) : null}
-        {connections.data ? <Immich immich={connections.data.immich} theme={theme} /> : null}
+        {connections.data ? (
+          <>
+            <Immich immich={connections.data.immich} theme={theme} />
+            <Calendars calendars={connections.data.calendars} theme={theme} />
+          </>
+        ) : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -154,6 +159,93 @@ function Immich({ immich, theme }: { immich: ConnectionsDTO["immich"]; theme: Th
           {forget.error ? <Text style={styles.problem}>{forget.error.message}</Text> : null}
         </View>
       ) : null}
+    </View>
+  );
+}
+
+function Calendars({ calendars, theme }: { calendars: ConnectionsDTO["calendars"]; theme: Theme }) {
+  const styles = makeStyles(theme);
+  const client = useQueryClient();
+  const [address, setAddress] = useState("");
+  const [adding, setAdding] = useState(false);
+  /** The calendar you are being asked about removing. */
+  const [leaving, setLeaving] = useState<string | null>(null);
+
+  function took(data: ConnectionsDTO) {
+    client.setQueryData(["connections"], data);
+    void client.invalidateQueries({ queryKey: ["events"] });
+  }
+  const connect = useMutation({
+    mutationFn: () => api.connectCalendar(address.trim(), thisTimezone()),
+    onSuccess: (data) => {
+      took(data);
+      setAddress("");
+      setAdding(false);
+    },
+  });
+  const disconnect = useMutation({
+    mutationFn: api.disconnectCalendar,
+    onSuccess: (data) => {
+      took(data);
+      setLeaving(null);
+    },
+  });
+
+  return (
+    <View style={styles.card}>
+      <Text style={styles.heading}>Calendar</Text>
+      <Text style={styles.text}>
+        Shows what was in your calendar next to a day's notes. Planned is not the same as happened, so an event only goes into your log when you make an
+        entry of it.
+      </Text>
+
+      {calendars.map((calendar) => {
+        const name = calendar.name ?? "Your calendar";
+        return leaving === calendar.id ? (
+          <View key={calendar.id} style={styles.question}>
+            <Text style={styles.text}>Remove {name}? Entries you made from its events stay as they are.</Text>
+            <View style={styles.actions}>
+              <TextLink label="Yes, remove" danger onPress={() => disconnect.mutate(calendar.id)} disabled={disconnect.isPending} />
+              <TextLink label="Keep it" onPress={() => setLeaving(null)} disabled={disconnect.isPending} />
+            </View>
+          </View>
+        ) : (
+          <View key={calendar.id} style={styles.row}>
+            <Text style={[styles.on, styles.grow]}>{name}</Text>
+            <TextLink label="Remove" danger onPress={() => setLeaving(calendar.id)} accessibilityLabel={`Remove ${name}`} />
+          </View>
+        );
+      })}
+      {disconnect.error ? <Text style={styles.problem}>{disconnect.error.message}</Text> : null}
+
+      {calendars.length === 0 || adding ? (
+        <View style={styles.steps}>
+          <Text style={styles.text}>1. On a computer, open Google Calendar's settings and pick your calendar in the list on the left. The phone app does not have this.</Text>
+          <Text style={styles.text}>2. Under "Integrate calendar", copy the "Secret address in iCal format". It ends in .ics.</Text>
+          <Text style={styles.text}>3. Paste it here.</Text>
+          <Field
+            label="Secret address of your calendar"
+            value={address}
+            onChangeText={setAddress}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="off"
+            onSubmitEditing={() => address.trim() && !connect.isPending && connect.mutate()}
+          />
+          {connect.error ? <Text style={styles.problem}>{connect.error.message}</Text> : null}
+          <BigButton label="Connect" onPress={() => connect.mutate()} busy={connect.isPending} disabled={!address.trim()} />
+          {adding ? <TextLink label="Never mind" onPress={() => setAdding(false)} disabled={connect.isPending} /> : null}
+          <Text style={styles.small}>
+            Whoever has that address can read your calendar, so treat it like a password. It is stored encrypted on your Clio server and is never shown
+            again. If it is missing from your settings, whoever runs your work or school account has turned it off.
+          </Text>
+        </View>
+      ) : (
+        <View style={styles.actions}>
+          <TextLink label="Add another calendar" onPress={() => setAdding(true)} />
+        </View>
+      )}
     </View>
   );
 }

@@ -429,6 +429,22 @@ export const entryPhotos = pgTable(
   ],
 );
 
+/** Calendar events an entry was built from. What they said is kept, since a calendar can change or go away. */
+export const entryEvents = pgTable(
+  "entry_events",
+  {
+    entryId: uuid("entry_id")
+      .notNull()
+      .references(() => entries.id, { onDelete: "cascade" }),
+    /** Worked out from the calendar's own id for it (connect/ical.ts). */
+    eventId: text("event_id").notNull(),
+    title: text("title").notNull(),
+    /** Null when it lasts all day. */
+    startsAt: timestamp("starts_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.entryId, t.eventId] }), index("entry_events_event_idx").on(t.eventId)],
+);
+
 // ---------------------------------------------------------------------------
 // Connections to outside services, each made by its owner and optional.
 // ---------------------------------------------------------------------------
@@ -439,6 +455,8 @@ export interface ConnectionData {
   userId?: string;
   /** Immich: recognized people never to suggest, such as yourself. */
   leaveOut?: string[];
+  /** Calendar: where you were when you connected it, as a timezone name. */
+  timezone?: string;
 }
 
 export const connectorAccounts = pgTable(

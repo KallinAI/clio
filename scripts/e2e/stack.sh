@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A throwaway copy of the server for trying the phone app on the Android emulator.
 # Fresh database and uploads folder every run; nothing here touches the real server.
-# Speech, the model and Immich are stand-ins on this machine, so nothing typed here leaves it.
+# Speech, the model, Immich and the calendar are stand-ins on this machine, so nothing typed here leaves it.
 #   scripts/e2e/stack.sh [work folder]
 # Needs the local Postgres (pnpm db:dev). Serves on http://127.0.0.1:8791, which the
 # emulator reaches as http://10.0.2.2:8791. Login codes are printed in this output.
@@ -27,6 +27,8 @@ export MODEL_URL=http://127.0.0.1:8795/v1
 export MODEL_NAME=stand-in
 # Photos come from a stand-in Immich with a few made-up ones from today. Connect it with the key "stand-in-key".
 export IMMICH_URL=http://127.0.0.1:8796
+# So does a calendar. Connect it with http://127.0.0.1:8797/private-stand-in/basic.ics
+export CALENDAR_LOCAL_HOSTS=127.0.0.1:8797
 unset SMTP_URL WEB_DIR ANTHROPIC_API_KEY MODEL_PROVIDER MODEL_API_KEY
 
 echo "work folder: $WORK"
@@ -39,5 +41,7 @@ node scripts/e2e/fake-model.mjs 8795 &
 model=$!
 (cd apps/server && exec npx tsx test/fake-immich.ts 8796) &
 immich=$!
-trap 'kill $proxy $speech $model $immich 2>/dev/null || true' EXIT
+node scripts/e2e/fake-calendar.mjs 8797 &
+calendar=$!
+trap 'kill $proxy $speech $model $immich $calendar 2>/dev/null || true' EXIT
 cd apps/server && npx tsx src/index.ts

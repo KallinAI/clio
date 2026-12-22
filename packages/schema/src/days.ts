@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ENTRY_STATUSES, type EntryDTO, type ThingDTO, type ThingSummary } from "./api.ts";
-import { photoPersonNamed, photoRef } from "./connections.ts";
+import { eventRef, photoPersonNamed, photoRef } from "./connections.ts";
 import { type DatePrecision, partialDate } from "./dates.ts";
 import { linkDetail, linkDetailProblems, linkRole } from "./links.ts";
 import type { NoteDTO } from "./notes.ts";
@@ -92,8 +92,10 @@ export const entrySave = z
     noteIds: z.array(id).max(100).default([]),
     /** Files this entry was built from that are not already covered by one of those notes. */
     mediaIds: z.array(id).max(200).default([]),
-    /** Photos in Immich this entry was built from. */
-    photos: z.array(photoRef).max(500).default([]),
+    /** Photos in Immich this entry was built from. Left out by an app that knows of none: the entry keeps the ones it has. */
+    photos: z.array(photoRef).max(500).optional(),
+    /** Calendar events this entry was built from. Left out, the entry keeps the ones it has. */
+    events: z.array(eventRef).max(60).optional(),
     /** Who the new people in this entry are in Immich, so its photos of them are recognized from now on. */
     photoPeople: z.array(photoPersonNamed).max(30).default([]),
   })

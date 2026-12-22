@@ -42,6 +42,11 @@ const envSchema = z.object({
    */
   IMMICH_URL: z.url().optional(),
   /**
+   * Hosts on your own network that a calendar's address may lead to, as host or host:port, comma separated.
+   * For a calendar server you run yourself. Every other address has to be out on the internet, over https.
+   */
+  CALENDAR_LOCAL_HOSTS: z.string().default(""),
+  /**
    * Which kind of model service suggests entries from a day's narration: "anthropic" for Claude
    * through Anthropic's own API, "openai" for any service with an OpenAI-style API (a local model
    * server, Groq, OpenRouter). Left out, it follows from which of the settings below are filled in.

@@ -2,6 +2,7 @@ import {
   type EntryDTO,
   type EntryLinkDTO,
   type EntryStatus,
+  type EventRef,
   formatPartialDate,
   type MediaDTO,
   type NoteDTO,
@@ -13,7 +14,7 @@ import {
 import { and, asc, count, desc, eq, exists, inArray, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { entries, entryLinks, entryPhotos, entrySources, media, notes, taggings, tags, things } from "./db/schema.ts";
+import { entries, entryEvents, entryLinks, entryPhotos, entrySources, media, notes, taggings, tags, things } from "./db/schema.ts";
 import { mediaForNotes, toMediaDTO, toNoteDTO } from "./notes.ts";
 
 /** Every query here is scoped to one owner. Nothing reads across accounts. */
@@ -172,6 +173,18 @@ export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow
     photosByEntry.set(p.entryId, list);
   }
 
+  const eventRows = await db
+    .select()
+    .from(entryEvents)
+    .where(inArray(entryEvents.entryId, ids))
+    .orderBy(sql`${entryEvents.startsAt} asc nulls first`, asc(entryEvents.title), asc(entryEvents.eventId));
+  const eventsByEntry = new Map<string, EventRef[]>();
+  for (const e of eventRows) {
+    const list = eventsByEntry.get(e.entryId) ?? [];
+    list.push({ id: e.eventId, title: e.title, startsAt: e.startsAt?.toISOString() ?? null });
+    eventsByEntry.set(e.entryId, list);
+  }
+
   const linksByEntry = new Map<string, EntryLinkDTO[]>();
   for (const l of linkRows) {
     const list = linksByEntry.get(l.entryId) ?? [];
@@ -210,6 +223,7 @@ export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow
         .map((id) => mediaById.get(id))
         .filter((file) => file !== undefined),
       photos: photosByEntry.get(r.id) ?? [],
+      events: eventsByEntry.get(r.id) ?? [],
     },
   }));
 }

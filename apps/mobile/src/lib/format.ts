@@ -63,10 +63,25 @@ export function formatClock(local: string): string {
   return formatTime(`${local}Z`, "UTC");
 }
 
-/** "A", "A and B", "A, B and C". */
-export function listed(names: readonly string[]): string {
-  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+/** The timezone this device is in, like "America/Chicago". */
+export function thisTimezone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 }
+
+/** When an event was, seen from one of its days: "6:00 PM to 8:00 PM", "Until 2:00 AM" or "All day". */
+export function eventTime({ from, to }: { from: string | null; to: string | null }, date: string): string {
+  if (!from || !to || (from < date && to.slice(0, 10) > date)) return "All day";
+  if (from < date) return `Until ${formatClock(to)}`;
+  return from === to ? formatClock(from) : `${formatClock(from)} to ${formatClock(to)}`;
+}
+
+/** "A", "A and B", "A, B and C". */
+export function listed(names: readonly string[], last = "and"): string {
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} ${last} ${names.at(-1)}`;
+}
+
+/** "A", "A or B", "A, B or C". */
+export const eitherOf = (names: readonly string[]) => listed(names, "or");
 
 /** "MM-DD" becomes "Mar 14"; "YYYY-MM-DD" becomes "Mar 14, 1950". */
 export function formatBirthday(birthday: string): string {

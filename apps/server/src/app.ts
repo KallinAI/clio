@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import {
+  calendarConnect,
   dayChange,
   entrySave,
   immichConnect,
@@ -33,6 +34,8 @@ import {
   disconnectImmich,
   readConnections,
 } from "./connect/connections.ts";
+import { connectCalendar, dayEvents, disconnectCalendar } from "./connect/events.ts";
+import { FeedProblem } from "./connect/feed.ts";
 import { ImmichProblem } from "./connect/immich.ts";
 import { dayPhotos, photoImage } from "./connect/photos.ts";
 import { getDay, listDays, openDays, setDayStatus } from "./days.ts";
@@ -175,6 +178,12 @@ export function createApp({ db, auth, env, connect, onRecordingStored, sessions 
       const date = c.req.param("date");
       if (!isDay(date)) return c.json({ error: "Expected a date like 2026-12-21" }, 400);
       return c.json(await dayPhotos(db, connect, c.get("user").id, date));
+    })
+    // What was in your calendars that day. Its own request for the same reason.
+    .get("/days/:date/events", async (c) => {
+      const date = c.req.param("date");
+      if (!isDay(date)) return c.json({ error: "Expected a date like 2026-12-21" }, 400);
+      return c.json(await dayEvents(db, connect, c.get("user").id, date));
     })
     // What you wrote or said about the day. Kept as it is, whether or not a model ever reads it.
     .put("/days/:date/journal", async (c) => {
@@ -332,6 +341,25 @@ export function createApp({ db, auth, env, connect, onRecordingStored, sessions 
     })
     .delete("/connections/immich", async (c) => {
       await disconnectImmich(db, c.get("user").id);
+      return c.json(await readConnections(db, connect, c.get("user").id));
+    })
+    // A calendar is connected with its secret address, which is treated like a key.
+    .post("/connections/calendars", async (c) => {
+      const body = calendarConnect.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: "Paste the secret address of your calendar." }, 400);
+      try {
+        await connectCalendar(db, connect, c.get("user").id, body.data);
+      } catch (error) {
+        if (error instanceof FeedProblem) return c.json({ error: error.message }, error.reason === "away" ? 502 : 400);
+        if (error instanceof ConnectionProblem) return c.json({ error: error.message }, error.status);
+        throw error;
+      }
+      return c.json(await readConnections(db, connect, c.get("user").id));
+    })
+    .delete("/connections/calendars/:id", async (c) => {
+      const id = z.uuid().toLowerCase().safeParse(c.req.param("id"));
+      if (!id.success) return c.json({ error: "Bad id" }, 400);
+      await disconnectCalendar(db, connect, c.get("user").id, id.data);
       return c.json(await readConnections(db, connect, c.get("user").id));
     })
     // Who someone Immich recognizes is. Asked once, and changed here when it was wrong.

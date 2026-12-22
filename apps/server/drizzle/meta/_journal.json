@@ -50,6 +50,13 @@
       "when": 1797946009479,
       "tag": "0006_session_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797950987343,
+      "tag": "0007_calendar",
+      "breakpoints": true
     }
   ]
 }

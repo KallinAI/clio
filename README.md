@@ -11,18 +11,19 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Status
 
-Early. The first two of nine planned phases are built, the foundations and quick capture, and most of the third: going through a day by hand, having an assistant suggest the entries, and seeing the day's photos. The assistant runs on a small language model on the server's own graphics card, tried so far on made-up days only.
+Early. The first two of nine planned phases are built, the foundations and quick capture, and most of the third: going through a day by hand, having an assistant suggest the entries, and seeing the day's photos and calendar events. The assistant runs on a small language model on the server's own graphics card, tried so far on made-up days only.
 
 | Works today | Planned |
 |---|---|
-| Login by emailed code, with accounts made ahead of time and sign-up off | Calendar events as suggestions for the day |
-| Quick capture on Android: typed note, photo, voice note | Timeline, people, places and search |
-| A home screen widget, a quick-add notification, and sharing into the app from other apps | Lists: favorites, things to read and watch, restaurants to try |
-| Voice notes turned into text on your own machine | Importing old records, sharing pages with other people |
-| An inbox of your notes in the browser and on the phone | An iPhone app |
+| Login by emailed code, with accounts made ahead of time and sign-up off | Timeline, people, places and search |
+| Quick capture on Android: typed note, photo, voice note | Lists: favorites, things to read and watch, restaurants to try |
+| A home screen widget, a quick-add notification, and sharing into the app from other apps | Importing old records, sharing pages with other people |
+| Voice notes turned into text on your own machine | An iPhone app |
+| An inbox of your notes in the browser and on the phone | |
 | A page per day: its notes next to the entries you make from them, with who, where and what | |
 | Telling the day in your own words and getting entries suggested, with a few questions where something is unclear. Nothing joins the log until you accept it | |
 | The day's photos from your own [Immich](https://immich.app), grouped by where and when you took them. A place you saved is suggested the next time you are near it, people Immich recognizes are matched to your log once, and a suggested entry gets who was there and where it was from its photos | |
+| What was in your calendar that day, next to your notes. An event is only what was planned: it becomes part of the log when you make an entry of it | |
 | A count of the days you have not looked at yet, a quick way through them, and an evening reminder on the phone | |
 | A page per person and place, with when you last saw them or were there | |
 | Nightly backups with a restore test | |
@@ -54,6 +55,8 @@ The assistant is optional and off until you give the server a model. That can be
 The local model runs entirely on the graphics card or not at all: when the card is full it waits its turn instead of falling back to the processor. The default, Google's Gemma 4 E4B, takes a bit over 5 GB of the card while in use, reads a day in about five seconds, and lets go of the card after five idle minutes.
 
 Photos stay in Immich. Clio reads a day's photos when you open the day, with a key that can only look, and an entry keeps a pointer to the ones it was made from. The key is stored encrypted with a secret that is not in the database.
+
+A calendar is connected with its secret address (Google Calendar gives you one), which is stored the same way. The server reads the calendar when you open a day and keeps a copy in memory for ten minutes. It follows such an address only to the public internet, never into the network it runs on.
 
 Voice notes are transcribed by Whisper large-v3 running in a [speaches](https://github.com/speaches-ai/speaches) container next to the server. Nothing leaves the machine. There is no separate job queue: a stored recording that has no words yet is the work list.
 

@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import { thisTimezone } from "@/lib/format";
 import type { CaptureQueue } from "./types";
 
 /**
@@ -13,7 +14,7 @@ export const queue: CaptureQueue = {
     if (!input.text?.trim()) throw new Error("There is nothing to save yet.");
     const clientId = crypto.randomUUID();
     const capturedAt = new Date().toISOString();
-    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    const timezone = thisTimezone();
     await api.putNote(clientId, { capturedAt, timezone, text: input.text, location: input.location ?? null });
     return {
       clientId,

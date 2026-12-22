@@ -1,6 +1,8 @@
 import {
   type EntryDTO,
   type EntrySave,
+  type EventDTO,
+  type EventRef,
   isDay,
   type LinkDetail,
   type LinkRole,
@@ -69,6 +71,8 @@ export interface Draft {
   mediaIds: string[];
   /** The photos in Immich it is built from. */
   photos: PhotoRef[];
+  /** The calendar events it is built from. */
+  events: EventRef[];
 }
 
 /** A blank entry for a day, optionally started from a quick note. */
@@ -87,6 +91,7 @@ export function newDraft(date: string, from?: NoteDTO): Draft {
     notes: from ? [from] : [],
     mediaIds: [],
     photos: [],
+    events: [],
   };
 }
 
@@ -115,6 +120,42 @@ export function draftOfStop(date: string, stop: StopDTO, { place, newPeople }: S
   };
 }
 
+export const refOf = ({ id, title, startsAt }: EventRef): EventRef => ({ id, title, startsAt });
+
+/** "The Blue Door" from "The Blue Door, 5 Elm St, Austin". A bare address or a meeting room is no name for a place. */
+function nameInLocation(location: string | null): string | null {
+  const [name, street, city] = (location ?? "").split(",").map((part) => part.trim());
+  return name && street && city && !/^\d/.test(name) && name.length <= 80 ? name : null;
+}
+
+/** An entry started from a calendar event: what it was called, where, and whoever it names. */
+export function draftOfEvent(date: string, event: EventDTO): Draft {
+  const newPlace = nameInLocation(event.location);
+  const place: DraftThing | null =
+    event.places.length > 0
+      ? event.places.length === 1
+        ? (event.places[0] ?? null)
+        : null
+      : newPlace
+        ? { id: Crypto.randomUUID(), kind: "place", name: newPlace, fresh: { data: {}, allowSameName: false } }
+        : null;
+  return {
+    ...newDraft(date),
+    title: event.title,
+    links: [
+      ...(place ? [{ key: Crypto.randomUUID(), role: "at" as const, detail: {}, thing: place }] : []),
+      // At a place, so in person. Without one it could as well have been a call, and saving asks.
+      ...event.people.map((person) => ({
+        key: Crypto.randomUUID(),
+        role: "with" as const,
+        detail: place ? { medium: "in_person" as const } : {},
+        thing: person,
+      })),
+    ],
+    events: [refOf(event)],
+  };
+}
+
 export function draftOf(entry: EntryDTO): Draft {
   return {
     id: entry.id,
@@ -127,6 +168,7 @@ export function draftOf(entry: EntryDTO): Draft {
     notes: entry.sources.notes,
     mediaIds: entry.sources.media.map((file) => file.id),
     photos: entry.sources.photos,
+    events: entry.sources.events,
   };
 }
 
@@ -146,6 +188,7 @@ export function draftOfProposal(date: string, proposal: ProposalDTO, dayNotes: N
     notes: dayNotes.filter((note) => proposal.noteIds.includes(note.id)),
     mediaIds: [],
     photos: proposal.photos,
+    events: [],
   };
 }
 
@@ -176,6 +219,7 @@ export function toSave(draft: Draft): EntrySave {
     noteIds: draft.notes.map((note) => note.id),
     mediaIds: draft.mediaIds,
     photos: draft.photos,
+    events: draft.events,
     photoPeople: draft.links.flatMap((link) =>
       link.immichId && link.role === "with" ? [{ immichId: link.immichId, personId: link.thing.id }] : [],
     ),
@@ -252,7 +296,7 @@ export function EntryEditor(props: {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   function refreshLists() {
-    for (const key of ["day", "days", "inbox", "entries", "things", "thing", "photos", "connections"]) {
+    for (const key of ["day", "days", "inbox", "entries", "things", "thing", "photos", "events", "connections"]) {
       void client.invalidateQueries({ queryKey: [key] });
     }
   }
@@ -369,6 +413,24 @@ export function EntryEditor(props: {
                 label="Take out"
                 onPress={() => change({ notes: draft.notes.filter((other) => other.id !== note.id) })}
                 accessibilityLabel="Take this note out of the entry"
+              />
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      {draft.events.length > 0 ? (
+        <View style={styles.sources}>
+          <Text style={styles.label}>From your calendar</Text>
+          {draft.events.map((event) => (
+            <View key={event.id} style={styles.sourceRow}>
+              <Text style={styles.sourceText} numberOfLines={3}>
+                {event.title}
+              </Text>
+              <TextLink
+                label="Take out"
+                onPress={() => change({ events: draft.events.filter((other) => other.id !== event.id) })}
+                accessibilityLabel={`Take ${event.title} out of the entry`}
               />
             </View>
           ))}

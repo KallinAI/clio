@@ -6,7 +6,7 @@ import type { ThingSummary } from "./api.ts";
  * optional, and what they say is only ever a suggestion. Nothing from them is
  * part of the log until it is in an entry you saved.
  */
-export const CONNECTORS = ["immich"] as const;
+export const CONNECTORS = ["immich", "calendar"] as const;
 export type Connector = (typeof CONNECTORS)[number];
 
 const id = z.uuid().toLowerCase();
@@ -15,6 +15,12 @@ const id = z.uuid().toLowerCase();
 export const IMMICH_PERMISSIONS = ["asset.read", "asset.view", "person.read", "user.read"] as const;
 
 export const immichConnect = z.strictObject({ key: z.string().trim().min(1).max(500) });
+
+/**
+ * A calendar's secret address, copied from the calendar. The timezone is where
+ * you are now: a day without a quick note to say where you were is read by it.
+ */
+export const calendarConnect = z.strictObject({ address: z.string().trim().min(1).max(2000), timezone: z.string().min(1).max(64) });
 
 /** Who someone Immich recognizes is: a person in your log, or nobody to suggest (yourself, a stranger). */
 export const photoPersonChange = z.union([z.strictObject({ personId: id }), z.strictObject({ leaveOut: z.literal(true) })]);
@@ -39,6 +45,19 @@ export const photoRef = z
   })
   .refine((photo) => (photo.latitude === null) === (photo.longitude === null), "A location needs both numbers");
 export type PhotoRef = z.infer<typeof photoRef>;
+
+/**
+ * An event in a calendar that an entry was built from. Its title and time are
+ * kept with it, so the entry still knows them when the calendar is gone.
+ */
+export const eventRef = z.strictObject({
+  /** Worked out from the calendar's own id for it, so it stays the same. */
+  id: z.string().regex(/^[0-9a-f]{32}$/),
+  title: z.string().trim().min(1).max(300),
+  /** Null when it lasts all day. */
+  startsAt: z.iso.datetime({ offset: true }).nullable(),
+});
+export type EventRef = z.infer<typeof eventRef>;
 
 /** Someone Immich recognized whom you just named as someone new: remembered when the entry that adds them is saved. */
 export const photoPersonNamed = z.strictObject({ immichId: id, personId: id });
@@ -87,6 +106,29 @@ export interface DayPhotosDTO {
   stops: StopDTO[];
 }
 
+/** Something in your calendar that day. Planned, which does not mean it happened. */
+export interface EventDTO extends EventRef {
+  /** When it starts and ends, as the clock read where you were: "2026-12-21T18:00:00". Null when it lasts all day. */
+  from: string | null;
+  to: string | null;
+  location: string | null;
+  /** Which calendar it is in, when you connected more than one. */
+  calendar: string | null;
+  /** Places and people in your log that it names. */
+  places: ThingSummary[];
+  people: ThingSummary[];
+  /** Entries built from it. */
+  usedIn: { id: string; title: string | null; date: string }[];
+}
+
+export interface DayEventsDTO {
+  /** off: no calendar is connected. problem: one is, but could not be read just now. */
+  state: "off" | "ready" | "problem";
+  /** What went wrong, in plain words. The events of your other calendars are still there. */
+  problem: string | null;
+  events: EventDTO[];
+}
+
 export interface ConnectionsDTO {
   immich: {
     /** Whether this server knows where Immich is at all. */
@@ -97,4 +139,6 @@ export interface ConnectionsDTO {
     /** Who you said the people Immich recognizes are. A null person is someone you chose to leave out. */
     people: { immichId: string; person: ThingSummary | null }[];
   };
+  /** The calendars you connected, by the name they give themselves. Their addresses stay on the server. */
+  calendars: { id: string; name: string | null }[];
 }

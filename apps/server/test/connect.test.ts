@@ -104,7 +104,7 @@ describe("connecting Immich", () => {
 
   it("is off until a key is given, and the day says so without asking Immich anything", async () => {
     const before = immich.seen.length;
-    expect(await read<ConnectionsDTO>("/api/connections")).toEqual({ immich: { available: true, connected: false, name: null, people: [] } });
+    expect(await read<ConnectionsDTO>("/api/connections")).toEqual({ immich: { available: true, connected: false, name: null, people: [] }, calendars: [] });
     expect(await photosOn("2026-12-20")).toEqual({ state: "off", problem: null, stops: [] });
     expect((await ctx.get(`/api/photos/${randomUUID()}/image`, { cookie })).status).toBe(404);
     expect(immich.seen.length).toBe(before);
@@ -144,7 +144,7 @@ describe("connecting Immich", () => {
     const res = await connect(` ${KEY}\n`);
     expect(res.status).toBe(200);
     const body = await res.text();
-    expect(JSON.parse(body)).toEqual({ immich: { available: true, connected: true, name: "Pat Tester", people: [] } });
+    expect(JSON.parse(body)).toEqual({ immich: { available: true, connected: true, name: "Pat Tester", people: [] }, calendars: [] });
     expect(body).not.toContain(KEY);
     const rows = await ctx.pool.query("select * from connector_accounts");
     expect(rows.rows).toHaveLength(1);

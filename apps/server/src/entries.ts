@@ -11,7 +11,7 @@ import type { z } from "zod";
 import { setFace } from "./connect/connections.ts";
 import { distance, middle, pointOf, SAME_SPOT_M } from "./connect/stops.ts";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { entries, entryLinks, entryPhotos, entrySources, media, notes, proposals, taggings, things } from "./db/schema.ts";
+import { entries, entryEvents, entryLinks, entryPhotos, entrySources, media, notes, proposals, taggings, things } from "./db/schema.ts";
 import { tagTarget } from "./import/load.ts";
 import { hydrateEntries } from "./queries.ts";
 import { type NamedThing, sameNameThings } from "./things.ts";
@@ -206,8 +206,10 @@ export async function saveEntry(
     if (sources.length > 0) await tx.insert(entrySources).values(sources);
     await refreshNoteStatuses(tx, ownerId, [...new Set([...before, ...noteIds])]);
 
-    const photos = [...new Map(input.photos.map((photo) => [photo.id, photo])).values()];
-    await tx.delete(entryPhotos).where(eq(entryPhotos.entryId, entryId));
+    // Photos and events that were not mentioned stay as they are. An older app on a phone does not know about them,
+    // and saving an entry there should not take them off.
+    const photos = [...new Map((input.photos ?? []).map((photo) => [photo.id, photo])).values()];
+    if (input.photos) await tx.delete(entryPhotos).where(eq(entryPhotos.entryId, entryId));
     if (photos.length > 0) {
       await tx.insert(entryPhotos).values(
         photos.map(({ id, kind, takenAt, latitude, longitude }) => ({
@@ -219,6 +221,15 @@ export async function saveEntry(
           lng: longitude,
         })),
       );
+    }
+    if (input.events) {
+      const events = [...new Map(input.events.map((event) => [event.id, event])).values()];
+      await tx.delete(entryEvents).where(eq(entryEvents.entryId, entryId));
+      if (events.length > 0) {
+        await tx.insert(entryEvents).values(
+          events.map(({ id, title, startsAt }) => ({ entryId, eventId: id, title, startsAt: startsAt === null ? null : new Date(startsAt) })),
+        );
+      }
     }
     const places = input.links.filter((link) => link.role === "at").map((link) => link.thingId);
     if (places.length === 1 && places[0] && input.status === "confirmed") await learnWhere(tx, places[0], photos);

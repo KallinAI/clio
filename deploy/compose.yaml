@@ -43,6 +43,8 @@ services:
       # own account in the app with a key that can only look. An Immich on this same machine is
       # http://host.docker.internal:2283
       IMMICH_URL: ${IMMICH_URL:-}
+      # Only for a calendar server on your own network. A calendar's address may lead nowhere else but the internet.
+      CALENDAR_LOCAL_HOSTS: ${CALENDAR_LOCAL_HOSTS:-}
       # The assistant that suggests entries from what you tell about a day. Claude needs only
       # ANTHROPIC_API_KEY; a service with an OpenAI-style API needs MODEL_URL and MODEL_NAME.
       # With none of these set the assistant is off and days are written by hand.

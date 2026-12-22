@@ -1,4 +1,4 @@
-import { addDays, type DayDTO, type DayNoteDTO, isDay, type ProposalDTO, type StopDTO } from "@clio/schema";
+import { addDays, type DayDTO, type DayNoteDTO, type EventDTO, isDay, type ProposalDTO, type StopDTO } from "@clio/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -17,14 +17,26 @@ import {
 import { BigButton } from "@/capture/ui";
 import { Narration, ProposalCard, Questions } from "@/components/Assisted";
 import { EntryCard } from "@/components/EntryCard";
-import { type Draft, draftOf, draftOfProposal, draftOfStop, EntryEditor, newDraft, toSave, whatIsMissing } from "@/components/EntryEditor";
+import {
+  type Draft,
+  draftOf,
+  draftOfEvent,
+  draftOfProposal,
+  draftOfStop,
+  EntryEditor,
+  newDraft,
+  refOf,
+  toSave,
+  whatIsMissing,
+} from "@/components/EntryEditor";
+import { EventCard } from "@/components/EventCard";
 import { NoteFiles } from "@/components/NoteFiles";
 import { StopCard } from "@/components/StopCard";
 import { TextLink } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { draftFor, keepDraft } from "@/lib/drafts";
-import { formatDay, formatTime, plural, today } from "@/lib/format";
+import { eitherOf, formatDay, formatTime, plural, today } from "@/lib/format";
 import { serverFiles } from "@/lib/noteFiles";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { useHasBack } from "@/lib/useHasBack";
@@ -106,6 +118,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
   });
   // Read from Immich each time the day is opened, so what was still on its way there earlier shows up too.
   const photos = useQuery({ queryKey: ["photos", date], queryFn: () => api.dayPhotos(date) });
+  const events = useQuery({ queryKey: ["events", date], queryFn: () => api.dayEvents(date) });
   const things = useQuery({ queryKey: ["things"], queryFn: api.things });
   // The days still waiting, to offer the next one once this one is done.
   const waitingDays = useQuery({ queryKey: ["days", "open", today()], queryFn: () => api.openDays(today()) });
@@ -121,7 +134,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
     mutationFn: (item: Draft) => api.saveEntry(item.id, toSave(item)),
     onMutate: () => setNotAccepted(null),
     onSuccess: () => {
-      for (const key of ["day", "days", "inbox", "entries", "things", "thing", "photos"]) void client.invalidateQueries({ queryKey: [key] });
+      for (const key of ["day", "days", "inbox", "entries", "things", "thing", "photos", "events"]) void client.invalidateQueries({ queryKey: [key] });
     },
     onError: (error, item) => {
       if (error instanceof ApiError && (error.status === 400 || error.status === 409)) {
@@ -191,6 +204,16 @@ function Day({ date, userId }: { date: string; userId: string }) {
     setDraft({ ...draft, photos: allIn(stop) ? others : [...others, ...stop.photos] });
   }
 
+  const hasEvent = (event: EventDTO) => draft?.events.some((other) => other.id === event.id) ?? false;
+
+  function toggleEvent(event: EventDTO) {
+    if (!draft) return;
+    setDraft({
+      ...draft,
+      events: hasEvent(event) ? draft.events.filter((other) => other.id !== event.id) : [...draft.events, refOf(event)],
+    });
+  }
+
   const data = day.data;
   // Normally the entry being edited is in the list and the card opens in its place. A new one, or one
   // that has since been deleted somewhere else, has no place there, so its card goes at the end.
@@ -211,10 +234,25 @@ function Day({ date, userId }: { date: string; userId: string }) {
   // The newest open day before this one, so a catch-up walks back in time; failing that, any other.
   const next = nextOpen.find((other) => other < date) ?? nextOpen[0] ?? null;
 
-  const withPhotos = photos.data !== undefined && photos.data.state !== "off";
+  const connected = [photos.data, events.data].some((source) => source !== undefined && source.state !== "off");
   const stops = photos.data?.stops ?? [];
-  // The day in the order it went: what you jotted down, between the photos you took.
+  const planned = events.data?.events ?? [];
+  // The day in the order it went: what you jotted down, between the photos you took and what was in your calendar.
   const timeline = [
+    ...planned.map((event) => ({
+      // Something that lasts all day has no time of its own, so it goes on top.
+      at: event.from ? Date.parse(event.startsAt ?? event.from) : Number.NEGATIVE_INFINITY,
+      card: (
+        <EventCard
+          key={event.id}
+          event={event}
+          date={date}
+          inDraft={draft ? hasEvent(event) : null}
+          onMake={() => startDraft(draftOfEvent(date, event))}
+          onToggle={() => toggleEvent(event)}
+        />
+      ),
+    })),
     ...(data?.notes ?? []).map((note) => ({
       at: Date.parse(note.capturedAt),
       card: (
@@ -244,22 +282,33 @@ function Day({ date, userId }: { date: string; userId: string }) {
         />
       ),
     })),
-  ].sort((a, b) => a.at - b.at);
-  const photoProblem = photos.data?.problem ?? null;
+  ].sort((a, b) => (a.at === b.at ? 0 : a.at - b.at));
+  const troubles = [
+    { source: photos, problem: photos.data?.problem ?? null, label: "Look for photos again" },
+    { source: events, problem: events.data?.problem ?? null, label: "Look in your calendar again" },
+  ];
+  // What was looked for and is not there. A service that could not be read says so itself.
+  const nothingOf = [
+    "quick notes",
+    ...(photos.data?.state === "ready" ? ["photos"] : []),
+    ...(events.data?.state === "ready" ? ["calendar events"] : []),
+  ];
 
   const notes = (
     <View style={styles.column}>
-      <Text style={styles.heading}>{withPhotos ? "From this day" : "Notes from this day"}</Text>
-      {data && data.notes.length === 0 && stops.length === 0 && !photos.isPending ? (
-        <Text style={styles.muted}>{withPhotos && !photoProblem ? "No quick notes or photos from this day." : "No quick notes from this day."}</Text>
+      <Text style={styles.heading}>{connected ? "From this day" : "Notes from this day"}</Text>
+      {data && timeline.length === 0 && !photos.isPending && !events.isPending ? (
+        <Text style={styles.muted}>No {eitherOf(nothingOf)} from this day.</Text>
       ) : null}
       {timeline.map((item) => item.card)}
-      {photoProblem ? (
-        <View style={styles.finishedRow}>
-          <Text style={styles.smallMuted}>{photoProblem}</Text>
-          <TextLink label="Try again" onPress={() => void photos.refetch()} disabled={photos.isFetching} accessibilityLabel="Look for photos again" />
-        </View>
-      ) : null}
+      {troubles.map(({ source, problem, label }) =>
+        problem ? (
+          <View key={label} style={styles.finishedRow}>
+            <Text style={styles.smallMuted}>{problem}</Text>
+            <TextLink label="Try again" onPress={() => void source.refetch()} disabled={source.isFetching} accessibilityLabel={label} />
+          </View>
+        ) : null,
+      )}
     </View>
   );
 
@@ -402,6 +451,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
             onRefresh={() => {
               void day.refetch();
               void photos.refetch();
+              void events.refetch();
             }}
             tintColor={theme.muted}
           />

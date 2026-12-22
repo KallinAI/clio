@@ -4,19 +4,26 @@ import type { Db, DbOrTx } from "../db/client.ts";
 import { type ConnectionData, connectorAccounts, thingIds, things } from "../db/schema.ts";
 import type { Env } from "../env.ts";
 import { createVault, type Vault } from "../secrets.ts";
+import { type Calendars, createCalendars } from "./calendars.ts";
+import { createFeedReader } from "./feed.ts";
 import { createImmich, type Immich } from "./immich.ts";
 
 /** Every function here is scoped to one owner. Nothing reads or writes across accounts. */
 
-/** What the connections need to work: where Immich is, and the lock for the keys. */
+/** What the connections need to work: where Immich is, the calendars, and the lock for the keys. */
 export interface Connect {
   /** Null when this server has no Immich address. */
   immich: Immich | null;
+  calendars: Calendars;
   vault: Vault;
 }
 
 export function createConnect(env: Env): Connect {
-  return { immich: env.IMMICH_URL ? createImmich(env.IMMICH_URL) : null, vault: createVault(env.AUTH_SECRET) };
+  return {
+    immich: env.IMMICH_URL ? createImmich(env.IMMICH_URL) : null,
+    calendars: createCalendars(createFeedReader(env.CALENDAR_LOCAL_HOSTS)),
+    vault: createVault(env.AUTH_SECRET),
+  };
 }
 
 /** A refusal the caller should pass on to the app as-is. */
@@ -32,6 +39,7 @@ export class ConnectionProblem extends Error {
 const IMMICH_PERSON = "immich_person";
 
 const contextOf = (ownerId: string) => `immich:${ownerId}`;
+export const calendarContext = (ownerId: string) => `calendar:${ownerId}`;
 
 async function accountOf(db: DbOrTx, ownerId: string) {
   const [row] = await db
@@ -39,6 +47,15 @@ async function accountOf(db: DbOrTx, ownerId: string) {
     .from(connectorAccounts)
     .where(and(eq(connectorAccounts.ownerId, ownerId), eq(connectorAccounts.connector, "immich")));
   return row ?? null;
+}
+
+/** The calendars you connected, in the order you did. */
+export function calendarAccounts(db: DbOrTx, ownerId: string) {
+  return db
+    .select()
+    .from(connectorAccounts)
+    .where(and(eq(connectorAccounts.ownerId, ownerId), eq(connectorAccounts.connector, "calendar")))
+    .orderBy(asc(connectorAccounts.createdAt), asc(connectorAccounts.id));
 }
 
 /** Your Immich account with its key opened, ready to ask Immich something. Null when it is not connected. */
@@ -88,6 +105,7 @@ export async function readConnections(db: Db, connect: Connect, ownerId: string)
       name: account?.name ?? null,
       people: account ? people : [],
     },
+    calendars: (await calendarAccounts(db, ownerId)).map(({ id, name }) => ({ id, name })),
   };
 }
 

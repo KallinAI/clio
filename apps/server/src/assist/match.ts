@@ -54,7 +54,7 @@ const within = (inner: string[], outer: string[]) => inner.length > 0 && inner.e
  * Things that might be meant by a name without going by exactly that name: a
  * first name for a full one, a short name for a longer one, or the other way round.
  */
-function nearNames(mine: readonly KnownThing[], want: { kind: ThingKind; name: string; placeId: string | null }): KnownThing[] {
+function nearNames<T extends NamedThing>(mine: readonly T[], want: { kind: ThingKind; name: string; placeId: string | null }): T[] {
   const wanted = words(want.name);
   return mine.filter(
     (thing) =>
@@ -67,12 +67,12 @@ function nearNames(mine: readonly KnownThing[], want: { kind: ThingKind; name: s
   );
 }
 
-export type Resolution =
-  | { type: "known"; thing: KnownThing }
+export type Resolution<T extends NamedThing = KnownThing> =
+  | { type: "known"; thing: T }
   /** Not in the log. `sameNameOk` is set when you said it is a different one from those of the same name. */
   | { type: "new"; sameNameOk: boolean }
   /** It could be any of these, so it has to be asked. */
-  | { type: "unsure"; candidates: KnownThing[] };
+  | { type: "unsure"; candidates: T[] };
 
 /** The name a question about it is stored under. */
 export function nameKey(want: { kind: ThingKind; name: string; placeId: string | null }): string {
@@ -80,11 +80,11 @@ export function nameKey(want: { kind: ThingKind; name: string; placeId: string |
 }
 
 /** `decided` is what you answered when this name was asked about: a thing's id, or "new". */
-export function resolveName(
-  mine: readonly KnownThing[],
+export function resolveName<T extends NamedThing>(
+  mine: readonly T[],
   want: { kind: ThingKind; name: string; placeId: string | null },
   decided: string | undefined,
-): Resolution {
+): Resolution<T> {
   if (decided === "new") return { type: "new", sameNameOk: true };
   if (decided !== undefined) {
     const picked = mine.find((thing) => thing.id === decided && thing.kind === want.kind);

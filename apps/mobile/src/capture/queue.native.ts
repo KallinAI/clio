@@ -4,6 +4,7 @@ import { Directory, File, Paths, UploadType } from "expo-file-system";
 import * as SQLite from "expo-sqlite";
 import { ApiError, api, UNREACHABLE, withTimeLimit } from "@/lib/api";
 import { sessionHeaders } from "@/lib/auth";
+import { thisTimezone } from "@/lib/format";
 import type { AttachmentState, CaptureInput, CaptureQueue, LocalAttachment, LocalNote, SyncOutcome } from "./types";
 
 /**
@@ -212,7 +213,7 @@ async function save(input: CaptureInput): Promise<LocalNote> {
   const db = await database();
   const noteId = Crypto.randomUUID();
   const now = new Date();
-  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const timezone = thisTimezone();
   const text = input.text?.trim() ? input.text : null;
   const files = (input.files ?? []).map((file, position) => {
     const clientId = Crypto.randomUUID();

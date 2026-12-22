@@ -2,6 +2,7 @@ import type {
   ConnectionsDTO,
   DayChange,
   DayDTO,
+  DayEventsDTO,
   DayPhotosDTO,
   DaySummaryDTO,
   EntryDTO,
@@ -130,9 +131,14 @@ export const api = {
   /** The day's photos from Immich, grouped into stops. Apart from the day itself, because Immich may be slow or away. */
   dayPhotos: (date: string) => request<DayPhotosDTO>("GET", `/api/days/${date}/photos`),
   photoUrl: (id: string, size: "small" | "large") => `${API_URL}/api/photos/${id}/image?size=${size}`,
+  /** What was in your calendars that day. Its own request for the same reason. */
+  dayEvents: (date: string) => request<DayEventsDTO>("GET", `/api/days/${date}/events`),
   connections: () => request<ConnectionsDTO>("GET", "/api/connections"),
   connectImmich: (key: string) => request<ConnectionsDTO>("PUT", "/api/connections/immich", { key }),
   disconnectImmich: () => request<ConnectionsDTO>("DELETE", "/api/connections/immich"),
+  /** `timezone` is where you are now, for days with no quick note to say where you were. */
+  connectCalendar: (address: string, timezone: string) => request<ConnectionsDTO>("POST", "/api/connections/calendars", { address, timezone }),
+  disconnectCalendar: (id: string) => request<ConnectionsDTO>("DELETE", `/api/connections/calendars/${id}`),
   /** Who someone Immich recognizes is. */
   setPhotoPerson: (immichId: string, who: PhotoPersonChange) => request<ConnectionsDTO>("PUT", `/api/photo-people/${immichId}`, who),
   forgetPhotoPerson: (immichId: string) => request<ConnectionsDTO>("DELETE", `/api/photo-people/${immichId}`),
