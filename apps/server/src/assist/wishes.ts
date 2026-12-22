@@ -19,6 +19,12 @@ export interface KnownList {
   suggests: ListSuggests | null;
 }
 
+const UNDER_WAY = /\b(now|current(ly)?|at the moment|in progress|under ?way)\b/i;
+/** A list of what you are in the middle of, like "Reading now". Things are ticked off it, but nothing new is wanted on it. "My reading list" is not one. */
+export const isUnderWay = ({ name }: Pick<KnownList, "name">) => UNDER_WAY.test(name) || /^(still )?(reading|watching|playing|listening)$/i.test(name.trim());
+/** A list with things still to do. */
+export const isToDo = (list: KnownList) => list.ticksOff && !isUnderWay(list);
+
 const WISH_INSTRUCTIONS = `You help one person keep their lists in Clio, their private life log. They have lists of films to watch, books to read, restaurants to try and the like. From the lines they wrote, you pick out what they want to put on a list. The app asks them before anything goes on one.
 
 You are given their lists, each with what it is for, and a few numbered lines from their day.
@@ -99,10 +105,11 @@ const FOR: Record<WorkMedium, string> = {
 const FOR_KIND: Record<ThingKind, string> = { person: "people", place: "places", dish: "food and drink", work: "films, shows and books" };
 const STILL_TO: Partial<Record<WorkMedium | "place", string>> = { movie: "see", tv: "see", book: "read", album: "listen to", song: "listen to", podcast: "listen to", game: "play", place: "go to" };
 
-function describeList({ name, ranked, ticksOff, suggests }: KnownList): string {
+function describeList(list: KnownList): string {
+  const { name, ranked, suggests } = list;
   const what = !suggests ? "anything" : suggests.medium ? FOR[suggests.medium] : suggests.category === "restaurant" ? "restaurants" : FOR_KIND[suggests.kind];
   const verb = (suggests?.medium && STILL_TO[suggests.medium]) ?? (suggests?.kind === "place" ? STILL_TO.place : undefined) ?? "do";
-  return `- ${name} (${ranked ? "the best " : ""}${what}${ticksOff ? ` still to ${verb}` : ""})`;
+  return `- ${name} (${ranked ? "the best " : ""}${what}${isToDo(list) ? ` still to ${verb}` : isUnderWay(list) ? " begun already" : ""})`;
 }
 
 export function wishRequest(lines: readonly Line[], lists: readonly KnownList[]): AssistantRequest {
@@ -143,8 +150,10 @@ export function likeness(phrase: string, list: KnownList): number {
 /** How well some words name a list. Zero or less when they do not. */
 export function namesList(phrase: string, list: KnownList): number {
   const like = likeness(phrase, list);
-  // "My restaurants list" is the one still to do. The favorites are only meant when they are called that.
-  return like === 0 || FAVORITE.test(phrase) === (list.ranked && !list.ticksOff) ? like : like - 2;
+  if (like === 0) return 0;
+  // "My restaurants list" is the one still to do. The favorites, and what is under way, are only meant when they are called that.
+  if (FAVORITE.test(phrase) !== (list.ranked && !list.ticksOff) || UNDER_WAY.test(phrase) !== isUnderWay(list)) return like - 2;
+  return list.ranked || list.ticksOff ? like : like - 0.5;
 }
 
 /** The words of a sentence that say which list: "watch" in "add it to my watch list". Null when it does not speak of a list. */
@@ -170,7 +179,7 @@ const VERBS: [RegExp, WorkMedium][] = [
 
 /** Whether something wanted belongs on a list by what it is. Only on one with things still to do: nobody has favorites they have not tried. */
 function fits(list: KnownList, wish: ExtractedWish, medium: WorkMedium | null): boolean {
-  if (!list.ticksOff || !list.suggests) return false;
+  if (!isToDo(list) || !list.suggests) return false;
   return belongsOn(list.suggests, { kind: wish.kind, name: wish.name, data: medium ? { medium } : {}, tags: [] });
 }
 
@@ -187,7 +196,7 @@ function listFor(wish: ExtractedWish, line: Line, medium: WorkMedium | null, lis
     const tied = scored.filter(({ score }) => score === best).map(({ list }) => list);
     return { list: tied.find((list) => list === picked) ?? tied[0] ?? null, named: true };
   }
-  if (picked && (fits(picked, wish, medium) || (picked.ticksOff && !picked.suggests))) return { list: picked, named: phrase !== null };
+  if (picked && (fits(picked, wish, medium) || (isToDo(picked) && !picked.suggests))) return { list: picked, named: phrase !== null };
   return { list: lists.find((list) => fits(list, wish, medium)) ?? null, named: phrase !== null };
 }
 

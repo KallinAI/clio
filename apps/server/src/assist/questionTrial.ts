@@ -41,7 +41,7 @@ export interface TrialQuestion {
 }
 
 /** A question about lists. What it says was done, and what the answer is made of, makes no difference to those. */
-const ofLists = (question: string, list: NonNullable<TrialQuestion["list"]>, more: Partial<TrialQuestion> = {}): TrialQuestion => ({
+export const ofLists = (question: string, list: NonNullable<TrialQuestion["list"]>, more: Partial<TrialQuestion> = {}): TrialQuestion => ({
   question, want: [...WANTED], show: [...SHOWN], did: [...DEEDS], list, ...more, any: ["workMedium", "reaction", "progress", ...(more.any ?? [])],
 });
 

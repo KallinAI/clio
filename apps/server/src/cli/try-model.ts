@@ -1,7 +1,7 @@
 import { type CheckedReply, wishExtraction } from "@clio/schema";
 import { AssistantProblem, createAssistant } from "../assist/provider.ts";
 import { readQuestion } from "../assist/question.ts";
-import { LIBRARY_QUESTIONS, TRIAL_LIBRARY, UNSEEN_WITH_LIBRARY } from "../assist/libraryTrial.ts";
+import { LIBRARY_LISTS, LIBRARY_QUESTIONS, TRIAL_LIBRARY, UNSEEN_WITH_LIBRARY } from "../assist/libraryTrial.ts";
 import { TRIAL_LOG, TRIAL_QUESTIONS, TRIAL_TODAY, UNSEEN_ABOUT_LISTS, UNSEEN_QUESTIONS, wrongIn } from "../assist/questionTrial.ts";
 import { readDay } from "../assist/read.ts";
 import { TRIAL_DAYS as ALL_DAYS, type TrialDay } from "../assist/trial.ts";
@@ -22,7 +22,7 @@ import { loadModelSettings } from "../env.ts";
  *   --questions   questions about the log instead of days
  *   --lists       sentences that may ask for something on a list instead of days
  *   --unseen      with one of those two: the ones kept apart
- *   --library     the questions with a whole library in the log, and questions about it
+ *   --library     the questions with a whole library in the log and questions about it, or the sentences with the lists that come with one
  */
 
 const args = process.argv.slice(2);
@@ -55,9 +55,10 @@ if (!assistant) {
   process.exit(2);
 }
 
+const lists = library ? LIBRARY_LISTS : TRIAL_LISTS;
 if (instead === "lists") {
   await tryEach(unseen ? UNSEEN_WISHES : TRIAL_WISHES, "sentences", (each) => each.told, async (each) => {
-    const material = dayOf(each.told);
+    const material = { ...dayOf(each.told), lists };
     const lines = linesThatAsk(material);
     const found = lines.length > 0 ? wishExtraction.parse((await assistant!.extract(wishRequest(lines, material.lists))).value).items : [];
     const wishes = checkWishes(found, lines, material);
@@ -69,7 +70,7 @@ if (instead === "questions" || unseen || library) {
   const about = unseen ? [...(library ? UNSEEN_WITH_LIBRARY : []), ...UNSEEN_QUESTIONS, ...UNSEEN_ABOUT_LISTS] : [...(library ? LIBRARY_QUESTIONS : []), ...TRIAL_QUESTIONS];
   const log = library ? [...TRIAL_LOG, ...TRIAL_LIBRARY] : TRIAL_LOG;
   await tryEach(about, "questions", (each) => each.question, async (each) => {
-    const got = await readQuestion(assistant!, { question: each.question, today: TRIAL_TODAY, log, lists: TRIAL_LISTS });
+    const got = await readQuestion(assistant!, { question: each.question, today: TRIAL_TODAY, log, lists });
     return { got, wrong: wrongIn(got, each) };
   });
   process.exit(0);

@@ -71,6 +71,7 @@ describe("putting a reading right", () => {
     expect(names("What did Emma and I do last week?", person("Emma"))).toEqual([]);
     expect(names("Have I ever been to Chicago?", place("Chicago"))).toEqual([]);
     expect(names("What did I have for dinner with Sam?", dish("dinner"), person("Sam"))).toEqual([person("sam")]);
+    expect(names("What did we do for the dinner?", work("dinner"))).toEqual([]);
     expect(names("How many books did I read in one day?")).toEqual([]);
     expect(names("When was my last road trip?")).toEqual([]);
     expect(names("have i read it")).toEqual([]);

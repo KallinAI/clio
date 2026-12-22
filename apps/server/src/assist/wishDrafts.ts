@@ -1,6 +1,6 @@
 import { type CheckedWish, LIST_STARTERS, type ListSave, type ListSuggests, likelyWith, sameSuggests, type ThingKind, type WishDTO, type WishThing } from "@clio/schema";
 import { freshId, type KnownThing, nameKey, nearNames, norm, resolveName, words } from "./match.ts";
-import type { KnownList } from "./wishes.ts";
+import { isUnderWay, type KnownList } from "./wishes.ts";
 
 /** Turns what was wanted on a list into something to say yes to: which thing in the log, on which list, from whom. */
 
@@ -13,7 +13,7 @@ const starters = LIST_STARTERS.map((starter) => ({ ...starter, ranked: starter.r
 /** Your lists, and the ones most people start with for what you have none of. The first "add Dune to my watch list" makes one. */
 export function withStarters(own: readonly KnownList[]): KnownList[] {
   const has = (starter: KnownList) =>
-    own.some((list) => norm(list.name) === norm(starter.name) || (list.ranked === starter.ranked && list.ticksOff === starter.ticksOff && sameSuggests(list.suggests, starter.suggests)));
+    own.some((list) => norm(list.name) === norm(starter.name) || (list.ranked === starter.ranked && list.ticksOff === starter.ticksOff && !isUnderWay(list) && sameSuggests(list.suggests, starter.suggests)));
   return [...own.map(({ name, ranked, ticksOff, suggests }) => ({ name, ranked, ticksOff, suggests })), ...starters.filter((starter) => !has(starter))];
 }
 

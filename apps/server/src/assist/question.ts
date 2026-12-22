@@ -340,9 +340,10 @@ function namesIn(reading: AskedReading, { question, log }: QuestionMaterial): Na
       continue;
     }
     const goBy = log.filter((thing) => [thing.name, ...thing.aliases].some((other) => within(own, words(other))));
-    // "Dinner" is no book for being in the name of one. "Gatsby" is, after "read".
+    // "Dinner" is no book for being in the name of one, whatever the model says. "Gatsby" is, after "read".
     const standsLikeTitle = (work: NamedInLog) => (findTitle(question, all, own.join(" "), work.medium)?.fit ?? "maybe") !== "maybe";
-    const as = goBy.some((thing) => thing.kind === kind) ? kind : (goBy.find((thing) => thing.kind !== "work" || standsLikeTitle(thing))?.kind ?? null);
+    const mayBe = goBy.filter((thing) => thing.kind !== "work" || (kind === "work" && ABOUT_WORKS.test(question)) || standsLikeTitle(thing));
+    const as = mayBe.some((thing) => thing.kind === kind) ? kind : (mayBe[0]?.kind ?? null);
     if (as) names.push({ name: own.join(" "), kind: as });
     // Whoever wrote a book is not in the log, but the book says who it is by.
     else if (log.some((thing) => thing.by?.some((maker) => within(own, words(maker))))) loose.push(...own);

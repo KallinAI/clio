@@ -1,6 +1,6 @@
 import type { AskedName, FromLists, ListSuggests } from "@clio/schema";
 import { SMALL, words } from "./match.ts";
-import { FAVORITE, type KnownList, likeness, literally, namesList } from "./wishes.ts";
+import { FAVORITE, isToDo, isUnderWay, type KnownList, likeness, literally, namesList } from "./wishes.ts";
 
 /**
  * Questions about your lists: "what's on my reading list that Sam recommended?",
@@ -52,6 +52,8 @@ const LEFT_TO = /\b(?:left|still|remaining|marked|saved|noted|planned) to (\w+)\
 const STILL_TO = new RegExp(
   [
     `\\b(?:should|could|shall|might) (?:i|we)(?: [\\w'’]+)? ${VERB}\\b`,
+    `\\b(?:i|we) (?:should|could|might)(?: still| also| really)* ${VERB}\\b`,
+    `\\bhave (?:i|we)(?: still)? (?:got|left) to ${VERB}\\b`,
     `\\b(?:i|we)(?: still| also| really)*(?: want(?:ed)?| need| have| mean| plan| hope) to(?: still)? ${VERB}\\b`,
     `\\b(?:i|we)(?:['’]d| would)(?: still| also| really)* (?:like|love) to ${VERB}\\b`,
     `\\b(?:planning|hoping|meaning|meant|supposed|dying|looking) to ${VERB}\\b`,
@@ -64,6 +66,8 @@ const STILL_TO = new RegExp(
 /** "Books I haven't opened yet", "any film ideas": only when it says what sort. */
 const NOT_SO_FAR = /\bhaven['’]?t (?:i|we)\b|\b(?:i|we) (?:haven['’]?t|have not|have never|have yet to|never)\b|\b(?:i|we)['’]ve (?:never|not|yet to)\b/i;
 const FOR_IDEAS = /^(?:any|got any|have any|some|give me)\b.*\b(?:ideas?|options?|for (?:me|us|tonight))\b/i;
+/** "What am I reading right now?" */
+const IN_THE_MIDDLE = /\b(?:am i|i['’]m|are we|we['’]re)(?: (?:currently|still|now|right now))* (?:reading|watching|playing|listening to)\b|\bin the middle of\b/i;
 /** Nothing but a list has things added to it, or ticked off. */
 const ADDED = /\b(?:i|we) (?:\w+ )?add(?:ed)?\b|\badded\b/i;
 const TICKED_OFF = /\b(?:cross|tick|check|scratch|struck|knock)\w*\b[^?]*\boff\b/i;
@@ -149,7 +153,9 @@ function spokenOf(question: string, lists: readonly KnownList[]): { on: string[]
   const called = CALLED.exec(own)?.[1];
   for (const phrase of [called, OF_WHAT.exec(own)?.[1], CALLED_LOOSELY.exec(own)?.[1]]) {
     const on = phrase ? best(lists, (list) => namesList(phrase, list)) : [];
-    if (on.length > 0) return { on, missing: null };
+    // "How many restaurants are on my favorites list" says which of the favorites.
+    const which = on.length > 1 ? fitting(own, lists.filter(({ name }) => on.includes(name))) : on;
+    if (on.length > 0) return { on: which.length > 0 ? which : on, missing: null };
   }
   // "My to try list" says no more than how its name goes on.
   const rest = called ? words(called).filter((word) => !SMALL.has(word)) : [];
@@ -168,7 +174,7 @@ function fitting(question: string, lists: readonly KnownList[], fit = likeness):
 
 /** The lists with things still to do that fit what they want to do. */
 function toDo(question: string, lists: readonly KnownList[]): string[] {
-  const open = lists.filter((list) => list.ticksOff);
+  const open = lists.filter(isToDo);
   const fit = fitting(question, open);
   if (fit.length > 0) return fit;
   // "What do I still want to try?" can be anything one tries.
@@ -245,14 +251,18 @@ export function listsAsked(asked: string, lists: readonly KnownList[], parts: Qu
   };
 
   if (spoken) return about({ ...spoken, sure: true, top: top ?? (THE_FIRST.test(question) ? 1 : null) });
-  if (by) return about({ on: FOR_ME_TO.test(question) ? fitting(question, lists.filter((list) => list.ticksOff)) : [], sure: false, top });
+  if (by) return about({ on: FOR_ME_TO.test(question) ? fitting(question, lists.filter(isToDo)) : [], sure: false, top });
   if (ADDED.test(question) || TICKED_OFF.test(question)) return about({ on: fitting(question, TICKED_OFF.test(question) ? lists.filter((list) => list.ticksOff) : lists, namesList), sure: true, top });
+  if (IN_THE_MIDDLE.test(question) && !WAS_SO.test(question)) {
+    const on = fitting(question, lists.filter(isUnderWay));
+    if (on.length > 0) return about({ on, sure: false, top: null });
+  }
   if (STILL_TO.test(question) && !/^when\b/i.test(question) && !(WAS_SO.test(question) && (parts.dated || !WANTED_IT.test(question)))) {
     const on = toDo(question, lists);
     if (on.length > 0) return about({ on, sure: !named, top: null });
   }
   if ((NOT_SO_FAR.test(question) && !someone && !named) || FOR_IDEAS.test(question)) {
-    const on = fitting(question, lists.filter((list) => list.ticksOff));
+    const on = fitting(question, lists.filter(isToDo));
     if (on.length > 0) return about({ on, sure: true, top: null });
   }
   // "The best film I saw last year" is a matter for the log.

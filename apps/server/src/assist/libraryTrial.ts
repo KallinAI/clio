@@ -1,5 +1,7 @@
 import type { NamedInLog } from "./question.ts";
-import type { TrialQuestion } from "./questionTrial.ts";
+import { ofLists, type TrialQuestion } from "./questionTrial.ts";
+import type { KnownList } from "./wishes.ts";
+import { TRIAL_LISTS } from "./wishTrial.ts";
 
 /**
  * A log with a whole library in it, as it is after bringing one in from
@@ -78,6 +80,12 @@ export const TRIAL_LIBRARY: NamedInLog[] = [
   ...TITLES.trim().split(/[|\n]/).map(work),
 ];
 
+/** The lists that come with it, next to the ones there were, in the order the server has them. */
+export const LIBRARY_LISTS: KnownList[] = [
+  ...TRIAL_LISTS,
+  ...[{ name: "Reading now", ticksOff: true }, { name: "Read, date unknown" }, { name: "Did not finish" }, { name: "Favorite books", ranked: true }].map((list) => ({ ticksOff: false, ranked: false, suggests: { kind: "work", medium: "book" } as const, ...list })),
+].sort((a, b) => a.name.localeCompare(b.name));
+
 type Its = Omit<TrialQuestion, "question">;
 const about = (title: string, more: Partial<Its> = {}): Its => ({ want: ["last"], show: ["entries", "works"], did: ["read", "anything"], names: [`work:${title}`], ...more, any: ["workMedium", ...(more.any ?? [])] });
 const last = (did: Its["did"], more: Partial<Its> = {}): Its => ({ want: ["last"], show: ["entries"], did, ...more });
@@ -121,6 +129,15 @@ export const LIBRARY_QUESTIONS: TrialQuestion[] = [
   { question: "How many Sally Rooney books have I read?", want: ["count"], show: ["works"], did: ["read"], workMedium: "book", words: ["sally", "rooney"] },
   { question: "which books did i love in 2019", want: ["list"], show: ["works"], did: ["read"], workMedium: "book", reaction: "loved", span: ["2019-01-01", "2019-12-31"] },
   { question: "What was the first book I read this year?", want: ["first"], show: ["works"], did: ["read"], workMedium: "book", span: ["2026-01-01", null] },
+  ofLists("What's on my reading list?", { on: ["To read"] }),
+  ofLists("What should I read next?", { on: ["To read"] }),
+  ofLists("What am I reading right now?", { on: ["Reading now"] }),
+  ofLists("what's on my currently reading list", { on: ["Reading now"] }),
+  ofLists("What are my favorite books?", { on: ["Favorite books"] }),
+  ofLists("What's my favorite book?", { on: ["Favorite books"], top: 1 }),
+  ofLists("Which books do I still want to read?", { on: ["To read"] }),
+  ofLists("Is The Road on my reading list?", { on: ["To read"] }, { names: ["work:Road"] }),
+  ofLists("What's on my did not finish list?", { on: ["Did not finish"] }),
 ];
 
 /** Written at the same time and kept apart. */
@@ -144,5 +161,12 @@ export const UNSEEN_WITH_LIBRARY: TrialQuestion[] = [
   { question: "When did I read the Hobbit?", ...about("Hobbit") },
   { question: "how many books did i give up on last year", want: ["count"], show: ["works"], did: ["read"], workMedium: "book", progress: "abandoned", span: ["2025-01-01", "2025-12-31"] },
   { question: "Have I read anything in January?", want: ["last", "list"], show: ["entries", "works"], did: ["read"], span: ["2026-01-01", "2026-01-31"], any: ["workMedium"] },
+  ofLists("what's left on my reading list", { on: ["To read"] }),
+  ofLists("Which books am I currently reading?", { on: ["Reading now"] }),
+  ofLists("what book am i in the middle of", { on: ["Reading now"] }),
+  ofLists("What are my top three books?", { on: ["Favorite books"], top: 3 }),
+  ofLists("Any book I should read?", { on: ["To read"] }),
+  ofLists("Did I put Middlemarch on my to read list?", { on: ["To read"] }, { names: ["work:Middlemarch"] }),
+  ofLists("what have i still got to read", { on: ["To read"] }),
   { question: "What did I read after Wolf Hall?", want: ["list", "last", "first"], show: ["works"], did: ["read"], names: ["work:Wolf Hall"], any: ["workMedium", "words"] },
 ];

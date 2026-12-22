@@ -680,7 +680,8 @@ Import page and Goodreads, built 2026-12-22. What was settled while building it:
 - "Want to read" becomes "To read", "Currently reading" becomes "Reading now", and both tick off. A favorites shelf becomes the ranked list "Favorite books" in the order it has there. A shelf like "did not finish" becomes a list by its name, and any other shelf a tag on the book.
 - The same file again brings in only what is new. What the file says differently now is shown next to what it said before, and your log keeps what it has.
 - Undo takes out what an import brought in, except what you changed or used since, and names what stayed.
-- A library fills the log with books called "Emma", "Home" and "The Dinner". With 480 of them, 45 of 283 made-up questions would have been read wrong, "When did I last call Emma?" among them. So a title counts only where it stands like one: after "read" or "how was", in quotes, or with its capitals where a person or a place would not be. With that rule the small model reads 92 of 93 right, 19 of 20 on questions kept apart for it, and without a library as many as before.
+- A library fills the log with books called "Emma", "Home" and "The Dinner". With 480 of them, 45 of 283 made-up questions would have been read wrong, "When did I last call Emma?" among them. So a title counts only where it stands like one: after "read" or "how was", in quotes, or with its capitals where a person or a place would not be. With that rule the small model reads 101 of 102 right, 19 of 20 on questions kept apart for it, and without a library as many as before.
+- An import brings "Reading now" next to "To read". Something you say you want to read goes on "To read", and "my reading list" means that one. "What am I reading right now?" is answered from the other.
 - Books by a writer can be asked for: "What have I read by Toni Morrison?"
 
 ### Phase 6: sharing

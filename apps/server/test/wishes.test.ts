@@ -6,6 +6,7 @@ import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/
 import { readDay } from "../src/assist/read.ts";
 import { buildWish, withStarters } from "../src/assist/wishDrafts.ts";
 import { checkWishes, linesThatAsk, withoutWishes } from "../src/assist/wishes.ts";
+import { LIBRARY_LISTS } from "../src/assist/libraryTrial.ts";
 import { dayOf, TRIAL_LISTS } from "../src/assist/wishTrial.ts";
 
 const wish = (name: string, more: Partial<ExtractedWish> = {}): ExtractedWish => ({ line: 1, name, list: null, kind: "work", workMedium: null, suggestedBy: null, ...more });
@@ -52,6 +53,19 @@ describe("what a model picked out of them", () => {
     expect(kept("I want to go to Lisbon.", wish("Lisbon", { kind: "place", list: "Places to go" }))[0]?.list).toBe("Places to go");
     // Nobody has a list for podcasts, and they did not speak of one.
     expect(kept("I should listen to Normal Gossip.", wish("Normal Gossip", { workMedium: "podcast", list: "To watch" }))).toEqual([]);
+  });
+
+  it("goes on what is still to do, and not on what they are in the middle of or done with", () => {
+    const on = (told: string, name: string, picked: string | null = null) => {
+      const material = { ...dayOf(told), lists: LIBRARY_LISTS };
+      return checkWishes([wish(name, { workMedium: "book", list: picked })], linesThatAsk(material), material).map(({ list }) => list);
+    };
+    expect(on("I want to read Babel.", "Babel")).toEqual(["To read"]);
+    expect(on("I want to read Babel.", "Babel", "Reading now")).toEqual(["To read"]);
+    expect(on("Add Babel to my reading list.", "Babel", "Read, date unknown")).toEqual(["To read"]);
+    expect(on("Add Babel to my currently reading list.", "Babel", "To read")).toEqual(["Reading now"]);
+    expect(on("Add Babel to my favorite books list.", "Babel")).toEqual(["Favorite books"]);
+    expect(withStarters(LIBRARY_LISTS.filter(({ name }) => name === "Reading now")).map(({ name }) => name)).toContain("To read");
   });
 
   it("is asked about when they name a list there is not, and left out when that is for shopping", () => {
