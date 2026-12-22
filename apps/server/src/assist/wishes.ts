@@ -119,27 +119,32 @@ export function wishRequest(lines: readonly Line[], lists: readonly KnownList[])
 
 /** What a word says a list is for. */
 const TOPICS: [RegExp, (list: KnownList) => boolean][] = [
-  [/^(watch(ing)?|see|movies?|films?|shows?|tv|series)$/, ({ suggests }) => suggests?.medium === "movie" || suggests?.medium === "tv"],
-  [/^(read(ing)?|books?|novels?)$/, ({ suggests }) => suggests?.medium === "book"],
-  [/^(listen(ing)?|music|albums?|songs?|podcasts?)$/, ({ suggests }) => suggests?.medium === "album" || suggests?.medium === "song" || suggests?.medium === "podcast"],
-  [/^(play(ing)?|games?)$/, ({ suggests }) => suggests?.medium === "game"],
-  [/^(restaurants?|eat|food|dinner)$/, ({ suggests }) => suggests?.category === "restaurant"],
-  [/^(places?|go|visit|travel|trips?)$/, ({ suggests }) => suggests?.kind === "place" && suggests.category !== "restaurant"],
+  [/^(watch(ing|ed)?|see|seen|movies?|films?|shows?|tv|series)$/, ({ suggests }) => suggests?.medium === "movie" || suggests?.medium === "tv"],
+  [/^(read(ing|s)?|books?|novels?)$/, ({ suggests }) => suggests?.medium === "book"],
+  [/^(listen(ing|ed)?|music|albums?|songs?|podcasts?)$/, ({ suggests }) => suggests?.medium === "album" || suggests?.medium === "song" || suggests?.medium === "podcast"],
+  [/^(play(ing|ed)?|games?)$/, ({ suggests }) => suggests?.medium === "game"],
+  [/^(restaurants?|eater(y|ies)|eat|eaten|food|breakfast|brunch|lunch|dinner)$/, ({ suggests }) => suggests?.category === "restaurant"],
+  [/^(places?|cit(y|ies)|towns?|countr(y|ies)|go|been|visit(ed)?|travel|trips?)$/, ({ suggests }) => suggests?.kind === "place" && suggests.category !== "restaurant"],
 ];
-const FAVORITE = /\b(favou?rites?|best|top)\b/i;
+export const FAVORITE = /\b(favou?rites?|best|top)\b/i;
 const NO_TOPIC = new Set([...SMALL, "list", "lists", "please", "want", "things", "stuff", "one", "new", "try", "add", "put"]);
 
 const stem = (word: string) => word.replace(/(ing|es|s)$/, "");
 
-/** How well some words name a list: by its own name first, then by what it is for. Zero when they do not. */
-function namesList(phrase: string, list: KnownList): number {
+/** How well some words fit a list: by its own name first, then by what it is for. Zero when they do not. */
+export function likeness(phrase: string, list: KnownList): number {
   const said = words(phrase.replace(/\b(watch|read|play)lists?\b/gi, "$1"));
   const its = words(list.name).filter((word) => !SMALL.has(word));
   const own = said.filter((word) => !NO_TOPIC.has(word) && its.some((other) => stem(other) === stem(word))).length;
   const topic = said.some((word) => TOPICS.some(([about, fits]) => about.test(word) && fits(list)));
-  if (own === 0 && !topic) return 0;
+  return own * 2 + (topic ? 1 : 0);
+}
+
+/** How well some words name a list. Zero or less when they do not. */
+export function namesList(phrase: string, list: KnownList): number {
+  const like = likeness(phrase, list);
   // "My restaurants list" is the one still to do. The favorites are only meant when they are called that.
-  return own * 2 + (topic ? 1 : 0) - (FAVORITE.test(phrase) === (list.ranked && !list.ticksOff) ? 0 : 2);
+  return like === 0 || FAVORITE.test(phrase) === (list.ranked && !list.ticksOff) ? like : like - 2;
 }
 
 /** The words of a sentence that say which list: "watch" in "add it to my watch list". Null when it does not speak of a list. */
@@ -207,7 +212,7 @@ function nameOf(given: string, text: string): string | null {
   return own.every((word) => said.some((other) => other === word || alike(word, other))) ? name.slice(0, 200) : null;
 }
 
-const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** "We finished The Bear, want to see Slow Horses next": only the second is still wanted. */
 const isDone = (name: string, text: string) =>

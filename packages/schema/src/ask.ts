@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { EntryDTO, ThingSummary } from "./api.ts";
 import { PROGRESS, type Reaction, REACTIONS } from "./links.ts";
+import type { ListDTO, ListItemDTO } from "./lists.ts";
 import type { ThingHit } from "./log.ts";
 import { THING_KINDS, WORK_MEDIA } from "./things.ts";
 
@@ -64,6 +65,42 @@ export type InShort =
   /** What was found is the answer. */
   | { type: "found" };
 
+/** Something on one of your lists that a question is about. */
+export interface FoundOnList {
+  listId: string;
+  /** Its place on a ranked list, counted from one. */
+  rank: number | null;
+  item: ListItemDTO;
+}
+
+/** The answer to a question about your lists. */
+export interface FromLists {
+  /**
+   * What it wants to know: what is on them, whether something is, which of them
+   * it is on, when it got there or was ticked off, or who suggested it.
+   */
+  after: "what" | "whether" | "where" | "when" | "who";
+  /** The lists that were looked through. */
+  lists: ListDTO[];
+  /** What the question calls a list that there is none of. */
+  missing: string | null;
+  /** It is about what somebody suggested. */
+  by: boolean;
+  /** Only what is done, or only what is left. Null when it does not say. */
+  done: boolean | null;
+  /** Only the first so many. */
+  top: number | null;
+  /** Words in the question that nothing on these lists says. What was found is without them. */
+  unsaid: string[];
+  /**
+   * What fits, list by list, each in its own order. A question about when things
+   * were added or ticked off has the latest first. As many as are worth showing.
+   */
+  found: FoundOnList[];
+  /** How many fit in all. */
+  total: number;
+}
+
 export interface AnswerDTO {
   inShort: InShort;
   /** How the question was understood, so that a wrong reading shows. */
@@ -87,4 +124,6 @@ export interface AnswerDTO {
   things: ThingHit[];
   /** How many of those there are in all. */
   thingTotal: number;
+  /** Set for a question about your lists. The answer rests on these then, and not on entries. `things` has them too, for an app that does not know this. */
+  fromLists?: FromLists;
 }

@@ -1,6 +1,8 @@
 import { addDays, type AskedName, type AskedReading, askedReading, type Deed, isDay, type Progress, type Reaction, type ThingKind, type WorkMedium } from "@clio/schema";
+import { type AskedLists, listsAsked } from "./askedLists.ts";
 import { SMALL, words } from "./match.ts";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "./provider.ts";
+import type { KnownList } from "./wishes.ts";
 
 /**
  * Has a model read a question about the log and say what to look for. It does
@@ -121,9 +123,11 @@ export interface QuestionMaterial {
   today: string;
   /** Names in the log that share a word with the question. */
   known: NamedInLog[];
+  /** The lists there are. The model is not told about them. */
+  lists: KnownList[];
 }
 
-export function questionRequest({ question, today, known }: QuestionMaterial): AssistantRequest {
+export function questionRequest({ question, today, known }: Omit<QuestionMaterial, "lists">): AssistantRequest {
   const names = known.map((thing) => `- ${thing.name} (${thing.kind}${thing.aliases.length > 0 ? `, also: ${thing.aliases.join(", ")}` : ""})`);
   return {
     shape: "question",
@@ -196,7 +200,7 @@ const SHOWN_BY: [RegExp, AskedReading["show"]][] = [
   [/^who\b/i, "people"],
   [/^where\b/i, "places"],
   [/^when\b/i, "entries"],
-  [/^(what|which) (was |were |is |are )?(the |my )?(last |first |best |favou?rite )?(movie|film|show|series|book|novel|album|song|podcast|game)s?\b/i, "works"],
+  [/^(what|which)(['’]?s| was| were| is| are)? (the |my )?(last |first |best |favou?rite )?(movie|film|show|series|book|novel|album|song|podcast|game)s?\b/i, "works"],
 ];
 
 const PROGRESS_SAID: [RegExp, Progress][] = [
@@ -263,6 +267,8 @@ export interface Asked extends AskedReading {
   best: boolean;
   /** They ask how it was. */
   how: boolean;
+  /** Set when it is about lists. The rest is then what the log is asked if the lists turn out to have nothing. */
+  lists: AskedLists | null;
 }
 
 /**
@@ -279,7 +285,8 @@ export function tidyReading(reading: AskedReading, material: QuestionMaterial): 
 
   const verb = first(SAID, question);
   // With no verb to go by, what is done with a thing of that sort says more than the model's guess.
-  let did = verb ?? (DONE_WITH_WORKS.includes(reading.did) ? (workMedium ? DONE_WITH[workMedium] : "anything") : reading.did);
+  const seen = /\b(see|saw|seen)\b/i.test(question);
+  let did = verb ?? (DONE_WITH_WORKS.includes(reading.did) ? (workMedium ? DONE_WITH[workMedium] : seen ? "saw" : "anything") : reading.did);
   if (did === "saw" && aboutWorks) did = "watched";
   if ((verb === null && (did === "ate" || did === "drank")) || (names.some((name) => name.kind === "dish") && did !== "ate" && did !== "drank")) did = "had";
 
@@ -297,7 +304,8 @@ export function tidyReading(reading: AskedReading, material: QuestionMaterial): 
   const said = words(question);
   const taken = names.flatMap((name) => words(name.name));
   const extra = [...unknown, ...reading.words].flatMap(words)
-    .filter((word) => said.includes(word) && !taken.includes(word) && !NOT_NAMES.has(word) && !WHEN.test(word) && !first(SAID, word) && !first(PROGRESS_SAID, word));
+    // What you liked best is a matter of order, and hardly ever says so.
+    .filter((word) => said.includes(word) && !taken.includes(word) && !NOT_NAMES.has(word) && !WHEN.test(word) && !first(SAID, word) && !first(PROGRESS_SAID, word) && !wantsBest(word));
   return {
     want, show, did, names, workMedium, ...span,
     reaction: reactionAsked(question, best),
@@ -305,6 +313,7 @@ export function tidyReading(reading: AskedReading, material: QuestionMaterial): 
     words: [...new Set(extra)],
     unknown, best,
     how: !best && HOW_WAS_IT.test(question),
+    lists: listsAsked(question, material.lists, { names, unknown, words: extra, dated }),
   };
 }
 

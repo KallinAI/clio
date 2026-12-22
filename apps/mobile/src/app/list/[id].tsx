@@ -93,7 +93,8 @@ function List({ list, theme, onGrow, onDeleted }: { list: ListPageDTO; theme: Th
     mutationFn: ({ send }: Change) => send(),
     onSuccess: (page) => {
       client.setQueryData(["log", "list", list.id], page);
-      void client.invalidateQueries({ queryKey: ["log", "lists"] });
+      // Whatever else shows lists: the start page, a search, an answer. The list itself is up to date already.
+      void client.invalidateQueries({ queryKey: ["log"], predicate: ({ queryKey }) => queryKey[1] !== "list" });
       for (const key of ["things", "thing", "day"]) void client.invalidateQueries({ queryKey: [key] });
     },
   });

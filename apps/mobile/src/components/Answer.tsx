@@ -1,11 +1,13 @@
-import type { AnswerDTO } from "@clio/schema";
+import type { AnswerDTO, FromLists } from "@clio/schema";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRouter } from "expo-router";
+import { type ReactNode, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { EntryCard } from "@/components/EntryCard";
+import { FoundOnLists } from "@/components/FoundOnLists";
 import { ThingRows } from "@/components/ThingRow";
 import { TextLink } from "@/components/ui";
-import { headline, lookedFor } from "@/lib/answerText";
+import { type Headline, headline, headlineFromLists, lookedFor, lookedOnLists } from "@/lib/answerText";
 import { api } from "@/lib/api";
 import { today } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
@@ -43,14 +45,43 @@ export function Answer({ question }: { question: string }) {
       </View>
     );
   }
-  return <Told key={question} answer={answer.data} day={day} theme={theme} />;
+  const { fromLists } = answer.data;
+  return fromLists ? <ToldFromLists key={question} answer={answer.data} from={fromLists} day={day} /> : <Told key={question} answer={answer.data} day={day} theme={theme} />;
+}
+
+/** The answer in a few words, and how the question was understood. */
+function InShort({ told, looked, children }: { told: Headline; looked: string | null; children?: ReactNode }) {
+  const styles = makeStyles(useTheme());
+  return (
+    <View style={styles.card} accessibilityLiveRegion="polite">
+      {told.over ? <Text style={styles.over}>{told.over}</Text> : null}
+      <Text style={styles.said} accessibilityRole="header">
+        {told.answer}
+      </Text>
+      {told.under ? <Text style={styles.under}>{told.under}</Text> : null}
+      {looked ? <Text style={styles.muted}>{looked}</Text> : null}
+      {children}
+    </View>
+  );
+}
+
+function ToldFromLists({ answer, from, day }: { answer: AnswerDTO; from: FromLists; day: string }) {
+  const styles = makeStyles(useTheme());
+  const router = useRouter();
+  return (
+    <View style={styles.told}>
+      <InShort told={headlineFromLists(answer, from, day)} looked={lookedOnLists(answer, from)}>
+        {from.lists.length === 0 ? <TextLink label="See your lists" onPress={() => router.push("/lists")} /> : null}
+      </InShort>
+      <FoundOnLists from={from} />
+    </View>
+  );
 }
 
 function Told({ answer, day, theme }: { answer: AnswerDTO; day: string; theme: Theme }) {
   const styles = makeStyles(theme);
   const [allThings, setAllThings] = useState(false);
   const [allEntries, setAllEntries] = useState(false);
-  const { over, answer: said, under } = headline(answer, day);
   // The first one is in the headline already, and the ones after it were not asked for.
   const things = answer.asked.want === "first" ? [] : answer.things;
   const shownThings = allThings ? things : things.slice(0, FIRST_THINGS);
@@ -59,14 +90,7 @@ function Told({ answer, day, theme }: { answer: AnswerDTO; day: string; theme: T
 
   return (
     <View style={styles.told}>
-      <View style={styles.card} accessibilityLiveRegion="polite">
-        {over && <Text style={styles.over}>{over}</Text>}
-        <Text style={styles.said} accessibilityRole="header">
-          {said}
-        </Text>
-        {under && <Text style={styles.under}>{under}</Text>}
-        <Text style={styles.muted}>{lookedFor(answer.asked)}</Text>
-      </View>
+      <InShort told={headline(answer, day)} looked={lookedFor(answer.asked)} />
 
       {things.length > 0 ? (
         <View style={styles.section}>

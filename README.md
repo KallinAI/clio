@@ -11,7 +11,7 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Status
 
-Early. Of nine planned phases, the foundations, quick capture and the nightly session are built: going through a day by hand, having an assistant suggest the entries, and seeing the day's photos and calendar events. So is looking back: browsing, searching, asking questions, and looking up books and shows with their covers. So are lists. The assistant runs on a small language model on the server's own graphics card, tried so far on made-up days and questions only.
+Early. Of nine planned phases, the first five are built: the foundations; quick capture; the nightly session, by hand or with an assistant that suggests the entries, next to the day's photos and calendar events; looking back, with search, questions, and covers for books and shows; and lists and rankings. The assistant runs on a small language model on the server's own graphics card, tried so far on made-up days and questions only.
 
 | Works today | Planned |
 |---|---|
@@ -27,7 +27,7 @@ Early. Of nine planned phases, the foundations, quick capture and the nightly se
 | A count of the days you have not looked at yet, a quick way through them, and an evening reminder on the phone | |
 | A page per person, place, dish, book and film, with the last time and everything logged about it | |
 | The whole log by month, narrowed down by kind, year and tag, and searched by any word in it. Typing a name shows when you last saw them, were there or had it, and how you liked it | |
-| Questions in plain language: "When did I last see Grandma?", "What did I eat at Joe's?", "Which movies did I love last year?" The answer always comes from your log, with the entries it rests on | |
+| Questions in plain language: "When did I last see Grandma?", "What did I eat at Joe's?", "What's on my reading list that Sam recommended?" The answer always comes from your log and your lists, with what it rests on | |
 | What happened on this day in earlier years | |
 | Looking up a book in [Open Library](https://openlibrary.org) or a show in [TVmaze](https://www.tvmaze.com), for its author, year and cover | |
 | Lists of anything: films to see, books to read, restaurants to try, favorites in order. Nothing on a list has to be in the log yet. When an entry says you watched the film, it offers to tick it off. A list can be searched and narrowed down, by city or by who suggested it | |

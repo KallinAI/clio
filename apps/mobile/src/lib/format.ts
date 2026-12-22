@@ -45,12 +45,15 @@ export function formatDay(date: string, length: "long" | "short" = "long"): stri
   return `${weekday}, ${MONTHS_LONG[month - 1]} ${day}, ${year}`;
 }
 
-/** Today's date where this device is, as YYYY-MM-DD. */
-export function today(): string {
-  const now = new Date();
+/** The date a moment falls on where this device is, as YYYY-MM-DD. */
+export function dateOf(iso: string): string {
+  const moment = new Date(iso);
   const two = (value: number) => String(value).padStart(2, "0");
-  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+  return `${moment.getFullYear()}-${two(moment.getMonth() + 1)}-${two(moment.getDate())}`;
 }
+
+/** Today's date where this device is. */
+export const today = (): string => dateOf(new Date().toISOString());
 
 /**
  * The time of day of a moment, such as "6:04 PM". With a timezone it is the

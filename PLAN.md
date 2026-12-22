@@ -644,6 +644,15 @@ Saying what goes on a list, built 2026-12-22. What was settled while building it
 - Who recommended it is filled in when you said a name.
 - What you turned down is not offered again for that day.
 
+Asking about lists, built 2026-12-22. What was settled while building it:
+
+- "What's on my reading list that Sam recommended?", "Which restaurants do I still want to try in Chicago?", "What's my favorite restaurant?", "Is Dune on my watch list?" and "Who recommended it?" are answered from the lists, in the same box as every other question.
+- That a question is about lists, and about which one, is read off its own words by rules. The model is told nothing about lists. It finds the names and the dates, as before.
+- The answer shows the list something is on, its place there, who suggested it and your note, and leads to both the list and the thing.
+- "What did Dana recommend?" may be about either. The lists come first, and the log when they have nothing.
+- A list that does not exist is said not to exist. A word that nothing on the list says, like "vegetarian", is left out, and the answer says that too.
+- The rules were tried on questions they had not been written for, made up by the small model itself: four sets, each scored once before the rules learned from it. 20 of 27 were read right, then 27 of 39, 29 of 33 and 37 of 40.
+
 ### Phase 5: backfill
 
 - General importer with dry run, conflict report and undo.

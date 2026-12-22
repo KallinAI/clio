@@ -50,7 +50,7 @@ describe("putting a reading right", () => {
     { kind: "dish", name: "Tonkotsu ramen", aliases: [] },
     { kind: "work", name: "Arrival", aliases: [] },
   ];
-  const tidy = (question: string, model: Partial<AskedReading>) => tidyReading(reading(model), { question, today: TODAY, known: knownIn(question, log) });
+  const tidy = (question: string, model: Partial<AskedReading>) => tidyReading(reading(model), { question, today: TODAY, known: knownIn(question, log), lists: [] });
 
   it("keeps a name as the question has it, and leaves out one nobody said", () => {
     expect(tidy("When did I last see Grandma?", { want: "last", did: "saw", names: [person("Grandma Jo"), person("Sam Rivera")] }).names).toEqual([person("grandma")]);

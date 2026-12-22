@@ -1,10 +1,12 @@
 import type { AnswerDTO, AskRequest, ContactMedium, Deed, EntryDTO, InShort, LinkRole, ThingHit, ThingKind, ThingSummary } from "@clio/schema";
 import { and, asc, countDistinct, eq, exists, inArray, type SQL, sql } from "drizzle-orm";
+import { answerFromLists } from "./answerLists.ts";
 import { words } from "./assist/match.ts";
 import type { Assistant } from "./assist/provider.ts";
 import { type Asked, knownIn, type NamedInLog, readQuestion, within } from "./assist/question.ts";
 import type { Db } from "./db/client.ts";
 import { entries, entryLinks, things } from "./db/schema.ts";
+import { listLists } from "./lists.ts";
 import { hydrateEntries, isOneOf, newestFirst, thingHits } from "./queries.ts";
 import { entriesSaying, lookFor } from "./search.ts";
 
@@ -12,7 +14,8 @@ import { entriesSaying, lookFor } from "./search.ts";
  * Answers a question about the log. A model reads the question and says what to
  * look for (`assist/question.ts`). From there on it is fixed rules and the
  * database, over confirmed entries only, so an answer is always something the
- * log says. A question is not kept anywhere.
+ * log says. A question about lists is answered from those (`answerLists.ts`).
+ * A question is not kept anywhere.
  */
 
 /** How many entries and names to send along. The totals say how many there are. */
@@ -167,8 +170,8 @@ const summary = ({ id, kind, name }: ThingSummary): ThingSummary => ({ id, kind,
 
 /** Fails with an AssistantProblem when the question cannot be read. */
 export async function answerAsked(db: Db, assistant: Assistant, ownerId: string, { question, today }: AskRequest): Promise<AnswerDTO> {
-  const log = await namesInLog(db, ownerId);
-  const reading = await readQuestion(assistant, { question, today, known: knownIn(question, log) });
+  const [log, lists] = await Promise.all([namesInLog(db, ownerId), listLists(db, ownerId)]);
+  const reading = await readQuestion(assistant, { question, today, known: knownIn(question, log), lists });
   return answerReading(db, ownerId, reading, log, today);
 }
 
@@ -178,6 +181,10 @@ export async function answerReading(db: Db, ownerId: string, reading: Asked, log
     ...asked,
     things: log.filter((thing) => thing.kind === asked.kind && [thing.name, ...thing.aliases].some((other) => within(words(asked.name), words(other)))),
   }));
+  if (reading.lists) {
+    const answer = await answerFromLists(db, ownerId, reading, reading.lists, names);
+    if (answer) return answer;
+  }
   // You start a book once, so when you started it is the first time you read it, whether or not you said so then.
   const startOf = reading.progress === "started" && names.some((name) => name.kind === "work") && reading.show === "entries" && reading.want !== "count";
   const question: Asked = startOf ? { ...reading, want: "first", progress: null } : reading;

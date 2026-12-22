@@ -1,11 +1,11 @@
 import { type CheckedReply, wishExtraction } from "@clio/schema";
 import { AssistantProblem, createAssistant } from "../assist/provider.ts";
 import { knownIn, readQuestion } from "../assist/question.ts";
-import { TRIAL_LOG, TRIAL_QUESTIONS, TRIAL_TODAY, UNSEEN_QUESTIONS, wrongIn } from "../assist/questionTrial.ts";
+import { TRIAL_LOG, TRIAL_QUESTIONS, TRIAL_TODAY, UNSEEN_ABOUT_LISTS, UNSEEN_QUESTIONS, wrongIn } from "../assist/questionTrial.ts";
 import { readDay } from "../assist/read.ts";
 import { TRIAL_DAYS as ALL_DAYS, type TrialDay } from "../assist/trial.ts";
 import { checkWishes, linesThatAsk, wishRequest } from "../assist/wishes.ts";
-import { dayOf, TRIAL_WISHES, UNSEEN_WISHES, wrongWishes } from "../assist/wishTrial.ts";
+import { dayOf, TRIAL_LISTS, TRIAL_WISHES, UNSEEN_WISHES, wrongWishes } from "../assist/wishTrial.ts";
 import { loadModelSettings } from "../env.ts";
 
 /**
@@ -62,8 +62,8 @@ if (instead === "lists") {
   process.exit(0);
 }
 if (instead === "questions" || unseen) {
-  await tryEach(unseen ? UNSEEN_QUESTIONS : TRIAL_QUESTIONS, "questions", (each) => each.question, async (each) => {
-    const got = await readQuestion(assistant!, { question: each.question, today: TRIAL_TODAY, known: knownIn(each.question, TRIAL_LOG) });
+  await tryEach(unseen ? [...UNSEEN_QUESTIONS, ...UNSEEN_ABOUT_LISTS] : TRIAL_QUESTIONS, "questions", (each) => each.question, async (each) => {
+    const got = await readQuestion(assistant!, { question: each.question, today: TRIAL_TODAY, known: knownIn(each.question, TRIAL_LOG), lists: TRIAL_LISTS });
     return { got, wrong: wrongIn(got, each) };
   });
   process.exit(0);

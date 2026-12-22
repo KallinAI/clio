@@ -1,11 +1,17 @@
-import type { AnswerDTO, AskedReading, Deed, Progress, Reaction, WorkMedium } from "@clio/schema";
-import { eitherOf, formatDate, formatDay, listed, plural } from "./format";
+import type { AnswerDTO, AskedReading, Deed, FoundOnList, FromLists, PlaceData, Progress, Reaction, WorkMedium } from "@clio/schema";
+import { dateOf, eitherOf, formatDate, formatDay, listed, plural } from "./format";
 
 /** Putting an answer about the log into words. */
 
-/** Reads as a question. Some films do too ("When Harry Met Sally"), so the search still runs next to it. */
+/**
+ * Reads as a question, or as something to ask about the lists: "my reading
+ * list", "Sam's recommendations". Some films do too ("When Harry Met Sally"),
+ * so the search still runs next to it.
+ */
 export const looksLikeQuestion = (text: string) =>
-  /\?\s*$/.test(text) || /^\s*(who|what|whats|which|when|whens|where|wheres|how|did|do|does|have|has|had|was|were|am|is|are|show me|list)\b\S*\s+\S+\s+\S+/i.test(text);
+  /\?\s*$/.test(text) ||
+  /^\s*(who|what|whats|which|when|whens|where|wheres|how|did|do|does|have|has|had|was|were|am|is|are|show me|list)\b\S*\s+\S+\s+\S+/i.test(text) ||
+  /\S\s*lists?\b|\b(recommend|suggest)|\bto (watch|read|try|visit|see|play|eat)\b|\b(favou?rite|best|top)\s+\S/i.test(text);
 
 /** How long ago something was, as closely as its date is known: "3 days ago", "last month", "7 years ago". */
 export function ago(date: string, today: string): string {
@@ -68,8 +74,15 @@ const NONE_WRITTEN: Record<AskedReading["show"], string> = {
 
 const HOW: Record<Reaction, string> = { loved: "You loved it", liked: "You liked it", fine: "It was fine", disliked: "You didn't like it" };
 
-/** The answer in a few words, with a line under it. */
-export function headline({ inShort, asked, total, thingTotal }: AnswerDTO, today: string): { over?: string; answer: string; under?: string } {
+/** The answer in a few words, with a line over it that says what of, and one under it. */
+export interface Headline {
+  over?: string;
+  answer: string;
+  under?: string;
+}
+
+/** The answer from the log. */
+export function headline({ inShort, asked, total, thingTotal }: AnswerDTO, today: string): Headline {
   const over = asked.want === "first" ? "First time" : "Last time";
   switch (inShort.type) {
     case "nothing":
@@ -110,10 +123,13 @@ const DEEDS: Record<Deed, string | null> = {
 const REACTIONS: Record<Reaction, string> = { loved: "loved it", liked: "liked it", fine: "found it fine", disliked: "didn't like it" };
 const PROGRESS: Record<Progress, string> = { started: "started", continued: "went on with", finished: "finished", abandoned: "gave up on" };
 
+/** "since Oct 1, 2026", "Oct 1, 2026 to Oct 31, 2026". Null when no time was named. */
+const spanned = (from: string | null, to: string | null): string | null =>
+  !from ? (to ? `until ${formatDate(to)}` : null) : !to ? `since ${formatDate(from)}` : from === to ? formatDate(from) : `${formatDate(from)} to ${formatDate(to)}`;
+
 /** How the question was understood, so that a wrong reading shows: "seen in person · Grandma Jo · since Oct 1, 2026". */
 export function lookedFor({ did, names, workMedium, reaction, progress, from, to, words }: AnswerDTO["asked"]): string {
   const called = names.map(({ name, things }) => (things.length === 0 || things.length > 3 ? `“${name}”` : eitherOf(things.map((thing) => thing.name))));
-  const when = !from ? (to ? `until ${formatDate(to)}` : null) : !to ? `since ${formatDate(from)}` : from === to ? formatDate(from) : `${formatDate(from)} to ${formatDate(to)}`;
   const parts = [
     workMedium ? WORKS[workMedium][1] : null,
     DEEDS[did],
@@ -121,7 +137,88 @@ export function lookedFor({ did, names, workMedium, reaction, progress, from, to
     ...words.map((word) => `“${word}”`),
     progress ? PROGRESS[progress] : null,
     reaction ? REACTIONS[reaction] : null,
-    when,
+    spanned(from, to),
   ].filter((part) => part !== null);
   return parts.length > 0 ? `Looked for: ${parts.join(" · ")}` : "Looked at everything in your log";
+}
+
+const quoted = (names: readonly string[]) => names.map((name) => `“${name}”`);
+
+/** What was found on lists, counted by what it is: "3 books", "2 restaurants", "5 things". */
+function countedOnLists(found: readonly FoundOnList[], total: number): string {
+  const sorts = new Set(
+    found.map(({ item: { thing, data } }) => {
+      if (thing.kind === "work") return WORKS[thing.medium ?? "other"].join();
+      if (thing.kind === "place") return (data as PlaceData).category === "restaurant" ? "restaurant,restaurants" : "place,places";
+      return thing.kind === "dish" ? "dish,dishes" : "person,people";
+    }),
+  );
+  const [one = "thing", many = "things"] = sorts.size === 1 ? ([...sorts][0] ?? "").split(",") : [];
+  return plural(total, one, many);
+}
+
+/** The answer from your lists. */
+export function headlineFromLists({ asked, inShort }: AnswerDTO, { after, lists, missing, by, done, top, unsaid, found, total }: FromLists, today: string): Headline {
+  if (missing) return { answer: `You have no list called “${missing}”` };
+  if (lists.length === 0) return { answer: done ? "You have no lists that tick off" : "You have no lists yet" };
+  const names = quoted(lists.map((list) => list.name));
+  const on = names.length > 2 ? "your lists" : listed(names);
+  const listOf = ({ listId }: FoundOnList) => `“${lists.find(({ id }) => id === listId)?.name ?? ""}”`;
+  const [first] = found;
+  const people = asked.names.filter(({ things }) => things.length > 0 && things.every(({ kind }) => kind === "person"));
+  const titles = asked.names.filter((name) => !people.includes(name)).map(({ name, things }) => (things.length === 1 && things[0] ? things[0].name : `“${name}”`));
+  const title = listed(titles);
+  const isNotOn = `${title} ${titles.length > 1 ? "are" : "is"} ${names.length > 2 ? "on none of your lists" : `not on ${eitherOf(names)}`}`;
+  const state = ({ item }: FoundOnList) => (item.done ? ` You ticked it off ${item.done.date.length === 10 ? "on" : "in"} ${formatDate(item.done.date)}.` : "");
+  const allOn = listed([...new Set(found.map(listOf))]);
+
+  if (!first) {
+    if (after === "whether" && title) return { answer: "No", under: by ? `Nothing on ${on} says so.` : `${isNotOn}.` };
+    if (after !== "what" && title) return { answer: isNotOn };
+    const narrowed = asked.names.length + asked.words.length > 0 || asked.workMedium !== null || asked.from !== null || asked.to !== null || by;
+    if (narrowed) return { answer: `Nothing on ${on} fits that` };
+    return { answer: done === true ? `Nothing on ${on} is ticked off` : lists.every((list) => list.ticksOff) ? `Nothing is left on ${on}` : `There is nothing on ${on} yet` };
+  }
+  if (after === "whether") {
+    if (found.length > 1) return { answer: "Yes", under: `${countedOnLists(found, total)} on ${on}.` };
+    const { suggestedBy } = first.item;
+    return { answer: "Yes", under: `${first.item.thing.name} is on ${listOf(first)}.${suggestedBy ? ` ${suggestedBy.name} suggested it.` : ""}${state(first)}` };
+  }
+  if (after === "where") return { over: title, answer: allOn, ...(found.length === 1 && first.item.done ? { under: state(first).trim() } : {}) };
+  if (after === "who") {
+    const who = [...new Set(found.flatMap(({ item }) => item.suggestedBy?.name ?? []))];
+    if (who.length > 0 && who.length <= 3) return { over: found.length === 1 ? `Suggested ${first.item.thing.name}` : "Suggested by", answer: listed(who), under: `On ${allOn}.` };
+    if (who.length === 0) return { answer: "You didn’t write down who", under: found.length === 1 ? `${first.item.thing.name} is on ${allOn}.` : `${countedOnLists(found, total)} on ${on}.` };
+  }
+  if (after === "when" && found.length === 1) {
+    const date = done && first.item.done ? first.item.done.date : dateOf(first.item.addedAt);
+    return { over: `${first.item.thing.name}, ${done ? `ticked off ${listOf(first)}` : `put on ${listOf(first)}`}`, answer: inFull(date), under: ago(date, today) };
+  }
+  const under = unsaid.length > 0 ? { under: `Nothing there says ${eitherOf(quoted(unsaid))}, so this is all of it.` } : {};
+  if (top === 1 && found.length === 1) {
+    const { rank, item } = first;
+    const ranked = rank !== null && !lists.find(({ id }) => id === first.listId)?.ticksOff;
+    return { over: `${ranked ? (rank === 1 ? "First" : "Highest") : done ? "Last" : "Next"} on ${listOf(first)}`, answer: item.thing.name, ...(ranked && rank > 1 ? { under: `Number ${rank} on the list` } : under) };
+  }
+  const whose = by && people.length > 0 ? `Suggested by ${eitherOf(people.flatMap(({ things }) => things.map(({ name }) => name)))}` : by ? "Suggested by someone" : done ? `Ticked off ${on}` : `On ${on}`;
+  if (top !== null && inShort.type !== "count") return { over: whose, answer: total < top ? `All ${total} there are` : `The first ${top}`, ...under };
+  return { over: whose, answer: countedOnLists(found, total), ...under };
+}
+
+/** How a question about lists was understood: "Looked on: “To read” · suggested by Sam Rivera · books". */
+export function lookedOnLists({ asked: { names, words, workMedium, from, to } }: AnswerDTO, { lists, by, done, missing }: FromLists): string | null {
+  if (missing || lists.length === 0) return null;
+  const isPerson = ({ things }: (typeof names)[number]) => things.length > 0 && things.every(({ kind }) => kind === "person");
+  const called = ({ name, things }: (typeof names)[number]) => (things.length === 0 || things.length > 3 ? `“${name}”` : eitherOf(things.map((thing) => thing.name)));
+  const people = names.filter(isPerson).map(called);
+  const parts = [
+    lists.length > 3 ? "all your lists" : listed(quoted(lists.map(({ name }) => name))),
+    by ? `suggested by ${people.length > 0 ? listed(people) : "someone"}` : listed(people),
+    ...names.filter((name) => !isPerson(name)).map(called),
+    workMedium ? WORKS[workMedium][1] : null,
+    ...quoted(words),
+    done === null || !lists.some((list) => list.ticksOff) ? null : done ? "ticked off" : "not done yet",
+    spanned(from, to),
+  ].filter(Boolean);
+  return `Looked on: ${parts.join(" · ")}`;
 }

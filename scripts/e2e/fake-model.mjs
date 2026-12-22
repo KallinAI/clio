@@ -20,8 +20,9 @@
 //
 // Asked what goes on a list, it knows the titles in `titles` below, and that "Sam says" is a suggestion of Sam's.
 //
-// Asked a question about the log, it knows a few by heart (see `questions` below). Any other
-// question gets a reading that looks for its words, "MODEL DOWN" and the others work there too.
+// Asked a question about the log, it knows a few by heart (see `questions` below). For one about
+// lists it finds the names it knows. Any other question gets a reading that looks for its words.
+// "MODEL DOWN" and the others work there too.
 //
 // An entry whose title is in a line under <already_saved> or <turned_down> is left out, so
 // "Call with Sam" is not proposed again once "Phone call with Sam" is saved.
@@ -114,9 +115,13 @@ const questions = [
   [/last week/i, (dates) => ({ show: "people", did: "saw", from: dates[0], to: dates[1] })],
 ];
 
+/** The names a question about lists has in it. Which list it is about is for the server to work out. */
+const namesOnLists = [...titles.map(([name, kind]) => named(kind, name)), ...["Sam", "Dana", "Priya"].map((name) => named("person", name)), ...["Chicago", "Austin", "Paris"].map((name) => named("place", name))];
+
 function readQuestion(text) {
   const question = section(text, "question");
   const dates = /^last week: (\S+) to (\S+)$/m.exec(section(text, "dates"))?.slice(1) ?? [];
+  if (/\blists?\b|recommend|want to|favorite/i.test(question)) return reading({ names: namesOnLists.filter(({ name }) => question.includes(name)), words: ["list"] });
   const known = questions.find(([words]) => words.test(question));
   return reading(known ? known[1](dates) : { words: question.split(/\W+/).filter(Boolean) });
 }
