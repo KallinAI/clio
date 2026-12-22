@@ -133,6 +133,8 @@ export const api = {
   /** Everything about lists is safe to repeat: the app makes up the ids. Each change answers with the list as it is then. */
   saveList: (id: string, list: ListSave) => request<ListPageDTO>("PUT", `/api/lists/${id}`, list),
   deleteList: (id: string) => request<{ ok: true }>("DELETE", `/api/lists/${id}`),
+  /** Something that does not go on a list. It is not offered for it again. */
+  leaveOut: (list: string, thingId: string) => request<{ ok: true }>("POST", `/api/lists/${list}/leave-out`, { thingId }),
   addToList: (list: string, item: string, what: ListItemAdd) => request<ListPageDTO>("PUT", `/api/lists/${list}/items/${item}`, what),
   changeListItem: (list: string, item: string, change: ListItemChange) => request<ListPageDTO>("PATCH", `/api/lists/${list}/items/${item}`, change),
   takeOffList: (list: string, item: string) => request<ListPageDTO>("DELETE", `/api/lists/${list}/items/${item}`),

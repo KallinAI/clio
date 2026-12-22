@@ -13,6 +13,7 @@ import {
   journalSave,
   listItemAdd,
   listItemChange,
+  listLeaveOut,
   listSave,
   logQuery,
   lookupQuery,
@@ -53,7 +54,7 @@ import { getDay, listDays, openDays, setDayStatus } from "./days.ts";
 import type { Db } from "./db/client.ts";
 import { deleteEntry, saveEntry } from "./entries.ts";
 import { type Env, trustedOrigins } from "./env.ts";
-import { addItem, changeItem, deleteList, getList, listLists, removeItem, saveList } from "./lists.ts";
+import { addItem, changeItem, deleteList, getList, leaveOut, listLists, removeItem, saveList } from "./lists.ts";
 import { LookupProblem } from "./lookup/catalogs.ts";
 import type { Lookup } from "./lookup/lookup.ts";
 import { hasCover, identifyWork, lookUp } from "./lookup/works.ts";
@@ -266,6 +267,18 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, s
         return refused(c, error);
       }
       return c.json(await getList(db, c.get("user").id, id.data));
+    })
+    // Something from the log that does not go on this list, so that it is not offered again.
+    .post("/lists/:id/leave-out", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      const body = listLeaveOut.safeParse(await c.req.json().catch(() => null));
+      if (!id.success || !body.success) return c.json({ error: "Bad id" }, 400);
+      try {
+        await leaveOut(db, c.get("user").id, id.data, body.data.thingId);
+      } catch (error) {
+        return refused(c, error);
+      }
+      return c.json({ ok: true });
     })
     .delete("/lists/:id", async (c) => {
       const id = anId.safeParse(c.req.param("id"));

@@ -25,6 +25,8 @@ interface Props {
   first: boolean;
   /** Its place on a ranked list. */
   rank: number | null;
+  /** Asks what is needed to find its place, on a list that is ranked that way. */
+  onPlace: (() => void) | undefined;
   /** Some of the list have a cover, so a book or show without one leaves its place empty. */
   covers: boolean;
   /** Ticks it off, or puts it back. Left out on a list that does not do that. */
@@ -48,6 +50,7 @@ export function ListItem(props: Props) {
   const styles = makeStyles(theme);
   const { thing, maybeDone } = item;
   const done = onTick ? item.done : null;
+  const provisional = item.against.length > 0;
 
   return (
     <View style={props.first ? styles.item : styles.itemDivided}>
@@ -65,7 +68,12 @@ export function ListItem(props: Props) {
             {done ? <Text style={styles.check}>✓</Text> : null}
           </Pressable>
         ) : null}
-        {rank === null ? null : <Text style={styles.rank}>{rank}</Text>}
+        {rank === null ? null : (
+          <Text style={styles.rank} accessibilityLabel={provisional ? `About number ${rank}` : `Number ${rank}`}>
+            {provisional ? "~" : ""}
+            {rank}
+          </Text>
+        )}
         <Link href={{ pathname: "/thing/[id]", params: { id: thing.id } }} asChild>
           <Pressable style={styles.main} accessibilityRole="link" accessibilityLabel={`Open ${thing.name}. ${aboutItem(item)}`}>
             {props.covers && thing.kind === "work" ? <Cover cover={thing.cover} width={40} /> : null}
@@ -107,6 +115,12 @@ export function ListItem(props: Props) {
             disabled={busy}
             accessibilityLabel={`${thing.name} is not done yet`}
           />
+        </View>
+      ) : null}
+      {provisional && props.onPlace && !open ? (
+        <View style={styles.links}>
+          <Text style={styles.muted}>About here.</Text>
+          <TextLink label="Find its place" onPress={props.onPlace} disabled={busy} accessibilityLabel={`Find the place of ${thing.name}`} />
         </View>
       ) : null}
       {open ? <Choices {...props} theme={theme} /> : null}
@@ -169,6 +183,14 @@ function Choices({ listId, item, things, moves, run, busy, theme, ...props }: Pr
           ))}
         </View>
       ) : null}
+      {props.onPlace ? (
+        <View style={styles.links}>
+          <TextLink label="Find its place" onPress={props.onPlace} disabled={busy} accessibilityLabel={`Find the place of ${thing.name}`} />
+          {item.against.length > 0 ? (
+            <TextLink label="It is right here" onPress={() => run(() => api.changeListItem(listId, item.id, { keep: true }), () => props.onOpen(false))} disabled={busy} accessibilityLabel={`${thing.name} is in the right place`} />
+          ) : null}
+        </View>
+      ) : null}
       <TextLink label="Take it off the list" danger onPress={() => run(() => api.takeOffList(listId, item.id))} disabled={busy} accessibilityLabel={`Take ${thing.name} off the list`} />
     </View>
   );
@@ -185,7 +207,7 @@ function makeStyles(theme: Theme) {
     tick,
     ticked: { ...tick, borderColor: theme.accent, backgroundColor: theme.accent },
     check: { color: theme.onAccent, fontSize: 14, fontWeight: "700", lineHeight: 18 },
-    rank: { color: theme.muted, fontSize: 16, fontWeight: "700", minWidth: 20, textAlign: "right" },
+    rank: { color: theme.muted, fontSize: 16, fontWeight: "700", minWidth: 30, textAlign: "right" },
     main: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.md },
     words: { flex: 1, gap: 2 },
     name,

@@ -1,4 +1,6 @@
 import {
+  asksAboutNew,
+  belongsOn,
   type DatePrecision,
   formatPartialDate,
   type ListDTO,
@@ -8,20 +10,29 @@ import {
   type listItemChange,
   type listSave,
   parsePartialDate,
+  type RankOfferDTO,
+  type Reaction,
   type TickOfferDTO,
 } from "@clio/schema";
-import { and, asc, eq, inArray, ne, type SQL, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { and, asc, desc, eq, inArray, ne, or, type SQL, sql } from "drizzle-orm";
+import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { entries, entryLinks, listItems, lists, taggings, tags, things } from "./db/schema.ts";
-import { countsForItsKind, newestFirst, thingHits } from "./queries.ts";
+import { comparisons, entries, entryLinks, listItems, lists, things } from "./db/schema.ts";
+import { countsForItsKind, newestFirst, tagsOfThing, thingHits } from "./queries.ts";
+import { type Answer, middleOf, nextAgainst, outdated, type Range, rangeOf } from "./ranking.ts";
 import { addThings, type NamedThing, SaveProblem } from "./things.ts";
 
 /** Lists of things. Every function here is scoped to one owner. Nothing reads or writes across accounts. */
 
 /** More than anyone looks through, and few enough to send in one go. */
 const MOST_ITEMS = 1000;
+
+/** How many items to say that one may be compared with, for when you cannot say about the first. */
+const MOST_AGAINST = 4;
+
+/** The lists where you are asked what goes where. On one with things still to do, the order is only by hand. */
+const ranksByAsking = and(eq(lists.ranked, true), eq(lists.ticksOff, false));
 
 /** On a list that ticks off, what is done is counted by itself. Elsewhere being done means nothing. */
 const isDone = sql`(${lists.ticksOff} and ${listItems.doneOn} is not null)`;
@@ -52,12 +63,16 @@ export async function listLists(db: DbOrTx, ownerId: string, where?: SQL): Promi
 }
 
 /**
- * Entries that may have finished something on a list that ticks off, since it
- * was put there. Reading a chapter does not finish a book, and an episode does
- * not finish a show unless you said so. The latest entry of each comes first.
+ * You were there, ate it, or watched or read it to the end. Reading a chapter
+ * does not finish a book, and an episode does not finish a show unless you said so.
  */
+const wasDone = and(
+  countsForItsKind,
+  sql`coalesce(${entryLinks.detail} ->> 'progress', case when ${things.data} ->> 'medium' = 'tv' then 'continued' else 'finished' end) in ('finished', 'abandoned')`,
+);
+
+/** Entries that may have finished something on a list that ticks off, since it was put there. The latest entry of each comes first. */
 function mayHaveDone(ownerId: string, where: SQL | undefined) {
-  const progress = sql`coalesce(${entryLinks.detail} ->> 'progress', case when ${things.data} ->> 'medium' = 'tv' then 'continued' else 'finished' end)`;
   return and(
     eq(lists.ownerId, ownerId),
     eq(lists.ticksOff, true),
@@ -65,8 +80,7 @@ function mayHaveDone(ownerId: string, where: SQL | undefined) {
     eq(entries.status, "confirmed"),
     sql`${entries.createdAt} > ${listItems.createdAt}`,
     sql`${entries.id} <> all(${listItems.notBy})`,
-    countsForItsKind,
-    sql`${progress} in ('finished', 'abandoned')`,
+    wasDone,
     where,
   );
 }
@@ -100,6 +114,152 @@ export async function tickOffers(db: Db, ownerId: string, day: string): Promise<
     .sort((a, b) => a.thing.name.localeCompare(b.thing.name) || a.list.name.localeCompare(b.list.name));
 }
 
+/**
+ * What to ask on a day about your ranked lists: where something from that day
+ * goes, and whether what is there already should move now that you did it again.
+ * On a day with neither, now and then, one question about a provisional place.
+ */
+export async function rankOffers(db: Db, ownerId: string, day: string): Promise<RankOfferDTO[]> {
+  const rows = await db
+    .selectDistinctOn([lists.id, things.id], {
+      listId: lists.id,
+      listName: lists.name,
+      suggests: lists.suggests,
+      itemId: listItems.id,
+      thingId: things.id,
+      kind: things.kind,
+      name: things.name,
+      data: things.data,
+      tags: tagsOfThing,
+      entryId: entries.id,
+      reaction: sql<Reaction | null>`${entryLinks.detail} ->> 'reaction'`,
+      had: sql<boolean>`exists (select 1 from entry_links as had where had.entry_id = ${entries.id} and had.role in ('ate', 'drank'))`,
+    })
+    .from(entries)
+    .innerJoin(entryLinks, eq(entryLinks.entryId, entries.id))
+    .innerJoin(things, eq(things.id, entryLinks.thingId))
+    .innerJoin(lists, eq(lists.ownerId, entries.ownerId))
+    .leftJoin(listItems, and(eq(listItems.listId, lists.id), eq(listItems.thingId, things.id)))
+    .where(
+      and(
+        eq(entries.ownerId, ownerId),
+        eq(entries.day, day),
+        eq(entries.datePrecision, "day"),
+        eq(entries.status, "confirmed"),
+        ranksByAsking,
+        ne(things.kind, "person"),
+        sql`${things.data} -> 'routine' is distinct from 'true'`,
+        wasDone,
+        // Compared here, where the times keep their full precision.
+        or(
+          and(sql`${listItems.id} is null`, sql`${entries.createdAt} > ${lists.createdAt}`, sql`${things.id} <> all(${lists.leaveOut})`),
+          and(
+            sql`${entries.createdAt} > ${listItems.placedAt}`,
+            sql`exists (select 1 from ${listItems} as other where other.list_id = ${lists.id} and other.thing_id <> ${things.id})`,
+          ),
+        ),
+      ),
+    )
+    .orderBy(lists.id, things.id, ...newestFirst);
+
+  const offers = rows
+    .filter(({ itemId, suggests, kind, name, data, tags, had }) => {
+      if (itemId) return true;
+      if (!asksAboutNew(suggests)) return false;
+      // Somewhere of no known kind is taken for a restaurant only when you had something there.
+      if (suggests.category && !data.category && !had) return false;
+      return belongsOn(suggests, { kind, name, data, tags });
+    })
+    .map(
+      (row): RankOfferDTO => ({
+        list: { id: row.listId, name: row.listName },
+        thing: { id: row.thingId, kind: row.kind, name: row.name },
+        why: row.itemId ? "again" : "new",
+        itemId: row.itemId,
+        entryId: row.entryId,
+        reaction: row.reaction,
+      }),
+    )
+    .sort((a, b) => a.thing.name.localeCompare(b.thing.name) || a.list.name.localeCompare(b.list.name));
+  if (offers.length > 0) return offers;
+  const unsettled = await toSettle(db, ownerId, day);
+  return unsettled ? [unsettled] : [];
+}
+
+/** The provisional place that was left alone the longest. Only for a day that is about now, and not when you were at your rankings a moment ago. */
+async function toSettle(db: Db, ownerId: string, day: string): Promise<RankOfferDTO | null> {
+  const mine = and(eq(lists.ownerId, ownerId), ranksByAsking);
+  const rows = await db
+    .select({ itemId: listItems.id, listId: lists.id, listName: lists.name, thingId: things.id, kind: things.kind, name: things.name })
+    .from(listItems)
+    .innerJoin(lists, eq(lists.id, listItems.listId))
+    .innerJoin(things, eq(things.id, listItems.thingId))
+    .where(
+      and(
+        mine,
+        eq(listItems.provisional, true),
+        sql`${day}::date >= (now() at time zone 'utc')::date - 1`,
+        sql`not exists (${db
+          .select({ one: sql`1` })
+          .from(alias(listItems, "touched"))
+          .innerJoin(alias(lists, "its"), sql`its.id = touched.list_id`)
+          .where(sql`its.owner_id = ${ownerId} and its.ranked and not its.ticks_off and touched.placed_at > now() - interval '12 hours'`)})`,
+      ),
+    )
+    .orderBy(asc(listItems.placedAt), asc(listItems.id))
+    .limit(10);
+  const orders = new Map<string, Order>();
+  for (const { itemId, listId, listName, thingId, kind, name } of rows) {
+    const order = orders.get(listId) ?? (await readOrder(db, ownerId, listId));
+    orders.set(listId, order);
+    // What was found out since may have settled it.
+    if (against(order, thingId).length === 0) continue;
+    return { list: { id: listId, name: listName }, thing: { id: thingId, kind, name }, why: "settle", itemId, entryId: null, reaction: null };
+  }
+  return null;
+}
+
+/** A list in its order, with how you found each thing on it, and your answers about which was better, the latest first. */
+interface Order {
+  items: { itemId: string; id: string; reaction: Reaction | null }[];
+  answers: { winner: string; loser: string }[];
+}
+
+const answersOf = (db: DbOrTx, listId: string) =>
+  db
+    .select({ winner: comparisons.winnerId, loser: comparisons.loserId })
+    .from(comparisons)
+    .where(eq(comparisons.listId, listId))
+    .orderBy(desc(comparisons.createdAt), desc(comparisons.id));
+
+async function readOrder(db: DbOrTx, ownerId: string, listId: string): Promise<Order> {
+  const rows = await db
+    .select({ itemId: listItems.id, id: listItems.thingId, reaction: listItems.reaction })
+    .from(listItems)
+    .where(eq(listItems.listId, listId))
+    .orderBy(asc(listItems.position), asc(listItems.id));
+  const ids = rows.map(({ id }) => id);
+  const hits = ids.length > 0 ? await thingHits(db, ownerId, { where: inArray(things.id, ids), limit: ids.length }) : [];
+  const said = new Map(hits.map(({ id, reaction }) => [id, reaction]));
+  return { items: rows.map((row) => ({ ...row, reaction: said.get(row.id) ?? row.reaction })), answers: await answersOf(db, listId) };
+}
+
+/** The places something can still take among the others, by how you found it and what you answered. */
+function placesFor({ items, answers: all }: Order, thingId: string) {
+  const others = items.filter(({ id }) => id !== thingId);
+  const answers = all.flatMap(({ winner, loser }): Answer[] =>
+    winner === thingId ? [{ other: loser, better: true }] : loser === thingId ? [{ other: winner, better: false }] : [],
+  );
+  return { others, answers, range: rangeOf(others, items.find(({ id }) => id === thingId)?.reaction ?? null, answers) };
+}
+
+/** The items to compare something with, the most telling first. */
+function against(order: Order, thingId: string): string[] {
+  const { others, range } = placesFor(order, thingId);
+  const itemOf = new Map(others.map(({ id, itemId }) => [id, itemId]));
+  return nextAgainst(others, range).flatMap((id) => itemOf.get(id) ?? []);
+}
+
 /** One list with everything on it, in its order. */
 export async function getList(db: Db, ownerId: string, listId: string): Promise<ListPageDTO | null> {
   const [list] = await listLists(db, ownerId, eq(lists.id, listId));
@@ -110,6 +270,7 @@ export async function getList(db: Db, ownerId: string, listId: string): Promise<
     .select({
       item: listItems,
       data: things.data,
+      tags: tagsOfThing,
       friendId: friend.id,
       friendName: friend.name,
       entryDay: entries.day,
@@ -125,14 +286,10 @@ export async function getList(db: Db, ownerId: string, listId: string): Promise<
   if (rows.length === 0) return { ...list, items: [] };
 
   const thingIds = rows.map(({ item }) => item.thingId);
-  const [hits, tagRows, maybe] = await Promise.all([
+  const asks = list.ranked && !list.ticksOff;
+  const [hits, answers, maybe] = await Promise.all([
     thingHits(db, ownerId, { where: inArray(things.id, thingIds), limit: MOST_ITEMS }),
-    db
-      .select({ thingId: taggings.targetId, name: tags.name })
-      .from(taggings)
-      .innerJoin(tags, eq(tags.id, taggings.tagId))
-      .where(and(eq(tags.ownerId, ownerId), eq(taggings.targetType, "thing"), inArray(taggings.targetId, thingIds)))
-      .orderBy(asc(tags.name)),
+    asks && rows.some(({ item }) => item.provisional) ? answersOf(db, listId) : [],
     list.ticksOff
       ? db
           .selectDistinctOn([listItems.id], { itemId: listItems.id, entryId: entries.id, day: entries.day, precision: entries.datePrecision })
@@ -147,10 +304,10 @@ export async function getList(db: Db, ownerId: string, listId: string): Promise<
   ]);
   const hitOf = new Map(hits.map((hit) => [hit.id, hit]));
   const maybeOf = new Map(maybe.map((row) => [row.itemId, { date: formatPartialDate(row.day, row.precision), entryId: row.entryId }]));
-  const tagsOf = new Map<string, string[]>();
-  for (const { thingId, name } of tagRows) tagsOf.set(thingId, [...(tagsOf.get(thingId) ?? []), name]);
+  const reactionTo = ({ thingId, reaction }: (typeof rows)[number]["item"]) => hitOf.get(thingId)?.reaction ?? reaction;
+  const order: Order = { items: rows.map(({ item }) => ({ itemId: item.id, id: item.thingId, reaction: reactionTo(item) })), answers };
 
-  const items = rows.flatMap(({ item, data, friendId, friendName, entryDay, entryPrecision }): ListItemDTO[] => {
+  const items = rows.flatMap(({ item, data, tags, friendId, friendName, entryDay, entryPrecision }): ListItemDTO[] => {
     const thing = hitOf.get(item.thingId);
     if (!thing) return [];
     // The entry may have been moved to another day since.
@@ -160,12 +317,14 @@ export async function getList(db: Db, ownerId: string, listId: string): Promise<
         id: item.id,
         thing,
         data,
-        tags: tagsOf.get(item.thingId) ?? [],
+        tags,
         note: item.note,
         suggestedBy: friendId && friendName ? { id: friendId, kind: "person", name: friendName } : null,
         addedAt: item.createdAt.toISOString(),
         done: on && precision ? { date: formatPartialDate(on, precision), entryId: item.doneEntryId } : null,
         maybeDone: maybeOf.get(item.id) ?? null,
+        reaction: reactionTo(item),
+        against: asks && item.provisional ? against(order, item.thingId).slice(0, MOST_AGAINST) : [],
       },
     ];
   });
@@ -198,6 +357,16 @@ export async function saveList(db: Db, ownerId: string, listId: string, input: z
   });
 }
 
+/** Remembers that something does not go on a list, so that it is not offered for it again. */
+export async function leaveOut(db: Db, ownerId: string, listId: string, thingId: string): Promise<void> {
+  const changed = await db
+    .update(lists)
+    .set({ leaveOut: sql`array_append(array_remove(${lists.leaveOut}, ${thingId}), ${thingId})` })
+    .where(and(eq(lists.id, listId), eq(lists.ownerId, ownerId)))
+    .returning({ id: lists.id });
+  if (!changed[0]) throw new SaveProblem(404, "No such list.");
+}
+
 /** Deletes a list. What was on it stays in the log. */
 export async function deleteList(db: Db, ownerId: string, listId: string): Promise<boolean> {
   const gone = await db.delete(lists).where(and(eq(lists.id, listId), eq(lists.ownerId, ownerId))).returning({ id: lists.id });
@@ -207,7 +376,7 @@ export async function deleteList(db: Db, ownerId: string, listId: string): Promi
 /** Changes to one list go one after the other, so that no two of them work out positions at once. */
 async function lockList(tx: DbOrTx, ownerId: string, listId: string) {
   const [list] = await tx
-    .select({ id: lists.id, ranked: lists.ranked })
+    .select({ id: lists.id, ranked: lists.ranked, asks: sql<boolean>`${ranksByAsking}` })
     .from(lists)
     .where(and(eq(lists.id, listId), eq(lists.ownerId, ownerId)))
     .for("update");
@@ -235,9 +404,77 @@ async function doneFields(tx: DbOrTx, ownerId: string, done: { entryId?: string 
   return { doneOn: date.date, donePrecision: date.precision, doneEntryId: null };
 }
 
+/** Puts something at a place among the others: before the one that is there now. */
+async function moveTo(tx: DbOrTx, listId: string, itemId: string, placeAmong: (others: string[]) => number): Promise<void> {
+  const rows = await tx.select({ id: listItems.id }).from(listItems).where(eq(listItems.listId, listId)).orderBy(asc(listItems.position), asc(listItems.id));
+  const order = rows.map(({ id }) => id).filter((id) => id !== itemId);
+  order.splice(placeAmong(order), 0, itemId);
+  await tx.execute(sql`update ${listItems} set position = wanted.at from unnest(${sql.param(order)}::uuid[]) with ordinality as wanted(id, at)
+    where ${listItems.id} = wanted.id and ${listItems.position} <> wanted.at`);
+}
+
+const markPlaced = (tx: DbOrTx, itemId: string, provisional: boolean) =>
+  tx
+    .update(listItems)
+    .set({ provisional, placedAt: sql`now()` })
+    .where(eq(listItems.id, itemId));
+
+/**
+ * Gives something the best place that agrees with what is known about it, and
+ * marks it provisional when others would agree as well. By default that is the
+ * middle of them.
+ */
+async function placeByAnswers(
+  tx: DbOrTx,
+  ownerId: string,
+  listId: string,
+  item: { id: string; thingId: string },
+  best: ((range: Range) => number) | null = middleOf,
+): Promise<void> {
+  const { range } = placesFor(await readOrder(tx, ownerId, listId), item.thingId);
+  if (best) await moveTo(tx, listId, item.id, () => best(range));
+  await markPlaced(tx, item.id, range.from < range.to);
+}
+
+/** Forgets what you answered about something and others on the list: about all of them, or only these. */
+const forgetAnswers = (tx: DbOrTx, listId: string, thingId: string, others?: string[]) => {
+  const { winnerId, loserId } = comparisons;
+  const among = (id: AnyPgColumn) => (others ? inArray(id, others) : undefined);
+  return tx.delete(comparisons).where(and(eq(comparisons.listId, listId), or(and(eq(winnerId, thingId), among(loserId)), and(eq(loserId, thingId), among(winnerId)))));
+};
+
+/**
+ * Keeps how you found something: with the item, and in the entry it was said
+ * about. Said last, it counts more than answers that put it elsewhere.
+ */
+async function keepReaction(
+  tx: DbOrTx,
+  ownerId: string,
+  listId: string,
+  item: { id: string; thingId: string },
+  { reaction, entryId }: { reaction: Reaction; entryId?: string | undefined },
+): Promise<void> {
+  await tx.update(listItems).set({ reaction }).where(eq(listItems.id, item.id));
+  const { others, answers } = placesFor(await readOrder(tx, ownerId, listId), item.thingId);
+  const gone = outdated(others, reaction, answers).map(({ other }) => other);
+  if (gone.length > 0) await forgetAnswers(tx, listId, item.thingId, gone);
+  if (!entryId) return;
+  const [entry] = await tx
+    .update(entries)
+    .set({ updatedAt: new Date() })
+    .where(and(eq(entries.id, entryId), eq(entries.ownerId, ownerId), eq(entries.status, "confirmed")))
+    .returning({ id: entries.id });
+  if (!entry) throw new SaveProblem(400, "found: that is not one of your entries");
+  await tx
+    .update(entryLinks)
+    .set({ detail: sql`${entryLinks.detail} || ${JSON.stringify({ reaction })}::jsonb` })
+    .where(and(eq(entryLinks.entryId, entryId), eq(entryLinks.thingId, item.thingId), ne(entryLinks.role, "mentioned")));
+}
+
 /**
  * Puts something on a list, making it first if the log does not know it yet.
- * The newest goes on top, except on a ranked list, where the top has to be earned.
+ * The newest goes on top, except on a ranked list. There it goes to the end, or
+ * to where the things are that you found the same, when you say how you found it.
  */
 export async function addItem(db: Db, ownerId: string, listId: string, itemId: string, input: z.output<typeof listItemAdd>): Promise<void> {
   await db.transaction(async (tx) => {
@@ -274,15 +511,23 @@ export async function addItem(db: Db, ownerId: string, listId: string, itemId: s
       .onConflictDoNothing({ target: listItems.id })
       .returning({ id: listItems.id });
     if (!made[0]) throw new SaveProblem(409, "That could not be saved. Please try again.");
+    if (input.found && list.asks) {
+      const item = { id: itemId, thingId: input.thingId };
+      await keepReaction(tx, ownerId, listId, item, input.found);
+      await placeByAnswers(tx, ownerId, listId, item);
+    }
   });
 }
 
 /** Changes one thing on a list: its note, who suggested it, whether it is done, or its place in the order. */
 export async function changeItem(db: Db, ownerId: string, listId: string, itemId: string, change: z.output<typeof listItemChange>): Promise<void> {
   await db.transaction(async (tx) => {
-    await lockList(tx, ownerId, listId);
+    const list = await lockList(tx, ownerId, listId);
     const here = and(eq(listItems.id, itemId), eq(listItems.listId, listId));
-    const [item] = await tx.select({ notBy: listItems.notBy, doneEntryId: listItems.doneEntryId }).from(listItems).where(here);
+    const [item] = await tx
+      .select({ id: listItems.id, thingId: listItems.thingId, notBy: listItems.notBy, doneEntryId: listItems.doneEntryId })
+      .from(listItems)
+      .where(here);
     if (!item) throw new SaveProblem(404, "That is not on this list any more.");
     // Put back after an entry ticked it off, so that entry did not do it after all.
     const notBy = change.notBy ?? (change.done === null ? item.doneEntryId : null);
@@ -300,18 +545,39 @@ export async function changeItem(db: Db, ownerId: string, listId: string, itemId
     };
     if (Object.keys(fields).length > 0) await tx.update(listItems).set(fields).where(here);
 
-    if (change.before !== undefined && change.before !== itemId) {
-      const order = (
-        await tx.select({ id: listItems.id }).from(listItems).where(eq(listItems.listId, listId)).orderBy(asc(listItems.position), asc(listItems.id))
-      )
-        .map(({ id }) => id)
-        .filter((id) => id !== itemId);
-      const at = change.before === null ? order.length : order.indexOf(change.before);
-      if (at < 0) throw new SaveProblem(409, "The list has changed since. Look again and try once more.");
-      order.splice(at, 0, itemId);
-      await tx.execute(sql`update ${listItems} set position = wanted.at from unnest(${sql.param(order)}::uuid[]) with ordinality as wanted(id, at)
-        where ${listItems.id} = wanted.id and ${listItems.position} <> wanted.at`);
+    const moved = () => new SaveProblem(409, "The list has changed since. Look again and try once more.");
+    const { before, found, compared, afresh } = change;
+    if (before !== undefined && before !== itemId) {
+      await moveTo(tx, listId, itemId, (others) => {
+        const at = before === null ? others.length : others.indexOf(before);
+        if (at < 0) throw moved();
+        return at;
+      });
+      await markPlaced(tx, itemId, false);
     }
+
+    if (found || compared || afresh) {
+      if (!list.asks) throw new SaveProblem(409, "This list is not ranked any more.");
+      if (afresh) await forgetAnswers(tx, listId, item.thingId);
+      if (found) await keepReaction(tx, ownerId, listId, item, found);
+      if (compared) {
+        const [other] = await tx.select({ thingId: listItems.thingId }).from(listItems).where(and(eq(listItems.id, compared.with), eq(listItems.listId, listId)));
+        if (!other || compared.with === itemId) throw moved();
+        await forgetAnswers(tx, listId, item.thingId, [other.thingId]);
+        if (compared.was !== "same") {
+          const [winnerId, loserId] = compared.was === "better" ? [item.thingId, other.thingId] : [other.thingId, item.thingId];
+          await tx.insert(comparisons).values({ listId, winnerId, loserId });
+        }
+      }
+      if (compared?.was === "same") {
+        // Right after it, and that settles it.
+        await moveTo(tx, listId, itemId, (others) => others.indexOf(compared.with) + 1);
+        await markPlaced(tx, itemId, false);
+      } else if (compared && afresh) await placeByAnswers(tx, ownerId, listId, item, ({ from, to }) => (compared.was === "better" ? to : from));
+      else await placeByAnswers(tx, ownerId, listId, item, found || compared ? middleOf : null);
+    }
+    if (change.keep) await markPlaced(tx, itemId, false);
+    if (change.later) await tx.update(listItems).set({ placedAt: sql`now()` }).where(here);
   });
 }
 

@@ -1,4 +1,4 @@
-import type { ListPageDTO, ThingPageDTO } from "@clio/schema";
+import { belongsOn, type ListPageDTO, type ThingPageDTO } from "@clio/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { Link } from "expo-router";
@@ -6,8 +6,9 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
-import { belongsOn } from "@/lib/lists";
+import { ranksByAsking } from "@/lib/lists";
 import { space, type Theme, useTheme } from "@/lib/theme";
+import { Placing } from "./Placing";
 import { Chip, TextLink } from "./ui";
 
 /** The lists something is on, each a way there, and putting it on another. */
@@ -17,11 +18,14 @@ export function OnLists({ page: { thing, lists: on } }: { page: ThingPageDTO }) 
   const client = useQueryClient();
   const [adding, setAdding] = useState(false);
   const [all, setAll] = useState(false);
+  /** The ranked list it was just put on, to find its place there. */
+  const [placing, setPlacing] = useState<{ list: ListPageDTO; item: string } | null>(null);
   const lists = useQuery({ queryKey: ["log", "lists"], queryFn: api.lists, enabled: adding });
 
   const add = useMutation({
-    mutationFn: (list: string) => api.addToList(list, Crypto.randomUUID(), { thingId: thing.id }),
-    onSuccess: (page: ListPageDTO) => {
+    mutationFn: ({ list, item }: { list: string; item: string }) => api.addToList(list, item, { thingId: thing.id }),
+    onSuccess: (page: ListPageDTO, { item }) => {
+      if (ranksByAsking(page) && page.items.length > 1) setPlacing({ list: page, item });
       client.setQueryData(["log", "list", page.id], page);
       for (const key of ["log", "thing"]) void client.invalidateQueries({ queryKey: [key] });
       setAdding(false);
@@ -29,7 +33,7 @@ export function OnLists({ page: { thing, lists: on } }: { page: ThingPageDTO }) 
   });
 
   const others = (lists.data ?? []).filter((list) => !on.some(({ id }) => id === list.id));
-  const fitting = others.filter((list) => belongsOn(list, thing));
+  const fitting = others.filter((list) => belongsOn(list.suggests, thing));
   const offered = all || fitting.length === 0 ? others : fitting;
 
   return (
@@ -39,7 +43,7 @@ export function OnLists({ page: { thing, lists: on } }: { page: ThingPageDTO }) 
           <Link key={list.id} href={{ pathname: "/list/[id]", params: { id: list.id } }} asChild>
             <Pressable accessibilityRole="link" accessibilityLabel={`Open the list ${list.name}`}>
               <Text style={styles.chip}>
-                {list.rank === null ? "On" : `Number ${list.rank} on`} “{list.name}”{list.ticksOff && list.done ? `, done ${formatDate(list.done)}` : ""}
+                {list.rank === null ? "On" : list.provisional ? `About number ${list.rank} on` : `Number ${list.rank} on`} “{list.name}”{list.ticksOff && list.done ? `, done ${formatDate(list.done)}` : ""}
               </Text>
             </Pressable>
           </Link>
@@ -54,7 +58,7 @@ export function OnLists({ page: { thing, lists: on } }: { page: ThingPageDTO }) 
           </View>
           <View style={styles.chips}>
             {offered.map((list) => (
-              <Chip key={list.id} label={list.name} onPress={() => (add.isPending ? undefined : add.mutate(list.id))} accessibilityLabel={`Put it on ${list.name}`} />
+              <Chip key={list.id} label={list.name} onPress={() => (add.isPending ? undefined : add.mutate({ list: list.id, item: Crypto.randomUUID() }))} accessibilityLabel={`Put it on ${list.name}`} />
             ))}
             {offered.length < others.length ? <TextLink label="Other lists" onPress={() => setAll(true)} /> : null}
             {lists.data ? (
@@ -68,6 +72,7 @@ export function OnLists({ page: { thing, lists: on } }: { page: ThingPageDTO }) 
           {(lists.error ?? add.error) ? <Text style={styles.problem}>{(lists.error ?? add.error)?.message}</Text> : null}
         </View>
       ) : null}
+      {placing ? <Placing key={placing.item} list={placing.list} thing={thing} itemId={placing.item} start="found" instead="undo" onClose={() => setPlacing(null)} /> : null}
     </View>
   );
 }

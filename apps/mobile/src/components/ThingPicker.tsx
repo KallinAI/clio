@@ -60,7 +60,7 @@ export function ThingPicker(props: {
   const pending = new Map((props.pending ?? []).filter((thing) => thing.fresh && !known.has(thing.id)).map((thing) => [thing.id, thing]));
   const all: ThingDTO[] = [
     ...props.things,
-    ...[...pending.values()].map((thing) => ({ ...thing, aliases: [], data: thing.fresh?.data ?? {}, place: null })),
+    ...[...pending.values()].map((thing) => ({ ...thing, aliases: [], data: thing.fresh?.data ?? {}, tags: [], place: null })),
   ].filter((thing) => kinds.includes(thing.kind));
   const candidates = all.filter((thing) => !taken?.has(thing.id));
 

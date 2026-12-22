@@ -2,8 +2,12 @@ import { type ComponentRef, type RefObject, useEffect, useEffectEvent, useRef } 
 import { Keyboard, type ScrollView, useWindowDimensions, type View } from "react-native";
 import { space } from "./theme";
 
-/** Told which part of the page opened, grew or is being typed in, so that the page can bring it out from behind the keyboard. */
-export type MakeRoom = (part: ComponentRef<typeof View>) => void;
+/**
+ * Told which part of the page opened, grew or is being typed in, so that the
+ * page can bring it out from behind the keyboard. `anywhere` is for what opens
+ * far from where it was asked for, which a wide page has to scroll to as well.
+ */
+export type MakeRoom = (part: ComponentRef<typeof View>, anywhere?: boolean) => void;
 
 /** Wide enough to put things side by side, as on a desktop, where no keyboard covers the page. */
 export const WIDE_FROM = 960;
@@ -14,9 +18,9 @@ export const WIDE_FROM = 960;
  */
 export function useBringUp(scroller: RefObject<ComponentRef<typeof ScrollView> | null>): MakeRoom {
   const wide = useWindowDimensions().width >= WIDE_FROM;
-  return (part) => {
+  return (part, anywhere = false) => {
     const page = scroller.current?.getInnerViewRef();
-    if (wide || !page) return;
+    if ((wide && !anywhere) || !page) return;
     part.measureLayout(page, (_x, y) => scroller.current?.scrollTo({ y: Math.max(0, y - space.md), animated: true }));
   };
 }

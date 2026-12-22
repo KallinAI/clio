@@ -185,8 +185,8 @@ Dates carry their own precision: `2014`, `2014-06` and `2014-06-21` are all vali
 | Table | Holds | Key fields |
 |---|---|---|
 | `lists` | Any named collection of things | name, description, `ranked`, `ticks_off`, optional kind it suggests when adding (person, place, work, dish, and a medium or category within that) |
-| `list_items` | One thing on one list | thing, position, whether the position is provisional, note, who suggested it (optional person), added date, done date and the entry that completed it |
-| `comparisons` | Every "which was better" answer | winner, loser, list |
+| `list_items` | One thing on one list | thing, position, whether the position is provisional, when it got it, how you found it when no entry says, note, who suggested it (optional person), added date, done date and the entry that completed it |
+| `comparisons` | The "which was better" answers, the latest about each two | winner, loser, list |
 | `collections`, `collection_entries` | Trips and albums | kind, name, date range |
 | `occasions` | Birthdays, holidays, anniversaries | month, day, person, recurring |
 | `gifts`, `gift_people` | Gifts and gift ideas | description, direction (given or received), occasion, year, `status` (idea, planned, done), price, link |
@@ -273,7 +273,7 @@ Four yes-or-no comparisons can tell apart at most 16 positions. With more than 1
 
 A restaurant has one rank however many times you visit. Each visit has its own reaction, and after a repeat visit the session asks one question: keep its place, move it up, or move it down.
 
-All comparisons are stored so order can be recomputed. Ranked lists exist per category (restaurants, movies, shows, books) and can be custom with a tag filter, such as "best ramen". Imported favorites lists keep the order they arrive in. Ranking is something a list can have, not a separate feature: any list from the section above can be switched to ranked.
+The latest answer about each two is stored, so order can be recomputed. Ranked lists exist per category (restaurants, movies, shows, books) and can be custom with a tag filter, such as "best ramen". Imported favorites lists keep the order they arrive in. Ranking is something a list can have, not a separate feature: any list from the section above can be switched to ranked.
 
 ### Search
 
@@ -619,6 +619,19 @@ Lists, built 2026-12-22. What was settled while building it:
 - From six things on, a list can be searched and narrowed down by city, by who made it, by decade, by tag and by who suggested it. Only choices that make a difference are shown.
 - What is known about a person, place, dish or work can be corrected on its page: its name, other names, facts and tags. This came with lists, because a restaurant added by name has no city yet. The city can also be filled in on the list itself.
 - Deleting a list, or taking something off one, leaves the things in the log.
+
+Ranking, built 2026-12-22. What was settled while building it:
+
+- The questions are asked on lists that are ranked and do not tick off. A ranked list of things still to do keeps the order you give it by hand.
+- "How was it?" puts something in the middle of what you found the same, and each "which was better?" halves what is left. The place is exact among fifteen after four of these. In four taps, with the first one saying how it was, it is within seven places among a hundred.
+- An answer moves it right away, so stopping halfway costs nothing. As long as the answers leave more than one place, it is marked as a guess ("~12"). "About the same" puts it right after the other one, and "Can't say" offers another to compare with. Going back and answering again replaces an answer.
+- What you say last counts most. A new reaction drops the answers it contradicts, and about the same two only the latest answer is kept.
+- Moving something by hand settles its place, and nothing else moves with it. "Find its place" on the list starts the questions for anything on it.
+- The day page asks about something new when its list is for something in particular: a medium, a category of place, or a tag or word such as "ramen". "Not on this list" is remembered. Home and work are never asked about, and neither is a chapter or an episode.
+- After a repeat visit it asks whether that is still its place. Up or down is one place at first, and further only when the next answers say so.
+- With nothing from the day to ask, at most one question every 12 hours settles a guess, on today's or yesterday's page.
+- What you answer about something from the day is written in its entry too, so it is not asked twice.
+- Something added by hand to a ranked list goes to the end and is not a guess there, so a list typed in its order keeps it.
 
 ### Phase 5: backfill
 

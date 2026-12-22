@@ -43,14 +43,5 @@ export function toNewThing(thing: DraftThing, place?: { id: string } | null): Ne
   };
 }
 
-/** What goes together: someone who watches films watches shows, and an album is listened to like a song. */
-const TOGETHER: readonly (readonly WorkMedium[])[] = [["movie", "tv"], ["book"], ["album", "song", "podcast"], ["game"]];
-
-/** The kinds of work most likely meant where this one is, itself first. */
-export function likelyWith(medium: WorkMedium | undefined): WorkMedium[] {
-  const group = TOGETHER.find((media) => medium !== undefined && media.includes(medium));
-  return group && medium ? [medium, ...group.filter((other) => other !== medium)] : [];
-}
-
 /** All kinds of work, the likely ones first. */
 export const mediaInOrder = (likely: readonly WorkMedium[]) => [...likely, ...WORK_MEDIA.filter((medium) => !likely.includes(medium))];

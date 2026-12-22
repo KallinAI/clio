@@ -2,8 +2,9 @@ import { z } from "zod";
 import type { ThingSummary } from "./api.ts";
 import { partialDate } from "./dates.ts";
 import { newThing } from "./days.ts";
+import { REACTIONS, type Reaction } from "./links.ts";
 import type { ThingHit } from "./log.ts";
-import { PLACE_CATEGORIES, thingDataByKind, type ThingKind, thingKind, WORK_MEDIA } from "./things.ts";
+import { PLACE_CATEGORIES, type PlaceData, thingDataByKind, type ThingKind, thingKind, WORK_MEDIA, type WorkData, type WorkMedium } from "./things.ts";
 
 /**
  * Lists: named collections of things, such as "Favorite books" or "Restaurants
@@ -19,12 +20,44 @@ export const listSuggests = z
     kind: thingKind,
     medium: z.enum(WORK_MEDIA).optional(),
     category: z.enum(PLACE_CATEGORIES).optional(),
+    /** Only what has this tag, or this word in its name: "ramen" for a list of the best ramen. */
+    tag: z.string().trim().min(1).max(60).optional(),
   })
   .superRefine((suggests, ctx) => {
     if (suggests.medium !== undefined && suggests.kind !== "work") ctx.addIssue({ code: "custom", path: ["medium"], message: "Only for books, films and shows" });
     if (suggests.category !== undefined && suggests.kind !== "place") ctx.addIssue({ code: "custom", path: ["category"], message: "Only for places" });
   });
 export type ListSuggests = z.infer<typeof listSuggests>;
+
+/** What goes together: someone who watches films watches shows, and an album is listened to like a song. */
+const TOGETHER: readonly (readonly WorkMedium[])[] = [["movie", "tv"], ["book"], ["album", "song", "podcast"], ["game"]];
+
+/** The kinds of work most likely meant where this one is, itself first. */
+export function likelyWith(medium: WorkMedium | undefined): WorkMedium[] {
+  const group = TOGETHER.find((media) => medium !== undefined && media.includes(medium));
+  return group && medium ? [medium, ...group.filter((other) => other !== medium)] : [];
+}
+
+/** Whether something is what a list is mostly for. A place that nobody said the kind of may be. */
+export function belongsOn(suggests: ListSuggests | null, thing: { kind: ThingKind; name: string; data: Record<string, unknown>; tags: readonly string[] }): boolean {
+  if (!suggests) return true;
+  const { kind, medium, category, tag } = suggests;
+  if (kind !== thing.kind) return false;
+  if (medium && !likelyWith(medium).includes((thing.data as Partial<WorkData>).medium ?? "other")) return false;
+  const { category: its } = thing.data as PlaceData;
+  if (category && its && its !== category) return false;
+  const wanted = tag?.toLowerCase();
+  return !wanted || thing.name.toLowerCase().includes(wanted) || thing.tags.some((one) => one.toLowerCase() === wanted);
+}
+
+/**
+ * Whether a day asks about new things for a ranked list that is mostly for
+ * this. One for anything, or for any place or dish, would ask about all there
+ * is, and nobody says how a person was.
+ */
+export function asksAboutNew(suggests: ListSuggests | null): suggests is ListSuggests {
+  return suggests !== null && suggests.kind !== "person" && Boolean(suggests.medium ?? suggests.category ?? suggests.tag);
+}
 
 /** A list as it should be after saving. The app makes up its id, so the same save can be sent again. */
 export const listSave = z.strictObject({
@@ -42,6 +75,13 @@ const done = z.strictObject({
   date: partialDate,
 });
 
+/** How you found something, which says roughly where it goes on a ranked list. */
+const found = z.strictObject({
+  reaction: z.enum(REACTIONS),
+  /** The entry this is about. It says so too from then on. */
+  entryId: id.optional(),
+});
+
 /** Puts something on a list. The app makes up the item's id, so the same request can be sent again. */
 export const listItemAdd = z.strictObject({
   thingId: id,
@@ -50,6 +90,8 @@ export const listItemAdd = z.strictObject({
   note: z.string().trim().max(2000).nullish(),
   suggestedBy: id.nullish(),
   done: done.nullish(),
+  /** Gives it a place on a ranked list right away. Without this it goes to the end. */
+  found: found.optional(),
 });
 export type ListItemAdd = z.input<typeof listItemAdd>;
 
@@ -62,10 +104,27 @@ export const listItemChange = z.strictObject({
   done: done.nullable().optional(),
   /** An entry that did not finish it: "not yet". It is not asked about again because of that one. */
   notBy: id.optional(),
-  /** Moves it to just before this other item, or with null to the end. */
+  /** Moves it to just before this other item, or with null to the end. On a ranked list that settles its place. */
   before: id.nullable().optional(),
+  /** How you found it. That moves it to where such things are on a ranked list. */
+  found: found.optional(),
+  /** Which was better, this or another item on the list. That moves it there, as far as is known. */
+  compared: z.strictObject({ with: id, was: z.enum(["better", "worse", "same"]) }).optional(),
+  /**
+   * What was answered about its place before no longer counts. By itself this
+   * makes its place provisional again. With `compared` it moves only past that
+   * one, for something you think a little better or worse of than before.
+   */
+  afresh: z.literal(true).optional(),
+  /** Its place is right as it is. */
+  keep: z.literal(true).optional(),
+  /** Not now. It is asked about again after the others. */
+  later: z.literal(true).optional(),
 });
 export type ListItemChange = z.input<typeof listItemChange>;
+
+/** Something you do not want on a list, so that it is not offered again. */
+export const listLeaveOut = z.strictObject({ thingId: id });
 
 /** What is known about a person, place, dish or work, changed by hand. All of it is replaced. */
 export const thingChange = z.strictObject({
@@ -111,6 +170,13 @@ export interface ListItemDTO {
   done: { date: string; entryId: string | null } | null;
   /** An entry since it was put on the list that may have done it, to ask about. */
   maybeDone: { date: string; entryId: string } | null;
+  /** How you last found it, in an entry or when asked for this list. */
+  reaction: Reaction | null;
+  /**
+   * On a ranked list, the items to compare it with, the most telling first, as
+   * long as its place is provisional. Empty once that is settled.
+   */
+  against: string[];
 }
 
 export interface ListPageDTO extends ListDTO {
@@ -128,6 +194,8 @@ export interface OnListDTO {
   done: string | null;
   /** Its place on a ranked list, counted from one. */
   rank: number | null;
+  /** That place is a guess, from what was answered so far. */
+  provisional: boolean;
 }
 
 /** Something on a list that an entry may have finished. */
@@ -136,4 +204,22 @@ export interface TickOfferDTO {
   itemId: string;
   thing: ThingSummary;
   entryId: string;
+}
+
+/** A question about the place of something on a ranked list. */
+export interface RankOfferDTO {
+  list: { id: string; name: string };
+  thing: ThingSummary;
+  /**
+   * new: an entry of this day has it, it fits the list, and it is not on it.
+   * again: it is on the list, and you did it again since it got its place.
+   * settle: its place is provisional, and one more question would help.
+   */
+  why: "new" | "again" | "settle";
+  /** Null when it is not on the list. */
+  itemId: string | null;
+  /** The entry of this day that has it. Null for one that is only to be settled. */
+  entryId: string | null;
+  /** How you found it, when an entry says. */
+  reaction: Reaction | null;
 }

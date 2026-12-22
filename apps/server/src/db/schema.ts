@@ -8,6 +8,7 @@ import {
   NOTE_STATUSES,
   PHOTO_KINDS,
   PROPOSAL_STATUSES,
+  REACTIONS,
   SESSION_STATUSES,
   THING_KINDS,
   TRANSCRIPT_STATES,
@@ -302,6 +303,11 @@ export const lists = pgTable(
     ticksOff: boolean("ticks_off").notNull().default(false),
     /** What it is mostly for. Null when that is anything. */
     suggests: jsonb("suggests").$type<ListSuggests>(),
+    /** Things you do not want on it, as you said when asked. */
+    leaveOut: uuid("leave_out")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -332,6 +338,12 @@ export const listItems = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::uuid[]`),
+    /** How you found it, when asked for this list. What an entry says counts more. */
+    reaction: text("reaction", { enum: REACTIONS }),
+    /** On a ranked list: its position is a guess, from what was answered so far. */
+    provisional: boolean("provisional").notNull().default(false),
+    /** When its place was last given, kept or put off. */
+    placedAt: timestamp("placed_at", { withTimezone: true }).notNull().defaultNow(),
     createdAt: createdAt(),
   },
   (t) => [
@@ -340,6 +352,29 @@ export const listItems = pgTable(
     index("list_items_done_entry_idx").on(t.doneEntryId),
     check("list_items_done_check", sql`(${t.doneOn} is null) = (${t.donePrecision} is null) and (${t.doneEntryId} is null or ${t.doneOn} is not null)`),
     check("list_items_precision_check", sql`${t.donePrecision} in (${inList(DATE_PRECISIONS)})`),
+    check("list_items_reaction_check", sql`${t.reaction} in (${inList(REACTIONS)})`),
+  ],
+);
+
+/** Which of two was better, as you answered for one ranked list. About the same two only the latest answer is kept. */
+export const comparisons = pgTable(
+  "comparisons",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    listId: uuid("list_id")
+      .notNull()
+      .references(() => lists.id, { onDelete: "cascade" }),
+    winnerId: uuid("winner_id")
+      .notNull()
+      .references(() => things.id, { onDelete: "cascade" }),
+    loserId: uuid("loser_id")
+      .notNull()
+      .references(() => things.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("comparisons_pair_idx").on(t.listId, sql`least(${t.winnerId}, ${t.loserId})`, sql`greatest(${t.winnerId}, ${t.loserId})`),
+    check("comparisons_two_check", sql`${t.winnerId} <> ${t.loserId}`),
   ],
 );
 

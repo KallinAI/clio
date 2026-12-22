@@ -1,5 +1,5 @@
-import { type ListDTO, type ListItemDTO, type ListSave, type ListSuggests, type PlaceData, type ThingKind, type WorkData } from "@clio/schema";
-import { likelyWith, norm } from "./draftThing";
+import { likelyWith, type ListDTO, type ListItemDTO, type ListSave, type ListSuggests, type PlaceData, type ThingKind, type WorkData } from "@clio/schema";
+import { norm } from "./draftThing";
 import { KIND_HEADINGS, KIND_WORDS, PLACE_WORDS, plural, WORK_MEDIUM_WORDS, workWord } from "./format";
 
 /** What a list can be mostly for, as choices. */
@@ -15,7 +15,7 @@ export const SUGGEST_CHOICES: { label: string; suggests: ListSuggests | null }[]
   { label: "People", suggests: { kind: "person" } },
 ];
 
-/** Whether two lists are mostly for the same. A list for shows is one for films and shows. */
+/** Whether two lists are mostly for the same, apart from a tag. A list for shows is one for films and shows. */
 export function sameSuggests(a: ListSuggests | null, b: ListSuggests | null): boolean {
   const media = (suggests: ListSuggests | null) => likelyWith(suggests?.medium).sort().join();
   return a?.kind === b?.kind && a?.category === b?.category && media(a) === media(b);
@@ -49,15 +49,8 @@ export function pickerFor(suggests: ListSuggests | null): { first?: ThingKind; l
   };
 }
 
-/** Whether something would be at home on a list. */
-export function belongsOn(list: ListDTO, thing: { kind: ThingKind; data: Record<string, unknown> }): boolean {
-  if (!list.suggests) return true;
-  const { kind, medium, category } = list.suggests;
-  if (kind !== thing.kind) return false;
-  if (medium) return likelyWith(medium).includes((thing.data as Partial<WorkData>).medium ?? "other");
-  const { category: its } = thing.data as PlaceData;
-  return !category || !its || its === category;
-}
+/** On these a few questions can find out where something goes. With things still to do, there is nothing to compare yet. */
+export const ranksByAsking = ({ ranked, ticksOff }: { ranked: boolean; ticksOff: boolean }): boolean => ranked && !ticksOff;
 
 /** The few facts that tell something on a list apart: "Book, 1965 · Frank Herbert", "at Joe's Diner", "Restaurant · Chicago". */
 export function aboutItem({ thing, data }: ListItemDTO): string {

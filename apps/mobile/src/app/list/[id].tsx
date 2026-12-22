@@ -1,4 +1,4 @@
-import { type ListItemDTO, type ListPageDTO, type SameNameProblem, THING_KINDS } from "@clio/schema";
+import { belongsOn, type ListItemDTO, type ListPageDTO, type SameNameProblem, THING_KINDS } from "@clio/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -8,13 +8,14 @@ import { ActivityIndicator, KeyboardAvoidingView, RefreshControl, ScrollView, St
 import { BigButton } from "@/capture/ui";
 import { ListForm } from "@/components/ListForm";
 import { ListItem, type Move } from "@/components/ListItem";
+import { Placing } from "@/components/Placing";
 import { SameName } from "@/components/SameName";
 import { ThingPicker } from "@/components/ThingPicker";
 import { Chip, TextLink } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 import { type DraftThing, toNewThing } from "@/lib/draftThing";
 import { today } from "@/lib/format";
-import { belongsOn, type Facet, facetGroups, fitsIn, howMany, pickerFor } from "@/lib/lists";
+import { type Facet, facetGroups, fitsIn, howMany, pickerFor, ranksByAsking } from "@/lib/lists";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { type MakeRoom, useBringUp } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
@@ -78,6 +79,8 @@ function List({ list, theme, onGrow, onDeleted }: { list: ListPageDTO; theme: Th
   /** Something new whose name is in the log already, and the question that raises. */
   const [asked, setAsked] = useState<{ thing: DraftThing; about: SameNameProblem["sameName"] } | null>(null);
   const [openItem, setOpenItem] = useState<string | null>(null);
+  /** What is being given its place, on a ranked list. */
+  const [placing, setPlacing] = useState<{ item: ListItemDTO; start: "found" | "compare"; added: boolean } | null>(null);
   /** Ticked off since this page was opened. They stay where they are, so that a slip of the finger is easy to put right. */
   const [justDone, setJustDone] = useState<string[]>([]);
   const [typed, setTyped] = useState("");
@@ -103,7 +106,15 @@ function List({ list, theme, onGrow, onDeleted }: { list: ListPageDTO; theme: Th
     change.mutate(
       { send },
       {
-        onSuccess: () => setAdded({ item, name: thing.name, count: (added?.count ?? 0) + 1 }),
+        onSuccess: (page) => {
+          const its = page.items.find(({ id }) => id === item);
+          if (its && ranksByAsking(page) && page.items.length > 1) {
+            // Where it goes is the next question, and the box to type in would be in its way.
+            setAdding(false);
+            setAdded(null);
+            setPlacing({ item: its, start: "found", added: true });
+          } else setAdded({ item, name: thing.name, count: (added?.count ?? 0) + 1 });
+        },
         onError: (error) => {
           if (!(error instanceof ApiError && error.sameName)) return;
           setAsked({ thing, about: error.sameName });
@@ -111,6 +122,17 @@ function List({ list, theme, onGrow, onDeleted }: { list: ListPageDTO; theme: Th
         },
       },
     );
+  }
+
+  /** A place that is settled becomes a question again, about how you found it first when that is not known. */
+  function place(item: ListItemDTO) {
+    const ask = () => {
+      setAdding(false);
+      setOpenItem(null);
+      setPlacing({ item, start: item.reaction ? "compare" : "found", added: false });
+    };
+    if (item.against.length > 0) ask();
+    else change.mutate({ item: item.id, send: () => api.changeListItem(list.id, item.id, { afresh: true }) }, { onSuccess: ask });
   }
 
   function tick(item: ListItemDTO) {
@@ -156,6 +178,7 @@ function List({ list, theme, onGrow, onDeleted }: { list: ListPageDTO; theme: Th
           rank={list.ranked && movable ? left.indexOf(item) + 1 : null}
           covers={covers}
           onTick={list.ticksOff ? () => tick(item) : undefined}
+          onPlace={ranksByAsking(list) && list.items.length > 1 ? () => place(item) : undefined}
           moves={movable ? movesOf(index) : []}
           things={things.data ?? []}
           open={openItem === item.id}
@@ -189,7 +212,7 @@ function List({ list, theme, onGrow, onDeleted }: { list: ListPageDTO; theme: Th
           prompt={`What goes on “${list.name}”?`}
           kinds={THING_KINDS}
           {...pickerFor(list.suggests)}
-          fits={(thing) => belongsOn(list, thing)}
+          fits={(thing) => belongsOn(list.suggests, thing)}
           things={things.data ?? []}
           taken={new Set(list.items.map(({ thing }) => thing.id))}
           takenNote="Already on this list"
@@ -203,7 +226,29 @@ function List({ list, theme, onGrow, onDeleted }: { list: ListPageDTO; theme: Th
           onGrow={onGrow}
         />
       ) : (
-        <BigButton label="Add something" onPress={() => setAdding(true)} quiet={list.items.length > 0} />
+        <>
+          {placing ? (
+            <Placing
+              key={`${placing.item.id} ${placing.start}`}
+              list={list}
+              thing={placing.item.thing}
+              itemId={placing.item.id}
+              reaction={placing.item.reaction}
+              start={placing.start}
+              {...(placing.added ? { instead: "undo" } : {})}
+              onClose={() => setPlacing(null)}
+              onGrow={onGrow}
+            />
+          ) : null}
+          <BigButton
+            label={placing?.added ? "Add another" : "Add something"}
+            onPress={() => {
+              setPlacing(null);
+              setAdding(true);
+            }}
+            quiet={list.items.length > 0}
+          />
+        </>
       )}
       {asked?.about.map((item) => (
         <SameName key={item.id} item={item} onExisting={add} onNew={() => add({ ...asked.thing, fresh: { data: {}, ...asked.thing.fresh, allowSameName: true } })} />

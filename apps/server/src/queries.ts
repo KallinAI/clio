@@ -27,6 +27,12 @@ import { mediaForNotes, toMediaDTO, toNoteDTO } from "./notes.ts";
 
 export type EntryRow = typeof entries.$inferSelect;
 
+/** The tags of a thing, by name. */
+export const tagsOfThing = sql<string[]>`coalesce((
+  select json_agg(${tags.name} order by ${tags.name})
+  from ${taggings} join ${tags} on ${tags.id} = ${taggings.tagId}
+  where ${taggings.targetType} = 'thing' and ${taggings.targetId} = ${things.id}), '[]')`;
+
 export async function listThings(
   db: Db,
   ownerId: string,
@@ -40,6 +46,7 @@ export async function listThings(
       name: things.name,
       aliases: things.aliases,
       data: things.data,
+      tags: tagsOfThing,
       placeId: place.id,
       placeName: place.name,
     })
@@ -60,6 +67,7 @@ export async function listThings(
     name: r.name,
     aliases: r.aliases,
     data: r.data,
+    tags: r.tags,
     place: r.placeId && r.placeName ? { id: r.placeId, kind: "place", name: r.placeName } : null,
   }));
 }
@@ -275,6 +283,7 @@ async function listsWith(db: Db, ownerId: string, thingId: string): Promise<OnLi
       itemId: listItems.id,
       ticksOff: lists.ticksOff,
       ranked: lists.ranked,
+      provisional: listItems.provisional,
       doneOn: listItems.doneOn,
       donePrecision: listItems.donePrecision,
       above: sql<number>`(select count(*)::int from ${listItems} as ${above} where ${above.listId} = ${lists.id} and (${above.position}, ${above.id}) < (${listItems.position}, ${listItems.id}))`,
@@ -290,6 +299,7 @@ async function listsWith(db: Db, ownerId: string, thingId: string): Promise<OnLi
     ticksOff: row.ticksOff,
     done: row.ticksOff && row.doneOn && row.donePrecision ? formatPartialDate(row.doneOn, row.donePrecision) : null,
     rank: row.ranked ? row.above + 1 : null,
+    provisional: row.ranked && row.provisional,
   }));
 }
 
@@ -301,7 +311,7 @@ async function listsWith(db: Db, ownerId: string, thingId: string): Promise<OnLi
  * are the ones that count, and what has none is left out.
  */
 export async function thingHits(
-  db: Db,
+  db: DbOrTx,
   ownerId: string,
   which: { where?: SQL; first?: SQL; best?: boolean; limit: number; among?: { entryIds: readonly string[]; how: SQL | undefined } },
 ): Promise<ThingHit[]> {
@@ -392,16 +402,9 @@ export async function getThingPage(db: Db, ownerId: string, thingId: string): Pr
   const [total] = await db.select({ times: count() }).from(entries).where(counted);
 
   const dishes = thing.kind === "place" ? await thingHits(db, ownerId, { where: eq(things.placeId, thingId), limit: 200 }) : [];
-  const tagRows = await db
-    .select({ name: tags.name })
-    .from(taggings)
-    .innerJoin(tags, eq(tags.id, taggings.tagId))
-    .where(and(eq(tags.ownerId, ownerId), eq(taggings.targetType, "thing"), eq(taggings.targetId, thingId)))
-    .orderBy(asc(tags.name));
-
   return {
     thing,
-    tags: tagRows.map(({ name }) => name),
+    tags: thing.tags,
     catalog: thing.kind === "work" ? await catalogOf(db, thingId) : null,
     lists: await listsWith(db, ownerId, thingId),
     last: last

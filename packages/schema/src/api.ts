@@ -18,6 +18,7 @@ export interface ThingSummary {
 export interface ThingDTO extends ThingSummary {
   aliases: string[];
   data: Record<string, unknown>;
+  tags: string[];
   /** For a dish: the place it belongs to. */
   place: ThingSummary | null;
 }

@@ -31,6 +31,7 @@ import {
 } from "@/components/EntryEditor";
 import { EventCard } from "@/components/EventCard";
 import { NoteFiles } from "@/components/NoteFiles";
+import { RankOffers } from "@/components/RankOffers";
 import { StopCard } from "@/components/StopCard";
 import { TickOffers } from "@/components/TickOffers";
 import { TextLink } from "@/components/ui";
@@ -430,6 +431,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
       {cards}
       {!draft ? <BigButton label="New entry" onPress={() => startDraft(newDraft(date))} quiet /> : null}
       {data && !draft ? <TickOffers date={date} offers={data.ticks} /> : null}
+      {data && !draft ? <RankOffers key={date} offers={data.ranks} /> : null}
       {/* Finishing the day waits until the entry being written is saved or cancelled. */}
       {!draft ? finish : null}
     </View>

@@ -1,4 +1,4 @@
-import type { ListDTO, ListPageDTO, ListSave } from "@clio/schema";
+import { asksAboutNew, type ListDTO, type ListPageDTO, type ListSave } from "@clio/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { useState } from "react";
@@ -22,11 +22,19 @@ export function ListForm(props: { list?: ListDTO; onSaved: (page: ListPageDTO) =
   const [ticksOff, setTicksOff] = useState(list?.ticksOff ?? false);
   const [ranked, setRanked] = useState(list?.ranked ?? false);
   const [suggests, setSuggests] = useState(list?.suggests ?? null);
+  const [tag, setTag] = useState(list?.suggests?.tag ?? "");
   const [confirming, setConfirming] = useState(false);
 
   const refresh = () => client.invalidateQueries({ queryKey: ["log"] });
   const save = useMutation({
-    mutationFn: () => api.saveList(id, { name: name.trim(), description: description.trim() || null, ticksOff, ranked, suggests } satisfies ListSave),
+    mutationFn: () =>
+      api.saveList(id, {
+        name: name.trim(),
+        description: description.trim() || null,
+        ticksOff,
+        ranked,
+        suggests: mostly,
+      } satisfies ListSave),
     onSuccess: (page) => {
       client.setQueryData(["log", "list", id], page);
       void refresh();
@@ -50,6 +58,7 @@ export function ListForm(props: { list?: ListDTO; onSaved: (page: ListPageDTO) =
       void client.invalidateQueries({ queryKey: ["thing"] });
     },
   });
+  const mostly = suggests && { ...suggests, tag: tag.trim() || undefined };
   const busy = save.isPending || remove.isPending;
   const problem = save.error?.message ?? remove.error?.message;
 
@@ -66,7 +75,7 @@ export function ListForm(props: { list?: ListDTO; onSaved: (page: ListPageDTO) =
         </View>
         <Text style={styles.note}>
           {ticksOff ? "For things still to do. What is done moves to the bottom. " : ""}
-          {ranked ? "Numbered, and you decide the order." : ticksOff ? "" : "Things simply belong on it."}
+          {ranked ? (ticksOff ? "Numbered, in the order you put them in." : "Numbered. A few questions like “which was better?” find the place of each, and you can move them by hand.") : ticksOff ? "" : "Things simply belong on it."}
         </Text>
       </View>
       <View style={styles.group}>
@@ -76,8 +85,11 @@ export function ListForm(props: { list?: ListDTO; onSaved: (page: ListPageDTO) =
             <Chip key={choice.label} label={choice.label} selected={sameSuggests(choice.suggests, suggests)} onPress={() => setSuggests(choice.suggests)} />
           ))}
         </View>
-        <Text style={styles.note}>Adding looks for these first. Anything else can still go on it.</Text>
+        <Text style={styles.note}>
+          {ranked && !ticksOff && asksAboutNew(mostly) ? "When you log one of these, the day asks where it goes. " : ""}Adding looks for these first. Anything else can still go on it.
+        </Text>
       </View>
+      {suggests ? <Field label="Only with this tag or word (optional)" value={tag} onChangeText={setTag} placeholder="ramen, date night, sci-fi…" autoCapitalize="none" maxLength={60} /> : null}
       {problem ? <Text style={styles.problem}>{problem}</Text> : null}
       {confirming ? (
         <View style={styles.question}>

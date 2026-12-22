@@ -238,6 +238,14 @@ export function lastTime({ kind, medium }: { kind: ThingDTO["kind"]; medium: Wor
   return done ? { label: `Last ${done}`, never: `Not ${done} yet` } : { label: "Last time", never: "Not yet" };
 }
 
+/** What you did when something came up, at the start of a sentence about it: "You were at", "You watched". */
+export function whatYouDid({ kind, medium }: { kind: ThingDTO["kind"]; medium: WorkMedium | null }): string {
+  if (kind === "person") return "You saw";
+  if (kind === "place") return "You were at";
+  if (kind === "dish") return "You had";
+  return `You ${(medium && DONE_WITH[medium]) || "finished"}`;
+}
+
 /** What a new one can be, as choices. */
 export const KIND_CHIPS: Record<ThingDTO["kind"], string> = {
   person: "Person",

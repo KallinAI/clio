@@ -10,7 +10,7 @@ import { and, asc, eq, exists, gt, inArray, ne, or, sql } from "drizzle-orm";
 import { readSession } from "./assist/sessions.ts";
 import type { Db, DbOrTx } from "./db/client.ts";
 import { days, entries, entrySources, media, notes } from "./db/schema.ts";
-import { tickOffers } from "./lists.ts";
+import { rankOffers, tickOffers } from "./lists.ts";
 import { mediaForNotes, toNoteDTO } from "./notes.ts";
 import { hydrateEntries } from "./queries.ts";
 
@@ -119,6 +119,7 @@ export async function getDay(db: Db, ownerId: string, date: string, assistant = 
     }),
     entries: await hydrateEntries(db, ownerId, entryRows),
     ticks: await tickOffers(db, ownerId, date),
+    ranks: await rankOffers(db, ownerId, date),
     journal: row?.journal ?? null,
     assistant,
     session: await readSession(db, ownerId, date),

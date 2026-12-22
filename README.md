@@ -16,9 +16,9 @@ Early. Of nine planned phases, the foundations, quick capture and the nightly se
 | Works today | Planned |
 |---|---|
 | Login by emailed code, with accounts made ahead of time and sign-up off | Looking up films, with covers |
-| Quick capture on Android: typed note, photo, voice note | Ranking favorites with a few "which was better" questions |
-| A home screen widget, a quick-add notification, and sharing into the app from other apps | Importing old records, sharing pages with other people |
-| Voice notes turned into text on your own machine | An iPhone app |
+| Quick capture on Android: typed note, photo, voice note | Importing old records, sharing pages with other people |
+| A home screen widget, a quick-add notification, and sharing into the app from other apps | An iPhone app |
+| Voice notes turned into text on your own machine | |
 | An inbox of your notes in the browser and on the phone | |
 | A page per day: its notes next to the entries you make from them, with who, where and what | |
 | Telling the day in your own words and getting entries suggested, with a few questions where something is unclear. Nothing joins the log until you accept it | |
@@ -31,6 +31,7 @@ Early. Of nine planned phases, the foundations, quick capture and the nightly se
 | What happened on this day in earlier years | |
 | Looking up a book in [Open Library](https://openlibrary.org) or a show in [TVmaze](https://www.tvmaze.com), for its author, year and cover | |
 | Lists of anything: films to see, books to read, restaurants to try, favorites in order. Nothing on a list has to be in the log yet. When an entry says you watched the film, it offers to tick it off. A list can be searched and narrowed down, by city or by who suggested it | |
+| Favorites in order. Say how somewhere new was, answer "which was better?" up to three times, and it has its place. When you go back, it asks whether that still holds | |
 | Nightly backups with a restore test | |
 
 [PLAN.md](PLAN.md) is the full plan: scope, vocabulary, data model and what each phase must prove before it counts as done.
