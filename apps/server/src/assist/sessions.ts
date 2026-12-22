@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   type CheckedReply,
+  type CheckedWish,
   type EventDTO,
   type LinkDetail,
   type LinkRole,
@@ -12,20 +13,23 @@ import {
   type StopDTO,
   type SuggestStart,
   type ThingKind,
+  type WishDTO,
+  type WorkMedium,
 } from "@clio/schema";
-import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Connect } from "../connect/connections.ts";
 import { dayEvents } from "../connect/events.ts";
 import { dayPhotos } from "../connect/photos.ts";
 import type { Db, DbOrTx } from "../db/client.ts";
-import { daySessions, days, entries, notes, proposals, type StoredExchange, type StoredQuestion, taggings, tags, things } from "../db/schema.ts";
+import { daySessions, days, entries, listItems, lists, notes, proposals, type StoredExchange, type StoredQuestion, taggings, tags, things } from "../db/schema.ts";
 import { mediaForNotes, toNoteDTO } from "../notes.ts";
 import { hydrateEntries } from "../queries.ts";
 import { type BuiltLink, buildLinks, type KnownThing } from "./match.ts";
 import type { DayMaterial, PhotoGroup, PlannedEvent } from "./prompt.ts";
 import { type Assistant, AssistantProblem } from "./provider.ts";
 import { readDay, WENT_WRONG } from "./read.ts";
+import { buildWish, type OwnList, withStarters } from "./wishDrafts.ts";
 
 /** Every function here is scoped to one owner. Nothing reads or writes across accounts. */
 
@@ -110,6 +114,7 @@ async function knownThings(db: DbOrTx, ownerId: string): Promise<KnownThing[]> {
     aliases: row.aliases,
     placeId: row.placeId,
     located: typeof row.data.latitude === "number" && typeof row.data.longitude === "number",
+    medium: row.kind === "work" ? (text(row.data.medium) as WorkMedium | null) : null,
     hint:
       row.kind === "person"
         ? text(row.data.relationship)
@@ -151,6 +156,53 @@ function linkAnswers(questions: readonly StoredQuestion[]): Map<number, Map<numb
   return byEntry;
 }
 
+const listsOf = (db: DbOrTx, ownerId: string): Promise<OwnList[]> =>
+  db
+    .select({ id: lists.id, name: lists.name, ranked: lists.ranked, ticksOff: lists.ticksOff, suggests: lists.suggests })
+    .from(lists)
+    .where(eq(lists.ownerId, ownerId))
+    .orderBy(sql`lower(${lists.name})`);
+
+/** The wish that a suggestion is. They are counted on after the entries of the reply. */
+const wishAt = (reply: CheckedReply | null | undefined, position: number): CheckedWish | undefined => reply?.wishes?.[position - reply.entries.length];
+
+/** The wishes of a run as they are now: on which list, for which thing, and whether it is on there already. */
+async function readWishes(
+  db: DbOrTx,
+  session: SessionRow,
+  reply: CheckedReply,
+  rows: readonly (typeof proposals.$inferSelect)[],
+  mine: readonly KnownThing[],
+  decided: Record<string, string>,
+): Promise<WishDTO[]> {
+  const wished = rows.flatMap((proposal) => {
+    const wish = wishAt(reply, proposal.position);
+    return wish ? [{ proposal, wish }] : [];
+  });
+  if (wished.length === 0) return [];
+  const own = await listsOf(db, session.ownerId);
+  const built = wished.map((item) => ({ ...item, made: buildWish(session.id, item.wish, mine, own, decided) }));
+  const there = await db
+    .select({ id: listItems.id, list: { id: lists.id, name: lists.name }, thing: { id: things.id, kind: things.kind, name: things.name } })
+    .from(listItems)
+    .innerJoin(lists, eq(lists.id, listItems.listId))
+    .innerJoin(things, eq(things.id, listItems.thingId))
+    .where(and(eq(lists.ownerId, session.ownerId), or(inArray(listItems.id, built.map(({ proposal }) => proposal.id)), inArray(things.id, built.map(({ made }) => made.thing.id)))));
+  return built.map(({ proposal, wish, made }): WishDTO => {
+    // Where you put it, which may be another list than the one that was understood. Or it was there before.
+    const on = there.find(({ id }) => id === proposal.id) ?? there.find(({ list, thing }) => list.id === made.list?.id && thing.id === made.thing.id);
+    const status = on ? "accepted" : proposal.status;
+    return {
+      id: proposal.id,
+      status,
+      thing: on ? { ...on.thing, choices: [] } : made.thing,
+      list: on?.list ?? (status === "accepted" ? null : made.list),
+      suggestedBy: made.suggestedBy,
+      noteId: wish.notes.map((number) => session.noteIds[number - 1]).find((id) => id !== undefined) ?? null,
+    };
+  });
+}
+
 /** The latest run of the assistant on a day, as the app shows it. Null when there was none. */
 export async function readSession(db: DbOrTx, ownerId: string, date: string): Promise<SessionDTO | null> {
   const [row] = await db
@@ -162,7 +214,7 @@ export async function readSession(db: DbOrTx, ownerId: string, date: string): Pr
   if (!row) return null;
   const { session } = row;
   const base = { id: session.id, startedAt: session.createdAt.toISOString(), journal: session.journal };
-  const nothing = { proposals: [], questions: [] };
+  const nothing = { proposals: [], wishes: [], questions: [] };
 
   if (session.status === "running") {
     return row.givenUp
@@ -270,6 +322,7 @@ export async function readSession(db: DbOrTx, ownerId: string, date: string): Pr
         waitingOn: holding.get(item.proposal.id) ?? [],
       }),
     ),
+    wishes: await readWishes(db, session, reply, rows, mine, decided),
     questions,
   };
 }
@@ -433,6 +486,8 @@ interface Gathered {
   /** Carried over from earlier runs on this day. */
   resolutions: Record<string, string>;
   enough: boolean;
+  /** What you did not want on a list after all, so that it is not proposed again. */
+  unwanted: string[];
   askedBefore: Set<string>;
   /** How many questions earlier runs already got an answer or a skip for. */
   used: number;
@@ -533,9 +588,11 @@ async function gather(db: Db, ownerId: string, date: string): Promise<Gathered> 
       asked.push({ text: question.text, answer: question.state === "answered" ? label : null });
     }
   }
+  const replyOf = (sessionId: string) => earlier.find((session) => session.id === sessionId)?.extraction;
   const turnedDown = turnedDownRows
-    .map((row) => earlier.find((session) => session.id === row.sessionId)?.extraction?.entries[row.position]?.title)
+    .map((row) => replyOf(row.sessionId)?.entries[row.position]?.title)
     .filter((title): title is string => title !== undefined && title !== "");
+  const unwanted = turnedDownRows.flatMap((row) => wishAt(replyOf(row.sessionId), row.position)?.name ?? []).map(norm);
 
   const mine = await knownThings(db, ownerId);
   const named = (kind: ThingKind) =>
@@ -565,7 +622,9 @@ async function gather(db: Db, ownerId: string, date: string): Promise<Gathered> 
       people: named("person"),
       places: named("place"),
       tags: inUse.map((tag) => tag.name),
+      lists: withStarters(await listsOf(db, ownerId)),
     },
+    unwanted,
     noteIds: worded.map(({ note }) => note.id),
     resolutions,
     enough: earlier.at(-1)?.enough ?? false,
@@ -629,7 +688,9 @@ export function createSessionRunner(deps: { db: Db; assistant: Assistant | null;
     try {
       const { stops, events } = await noticed(ownerId, date);
       const material = { ...gathered.material, photos: stops.map(toGroup), events: events.map(toPlanned) };
-      const { reply: found, model: answeredBy } = await readDay(model, material, transcript);
+      const { reply, model: answeredBy } = await readDay(model, material, transcript);
+      const found = { ...reply, wishes: reply.wishes?.filter((wish) => !gathered.unwanted.includes(norm(wish.name))) ?? [] };
+      const suggested = found.entries.length + found.wishes.length;
       await db.transaction(async (tx) => {
         const mine = await knownThings(tx, ownerId);
         const limit = gathered.enough ? 0 : (compact ? MAX_QUESTIONS_COMPACT : MAX_QUESTIONS) - gathered.used;
@@ -638,8 +699,8 @@ export function createSessionRunner(deps: { db: Db; assistant: Assistant | null;
           compact,
           askedBefore: gathered.askedBefore,
         });
-        if (found.entries.length > 0) {
-          await tx.insert(proposals).values(found.entries.map((_, position) => ({ id: randomUUID(), sessionId, ownerId, position })));
+        if (suggested > 0) {
+          await tx.insert(proposals).values(Array.from({ length: suggested }, (_, position) => ({ id: randomUUID(), sessionId, ownerId, position })));
         }
         await tx
           .update(daySessions)

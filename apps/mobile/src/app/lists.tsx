@@ -1,3 +1,4 @@
+import { LIST_STARTERS } from "@clio/schema";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import * as Crypto from "expo-crypto";
@@ -9,7 +10,6 @@ import { ListRows } from "@/components/ListRows";
 import { Chip, TextLink } from "@/components/ui";
 import { api } from "@/lib/api";
 import { norm } from "@/lib/draftThing";
-import { STARTERS } from "@/lib/lists";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useHasBack } from "@/lib/useHasBack";
 
@@ -26,9 +26,9 @@ export default function ListsScreen() {
   const [problem, setProblem] = useState<string | null>(null);
 
   const open = (id: string) => router.push({ pathname: "/list/[id]", params: { id } });
-  const starters = STARTERS.filter((starter) => lists.data && !lists.data.some((list) => norm(list.name) === norm(starter.name)));
+  const starters = LIST_STARTERS.filter((starter) => lists.data && !lists.data.some((list) => norm(list.name) === norm(starter.name)));
 
-  async function start(starter: (typeof STARTERS)[number]) {
+  async function start(starter: (typeof LIST_STARTERS)[number]) {
     setStarting(starter.name);
     setProblem(null);
     try {

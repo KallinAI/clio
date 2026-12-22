@@ -21,7 +21,7 @@ interface ChatReply {
  */
 export function openAiStyleAssistant(options: { url: string; model: string; apiKey?: string }): Assistant {
   const endpoint = `${options.url.replace(/\/+$/, "")}/chat/completions`;
-  const schemas = { day: z.toJSONSchema(SHAPES.day), question: z.toJSONSchema(SHAPES.question) };
+  const schemas = { day: z.toJSONSchema(SHAPES.day), lists: z.toJSONSchema(SHAPES.lists), question: z.toJSONSchema(SHAPES.question) };
 
   return {
     provider: "openai",

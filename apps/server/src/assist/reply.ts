@@ -178,6 +178,8 @@ function settleKind(link: ExtractedLink): ExtractedLink {
   if (link.role === "ate" && endsIn(link.name, DRINKS)) return { ...link, role: "drank" };
   if (link.role === "drank" && endsIn(link.name, FOODS)) return { ...link, role: "ate" };
   if (link.role === "watched" && link.workMedium === "book") return { ...link, role: "read" };
+  // "Watched Arrival at home": where it was is no part of the title.
+  if (link.role === "watched" && / at home$/.test(link.name)) return settleKind({ ...link, name: link.name.replace(/ at home$/, "") });
   const season = link.season !== null && Number.isInteger(link.season) && link.season > 0;
   const inParts = link.role === "watched" && (season || clean(link.episodes ?? "") !== "");
   return inParts && (link.workMedium === null || link.workMedium === "movie") ? { ...link, workMedium: "tv" } : link;

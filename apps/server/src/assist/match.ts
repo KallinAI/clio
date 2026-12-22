@@ -23,6 +23,8 @@ export interface KnownThing extends NamedThing {
   hint: string | null;
   /** The log knows where it is. Only ever true for a place. */
   located: boolean;
+  /** Whether a work is a film, a book and so on, when the log says. */
+  medium: WorkMedium | null;
 }
 
 const WORK_ROLES: readonly LinkRole[] = ["watched", "read", "listened", "played"];
@@ -62,7 +64,7 @@ const within = (inner: string[], outer: string[]) => inner.length > 0 && inner.e
  * Things that might be meant by a name without going by exactly that name: a
  * first name for a full one, a short name for a longer one, or the other way round.
  */
-function nearNames<T extends NamedThing>(mine: readonly T[], want: { kind: ThingKind; name: string; placeId: string | null }): T[] {
+export function nearNames<T extends NamedThing>(mine: readonly T[], want: { kind: ThingKind; name: string; placeId: string | null }): T[] {
   const wanted = words(want.name);
   return mine.filter(
     (thing) =>

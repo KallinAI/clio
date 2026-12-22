@@ -329,6 +329,8 @@ export const listItems = pgTable(
     note: text("note"),
     /** Who suggested it. */
     suggestedBy: uuid("suggested_by").references(() => things.id, { onDelete: "set null" }),
+    /** The quick note that asked for it. */
+    noteId: uuid("note_id").references(() => notes.id, { onDelete: "set null" }),
     /** Ticked off: when, as exactly as it is known, and the entry that did it. */
     doneOn: date("done_on", { mode: "string" }),
     donePrecision: text("done_precision", { enum: DATE_PRECISIONS }),
@@ -688,7 +690,7 @@ export const proposals = pgTable(
     ownerId: text("owner_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    /** Position of its entry in the reply. */
+    /** Which one of the reply it is: its entries first, then what goes on a list. */
     position: integer("position").notNull(),
     status: text("status", { enum: PROPOSAL_STATUSES }).notNull().default("open"),
     createdAt: createdAt(),

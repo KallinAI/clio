@@ -9,7 +9,7 @@ import {
 import { and, asc, eq, exists, gt, inArray, ne, or, sql } from "drizzle-orm";
 import { readSession } from "./assist/sessions.ts";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { days, entries, entrySources, media, notes } from "./db/schema.ts";
+import { days, entries, entrySources, listItems, lists, media, notes } from "./db/schema.ts";
 import { rankOffers, tickOffers } from "./lists.ts";
 import { mediaForNotes, toNoteDTO } from "./notes.ts";
 import { hydrateEntries } from "./queries.ts";
@@ -94,6 +94,17 @@ export async function getDay(db: Db, ownerId: string, date: string, assistant = 
           .orderBy(asc(entries.createdAt), asc(entries.id))
       : [];
 
+  // "Add Dune to my watch list" is used up by the list.
+  const wishedRows =
+    noteIds.length > 0
+      ? await db
+          .select({ noteId: listItems.noteId, id: listItems.id, title: lists.name })
+          .from(listItems)
+          .innerJoin(lists, eq(lists.id, listItems.listId))
+          .where(and(eq(lists.ownerId, ownerId), inArray(listItems.noteId, noteIds)))
+          .orderBy(asc(listItems.createdAt), asc(listItems.id))
+      : [];
+
   const entryRows = await db
     .select()
     .from(entries)
@@ -112,9 +123,12 @@ export async function getDay(db: Db, ownerId: string, date: string, assistant = 
       return {
         ...toNoteDTO(note, files.get(note.id) ?? []),
         late: late.has(note.id),
-        usedIn: usedRows
+        usedIn: [
+          ...usedRows.map((used) => ({ ...used, date: formatPartialDate(used.day, used.precision) })),
+          ...wishedRows.map((used) => ({ ...used, date })),
+        ]
           .filter((used) => used.noteId === note.id)
-          .map((used) => ({ id: used.id, title: used.title, date: formatPartialDate(used.day, used.precision) })),
+          .map((used) => ({ id: used.id, title: used.title, date: used.date })),
       };
     }),
     entries: await hydrateEntries(db, ownerId, entryRows),

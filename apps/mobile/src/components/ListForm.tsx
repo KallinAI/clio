@@ -1,11 +1,11 @@
-import { asksAboutNew, type ListDTO, type ListPageDTO, type ListSave } from "@clio/schema";
+import { asksAboutNew, type ListDTO, type ListPageDTO, type ListSave, sameSuggests } from "@clio/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { ApiError, api } from "@/lib/api";
-import { SUGGEST_CHOICES, sameSuggests } from "@/lib/lists";
+import { SUGGEST_CHOICES } from "@/lib/lists";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { Chip, Field, TextLink } from "./ui";
 

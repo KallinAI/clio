@@ -75,6 +75,22 @@ const done = z.strictObject({
   date: partialDate,
 });
 
+/** Whether two lists are mostly for the same, apart from a tag. A list for shows is one for films and shows. */
+export function sameSuggests(a: ListSuggests | null | undefined, b: ListSuggests | null | undefined): boolean {
+  const media = (suggests: ListSuggests | null | undefined) => likelyWith(suggests?.medium).sort().join();
+  return a?.kind === b?.kind && a?.category === b?.category && media(a) === media(b);
+}
+
+/** Lists most people start with. */
+export const LIST_STARTERS: ListSave[] = [
+  { name: "To watch", ticksOff: true, suggests: { kind: "work", medium: "movie" } },
+  { name: "To read", ticksOff: true, suggests: { kind: "work", medium: "book" } },
+  { name: "Restaurants to try", ticksOff: true, suggests: { kind: "place", category: "restaurant" } },
+  { name: "Favorite restaurants", ranked: true, suggests: { kind: "place", category: "restaurant" } },
+  { name: "Favorite films", ranked: true, suggests: { kind: "work", medium: "movie" } },
+  { name: "Favorite books", ranked: true, suggests: { kind: "work", medium: "book" } },
+];
+
 /** How you found something, which says roughly where it goes on a ranked list. */
 const found = z.strictObject({
   reaction: z.enum(REACTIONS),
@@ -92,6 +108,8 @@ export const listItemAdd = z.strictObject({
   done: done.nullish(),
   /** Gives it a place on a ranked list right away. Without this it goes to the end. */
   found: found.optional(),
+  /** The quick note that asked for it. It counts as used from then on. */
+  noteId: id.optional(),
 });
 export type ListItemAdd = z.input<typeof listItemAdd>;
 

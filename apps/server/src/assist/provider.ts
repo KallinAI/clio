@@ -1,10 +1,10 @@
-import { askedReading, extraction } from "@clio/schema";
+import { askedReading, extraction, wishExtraction } from "@clio/schema";
 import type { ModelSettings } from "../env.ts";
 import { anthropicAssistant } from "./anthropic.ts";
 import { openAiStyleAssistant } from "./openai.ts";
 
-/** The two things a model is asked to do: read a day into entries, and read a question into what to look for. */
-export const SHAPES = { day: extraction, question: askedReading } as const;
+/** What a model is asked to do: read a day into entries, pick out of it what goes on a list, and read a question into what to look for. */
+export const SHAPES = { day: extraction, lists: wishExtraction, question: askedReading } as const;
 
 /** What a model is asked, already written out as text. */
 export interface AssistantRequest {
@@ -14,16 +14,19 @@ export interface AssistantRequest {
   instructions: string;
   /** For a day, the names already in this person's log. Changes only when the log grows. */
   known?: string;
-  /** The day itself, with its notes and what is already settled, or the question. */
+  /** The day itself, with its notes and what is already settled, or its lines about lists, or the question. */
   text: string;
 }
 
+const DAY_SORRY = {
+  declined: "The assistant would not read this day. You can still write the entries by hand.",
+  tooMuch: "There was too much in this day for the assistant to answer in one go. Try with a shorter text.",
+};
+
 /** What to say when the model declines, or runs out of room. */
 export const SORRY: Record<AssistantRequest["shape"], { declined: string; tooMuch: string }> = {
-  day: {
-    declined: "The assistant would not read this day. You can still write the entries by hand.",
-    tooMuch: "There was too much in this day for the assistant to answer in one go. Try with a shorter text.",
-  },
+  day: DAY_SORRY,
+  lists: DAY_SORRY,
   question: {
     declined: "The assistant would not take this question. Searching for a name or a word still works.",
     tooMuch: "The assistant got lost in this question. Try it shorter, or search for a name.",

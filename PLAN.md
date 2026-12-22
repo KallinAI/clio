@@ -633,6 +633,17 @@ Ranking, built 2026-12-22. What was settled while building it:
 - What you answer about something from the day is written in its entry too, so it is not asked twice.
 - Something added by hand to a ranked list goes to the end and is not a guess there, so a list typed in its order keeps it.
 
+Saying what goes on a list, built 2026-12-22. What was settled while building it:
+
+- "Add Dune to my watch list", "Sam says I should read Babel" and "I want to try Kasama" are offered for the list they belong on, from what you told about the day and from quick notes. Nothing goes on a list without a yes.
+- A rule finds the sentences that sound like it. Only then does the model get one more small request, about just those sentences, so most days cost nothing extra.
+- It is offered for the list you name. When you name none, it is the first list with things still to do that it fits on. A list you name and do not have is asked about, never guessed.
+- A sentence that is only about a list is kept out of the request about the day, so it does not become an entry.
+- When you have no list for films, books or restaurants still to try, the usual one is offered along with it, and made when you accept.
+- Something in the log already is that thing. A longer or a second name makes a question, and a book is not taken for the film of the same name.
+- Who recommended it is filled in when you said a name.
+- What you turned down is not offered again for that day.
+
 ### Phase 5: backfill
 
 - General importer with dry run, conflict report and undo.

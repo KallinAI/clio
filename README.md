@@ -31,6 +31,7 @@ Early. Of nine planned phases, the foundations, quick capture and the nightly se
 | What happened on this day in earlier years | |
 | Looking up a book in [Open Library](https://openlibrary.org) or a show in [TVmaze](https://www.tvmaze.com), for its author, year and cover | |
 | Lists of anything: films to see, books to read, restaurants to try, favorites in order. Nothing on a list has to be in the log yet. When an entry says you watched the film, it offers to tick it off. A list can be searched and narrowed down, by city or by who suggested it | |
+| Saying "add Dune to my watch list" or "Sam says I should read Babel" while telling the day, or in a quick note, and getting it offered for that list | |
 | Favorites in order. Say how somewhere new was, answer "which was better?" up to three times, and it has its place. When you go back, it asks whether that still holds | |
 | Nightly backups with a restore test | |
 

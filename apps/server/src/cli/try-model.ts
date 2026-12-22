@@ -1,9 +1,11 @@
-import type { CheckedReply } from "@clio/schema";
+import { type CheckedReply, wishExtraction } from "@clio/schema";
 import { AssistantProblem, createAssistant } from "../assist/provider.ts";
 import { knownIn, readQuestion } from "../assist/question.ts";
 import { TRIAL_LOG, TRIAL_QUESTIONS, TRIAL_TODAY, UNSEEN_QUESTIONS, wrongIn } from "../assist/questionTrial.ts";
 import { readDay } from "../assist/read.ts";
 import { TRIAL_DAYS as ALL_DAYS, type TrialDay } from "../assist/trial.ts";
+import { checkWishes, linesThatAsk, wishRequest } from "../assist/wishes.ts";
+import { dayOf, TRIAL_WISHES, UNSEEN_WISHES, wrongWishes } from "../assist/wishTrial.ts";
 import { loadModelSettings } from "../env.ts";
 
 /**
@@ -16,26 +18,29 @@ import { loadModelSettings } from "../env.ts";
  *   --at-once 4   that many at the same time, when the service can take it
  *   --only photos the days with this in their name ("photos|calendar" for either)
  *   --show        the whole of every reply
- *   --questions   questions about the log instead of days ("--unseen" for the ones kept apart)
+ *   --questions   questions about the log instead of days
+ *   --lists       sentences that may ask for something on a list instead of days
+ *   --unseen      with one of those two: the ones kept apart
  */
 
 const args = process.argv.slice(2);
 const overrides: Record<string, string> = {};
 const numbers = { "--times": 1, "--at-once": 1 };
 let show = false;
-let questions: typeof TRIAL_QUESTIONS | null = null;
+let instead: "questions" | "lists" | null = null;
+let unseen = false;
 let only = "";
 for (let index = 0; index < args.length; index++) {
   const arg = args[index] as string;
   const setting = /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(arg);
   if (setting) overrides[setting[1] as string] = setting[2] as string;
   else if (arg === "--show") show = true;
-  else if (arg === "--questions") questions = TRIAL_QUESTIONS;
-  else if (arg === "--unseen") questions = UNSEEN_QUESTIONS;
+  else if (arg === "--questions" || arg === "--lists") instead = arg === "--lists" ? "lists" : "questions";
+  else if (arg === "--unseen") unseen = true;
   else if (arg === "--only" && args[index + 1]) only = (args[++index] as string).toLowerCase();
   else if ((arg === "--times" || arg === "--at-once") && Number(args[index + 1]) >= 1) numbers[arg] = Math.floor(Number(args[++index]));
   else {
-    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--unseen] [MODEL_URL=... MODEL_NAME=...]");
+    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists] [--unseen] [MODEL_URL=... MODEL_NAME=...]");
     process.exit(2);
   }
 }
@@ -46,35 +51,47 @@ if (!assistant) {
   process.exit(2);
 }
 
-if (questions) {
-  await tryQuestions(questions);
+if (instead === "lists") {
+  await tryEach(unseen ? UNSEEN_WISHES : TRIAL_WISHES, "sentences", (each) => each.told, async (each) => {
+    const material = dayOf(each.told);
+    const lines = linesThatAsk(material);
+    const found = lines.length > 0 ? wishExtraction.parse((await assistant!.extract(wishRequest(lines, material.lists))).value).items : [];
+    const wishes = checkWishes(found, lines, material);
+    return { got: { asked: lines.map(({ text }) => text), found, wishes }, wrong: wrongWishes(wishes, each) };
+  });
+  process.exit(0);
+}
+if (instead === "questions" || unseen) {
+  await tryEach(unseen ? UNSEEN_QUESTIONS : TRIAL_QUESTIONS, "questions", (each) => each.question, async (each) => {
+    const got = await readQuestion(assistant!, { question: each.question, today: TRIAL_TODAY, known: knownIn(each.question, TRIAL_LOG) });
+    return { got, wrong: wrongIn(got, each) };
+  });
   process.exit(0);
 }
 
-/** Asks every question as often as wanted, and says which readings would have found something else. */
-async function tryQuestions(list: typeof TRIAL_QUESTIONS): Promise<void> {
-  const asked = list.filter(({ question }) => only.split("|").some((part) => question.toLowerCase().includes(part)));
+/** Puts every one of them to the model as often as wanted, and says what came out wrong. */
+async function tryEach<T>(list: readonly T[], what: string, textOf: (each: T) => string, read: (each: T) => Promise<{ got: unknown; wrong: string[] }>): Promise<void> {
+  const wanted = list.filter((each) => only.split("|").some((part) => textOf(each).toLowerCase().includes(part)));
   const runs = numbers["--times"];
-  console.log(`Trying ${assistant!.model} (${assistant!.provider}) on ${asked.length} made-up questions, ${runs === 1 ? "once" : `${runs} times`} each.\n`);
+  console.log(`Trying ${assistant!.model} (${assistant!.provider}) on ${wanted.length} made-up ${what}, ${runs === 1 ? "once" : `${runs} times`} each.\n`);
   let right = 0;
   const seconds: number[] = [];
-  for (const each of asked) {
+  for (const each of wanted) {
     for (let run = 0; run < runs; run++) {
       const started = Date.now();
       try {
-        const reading = await readQuestion(assistant!, { question: each.question, today: TRIAL_TODAY, known: knownIn(each.question, TRIAL_LOG) });
-        const wrong = wrongIn(reading, each);
+        const { got, wrong } = await read(each);
         if (wrong.length === 0) right++;
-        else console.log(`${each.question}\n    ${wrong.join(", ")}`);
-        if (show) console.log(`${each.question}\n    ${JSON.stringify(reading)}`);
+        else console.log(`${textOf(each)}\n    ${wrong.join(", ")}`);
+        if (show) console.log(`${textOf(each)}\n    ${JSON.stringify(got)}`);
       } catch (error) {
-        console.log(`${each.question}\n    no usable reply: ${error instanceof AssistantProblem ? `${error.message} (${error.detail})` : String(error)}`);
+        console.log(`${textOf(each)}\n    no usable reply: ${error instanceof AssistantProblem ? `${error.message} (${error.detail})` : String(error)}`);
       }
       seconds.push((Date.now() - started) / 1000);
     }
   }
   seconds.sort((a, b) => a - b);
-  const all = asked.length * runs;
+  const all = wanted.length * runs;
   console.log(`\n${assistant!.model}: ${right} of ${all} read right (${Math.round((100 * right) / Math.max(all, 1))}%), usually in ${(seconds[Math.floor(seconds.length / 2)] ?? 0).toFixed(1)} s, the slowest ${(seconds.at(-1) ?? 0).toFixed(1)} s.`);
 }
 
@@ -114,7 +131,8 @@ function describe(reply: CheckedReply): string[] {
     const events = entry.events?.length ? ` [event ${entry.events.join(", ")}]` : "";
     return [`- ${entry.title}${links.length > 0 ? ` (${links.join("; ")})` : ""}${tags}${photos}${events}`, ...(show && entry.body ? [`    ${entry.body.replace(/\s+/g, " ")}`] : [])];
   });
-  return [...lines, ...reply.questions.map((question) => `? ${question.text}${question.choices.length > 0 ? ` (${question.choices.join(" / ")})` : ""}`)];
+  const wishes = (reply.wishes ?? []).map((wish) => `* ${wish.name} on ${wish.list ?? "no list"}${wish.suggestedBy ? `, from ${wish.suggestedBy}` : ""}`);
+  return [...lines, ...wishes, ...reply.questions.map((question) => `? ${question.text}${question.choices.length > 0 ? ` (${question.choices.join(" / ")})` : ""}`)];
 }
 
 const { "--times": times, "--at-once": atOnce } = numbers;

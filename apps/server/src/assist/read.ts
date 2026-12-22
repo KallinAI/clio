@@ -1,9 +1,11 @@
-import { type CheckedReply, type ExtractedEntry, type Extraction, extraction, type LinkRole } from "@clio/schema";
+import { type CheckedReply, type CheckedWish, type ExtractedEntry, type Extraction, extraction, type LinkRole, wishExtraction } from "@clio/schema";
+import type { z } from "zod";
 import type { StoredExchange } from "../db/schema.ts";
 import { norm, SMALL, words } from "./match.ts";
 import { buildRequest, type DayMaterial, type SavedEntry } from "./prompt.ts";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "./provider.ts";
 import { alike, tidyReply } from "./reply.ts";
+import { checkWishes, linesThatAsk, wishRequest, withoutWishes } from "./wishes.ts";
 
 /**
  * Has a model read one day, from the text it is given to a reply that has been
@@ -111,13 +113,13 @@ const asSaved = (entry: ExtractedEntry): SavedEntry => ({ title: entry.title, bo
 /** Every request and what came back is added to `transcript`, also when it fails. Fails with an AssistantProblem. */
 export async function readDay(
   assistant: Assistant,
-  material: DayMaterial,
+  whole: DayMaterial,
   transcript: StoredExchange[] = [],
 ): Promise<{ reply: CheckedReply; model: string | null }> {
-  async function ask(request: AssistantRequest): Promise<{ reply: Extraction; model: string | null }> {
+  async function askOnce<T>(request: AssistantRequest, shape: z.ZodType<T>): Promise<{ reply: T; model: string | null }> {
     const exchange: StoredExchange = {
       at: new Date().toISOString(),
-      system: `${request.instructions}\n\n${request.known}`,
+      system: [request.instructions, request.known].filter(Boolean).join("\n\n"),
       user: request.text,
       reply: null,
       model: null,
@@ -130,7 +132,7 @@ export async function readDay(
       exchange.reply = answer.value ?? null;
       exchange.model = answer.model;
       exchange.usage = answer.usage;
-      const checked = extraction.safeParse(answer.value);
+      const checked = shape.safeParse(answer.value);
       if (checked.success) return { reply: checked.data, model: answer.model };
       const issue = checked.error.issues[0];
       throw new AssistantProblem(UNREADABLE, {
@@ -147,16 +149,36 @@ export async function readDay(
     }
   }
 
-  const request = buildRequest(material);
   // An unusable reply is asked for once more. Anything else is not worth repeating.
-  const first = await ask(request).catch((problem: AssistantProblem) => {
-    if (!problem.invalid) throw problem;
-    return ask(request);
-  });
+  const ask = <T>(request: AssistantRequest, shape: z.ZodType<T>) =>
+    askOnce(request, shape).catch((problem: AssistantProblem) => {
+      if (!problem.invalid) throw problem;
+      return askOnce(request, shape);
+    });
+
+  // What goes on a list is read first and by itself, and the rest of the day is read without those sentences.
+  let wishes: CheckedWish[] = [];
+  let material = whole;
+  let numbers = whole.notes.map((_, index) => index + 1);
+  const lines = linesThatAsk(whole);
+  if (lines.length > 0) {
+    // Without an answer the day is read with everything in it, as if nobody had asked about lists.
+    const picked = await ask(wishRequest(lines, whole.lists), wishExtraction).catch(() => null);
+    if (picked) {
+      wishes = checkWishes(picked.reply.items, lines, whole);
+      ({ rest: material, numbers } = withoutWishes(whole, lines, wishes));
+      if (material.journal === "" && material.notes.length === 0) return { reply: { entries: [], questions: [], wishes }, model: picked.model };
+    }
+  }
+
+  const first = await ask(buildRequest(material), extraction);
   const missing = leftOut(first.reply, material);
   const rest = () => buildRequest({ ...material, saved: [...material.saved, ...first.reply.entries.map(asSaved)] }, missing);
   // Most of a day is better than none of it, so when this one fails the rest still counts.
-  const more = missing.length > 0 ? await ask(rest()).catch(() => null) : null;
-  const whole = more ? join(first.reply, only(more.reply, (entry) => !repeats(entry, first.reply.entries))) : first.reply;
-  return { reply: tidyReply(only(whole, (entry) => !settled(entry, material)), material), model: first.model };
+  const more = missing.length > 0 ? await askOnce(rest(), extraction).catch(() => null) : null;
+  const all = more ? join(first.reply, only(more.reply, (entry) => !repeats(entry, first.reply.entries))) : first.reply;
+  const reply = tidyReply(only(all, (entry) => !settled(entry, material)), material);
+  // The quick notes keep the numbers they had before some were left out.
+  const entries = reply.entries.map((entry) => ({ ...entry, notes: entry.notes.flatMap((number) => numbers[number - 1] ?? []) }));
+  return { reply: { ...reply, entries, wishes }, model: first.model };
 }

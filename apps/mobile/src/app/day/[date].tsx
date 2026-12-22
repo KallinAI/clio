@@ -35,6 +35,7 @@ import { RankOffers } from "@/components/RankOffers";
 import { StopCard } from "@/components/StopCard";
 import { TickOffers } from "@/components/TickOffers";
 import { TextLink } from "@/components/ui";
+import { Wishes } from "@/components/Wishes";
 import { ApiError, api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { draftFor, keepDraft } from "@/lib/drafts";
@@ -230,6 +231,8 @@ function Day({ date, userId }: { date: string; userId: string }) {
   // A suggestion being changed is on the card you write on, so it is not also shown as a suggestion.
   const suggested = (session?.proposals ?? []).filter((proposal) => proposal.status === "open" && proposal.id !== draft?.id);
   const turnedDown = (session?.proposals ?? []).filter((proposal) => proposal.status === "rejected");
+  const wishes = session?.wishes ?? [];
+  const undecided = suggested.length + wishes.filter((wish) => wish.status === "open").length;
   // Counted the way the start page counts them: the days before today.
   const earlierOpen = (waitingDays.data?.days ?? []).filter((other) => other < now).length;
   const nextOpen = (waitingDays.data?.days ?? []).filter((other) => other !== date);
@@ -354,10 +357,9 @@ function Day({ date, userId }: { date: string; userId: string }) {
               your inbox.
             </Text>
           ) : null}
-          {suggested.length > 0 ? (
+          {undecided > 0 ? (
             <Text style={styles.muted}>
-              {plural(suggested.length, "suggestion is", "suggestions are")} not accepted. Finishing leaves {suggested.length === 1 ? "it" : "them"} out
-              of your log.
+              {plural(undecided, "suggestion is", "suggestions are")} not accepted. Finishing leaves {undecided === 1 ? "it" : "them"} out of your log.
             </Text>
           ) : null}
           <BigButton label="Done with this day" onPress={() => setStatus.mutate("reviewed")} busy={setStatus.isPending} />
@@ -421,6 +423,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
           ))}
         </View>
       ) : null}
+      <Wishes date={date} wishes={wishes} />
     </>
   ) : null;
 

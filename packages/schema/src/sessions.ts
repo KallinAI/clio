@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { EventRef, PhotoRef } from "./connections.ts";
+import type { ListSave } from "./lists.ts";
 import { type LinkDetail, type LinkRole, linkRole, PROGRESS, REACTIONS } from "./links.ts";
 import { type ThingKind, thingKind, WORK_MEDIA } from "./things.ts";
 
@@ -69,6 +70,29 @@ export const extraction = z.object({
 });
 export type Extraction = z.infer<typeof extraction>;
 
+/** Something they want on one of their lists, as a model picks it out of a sentence. */
+export const extractedWish = z.object({
+  /** The number of the line it is in. */
+  line: z.number(),
+  name: z.string(),
+  /** One of their lists, as it is called. Null when none fits. */
+  list: z.string().nullable(),
+  kind: thingKind,
+  workMedium: z.enum(WORK_MEDIA).nullable(),
+  /** Who told them about it. */
+  suggestedBy: z.string().nullable(),
+});
+export type ExtractedWish = z.infer<typeof extractedWish>;
+
+/** A model's whole reply about the sentences of a day that ask for something on a list. */
+export const wishExtraction = z.object({ items: z.array(extractedWish) });
+
+/** A wish after the server has checked it. */
+export interface CheckedWish extends Omit<ExtractedWish, "line"> {
+  /** The numbers of the quick notes it is from. */
+  notes: number[];
+}
+
 /** A reply after the server has checked it and added what the photos and the calendar show. This is what is kept. */
 export interface CheckedLink extends ExtractedLink {
   /** You did not say it: the photos did. */
@@ -84,6 +108,8 @@ export interface CheckedEntry extends ExtractedEntry {
 export interface CheckedReply {
   entries: CheckedEntry[];
   questions: Extraction["questions"];
+  /** What they want on a list. Missing in a reply from before those were read. */
+  wishes?: CheckedWish[];
 }
 
 // ---------------------------------------------------------------------------
@@ -168,6 +194,28 @@ export interface ProposalDTO {
   waitingOn: string[];
 }
 
+/** A thing on a wish. With `choices` the name may mean one of those in the log, so it is asked which, or whether it is new. */
+export interface WishThing extends ProposalThing {
+  /** Each with what tells it apart: "Dune (book, 1965)". Empty when it is clear. */
+  choices: { id: string; label: string }[];
+}
+
+/** Something to put on a list, because you said so. Its id becomes the id of the item when you accept it. */
+export interface WishDTO {
+  id: string;
+  /** Also accepted when it is on that list already, however it got there. */
+  status: ProposalStatus;
+  thing: WishThing;
+  /**
+   * Where it goes, or once accepted, where it is. `fresh` is a list that is made
+   * when you accept. Null when you named one there is not, or took it off again.
+   */
+  list: { id: string; name: string; fresh?: ListSave } | null;
+  suggestedBy: WishThing | null;
+  /** The quick note that asks for it. */
+  noteId: string | null;
+}
+
 export interface QuestionDTO {
   id: string;
   kind: QuestionKind;
@@ -192,6 +240,8 @@ export interface SessionDTO {
   /** The narration the suggestions were made from. */
   journal: string;
   proposals: ProposalDTO[];
+  /** What you said you want on a list. */
+  wishes: WishDTO[];
   /** Only the questions that still apply. */
   questions: QuestionDTO[];
 }

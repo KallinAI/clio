@@ -1,4 +1,5 @@
 import type { AssistantRequest } from "./provider.ts";
+import type { KnownList } from "./wishes.ts";
 
 /**
  * The standing instructions. They are the same for every day, so a model
@@ -111,6 +112,8 @@ export interface DayMaterial {
   places: { name: string; aliases: string[]; located?: boolean }[];
   /** Tags that are on something in the log. */
   tags: string[];
+  /** Your lists, and the ones most people start with. Only for the sentences that ask for something on one: see wishes.ts. */
+  lists: KnownList[];
 }
 
 const LONG_DATE = new Intl.DateTimeFormat("en-US", {

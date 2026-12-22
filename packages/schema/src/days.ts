@@ -118,7 +118,7 @@ export type EntrySave = z.input<typeof entrySave>;
 export interface DayNoteDTO extends NoteDTO {
   /** True when the note, one of its files, or a recording's words arrived after the day was last reviewed. */
   late: boolean;
-  /** Entries built from this note. */
+  /** Entries built from this note, and lists it put something on. */
   usedIn: { id: string; title: string | null; date: string }[];
 }
 

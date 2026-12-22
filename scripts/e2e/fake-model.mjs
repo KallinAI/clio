@@ -18,6 +18,8 @@
 //   "MODEL GARBAGE"    answers with text that is not the shape asked for
 //   "MODEL SLOW"       takes eight seconds
 //
+// Asked what goes on a list, it knows the titles in `titles` below, and that "Sam says" is a suggestion of Sam's.
+//
 // Asked a question about the log, it knows a few by heart (see `questions` below). Any other
 // question gets a reading that looks for its words, "MODEL DOWN" and the others work there too.
 //
@@ -86,6 +88,18 @@ function read(day) {
   return { outline: left.map((item) => item.title), entries: left, questions };
 }
 
+/** What it takes for something to put on a list when it is named: what it is, and which sort of work. */
+const titles = [["Dune", "work", "movie"], ["Babel", "work", "book"], ["Medium Raw", "work", "book"], ["Catan", "work", "game"], ["Kasama", "place", null]];
+
+function wanted(text) {
+  const items = section(text, "lines").split("\n").flatMap((said, index) =>
+    titles
+      .filter(([name]) => said.includes(name))
+      .map(([name, kind, workMedium]) => ({ line: index + 1, name, list: null, kind, workMedium, suggestedBy: /(\p{Lu}\p{Ll}+) (says|recommended)/u.exec(said)?.[1] ?? null })),
+  );
+  return { items };
+}
+
 const reading = (extra) => ({ want: "list", show: "entries", did: "anything", names: [], workMedium: null, reaction: null, progress: null, from: null, to: null, words: [], ...extra });
 const named = (kind, name) => ({ kind, name });
 
@@ -123,13 +137,13 @@ createServer((req, res) => {
     const system = body.messages?.find((message) => message.role === "system")?.content ?? "";
     const day = body.messages?.find((message) => message.role === "user")?.content ?? "";
     seen.push({ system, day, format: body.response_format?.type ?? null });
-    const isQuestion = body.response_format?.json_schema?.name === "question";
-    const told = section(day, isQuestion ? "question" : "narration");
+    const shape = body.response_format?.json_schema?.name;
+    const told = section(day, { question: "question", lists: "lines" }[shape] ?? "narration");
     if (/MODEL DOWN/.test(told)) {
       res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "stand-in model is down" }));
       return;
     }
-    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(isQuestion ? readQuestion(day) : read(day));
+    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(shape === "question" ? readQuestion(day) : shape === "lists" ? wanted(day) : read(day));
     const answer = () =>
       res
         .writeHead(200, { "content-type": "application/json" })

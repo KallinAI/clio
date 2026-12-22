@@ -1,4 +1,4 @@
-import { likelyWith, type ListDTO, type ListItemDTO, type ListSave, type ListSuggests, type PlaceData, type ThingKind, type WorkData } from "@clio/schema";
+import { likelyWith, type ListDTO, type ListItemDTO, type ListSuggests, type PlaceData, type ThingKind, type WorkData } from "@clio/schema";
 import { norm } from "./draftThing";
 import { KIND_HEADINGS, KIND_WORDS, PLACE_WORDS, plural, WORK_MEDIUM_WORDS, workWord } from "./format";
 
@@ -13,22 +13,6 @@ export const SUGGEST_CHOICES: { label: string; suggests: ListSuggests | null }[]
   { label: "Places", suggests: { kind: "place" } },
   { label: "Dishes", suggests: { kind: "dish" } },
   { label: "People", suggests: { kind: "person" } },
-];
-
-/** Whether two lists are mostly for the same, apart from a tag. A list for shows is one for films and shows. */
-export function sameSuggests(a: ListSuggests | null, b: ListSuggests | null): boolean {
-  const media = (suggests: ListSuggests | null) => likelyWith(suggests?.medium).sort().join();
-  return a?.kind === b?.kind && a?.category === b?.category && media(a) === media(b);
-}
-
-/** Lists most people start with. */
-export const STARTERS: (ListSave & { name: string })[] = [
-  { name: "To watch", ticksOff: true, suggests: { kind: "work", medium: "movie" } },
-  { name: "To read", ticksOff: true, suggests: { kind: "work", medium: "book" } },
-  { name: "Restaurants to try", ticksOff: true, suggests: { kind: "place", category: "restaurant" } },
-  { name: "Favorite restaurants", ranked: true, suggests: { kind: "place", category: "restaurant" } },
-  { name: "Favorite films", ranked: true, suggests: { kind: "work", medium: "movie" } },
-  { name: "Favorite books", ranked: true, suggests: { kind: "work", medium: "book" } },
 ];
 
 /** How many things are on a list, in a few words: "12 left", "8 things". */

@@ -9,7 +9,7 @@ import type { z } from "zod";
 import { setFace } from "./connect/connections.ts";
 import { distance, middle, pointOf, SAME_SPOT_M } from "./connect/stops.ts";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { entries, entryEvents, entryLinks, entryPhotos, entrySources, media, notes, proposals, taggings, things } from "./db/schema.ts";
+import { entries, entryEvents, entryLinks, entryPhotos, entrySources, listItems, media, notes, proposals, taggings, things } from "./db/schema.ts";
 import { hydrateEntries } from "./queries.ts";
 import { addThings, KIND_WORDS, SaveProblem, tagTarget } from "./things.ts";
 
@@ -210,8 +210,9 @@ async function sourceNoteIds(tx: DbOrTx, entryId: string): Promise<string[]> {
 }
 
 /**
- * A note is "used" while a confirmed entry is built from it, and goes back to
- * the inbox when none is. A suggestion that has not been accepted does not use up a note.
+ * A note is "used" while a confirmed entry is built from it or it put something
+ * on a list, and goes back to the inbox when neither is so. A suggestion that
+ * has not been accepted does not use up a note.
  */
 async function refreshNoteStatuses(tx: DbOrTx, ownerId: string, noteIds: string[]): Promise<void> {
   if (noteIds.length === 0) return;
@@ -220,7 +221,8 @@ async function refreshNoteStatuses(tx: DbOrTx, ownerId: string, noteIds: string[
     .from(entrySources)
     .innerJoin(entries, eq(entries.id, entrySources.entryId))
     .where(and(eq(entries.ownerId, ownerId), eq(entries.status, "confirmed"), inArray(entrySources.noteId, noteIds)));
-  const used = usedRows.map((row) => row.noteId).filter((id) => id !== null);
+  const askedFor = await tx.selectDistinct({ noteId: listItems.noteId }).from(listItems).where(inArray(listItems.noteId, noteIds));
+  const used = [...usedRows, ...askedFor].map((row) => row.noteId).filter((id) => id !== null);
   const free = noteIds.filter((id) => !used.includes(id));
   if (used.length > 0) {
     await tx

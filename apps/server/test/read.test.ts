@@ -14,6 +14,7 @@ const material: DayMaterial = {
   saved: [],
   turnedDown: [],
   asked: [],
+  lists: [],
   people: [{ name: "Priya Nair", aliases: [] }],
   places: [],
   tags: [],

@@ -18,7 +18,7 @@ import { and, asc, desc, eq, inArray, ne, or, type SQL, sql } from "drizzle-orm"
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { comparisons, entries, entryLinks, listItems, lists, things } from "./db/schema.ts";
+import { comparisons, entries, entryLinks, listItems, lists, notes, proposals, things } from "./db/schema.ts";
 import { countsForItsKind, newestFirst, tagsOfThing, thingHits } from "./queries.ts";
 import { type Answer, middleOf, nextAgainst, outdated, type Range, rangeOf } from "./ranking.ts";
 import { addThings, type NamedThing, SaveProblem } from "./things.ts";
@@ -506,17 +506,29 @@ export async function addItem(db: Db, ownerId: string, listId: string, itemId: s
         position: at?.position ?? 0,
         note: input.note || null,
         suggestedBy: input.suggestedBy ?? null,
+        noteId: input.noteId ? await useNote(tx, ownerId, input.noteId) : null,
         ...(await doneFields(tx, ownerId, input.done ?? null)),
       })
       .onConflictDoNothing({ target: listItems.id })
       .returning({ id: listItems.id });
     if (!made[0]) throw new SaveProblem(409, "That could not be saved. Please try again.");
+    // An item under a suggestion's id is that suggestion, accepted. It stays so when the item is taken off again.
+    await tx.update(proposals).set({ status: "accepted" }).where(and(eq(proposals.id, itemId), eq(proposals.ownerId, ownerId)));
     if (input.found && list.asks) {
       const item = { id: itemId, thingId: input.thingId };
       await keepReaction(tx, ownerId, listId, item, input.found);
       await placeByAnswers(tx, ownerId, listId, item);
     }
   });
+}
+
+/** Marks the quick note that asked for something as used. It stays so when that is taken off the list again. */
+async function useNote(tx: DbOrTx, ownerId: string, noteId: string): Promise<string> {
+  const mine = and(eq(notes.id, noteId), eq(notes.ownerId, ownerId));
+  const [note] = await tx.select({ id: notes.id }).from(notes).where(mine);
+  if (!note) throw new SaveProblem(400, "noteId: that is not one of your notes");
+  await tx.update(notes).set({ status: "used" }).where(and(mine, eq(notes.status, "inbox")));
+  return note.id;
 }
 
 /** Changes one thing on a list: its note, who suggested it, whether it is done, or its place in the order. */

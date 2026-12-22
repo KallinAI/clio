@@ -1,5 +1,6 @@
 import type { CheckedReply, ExtractedLink } from "@clio/schema";
 import type { DayMaterial, PlannedEvent } from "./prompt.ts";
+import { TRIAL_LISTS } from "./wishTrial.ts";
 
 /**
  * Made-up days for trying a model out, each with the things a good reply gets
@@ -26,7 +27,7 @@ const PLACES = [
 ];
 
 function day(date: string, journal: string, more: Partial<DayMaterial> = {}): DayMaterial {
-  return { date, journal, notes: [], photos: [], events: [], saved: [], turnedDown: [], asked: [], people: PEOPLE, places: PLACES, tags: ["birthday", "trip"], ...more };
+  return { date, journal, notes: [], photos: [], events: [], saved: [], turnedDown: [], asked: [], people: PEOPLE, places: PLACES, tags: ["birthday", "trip"], lists: TRIAL_LISTS, ...more };
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -58,13 +59,19 @@ function eventsOf(reply: CheckedReply, part: string): number[] {
   return reply.entries.find((entry) => has(entry.title, part) || entry.links.some((one) => has(one.name, part)))?.events ?? [];
 }
 
+/** What is wanted on a list, by this in its name. */
+const wish = (reply: CheckedReply, part: string) => (reply.wishes ?? []).find((one) => has(one.name, part));
+
+/** Something wanted on a list was not done yet, so no entry may say it was. */
+const wasDone = (reply: CheckedReply, part: string) => links(reply).some((one) => one.role !== "mentioned" && has(one.name, part));
+
 const inAustin = { located: true, places: [], area: "Austin, Texas", people: [] };
 
 function everyName(reply: CheckedReply): string[] {
   return links(reply).map((candidate) => candidate.name);
 }
 
-export const TRIAL_DAYS: TrialDay[] = [
+const DAYS: TrialDay[] = [
   {
     name: "A dinner out",
     material: day(
@@ -357,4 +364,52 @@ export const TRIAL_DAYS: TrialDay[] = [
       { what: "each draws on its own note", holds: (r) => r.entries.map((entry) => entry.notes.join()).sort().join(" ") === "1 2" },
     ],
   },
+  {
+    name: "Something for the lists along the way",
+    material: day(
+      "2026-05-02",
+      "Lunch at Joe's with Dana, I had the short rib. She says I should read Project Hail Mary. Add Dune to my watch list. In the evening I called Grandma.",
+    ),
+    checks: [
+      { what: "two entries", holds: (r) => r.entries.length === 2 },
+      { what: "lunch with Dana at Joe's", holds: (r) => r.entries.some((entry) => entry.links.some((l) => has(l.name, "Dana")) && entry.links.some((l) => l.role === "at" && has(l.name, "Joe's"))) },
+      { what: "a call with Grandma", holds: (r) => link(r, "with", "Grandma Jo")?.medium === "call" },
+      { what: "the book goes on To read, from Dana", holds: (r) => wish(r, "Hail Mary")?.list === "To read" && has(wish(r, "Hail Mary")?.suggestedBy ?? "", "Dana") },
+      { what: "Dune goes on To watch, from nobody", holds: (r) => wish(r, "Dune")?.list === "To watch" && wish(r, "Dune")?.suggestedBy === null },
+      { what: "neither was watched or read", holds: (r) => !wasDone(r, "Dune") && !wasDone(r, "Hail Mary") },
+    ],
+  },
+  {
+    name: "Wishes in the middle of what happened",
+    material: day(
+      "2026-05-03",
+      "Watched Arrival at home, so good. Now I want to see Sicario too. Met Priya for coffee at the Blue Door, she told me about a restaurant called Kasama that we have to try.",
+    ),
+    checks: [
+      { what: "two entries", holds: (r) => r.entries.length === 2 },
+      { what: "Arrival was watched", holds: (r) => link(r, "watched", "Arrival") !== undefined },
+      { what: "coffee with Priya at the Blue Door", holds: (r) => r.entries.some((entry) => entry.links.some((l) => has(l.name, "Priya")) && entry.links.some((l) => l.role === "at" && has(l.name, "Blue Door"))) },
+      { what: "Sicario goes on To watch", holds: (r) => wish(r, "Sicario")?.list === "To watch" },
+      { what: "Kasama goes on Restaurants to try, from Priya", holds: (r) => wish(r, "Kasama")?.list === "Restaurants to try" && has(wish(r, "Kasama")?.suggestedBy ?? "", "Priya") },
+      { what: "nothing else is for a list", holds: (r) => r.wishes?.length === 2 },
+      { what: "neither has happened", holds: (r) => !wasDone(r, "Sicario") && !wasDone(r, "Kasama") },
+    ],
+  },
+  {
+    name: "A quick note that is only for a list",
+    material: day("2026-05-04", "Dinner with Sam Reyes at home, we made tacos.", { notes: [{ time: "14:05", words: "add dune to my watch list" }, { time: "18:30", words: "tacos turned out great" }] }),
+    checks: [
+      { what: "one entry", holds: (r) => r.entries.length === 1 },
+      { what: "it draws on the second note", holds: (r) => r.entries[0]?.notes.join() === "2" },
+      { what: "Dune goes on To watch, from the first note", holds: (r) => wish(r, "Dune")?.list === "To watch" && wish(r, "Dune")?.notes.join() === "1" },
+      { what: "Dune was not watched", holds: (r) => !wasDone(r, "Dune") },
+    ],
+  },
 ];
+
+const speaksOfLists = ({ checks }: TrialDay) => checks.some(({ what }) => what.includes("goes on"));
+
+/** Most days have nothing for a list, and nothing may be made up for one. */
+export const TRIAL_DAYS: TrialDay[] = DAYS.map((trial) =>
+  speaksOfLists(trial) ? trial : { ...trial, checks: [...trial.checks, { what: "nothing for a list", holds: (r) => (r.wishes ?? []).length === 0 }] },
+);

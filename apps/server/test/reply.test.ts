@@ -17,7 +17,7 @@ const PLACES = [
 ];
 
 function day(journal: string, more: Partial<DayMaterial> = {}): DayMaterial {
-  return { date: "2026-03-14", journal, notes: [], photos: [], events: [], saved: [], turnedDown: [], asked: [], people: PEOPLE, places: PLACES, tags: ["birthday", "trip"], ...more };
+  return { date: "2026-03-14", journal, notes: [], photos: [], events: [], saved: [], turnedDown: [], asked: [], lists: [], people: PEOPLE, places: PLACES, tags: ["birthday", "trip"], ...more };
 }
 
 function link(role: ExtractedLink["role"], name: string, more: Partial<ExtractedLink> = {}): ExtractedLink {

@@ -88,7 +88,8 @@ export function Narration(props: {
   const session = day.session;
   const running = session?.status === "running" || suggest.isPending;
   const hasWords = text.trim() !== "" || day.notes.some((note) => note.status !== "dismissed" && (note.text ?? note.transcript ?? "").trim() !== "");
-  const open = session?.proposals.filter((proposal) => proposal.status === "open").length ?? 0;
+  const offered = [...(session?.proposals ?? []), ...(session?.wishes ?? [])];
+  const open = offered.filter(({ status }) => status === "open").length;
   const answersWaiting = session?.questions.filter((question) => question.needsUpdate).length ?? 0;
   const changedSince = session?.status === "done" && text.trim() !== session.journal.trim();
 
@@ -136,7 +137,7 @@ export function Narration(props: {
         <>
           {suggest.error ? <Text style={styles.problem}>{suggest.error.message}</Text> : null}
           {session?.status === "failed" && !suggest.error ? <Text style={styles.problem}>{session.error}</Text> : null}
-          {session?.status === "done" && session.proposals.length === 0 ? (
+          {session?.status === "done" && offered.length === 0 ? (
             <Text style={styles.muted}>Nothing to suggest from this. You can add entries by hand below.</Text>
           ) : null}
           {session?.status === "done" && (changedSince || answersWaiting > 0) ? (
