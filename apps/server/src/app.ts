@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import {
+  askRequest,
   calendarConnect,
   dayChange,
   entrySave,
@@ -25,6 +26,8 @@ import { cors } from "hono/cors";
 import { createMiddleware } from "hono/factory";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
+import { answerAsked } from "./answer.ts";
+import { type Assistant, AssistantProblem } from "./assist/provider.ts";
 import { answerQuestion, changeProposal, saveJournal, SessionProblem, type SessionRunner } from "./assist/sessions.ts";
 import type { Auth } from "./auth.ts";
 import {
@@ -58,11 +61,13 @@ interface AppDeps {
   onRecordingStored?: () => void;
   /** Runs the assistant on a day. Without one the day is written by hand. */
   sessions?: SessionRunner;
+  /** Reads questions about the log. Without one there is only the search. */
+  assistant?: Assistant | null;
 }
 
 type Vars = { Variables: { user: MeDTO } };
 
-export function createApp({ db, auth, env, connect, onRecordingStored, sessions }: AppDeps) {
+export function createApp({ db, auth, env, connect, onRecordingStored, sessions, assistant }: AppDeps) {
   const app = new Hono();
   const assisted = sessions?.ready ?? false;
 
@@ -131,7 +136,21 @@ export function createApp({ db, auth, env, connect, onRecordingStored, sessions 
       if (!query.success || hasNul(sent)) return c.json({ error: "That cannot be looked for." }, 400);
       return c.json(await searchLog(db, c.get("user").id, query.data));
     })
-    .get("/log/filters", async (c) => c.json(await logFilters(db, c.get("user").id)))
+    .get("/log/filters", async (c) => c.json(await logFilters(db, c.get("user").id, Boolean(assistant))))
+    // A question in plain language. A model says what to look for and the database answers. Nothing about it is kept.
+    .post("/log/ask", async (c) => {
+      const sent: unknown = await c.req.json().catch(() => null);
+      const body = askRequest.safeParse(sent);
+      if (!body.success || hasNul(sent)) return c.json({ error: "Ask a question of up to 300 characters." }, 400);
+      if (!assistant) return c.json({ error: "No assistant is set up on this server yet. You can still search for a name or a word." }, 409);
+      try {
+        return c.json(await answerAsked(db, assistant, c.get("user").id, body.data));
+      } catch (error) {
+        if (!(error instanceof AssistantProblem)) throw error;
+        console.error(`assistant: a question could not be read: ${error.detail ?? error.message}`);
+        return c.json({ error: error.message }, 502);
+      }
+    })
     // What happened on this date in earlier years.
     .get("/log/on-this-day", async (c) => {
       const date = c.req.query("date") ?? "";

@@ -1,6 +1,5 @@
-import { extraction } from "@clio/schema";
 import { z } from "zod";
-import { type Assistant, AssistantProblem } from "./provider.ts";
+import { type Assistant, AssistantProblem, SHAPES, SORRY } from "./provider.ts";
 
 /** A local model can be slow to load. Still, past this the reply is not coming. */
 const ANSWER_WITHIN_MS = 170_000;
@@ -22,7 +21,7 @@ interface ChatReply {
  */
 export function openAiStyleAssistant(options: { url: string; model: string; apiKey?: string }): Assistant {
   const endpoint = `${options.url.replace(/\/+$/, "")}/chat/completions`;
-  const schema = z.toJSONSchema(extraction);
+  const schemas = { day: z.toJSONSchema(SHAPES.day), question: z.toJSONSchema(SHAPES.question) };
 
   return {
     provider: "openai",
@@ -39,10 +38,10 @@ export function openAiStyleAssistant(options: { url: string; model: string; apiK
           body: JSON.stringify({
             model: options.model,
             messages: [
-              { role: "system", content: `${request.instructions}\n\n${ON_ONE_LINE}\n\n${request.known}` },
-              { role: "user", content: request.day },
+              { role: "system", content: [request.instructions, ON_ONE_LINE, request.known].filter(Boolean).join("\n\n") },
+              { role: "user", content: request.text },
             ],
-            response_format: { type: "json_schema", json_schema: { name: "day", strict: true, schema } },
+            response_format: { type: "json_schema", json_schema: { name: request.shape, strict: true, schema: schemas[request.shape] } },
           }),
           signal: AbortSignal.timeout(ANSWER_WITHIN_MS),
         });
@@ -70,12 +69,12 @@ export function openAiStyleAssistant(options: { url: string; model: string; apiK
       const reply = (await response.json().catch(() => null)) as ChatReply | null;
       const choice = reply?.choices?.[0];
       if (choice?.message?.refusal) {
-        throw new AssistantProblem("The assistant would not read this day. You can still write the entries by hand.", {
+        throw new AssistantProblem(SORRY[request.shape].declined, {
           detail: `refusal: ${choice.message.refusal.slice(0, 200)}`,
         });
       }
       if (choice?.finish_reason === "length") {
-        throw new AssistantProblem("There was too much in this day for the assistant to answer in one go. Try with a shorter text.", {
+        throw new AssistantProblem(SORRY[request.shape].tooMuch, {
           detail: "stopped: length",
         });
       }

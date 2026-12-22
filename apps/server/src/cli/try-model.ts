@@ -1,5 +1,7 @@
 import type { CheckedReply } from "@clio/schema";
 import { AssistantProblem, createAssistant } from "../assist/provider.ts";
+import { knownIn, readQuestion } from "../assist/question.ts";
+import { TRIAL_LOG, TRIAL_QUESTIONS, TRIAL_TODAY, UNSEEN_QUESTIONS, wrongIn } from "../assist/questionTrial.ts";
 import { readDay } from "../assist/read.ts";
 import { TRIAL_DAYS as ALL_DAYS, type TrialDay } from "../assist/trial.ts";
 import { loadModelSettings } from "../env.ts";
@@ -14,22 +16,26 @@ import { loadModelSettings } from "../env.ts";
  *   --at-once 4   that many at the same time, when the service can take it
  *   --only photos the days with this in their name ("photos|calendar" for either)
  *   --show        the whole of every reply
+ *   --questions   questions about the log instead of days ("--unseen" for the ones kept apart)
  */
 
 const args = process.argv.slice(2);
 const overrides: Record<string, string> = {};
 const numbers = { "--times": 1, "--at-once": 1 };
 let show = false;
+let questions: typeof TRIAL_QUESTIONS | null = null;
 let only = "";
 for (let index = 0; index < args.length; index++) {
   const arg = args[index] as string;
   const setting = /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(arg);
   if (setting) overrides[setting[1] as string] = setting[2] as string;
   else if (arg === "--show") show = true;
+  else if (arg === "--questions") questions = TRIAL_QUESTIONS;
+  else if (arg === "--unseen") questions = UNSEEN_QUESTIONS;
   else if (arg === "--only" && args[index + 1]) only = (args[++index] as string).toLowerCase();
   else if ((arg === "--times" || arg === "--at-once") && Number(args[index + 1]) >= 1) numbers[arg] = Math.floor(Number(args[++index]));
   else {
-    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [MODEL_URL=... MODEL_NAME=...]");
+    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--unseen] [MODEL_URL=... MODEL_NAME=...]");
     process.exit(2);
   }
 }
@@ -38,6 +44,38 @@ const assistant = createAssistant(loadModelSettings({ ...process.env, ...overrid
 if (!assistant) {
   console.error("No model is set up. Give ANTHROPIC_API_KEY, or MODEL_URL and MODEL_NAME.");
   process.exit(2);
+}
+
+if (questions) {
+  await tryQuestions(questions);
+  process.exit(0);
+}
+
+/** Asks every question as often as wanted, and says which readings would have found something else. */
+async function tryQuestions(list: typeof TRIAL_QUESTIONS): Promise<void> {
+  const asked = list.filter(({ question }) => only.split("|").some((part) => question.toLowerCase().includes(part)));
+  const runs = numbers["--times"];
+  console.log(`Trying ${assistant!.model} (${assistant!.provider}) on ${asked.length} made-up questions, ${runs === 1 ? "once" : `${runs} times`} each.\n`);
+  let right = 0;
+  const seconds: number[] = [];
+  for (const each of asked) {
+    for (let run = 0; run < runs; run++) {
+      const started = Date.now();
+      try {
+        const reading = await readQuestion(assistant!, { question: each.question, today: TRIAL_TODAY, known: knownIn(each.question, TRIAL_LOG) });
+        const wrong = wrongIn(reading, each);
+        if (wrong.length === 0) right++;
+        else console.log(`${each.question}\n    ${wrong.join(", ")}`);
+        if (show) console.log(`${each.question}\n    ${JSON.stringify(reading)}`);
+      } catch (error) {
+        console.log(`${each.question}\n    no usable reply: ${error instanceof AssistantProblem ? `${error.message} (${error.detail})` : String(error)}`);
+      }
+      seconds.push((Date.now() - started) / 1000);
+    }
+  }
+  seconds.sort((a, b) => a - b);
+  const all = asked.length * runs;
+  console.log(`\n${assistant!.model}: ${right} of ${all} read right (${Math.round((100 * right) / Math.max(all, 1))}%), usually in ${(seconds[Math.floor(seconds.length / 2)] ?? 0).toFixed(1)} s, the slowest ${(seconds.at(-1) ?? 0).toFixed(1)} s.`);
 }
 
 const TRIAL_DAYS = ALL_DAYS.filter((trial) => only.split("|").some((part) => trial.name.toLowerCase().includes(part)));

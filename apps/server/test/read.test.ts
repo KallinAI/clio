@@ -98,11 +98,11 @@ describe("reading a day", () => {
     expect(found.questions.map((question) => [question.text, question.entry])).toEqual([["Which number?", 1], ["Which season?", 2]]);
     expect(model).toBe("fake-1");
     expect(asked).toHaveLength(2);
-    expect(asked[0]?.day).not.toContain("<left_out>");
-    expect(asked[1]?.day).toContain(`<left_out>\n- ${OUTLINE[1]}\n</left_out>`);
+    expect(asked[0]?.text).not.toContain("<left_out>");
+    expect(asked[1]?.text).toContain(`<left_out>\n- ${OUTLINE[1]}\n</left_out>`);
     // What it did write is passed on as saved, which keeps it from writing that again.
-    expect(asked[1]?.day).toContain("<already_saved>\n- Call with Priya\n");
-    expect(asked[0]?.day).not.toContain("<already_saved>");
+    expect(asked[1]?.text).toContain("<already_saved>\n- Call with Priya\n");
+    expect(asked[0]?.text).not.toContain("<already_saved>");
     // The standing part is the same, so a service that keeps what it has read does not read it again.
     expect(asked[1]?.instructions).toBe(asked[0]?.instructions);
     expect(asked[1]?.known).toBe(asked[0]?.known);

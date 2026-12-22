@@ -18,6 +18,9 @@
 //   "MODEL GARBAGE"    answers with text that is not the shape asked for
 //   "MODEL SLOW"       takes eight seconds
 //
+// Asked a question about the log, it knows a few by heart (see `questions` below). Any other
+// question gets a reading that looks for its words, "MODEL DOWN" and the others work there too.
+//
 // An entry whose title is in a line under <already_saved> or <turned_down> is left out, so
 // "Call with Sam" is not proposed again once "Phone call with Sam" is saved.
 // GET /__seen gives back the requests so far, to check what the server sent.
@@ -83,6 +86,27 @@ function read(day) {
   return { outline: left.map((item) => item.title), entries: left, questions };
 }
 
+const reading = (extra) => ({ want: "list", show: "entries", did: "anything", names: [], workMedium: null, reaction: null, progress: null, from: null, to: null, words: [], ...extra });
+const named = (kind, name) => ({ kind, name });
+
+/** What to look for, by a few words in the question. The dates come from the list that is sent along. */
+const questions = [
+  [/see grandma/i, () => ({ want: "last", did: "saw", names: [named("person", "Grandma")] })],
+  [/see uncle bob/i, () => ({ want: "last", did: "saw", names: [named("person", "Uncle Bob")] })],
+  [/how many times .* joe's/i, () => ({ want: "count", did: "went", names: [named("place", "Joe's")] })],
+  [/eat at joe's/i, () => ({ show: "dishes", did: "ate", names: [named("place", "Joe's")] })],
+  [/like the short rib/i, () => ({ want: "last", did: "ate", names: [named("dish", "short rib")] })],
+  [/movies/i, () => ({ show: "works", did: "watched", workMedium: "movie" })],
+  [/last week/i, (dates) => ({ show: "people", did: "saw", from: dates[0], to: dates[1] })],
+];
+
+function readQuestion(text) {
+  const question = section(text, "question");
+  const dates = /^last week: (\S+) to (\S+)$/m.exec(section(text, "dates"))?.slice(1) ?? [];
+  const known = questions.find(([words]) => words.test(question));
+  return reading(known ? known[1](dates) : { words: question.split(/\W+/).filter(Boolean) });
+}
+
 createServer((req, res) => {
   const chunks = [];
   req.on("data", (chunk) => chunks.push(chunk));
@@ -99,12 +123,13 @@ createServer((req, res) => {
     const system = body.messages?.find((message) => message.role === "system")?.content ?? "";
     const day = body.messages?.find((message) => message.role === "user")?.content ?? "";
     seen.push({ system, day, format: body.response_format?.type ?? null });
-    const told = section(day, "narration");
+    const isQuestion = body.response_format?.json_schema?.name === "question";
+    const told = section(day, isQuestion ? "question" : "narration");
     if (/MODEL DOWN/.test(told)) {
       res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "stand-in model is down" }));
       return;
     }
-    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(read(day));
+    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(isQuestion ? readQuestion(day) : read(day));
     const answer = () =>
       res
         .writeHead(200, { "content-type": "application/json" })

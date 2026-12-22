@@ -40,7 +40,7 @@ afterAll(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
-const REQUEST: AssistantRequest = { instructions: INSTRUCTIONS, known: "# Known names\n\n- Grandma Jo", day: "Date: today\nHad dinner." };
+const REQUEST: AssistantRequest = { shape: "day", instructions: INSTRUCTIONS, known: "# Known names\n\n- Grandma Jo", text: "Date: today\nHad dinner." };
 const FOUND = { entries: [], questions: [] };
 const last = () => {
   const request = seen.at(-1);
@@ -96,7 +96,7 @@ describe("Claude through Anthropic's SDK", () => {
         { type: "text", text: INSTRUCTIONS },
         { type: "text", text: REQUEST.known, cache_control: { type: "ephemeral" } },
       ],
-      messages: [{ role: "user", content: REQUEST.day }],
+      messages: [{ role: "user", content: REQUEST.text }],
       output_config: { effort: "medium", format: { type: "json_schema" } },
     });
     // Settings this model turns away are not sent at all.
@@ -153,7 +153,7 @@ describe("a service with an OpenAI-style API", () => {
       model: "some-local-model",
       messages: [
         { role: "system", content: `${INSTRUCTIONS}\n\nWrite the reply as JSON on a single line, with no line breaks and no indentation.\n\n${REQUEST.known}` },
-        { role: "user", content: REQUEST.day },
+        { role: "user", content: REQUEST.text },
       ],
       response_format: { type: "json_schema", json_schema: { name: "day", strict: true } },
     });

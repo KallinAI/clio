@@ -1,4 +1,6 @@
 import type {
+  AnswerDTO,
+  AskRequest,
   ConnectionsDTO,
   DayChange,
   DayDTO,
@@ -42,6 +44,9 @@ export const UNREACHABLE = "Could not reach the server. Check your connection an
 /** The longest an ordinary request may take. */
 const ANSWER_WITHIN_MS = 30_000;
 
+/** A question may have to wait for a day the assistant is still reading. */
+const QUESTION_WITHIN_MS = 60_000;
+
 /** Browsers finish a request for a closed page only up to 64 KB. This many letters stay under that in any script. */
 const OUTLIVES_THE_PAGE = 15_000;
 
@@ -77,8 +82,8 @@ export function withTimeLimit<T>(
  * `outlive` lets the browser finish sending after the page is closed or left. Browsers allow
  * that only for small requests, so it is for the last words typed, not for files.
  */
-function request<T>(method: string, path: string, body?: unknown, outlive = false): Promise<T> {
-  return withTimeLimit(ANSWER_WITHIN_MS, async (signal) => {
+function request<T>(method: string, path: string, body?: unknown, { outlive = false, within = ANSWER_WITHIN_MS } = {}): Promise<T> {
+  return withTimeLimit(within, async (signal) => {
     let response: Response;
     try {
       response = await fetch(`${API_URL}${path}`, {
@@ -117,6 +122,8 @@ export const api = {
   },
   /** What there is to narrow the log down by. */
   logFilters: () => request<LogFiltersDTO>("GET", "/api/log/filters"),
+  /** Asks the log something in plain language. */
+  ask: (question: AskRequest) => request<AnswerDTO>("POST", "/api/log/ask", question, { within: QUESTION_WITHIN_MS }),
   /** What happened on this date in earlier years. */
   onThisDay: (date: string) => request<EntryDTO[]>("GET", `/api/log/on-this-day?date=${date}`),
   /** Safe to repeat: the app makes up the ids, so the same save never makes anything twice. */
@@ -134,7 +141,7 @@ export const api = {
    * after typing still gets it there, unless the text is longer than a browser will carry that way.
    */
   saveJournal: (date: string, text: string) =>
-    request<{ ok: true }>("PUT", `/api/days/${date}/journal`, { text }, text.length <= OUTLIVES_THE_PAGE),
+    request<{ ok: true }>("PUT", `/api/days/${date}/journal`, { text }, { outlive: text.length <= OUTLIVES_THE_PAGE }),
   /** Starts the assistant on a day. Answers at once: the day shows the run until it is done. */
   suggest: (date: string, start: SuggestStart) => request<DayDTO>("POST", `/api/days/${date}/suggest`, start),
   answerQuestion: (sessionId: string, answer: QuestionAnswer) => request<DayDTO>("POST", `/api/sessions/${sessionId}/answers`, answer),

@@ -1,16 +1,34 @@
+import { askedReading, extraction } from "@clio/schema";
 import type { ModelSettings } from "../env.ts";
 import { anthropicAssistant } from "./anthropic.ts";
 import { openAiStyleAssistant } from "./openai.ts";
 
-/** What a model is asked about one day, already written out as text. */
+/** The two things a model is asked to do: read a day into entries, and read a question into what to look for. */
+export const SHAPES = { day: extraction, question: askedReading } as const;
+
+/** What a model is asked, already written out as text. */
 export interface AssistantRequest {
-  /** The standing instructions. The same for every day and every person. */
+  /** The shape the reply has to have. */
+  shape: keyof typeof SHAPES;
+  /** The standing instructions. The same for every day or question and every person. */
   instructions: string;
-  /** The names already in this person's log. Changes only when the log grows. */
-  known: string;
-  /** The day itself: the narration, the quick notes, and what is already settled. */
-  day: string;
+  /** For a day, the names already in this person's log. Changes only when the log grows. */
+  known?: string;
+  /** The day itself, with its notes and what is already settled, or the question. */
+  text: string;
 }
+
+/** What to say when the model declines, or runs out of room. */
+export const SORRY: Record<AssistantRequest["shape"], { declined: string; tooMuch: string }> = {
+  day: {
+    declined: "The assistant would not read this day. You can still write the entries by hand.",
+    tooMuch: "There was too much in this day for the assistant to answer in one go. Try with a shorter text.",
+  },
+  question: {
+    declined: "The assistant would not take this question. Searching for a name or a word still works.",
+    tooMuch: "The assistant got lost in this question. Try it shorter, or search for a name.",
+  },
+};
 
 export interface AssistantReply {
   /** The reply as data. Not yet checked against the record definitions: the caller does that. */
@@ -21,7 +39,7 @@ export interface AssistantReply {
 }
 
 /**
- * A model service that reads a day and proposes entries. There are two kinds:
+ * A model service that reads a day or a question. There are two kinds:
  * Claude through Anthropic's own SDK, and anything that speaks the OpenAI-style
  * API. Everything else in the server sees only this.
  */

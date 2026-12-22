@@ -174,5 +174,5 @@ export function buildRequest(material: DayMaterial, only: readonly string[] = []
       `<left_out>\n${only.map((line) => `- ${line}`).join("\n")}\n</left_out>\nEverything else in this day already has its entry. Take the lines under left_out as the outline and write the entries for those, and for nothing else. A line with nothing in it worth finding again gets none.`,
     );
   }
-  return { instructions: INSTRUCTIONS, known, day: parts.join("\n\n") };
+  return { shape: "day", instructions: INSTRUCTIONS, known, text: parts.join("\n\n") };
 }

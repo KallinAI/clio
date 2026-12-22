@@ -118,7 +118,7 @@ export async function readDay(
     const exchange: StoredExchange = {
       at: new Date().toISOString(),
       system: `${request.instructions}\n\n${request.known}`,
-      user: request.day,
+      user: request.text,
       reply: null,
       model: null,
       usage: null,

@@ -567,6 +567,17 @@ Browsing and searching, built 2026-12-22. What was settled while building it:
 - The start page no longer lists everything: search, the days of the last month, this day in earlier years, the last five entries, and a line for each kind of thing.
 - A tag on an entry opens everything with that tag. A place's page lists its dishes with how you last found them.
 
+Questions in plain language, built 2026-12-22. What was settled while building it:
+
+- They are asked in the search box. What reads as a question gets an "Ask your log" button, and Enter asks it. So do words that the search found nothing for.
+- The model does not answer. It fills in a small form that says what to look for: who, what was done, which dates, the last time or how often. The database finds the answer among confirmed entries. So a question can be misread, but an answer is always something the log says.
+- The answer comes in a few words (a date and how long ago, a number, how you liked it), then how the question was understood, then the people or places it is about and the entries it rests on. A misread question shows in the second line.
+- Two people of one name are both looked for, each with their own last time. A name that nobody in the log goes by never gets a date: the words may be about someone else, so only the entries that say them are shown.
+- "See" is only in person, and "talk to" is a visit or a call. A meal at a restaurant counts as eating there, whether or not the dish was written down.
+- The model is sent the question, the names in the log that share a word with it, and a list of dates ("last weekend", "Thanksgiving") worked out by the server. Nothing about a question is kept, on the server or in its log.
+- A small model is good at dates and at telling a dish from a place, and careless with the rest. Most of that can be read off the question's own words, so fixed rules put it right. The local model reads a question in about a second. On 33 questions kept apart it got 27 right the first time; after more rules, all 62 made-up questions come out right, give or take one from run to run.
+- Not covered: comparing ("did I see Sam more than Dana"), sums, and anything that takes two steps to work out. Those come back as a list of entries.
+
 ### Phase 4: lists and rankings
 
 - Generic lists as described in section 6: any kind of thing, ranked or not, ticking off or not, with reordering by hand. Favorites, "To watch", "To read" and "Restaurants to try" are all the same feature.

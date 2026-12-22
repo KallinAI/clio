@@ -24,10 +24,21 @@ function describe(thing: ThingHit): string {
     .join(" · ");
 }
 
-/** People, places, dishes or works, each with the last time it came up. Every line opens its own page. */
-export function ThingRows({ things, showPlace = true }: { things: ThingHit[]; showPlace?: boolean }) {
+/** Among the entries of an answer, "the last time" can as well be a call, so the line only says when and how often. */
+function describeAmong(thing: ThingHit): string {
+  const date = thing.last ? formatDate(thing.last.date) : null;
+  return [thing.times > 1 ? `${thing.times} times, last ${date}` : date, thing.reaction ? REACTION_WORDS[thing.reaction] : null].filter(Boolean).join(" · ");
+}
+
+/**
+ * People, places, dishes or works, each with the last time it came up. Every
+ * line opens its own page. `among` is for those of an answer, whose times are
+ * only the ones that were asked about.
+ */
+export function ThingRows({ things, showPlace = true, among = false }: { things: ThingHit[]; showPlace?: boolean; among?: boolean }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
+  const line = among ? describeAmong : describe;
   return (
     <View style={styles.card}>
       {things.map((thing, index) => (
@@ -36,13 +47,13 @@ export function ThingRows({ things, showPlace = true }: { things: ThingHit[]; sh
             // One style, not a list: a link passes its child's style on in a way that breaks a list in the browser.
             style={index > 0 ? styles.rowDivided : styles.row}
             accessibilityRole="link"
-            accessibilityLabel={`Open ${thing.name}. ${describe(thing)}`}
+            accessibilityLabel={`Open ${thing.name}. ${line(thing)}`}
           >
             <Text style={styles.name}>
               {thing.name}
               {showPlace && thing.place ? <Text style={styles.muted}> at {thing.place.name}</Text> : null}
             </Text>
-            <Text style={styles.muted}>{describe(thing)}</Text>
+            <Text style={styles.muted}>{line(thing)}</Text>
           </Pressable>
         </Link>
       ))}

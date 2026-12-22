@@ -83,8 +83,8 @@ export default function HomeScreen() {
       </View>
 
       <Link href={{ pathname: "/log", params: { focus: "1" } }} asChild>
-        <Pressable style={styles.search} accessibilityRole="link" accessibilityLabel="Search your log">
-          <Text style={styles.searchText}>Search your log</Text>
+        <Pressable style={styles.search} accessibilityRole="link">
+          <Text style={styles.searchText}>{filters.data?.asks ? "Search your log, or ask it something" : "Search your log"}</Text>
         </Pressable>
       </Link>
 

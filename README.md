@@ -11,7 +11,7 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Status
 
-Early. Of nine planned phases, the foundations, quick capture and the nightly session are built: going through a day by hand, having an assistant suggest the entries, and seeing the day's photos and calendar events. Looking back is partly there: browsing and searching work, looking up titles and covers does not yet. The assistant runs on a small language model on the server's own graphics card, tried so far on made-up days only.
+Early. Of nine planned phases, the foundations, quick capture and the nightly session are built: going through a day by hand, having an assistant suggest the entries, and seeing the day's photos and calendar events. Looking back is mostly there: browsing, searching and asking questions work, looking up titles and covers does not yet. The assistant runs on a small language model on the server's own graphics card, tried so far on made-up days and questions only.
 
 | Works today | Planned |
 |---|---|
@@ -27,6 +27,7 @@ Early. Of nine planned phases, the foundations, quick capture and the nightly se
 | A count of the days you have not looked at yet, a quick way through them, and an evening reminder on the phone | |
 | A page per person, place, dish, book and film, with the last time and everything logged about it | |
 | The whole log by month, narrowed down by kind, year and tag, and searched by any word in it. Typing a name shows when you last saw them, were there or had it, and how you liked it | |
+| Questions in plain language: "When did I last see Grandma?", "What did I eat at Joe's?", "Which movies did I love last year?" The answer always comes from your log, with the entries it rests on | |
 | What happened on this day in earlier years | |
 | Nightly backups with a restore test | |
 
@@ -54,7 +55,9 @@ Quick capture is built so that a note you saved is a note you keep:
 
 The assistant is optional and off until you give the server a model. That can be a model on the server's own graphics card (`deploy/compose.model.yaml` runs one with [llama.cpp](https://github.com/ggml-org/llama.cpp)), an Anthropic API key for Claude, or the address of any other service with an OpenAI-style API. It gets one request per run with what you told about the day, that day's notes, and the names of your people and places. Its reply is checked against the record definitions and shown as suggestions. A name is matched to your log by fixed rules, not by the model: one clear match is proposed, several make a question, and none makes a new person or place only when you accept. A person or place the model names although your words never point to them is left out.
 
-The local model runs entirely on the graphics card or not at all: when the card is full it waits its turn instead of falling back to the processor. The default, Google's Gemma 4 E4B, takes a bit over 5 GB of the card while in use, reads a day in about five seconds, and lets go of the card after five idle minutes.
+A question about the log works the other way round from a chatbot. The model never answers it: it only says what to look for, and the database finds that in your confirmed entries. The page shows how the question was understood, so a wrong reading is easy to spot. The model sees the question and the names in it, not the log.
+
+The local model runs entirely on the graphics card or not at all: when the card is full it waits its turn instead of falling back to the processor. The default, Google's Gemma 4 E4B, takes a bit over 5 GB of the card while in use, reads a day in about five seconds and a question in about one, and lets go of the card after five idle minutes.
 
 Photos stay in Immich. Clio reads a day's photos when you open the day, with a key that can only look, and an entry keeps a pointer to the ones it was made from. The key is stored encrypted with a secret that is not in the database.
 

@@ -1,7 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
-import { extraction } from "@clio/schema";
-import { type Assistant, AssistantProblem } from "./provider.ts";
+import { type Assistant, AssistantProblem, SHAPES, SORRY } from "./provider.ts";
 
 /** A day is short. A reply that takes longer than this is not coming. */
 const ANSWER_WITHIN_MS = 150_000;
@@ -16,7 +15,7 @@ export function anthropicAssistant(options: { apiKey: string; model: string; bas
     ...(options.baseURL ? { baseURL: options.baseURL } : {}),
   });
   // The reply is held to the shape of the shared record definitions by the API itself.
-  const format = zodOutputFormat(extraction);
+  const formats = { day: zodOutputFormat(SHAPES.day), question: zodOutputFormat(SHAPES.question) };
 
   return {
     provider: "anthropic",
@@ -35,22 +34,22 @@ export function anthropicAssistant(options: { apiKey: string; model: string; bas
             { type: "text", text: request.instructions },
             // Everything up to here is the same from one run to the next, so a second run
             // the same evening ("Update suggestions") reads it from the cache.
-            { type: "text", text: request.known, cache_control: { type: "ephemeral" } },
+            ...(request.known ? [{ type: "text" as const, text: request.known, cache_control: { type: "ephemeral" as const } }] : []),
           ],
-          messages: [{ role: "user", content: request.day }],
-          output_config: { effort: "medium", format },
+          messages: [{ role: "user", content: request.text }],
+          output_config: { effort: request.shape === "day" ? "medium" : "low", format: formats[request.shape] },
         });
       } catch (error) {
         throw problemFrom(error);
       }
 
       if (response.stop_reason === "refusal") {
-        throw new AssistantProblem("The assistant would not read this day. You can still write the entries by hand.", {
+        throw new AssistantProblem(SORRY[request.shape].declined, {
           detail: `refusal: ${response.stop_details?.category ?? "no category"}`,
         });
       }
       if (response.stop_reason === "max_tokens" || response.stop_reason === "model_context_window_exceeded") {
-        throw new AssistantProblem("There was too much in this day for the assistant to answer in one go. Try with a shorter text.", {
+        throw new AssistantProblem(SORRY[request.shape].tooMuch, {
           detail: `stopped: ${response.stop_reason}`,
         });
       }

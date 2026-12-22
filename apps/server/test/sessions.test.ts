@@ -293,10 +293,10 @@ describe("suggestions", () => {
     expect(model.calls).toHaveLength(1);
 
     const asked = first(model.calls);
-    expect(asked.day).toContain("Tuesday, February 3, 2026");
-    expect(asked.day).toContain(journal);
-    expect(asked.day).toContain("1. [12:00] Dinner at Joe's with Grandma, had the short rib");
-    expect(asked.day).not.toContain("2. [");
+    expect(asked.text).toContain("Tuesday, February 3, 2026");
+    expect(asked.text).toContain(journal);
+    expect(asked.text).toContain("1. [12:00] Dinner at Joe's with Grandma, had the short rib");
+    expect(asked.text).not.toContain("2. [");
     expect(asked.known).toContain("- Grandma Jo (also: Grandma)");
     expect(asked.known).toContain("- Joe's Diner");
     expect(asked.known).toContain("Tags in use: birthday");
@@ -641,10 +641,10 @@ describe("questions", () => {
       reply([entry("A film")], [{ text: "who was at LUNCH?", entry: null, choices: [] }, { text: "Which cinema?", entry: 1, choices: [] }]),
     ]);
     const asked = model.calls[before];
-    expect(asked?.day).toContain("<already_saved>\n- Lunch");
-    expect(asked?.day).toContain("<turned_down>\n- Nap");
-    expect(asked?.day).toContain("- Who was at lunch?\n  Answer: Sam, the whole time");
-    expect(asked?.day).toContain("- Is there anything else about the day you want to remember?\n  (skipped)");
+    expect(asked?.text).toContain("<already_saved>\n- Lunch");
+    expect(asked?.text).toContain("<turned_down>\n- Nap");
+    expect(asked?.text).toContain("- Who was at lunch?\n  Answer: Sam, the whole time");
+    expect(asked?.text).toContain("- Is there anything else about the day you want to remember?\n  (skipped)");
     // The repeated question and the open prompt are not asked again.
     expect(again.questions.map((question) => question.text)).toEqual(["Which cinema?"]);
   });
@@ -716,7 +716,7 @@ describe("a day with photos", () => {
   const town: [string, string] = ["Springfield", "Illinois"];
   const jo = { id: randomUUID(), name: "Jo Smith" };
   const stranger = { id: randomUUID(), name: "Somebody Else" };
-  const told = () => /<photos>\n([\s\S]*?)\n<\/photos>/.exec(model.calls.at(-1)?.day ?? "")?.[1]?.split("\n");
+  const told = () => /<photos>\n([\s\S]*?)\n<\/photos>/.exec(model.calls.at(-1)?.text ?? "")?.[1]?.split("\n");
   const linksOf = (proposal: ProposalDTO) => proposal.links.map((item) => `${item.role} ${item.thing.name}${item.fromPhotos ? " (photos)" : ""}`);
 
   it("says nothing about photos while Immich is not connected", async () => {

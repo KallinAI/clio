@@ -229,6 +229,7 @@ describe("narrowing down", () => {
         { name: "Outside", count: 1 },
       ],
       years: [2026, 2025, 2019],
+      asks: false,
     });
   });
 

@@ -26,12 +26,12 @@ const TEXTS = 20;
 /** What was typed, as one question for the database per word: in any form, or as it is written. */
 type Look = SQL[];
 
-/** The last word is open at the end, since it may still be half typed. Null when there are no words. */
-function lookFor(text: string | undefined): Look | null {
+/** The last word is open at the end while it may still be half typed. Null when there are no words. */
+export function lookFor(text: string | undefined, { typing }: { typing: boolean }): Look | null {
   const found = words(text ?? "").slice(0, 12);
   if (found.length === 0) return null;
   return found.map((word, index) => {
-    const wanted = index === found.length - 1 ? `${word}:*` : word;
+    const wanted = typing && index === found.length - 1 ? `${word}:*` : word;
     return sql`(to_tsquery('english', ${wanted}) || to_tsquery('simple', ${wanted}))`;
   });
 }
@@ -46,16 +46,17 @@ const namesOf = (thing: { name: AnyPgColumn; aliases: AnyPgColumn; data: AnyPgCo
 const taggedWith = (tag: SQL) => sql`select ${taggings.targetId} from ${taggings} join ${tags} on ${tags.id} = ${taggings.tagId} where ${taggings.targetType} = 'entry' and ${tag}`;
 
 /** Entries in which every one of the words turns up: in what they say, in a name they are linked to, or in a tag. */
-function entriesSaying(db: Db, ownerId: string, look: Look): SQL {
+export function entriesSaying(db: Db, ownerId: string, look: Look): SQL {
   const said = alias(entries, "said");
-  const word = (wanted: SQL) => sql`${entries.id} in (
+  // Each word's entries are looked up once. Left to itself, Postgres may do it again for every entry that fits otherwise.
+  const word = (wanted: SQL) => sql`${entries.id} in (with found as materialized (
     ${db.select({ id: said.id }).from(said).where(and(eq(said.ownerId, ownerId), sql`${entryWords(said)} @@ ${wanted}`))}
     union all ${db
       .select({ id: entryLinks.entryId })
       .from(entryLinks)
       .innerJoin(things, eq(things.id, entryLinks.thingId))
       .where(and(eq(things.ownerId, ownerId), sql`${logWords(namesOf(things))} @@ ${wanted}`))}
-    union all ${taggedWith(sql`${tags.ownerId} = ${ownerId} and ${logWords(tags.name)} @@ ${wanted}`)})`;
+    union all ${taggedWith(sql`${tags.ownerId} = ${ownerId} and ${logWords(tags.name)} @@ ${wanted}`)}) table found)`;
   return sql.join(look.map(word), sql` and `);
 }
 
@@ -169,7 +170,7 @@ async function findTexts(db: Db, ownerId: string, look: Look, year: number | und
 }
 
 export async function searchLog(db: Db, ownerId: string, query: LogQuery): Promise<LogDTO> {
-  const look = lookFor(query.q);
+  const look = lookFor(query.q, { typing: true });
   // Something was typed, but nothing in it can be looked for.
   if (query.q && !look) return { things: [], entries: [], texts: [], more: false };
   const firstPage = !query.offset;
@@ -184,7 +185,7 @@ export async function searchLog(db: Db, ownerId: string, query: LogQuery): Promi
 }
 
 /** What the log can be narrowed down by. Only tags and years that confirmed entries have. */
-export async function logFilters(db: Db, ownerId: string): Promise<LogFiltersDTO> {
+export async function logFilters(db: Db, ownerId: string, asks: boolean): Promise<LogFiltersDTO> {
   const [kindRows, tagRows, yearRows] = await Promise.all([
     db
       .select({ kind: things.kind, count: sql<number>`count(*)::int`.as("count") })
@@ -208,7 +209,7 @@ export async function logFilters(db: Db, ownerId: string): Promise<LogFiltersDTO
   ]);
   const kinds = { person: 0, place: 0, dish: 0, work: 0 };
   for (const { kind, count } of kindRows) kinds[kind] = count;
-  return { kinds, tags: tagRows, years: yearRows.map((row) => row.year) };
+  return { kinds, tags: tagRows, years: yearRows.map((row) => row.year), asks };
 }
 
 /** What happened on this date in earlier years. Only what is dated to the day. */

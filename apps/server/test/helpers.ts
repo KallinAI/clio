@@ -17,7 +17,7 @@ export const BASE_URL = "https://clio.test";
 
 /**
  * A throwaway database with the real migrations applied, plus the app wired to it.
- * With `assistant`, days can be run through that stand-in model; without, the assistant is off.
+ * With `assistant`, days and questions go to that stand-in model; without, the assistant is off.
  */
 export async function createTestContext(settings: Record<string, string> = {}, options: { assistant?: Assistant } = {}) {
   const name = `lml_test_${randomBytes(6).toString("hex")}`;
@@ -42,8 +42,9 @@ export async function createTestContext(settings: Record<string, string> = {}, o
   const mailer = new MemoryMailer();
   const auth = createAuth({ db, env, mailer });
   const connect = createConnect(env);
-  const sessions = createSessionRunner({ db, assistant: options.assistant ?? null, connect });
-  const app = createApp({ db, auth, env, connect, sessions });
+  const assistant = options.assistant ?? null;
+  const sessions = createSessionRunner({ db, assistant, connect });
+  const app = createApp({ db, auth, env, connect, sessions, assistant });
 
   const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
     app.request(path, {

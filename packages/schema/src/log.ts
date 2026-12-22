@@ -54,4 +54,6 @@ export interface LogFiltersDTO {
   tags: { name: string; count: number }[];
   /** The newest first. */
   years: number[];
+  /** An assistant is set up, so questions in plain language can be asked. */
+  asks: boolean;
 }

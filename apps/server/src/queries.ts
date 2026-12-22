@@ -15,7 +15,7 @@ import {
   type ThingPageDTO,
 } from "@clio/schema";
 import { and, asc, count, desc, eq, exists, inArray, type SQL, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { Db, DbOrTx } from "./db/client.ts";
 import { entries, entryEvents, entryLinks, entryPhotos, entrySources, media, notes, taggings, tags, things } from "./db/schema.ts";
 import { mediaForNotes, toMediaDTO, toNoteDTO } from "./notes.ts";
@@ -71,6 +71,9 @@ export const newestFirst = [
   desc(entries.createdAt),
   desc(entries.id),
 ];
+
+/** One of these ids, sent as a single list, so that it does not matter how many there are. */
+export const isOneOf = (id: AnyPgColumn, ids: readonly string[]) => sql`${id} = any(${sql.param(ids)}::uuid[])`;
 
 /** An entry that is linked to this thing, optionally only in the ways that match `how`. */
 function linkedTo(db: DbOrTx, thingId: string, how?: SQL): SQL {
@@ -251,14 +254,26 @@ const countsForItsKind = sql`case ${things.kind} ${sql.join(
 /** The place a dish belongs to, read along with the dish. */
 export const dishPlace = alias(things, "place");
 
+/** The ones you liked most first. Something you said nothing about goes after what you liked and before what was only fine. */
+const BEST_FIRST = (reaction: SQL.Aliased) => sql`case ${reaction} when 'loved' then 0 when 'liked' then 1 when 'fine' then 3 when 'disliked' then 4 else 2 end`;
+
 /**
  * Things with the last time that counts, how often there was one, and how you
  * last found them. The most recent first, after whatever `first` says goes before.
+ *
+ * With `among`, only those entries are looked at, the links that match `how`
+ * are the ones that count, and what has none is left out.
  */
-export async function thingHits(db: Db, ownerId: string, which: { where?: SQL; first?: SQL; limit: number }): Promise<ThingHit[]> {
+export async function thingHits(
+  db: Db,
+  ownerId: string,
+  which: { where?: SQL; first?: SQL; best?: boolean; limit: number; among?: { entryIds: readonly string[]; how: SQL | undefined } },
+): Promise<ThingHit[]> {
+  const { among } = which;
   const latest = sql`order by ${sql.join(newestFirst, sql`, `)}`;
   const history = db
     .select({
+      thingId: entryLinks.thingId,
       times: sql<number>`count(distinct ${entries.id})::int`.as("times"),
       entryId: sql<string | null>`(array_agg(${entries.id} ${latest}))[1]`.as("last_entry"),
       day: sql<string | null>`(array_agg(${entries.day}::text ${latest}))[1]`.as("last_day"),
@@ -269,7 +284,14 @@ export async function thingHits(db: Db, ownerId: string, which: { where?: SQL; f
     })
     .from(entryLinks)
     .innerJoin(entries, eq(entries.id, entryLinks.entryId))
-    .where(and(eq(entryLinks.thingId, things.id), eq(entries.status, "confirmed"), countsForItsKind))
+    .where(
+      and(
+        eq(entries.status, "confirmed"),
+        // A few things are quickest one by one. Among given entries it is the entries that are gone through, once.
+        among ? and(isOneOf(entryLinks.entryId, among.entryIds), among.how) : and(eq(entryLinks.thingId, things.id), countsForItsKind),
+      ),
+    )
+    .groupBy(entryLinks.thingId)
     .as("history");
 
   const rows = await db
@@ -287,9 +309,15 @@ export async function thingHits(db: Db, ownerId: string, which: { where?: SQL; f
     })
     .from(things)
     .leftJoin(dishPlace, eq(dishPlace.id, things.placeId))
-    .leftJoinLateral(history, sql`true`)
-    .where(and(eq(things.ownerId, ownerId), which.where))
-    .orderBy(...(which.first ? [which.first] : []), sql`${history.day} desc nulls last`, asc(things.name), asc(things.id))
+    .leftJoinLateral(history, eq(history.thingId, things.id))
+    .where(and(eq(things.ownerId, ownerId), which.where, among ? sql`${history.times} > 0` : undefined))
+    .orderBy(
+      ...(which.first ? [which.first] : []),
+      ...(which.best ? [BEST_FIRST(history.reaction), desc(history.times)] : []),
+      sql`${history.day} desc nulls last`,
+      asc(things.name),
+      asc(things.id),
+    )
     .limit(which.limit);
 
   return rows.map((row) => ({
