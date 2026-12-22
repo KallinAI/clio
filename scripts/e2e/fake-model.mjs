@@ -10,6 +10,9 @@
 //   "Arrival"          watched the film Arrival, finished
 //   "lunch"            asks "Who was the lunch with?"; once answered, proposes the lunch with that person
 //   "walk"             a walk, with nobody and nowhere
+//
+// The dinner gets the first photos taken after 5 pm, the walk the first ones before that.
+//
 //   "MODEL DOWN"       answers 500
 //   "MODEL GARBAGE"    answers with text that is not the shape asked for
 //   "MODEL SLOW"       takes eight seconds
@@ -24,15 +27,22 @@ const seen = [];
 
 const blank = { kind: null, workMedium: null, medium: null, reaction: null, progress: null, season: null, episodes: null };
 const link = (role, name, extra = {}) => ({ role, name, ...blank, ...extra });
-const entry = (title, links, extra = {}) => ({ title, body: null, tags: [], notes: [], links, ...extra });
+const entry = (title, links, extra = {}) => ({ title, body: null, tags: [], notes: [], photos: [], links, ...extra });
 
 function section(text, tag) {
   return new RegExp(`<${tag}>\\n([\\s\\S]*?)\\n</${tag}>`).exec(text)?.[1] ?? "";
 }
 
+/** The number of the first group of photos that starts between two hours of the day. */
+function photosBetween(photos, from, to) {
+  const found = [...photos.matchAll(/^(\d+)\. \[(\d\d):/gm)].find(([, , hour]) => Number(hour) >= from && Number(hour) < to);
+  return found ? [Number(found[1])] : [];
+}
+
 function read(day) {
   const told = section(day, "narration");
   const notes = section(day, "quick_notes");
+  const photos = section(day, "photos");
   const settled = `${section(day, "already_saved")}\n${section(day, "turned_down")}`.toLowerCase();
   const asked = section(day, "already_asked");
   const all = `${told}\n${notes}`;
@@ -50,7 +60,7 @@ function read(day) {
           link("ate", "short rib"),
           ...(/Priya/.test(all) ? [link("with", "Priya", { medium: "in_person" })] : []),
         ],
-        { body: /Priya/.test(all) ? "Grandma brought her friend Priya." : null, notes: fromNote ? [Number(fromNote[1])] : [] },
+        { body: /Priya/.test(all) ? "Grandma brought her friend Priya." : null, notes: fromNote ? [Number(fromNote[1])] : [], photos: photosBetween(photos, 17, 24) },
       ),
     );
   }
@@ -59,7 +69,7 @@ function read(day) {
   if (/Arrival/.test(all)) {
     entries.push(entry("Watched Arrival", [link("watched", "Arrival", { workMedium: "movie", progress: "finished" })]));
   }
-  if (/\bwalk\b/i.test(all)) entries.push(entry("A walk", [], { body: "Went for a walk." }));
+  if (/\bwalk\b/i.test(all)) entries.push(entry("A walk", [], { body: "Went for a walk.", photos: photosBetween(photos, 0, 17) }));
   if (/\blunch\b/i.test(all)) {
     const answer = /Who was the lunch with\?\n\s+Answer: (.+)/.exec(asked)?.[1]?.trim();
     if (answer) entries.push(entry(`Lunch with ${answer}`, [link("with", answer, { medium: "in_person" })]));
@@ -67,7 +77,8 @@ function read(day) {
   }
 
   const isSettled = (title) => settled.split("\n").some((line) => line.startsWith("- ") && line.includes(title.toLowerCase()));
-  return { entries: entries.filter((item) => !isSettled(item.title)), questions };
+  const left = entries.filter((item) => !isSettled(item.title));
+  return { outline: left.map((item) => item.title), entries: left, questions };
 }
 
 createServer((req, res) => {

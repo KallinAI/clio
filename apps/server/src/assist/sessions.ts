@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
-  type Extraction,
-  extraction as extractionShape,
+  type CheckedReply,
   type LinkDetail,
   type LinkRole,
   type ProposalDTO,
@@ -9,19 +8,22 @@ import {
   type QuestionAnswer,
   type QuestionDTO,
   type SessionDTO,
+  type StopDTO,
   type SuggestStart,
   type ThingKind,
 } from "@clio/schema";
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import type { Connect } from "../connect/connections.ts";
+import { dayPhotos } from "../connect/photos.ts";
 import type { Db, DbOrTx } from "../db/client.ts";
-import { daySessions, days, entries, notes, proposals, type StoredExchange, type StoredQuestion, things } from "../db/schema.ts";
+import { daySessions, days, entries, notes, proposals, type StoredExchange, type StoredQuestion, taggings, tags, things } from "../db/schema.ts";
 import { mediaForNotes, toNoteDTO } from "../notes.ts";
 import { hydrateEntries } from "../queries.ts";
 import { type BuiltLink, buildLinks, type KnownThing } from "./match.ts";
-import { buildRequest, type DayMaterial } from "./prompt.ts";
+import type { DayMaterial, PhotoGroup } from "./prompt.ts";
 import { type Assistant, AssistantProblem } from "./provider.ts";
-import { tidyReply } from "./reply.ts";
+import { readDay, WENT_WRONG } from "./read.ts";
 
 /** Every function here is scoped to one owner. Nothing reads or writes across accounts. */
 
@@ -39,11 +41,13 @@ const MAX_QUESTIONS = 5;
 const MAX_QUESTIONS_COMPACT = 2;
 /** How many names of each kind a model is shown. Far more than a personal log has for years. */
 const MAX_KNOWN_NAMES = 600;
+const MAX_KNOWN_TAGS = 200;
+/** What you told matters most, so a run goes on without the photos rather than wait longer than this for Immich. */
+const PHOTOS_WITHIN_MS = 8_000;
+const MAX_PHOTO_GROUPS = 40;
 
 const OPEN_PROMPT = "Is there anything else about the day you want to remember?";
 const TOOK_TOO_LONG = "The assistant took too long to answer. Please try again.";
-const WENT_WRONG = "Something went wrong while asking the assistant. Please try again.";
-const UNREADABLE = "The assistant's answer could not be read. Please try again.";
 
 /** A run that has not finished after this long is not going to: the server restarted, or the reply was lost. */
 const givenUpOn = sql<boolean>`${daySessions.createdAt} < now() - interval '3 minutes'`;
@@ -103,6 +107,7 @@ async function knownThings(db: DbOrTx, ownerId: string): Promise<KnownThing[]> {
     name: row.name,
     aliases: row.aliases,
     placeId: row.placeId,
+    located: typeof row.data.latitude === "number" && typeof row.data.longitude === "number",
     hint:
       row.kind === "person"
         ? text(row.data.relationship)
@@ -254,6 +259,8 @@ export async function readSession(db: DbOrTx, ownerId: string, date: string): Pr
         body: item.entry.body,
         tags: item.entry.tags,
         noteIds: item.entry.notes.map((number) => session.noteIds[number - 1]).filter((id) => id !== undefined),
+        // A run from before photos were read has none.
+        photos: (item.entry.photos ?? []).flatMap((number) => session.photos[number - 1] ?? []),
         links: item.built.map((link) =>
           link.candidates !== null && item.status === "open" && asking.has(link.key) ? { ...link.link, unsure: true as const } : link.link,
         ),
@@ -340,7 +347,7 @@ function listNames(names: string[]): string {
  */
 function makeQuestions(
   sessionId: string,
-  reply: Extraction,
+  reply: CheckedReply,
   mine: readonly KnownThing[],
   decided: Record<string, string>,
   options: { limit: number; compact: boolean; askedBefore: ReadonlySet<string> },
@@ -436,7 +443,22 @@ const NOTE_TIME = (iso: string, timezone: string) => {
   }
 };
 
-/** Collects what a model is told about a day. */
+/** One stop as a model is told about it. Faces you have not put a name from your log to are left out. */
+function toGroup(stop: StopDTO): PhotoGroup {
+  const [from, to] = [stop.from.slice(11, 16), stop.to.slice(11, 16)];
+  const videos = stop.photos.filter((photo) => photo.kind === "video").length;
+  const count = (number: number, one: string) => (number === 0 ? null : `${number} ${one}${number === 1 ? "" : "s"}`);
+  return {
+    time: from === to ? from : `${from} to ${to}`,
+    what: [count(stop.photos.length - videos, "photo"), count(videos, "video")].filter(Boolean).join(" and "),
+    located: stop.latitude !== null,
+    places: stop.places.map((place) => place.name),
+    area: stop.area,
+    people: stop.people.flatMap(({ person }) => (person ? [person.name] : [])),
+  };
+}
+
+/** Collects what a model is told about a day, apart from its photos: those can take a while, so the run fetches them. */
 async function gather(db: Db, ownerId: string, date: string): Promise<Gathered> {
   const [dayRow] = await db
     .select({ journal: days.journal })
@@ -512,18 +534,28 @@ async function gather(db: Db, ownerId: string, date: string): Promise<Gathered> 
     mine
       .filter((thing) => thing.kind === kind)
       .slice(0, MAX_KNOWN_NAMES)
-      .map((thing) => ({ name: thing.name, aliases: thing.aliases }));
+      .map((thing) => ({ name: thing.name, aliases: thing.aliases, located: thing.located }));
+
+  const inUse = await db
+    .selectDistinct({ name: tags.name })
+    .from(tags)
+    .innerJoin(taggings, eq(taggings.tagId, tags.id))
+    .where(eq(tags.ownerId, ownerId))
+    .orderBy(asc(tags.name))
+    .limit(MAX_KNOWN_TAGS);
 
   return {
     material: {
       date,
       journal: dayRow?.journal ?? "",
       notes: worded.map(({ note, words }) => ({ time: NOTE_TIME(note.capturedAt, note.timezone), words })),
+      photos: [],
       saved: await hydrateEntries(db, ownerId, entryRows),
       turnedDown: [...new Set(turnedDown)],
       asked,
       people: named("person"),
       places: named("place"),
+      tags: inUse.map((tag) => tag.name),
     },
     noteIds: worded.map(({ note }) => note.id),
     resolutions,
@@ -549,63 +581,33 @@ export type SessionRunner = ReturnType<typeof createSessionRunner>;
  * the app waits for an answer, so starting one returns at once and the work
  * goes on in the background; the day shows it as running until it is done.
  */
-export function createSessionRunner(deps: { db: Db; assistant: Assistant | null }) {
-  const { db, assistant } = deps;
+export function createSessionRunner(deps: { db: Db; assistant: Assistant | null; connect: Connect }) {
+  const { db, assistant, connect } = deps;
   const running = new Set<Promise<void>>();
+
+  /** The day's photos that are in no entry yet. None when Immich is not connected, is away or takes too long. */
+  async function freeStops(ownerId: string, date: string): Promise<StopDTO[]> {
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), PHOTOS_WITHIN_MS);
+    });
+    try {
+      const found = await Promise.race([dayPhotos(db, connect, ownerId, date), late]);
+      if (!found || found.state === "problem") console.warn(`assistant: read ${date} without its photos: ${found?.problem ?? "Immich took too long"}`);
+      return (found?.stops ?? []).filter((stop) => stop.usedIn.length === 0).slice(0, MAX_PHOTO_GROUPS);
+    } catch (error) {
+      console.warn(`assistant: read ${date} without its photos: ${error instanceof Error ? error.message : String(error)}`);
+      return [];
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   async function run(model: Assistant, sessionId: string, ownerId: string, date: string, gathered: Gathered, compact: boolean) {
     const transcript: StoredExchange[] = [];
-    let reply: Extraction | null = null;
-    let answeredBy: string | null = null;
-    let problem: AssistantProblem | null = null;
     try {
-      const request = buildRequest(gathered.material);
-      // An unusable reply is asked for once more. Anything else is not worth repeating.
-      for (let attempt = 0; attempt < 2 && !reply; attempt++) {
-        const exchange: StoredExchange = {
-          at: new Date().toISOString(),
-          system: `${request.instructions}\n\n${request.known}`,
-          user: request.day,
-          reply: null,
-          model: null,
-          usage: null,
-          problem: null,
-        };
-        transcript.push(exchange);
-        try {
-          const answer = await model.extract(request);
-          exchange.reply = answer.value ?? null;
-          exchange.model = answer.model;
-          exchange.usage = answer.usage;
-          const checked = extractionShape.safeParse(answer.value);
-          if (checked.success) {
-            reply = tidyReply(checked.data, gathered.material);
-            answeredBy = answer.model;
-          } else {
-            const first = checked.error.issues[0];
-            exchange.problem = `not in the expected shape: ${first ? `${first.path.join(".")}: ${first.message}` : "unknown"}`;
-            problem = new AssistantProblem(UNREADABLE, { detail: exchange.problem, invalid: true });
-          }
-        } catch (error) {
-          problem =
-            error instanceof AssistantProblem
-              ? error
-              : new AssistantProblem(WENT_WRONG, { detail: error instanceof Error ? error.message : String(error) });
-          exchange.problem = problem.detail ?? problem.message;
-          if (!problem.invalid) break;
-        }
-      }
-
-      if (!reply) {
-        console.error(`assistant: the run for ${date} failed: ${problem?.detail ?? problem?.message ?? "no reply"}`);
-        await db
-          .update(daySessions)
-          .set({ status: "failed", error: problem?.message ?? WENT_WRONG, transcript, finishedAt: sql`now()` })
-          .where(and(eq(daySessions.id, sessionId), eq(daySessions.ownerId, ownerId)));
-        return;
-      }
-
-      const found = reply;
+      const stops = await freeStops(ownerId, date);
+      const { reply: found, model: answeredBy } = await readDay(model, { ...gathered.material, photos: stops.map(toGroup) }, transcript);
       await db.transaction(async (tx) => {
         const mine = await knownThings(tx, ownerId);
         const limit = gathered.enough ? 0 : (compact ? MAX_QUESTIONS_COMPACT : MAX_QUESTIONS) - gathered.used;
@@ -619,14 +621,24 @@ export function createSessionRunner(deps: { db: Db; assistant: Assistant | null 
         }
         await tx
           .update(daySessions)
-          .set({ status: "done", extraction: found, questions, model: answeredBy, transcript, error: null, finishedAt: sql`now()` })
+          .set({
+            status: "done",
+            extraction: found,
+            photos: stops.map((stop) => stop.photos),
+            questions,
+            model: answeredBy,
+            transcript,
+            error: null,
+            finishedAt: sql`now()`,
+          })
           .where(and(eq(daySessions.id, sessionId), eq(daySessions.ownerId, ownerId)));
       });
     } catch (error) {
-      console.error(`assistant: the run for ${date} failed: ${error instanceof Error ? error.message : String(error)}`);
+      const problem = error instanceof AssistantProblem ? error : null;
+      console.error(`assistant: the run for ${date} failed: ${problem?.detail ?? (error instanceof Error ? error.message : String(error))}`);
       await db
         .update(daySessions)
-        .set({ status: "failed", error: WENT_WRONG, transcript, finishedAt: sql`now()` })
+        .set({ status: "failed", error: problem?.message ?? WENT_WRONG, transcript, finishedAt: sql`now()` })
         .where(and(eq(daySessions.id, sessionId), eq(daySessions.ownerId, ownerId)))
         .catch(() => undefined);
     }

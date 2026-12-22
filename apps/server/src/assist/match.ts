@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
-  type ExtractedEntry,
+  type CheckedEntry,
+  type CheckedLink,
   type ExtractedLink,
   type LinkDetail,
   type LinkRole,
@@ -20,6 +21,8 @@ import { type NamedThing, sameNameThings } from "../things.ts";
 /** A thing in the log, with a few words that tell it apart from another of the same name. */
 export interface KnownThing extends NamedThing {
   hint: string | null;
+  /** The log knows where it is. Only ever true for a place. */
+  located: boolean;
 }
 
 const WORK_ROLES: readonly LinkRole[] = ["watched", "read", "listened", "played"];
@@ -150,7 +153,7 @@ function detailOf(link: ExtractedLink, extra: Partial<LinkDetail> | undefined): 
  */
 export function buildLinks(
   sessionId: string,
-  entry: ExtractedEntry,
+  entry: CheckedEntry,
   mine: readonly KnownThing[],
   decided: Record<string, string>,
   extras: ReadonlyMap<number, Partial<LinkDetail>> = new Map(),
@@ -158,7 +161,7 @@ export function buildLinks(
   const built: BuiltLink[] = [];
   const taken = new Set<string>();
 
-  function add(link: ExtractedLink, position: number, placeId: string | null): BuiltLink | null {
+  function add(link: CheckedLink, position: number, placeId: string | null): BuiltLink | null {
     const name = clean(link.name).slice(0, 200);
     if (!name) return null;
     const kind = kindOf(link, name, mine);
@@ -182,7 +185,7 @@ export function buildLinks(
     if (taken.has(same)) return null;
     taken.add(same);
     const result: BuiltLink = {
-      link: { role: link.role, detail: detailOf(link, extras.get(position)), thing },
+      link: { role: link.role, detail: detailOf(link, extras.get(position)), thing, ...(link.fromPhotos ? { fromPhotos: true as const } : {}) },
       position,
       key,
       candidates: resolution.type === "unsure" ? resolution.candidates : null,

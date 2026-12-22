@@ -22,7 +22,7 @@ Early. The first two of nine planned phases are built, the foundations and quick
 | An inbox of your notes in the browser and on the phone | An iPhone app |
 | A page per day: its notes next to the entries you make from them, with who, where and what | |
 | Telling the day in your own words and getting entries suggested, with a few questions where something is unclear. Nothing joins the log until you accept it | |
-| The day's photos from your own [Immich](https://immich.app), grouped by where and when you took them. A place you saved is suggested the next time you are near it, and people Immich recognizes are matched to your log once | |
+| The day's photos from your own [Immich](https://immich.app), grouped by where and when you took them. A place you saved is suggested the next time you are near it, people Immich recognizes are matched to your log once, and a suggested entry gets who was there and where it was from its photos | |
 | A count of the days you have not looked at yet, a quick way through them, and an evening reminder on the phone | |
 | A page per person and place, with when you last saw them or were there | |
 | Nightly backups with a restore test | |

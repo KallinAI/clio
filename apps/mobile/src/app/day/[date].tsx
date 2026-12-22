@@ -438,7 +438,8 @@ function Day({ date, userId }: { date: string; userId: string }) {
         {data && catchingUp && next && !finished && !draft && data.entries.length === 0 ? (
           <View style={styles.banner}>
             <Text style={styles.bannerText}>
-              Catching up: {plural(earlierOpen, "earlier day is", "earlier days are")} open. Tell this one briefly below, or move on.
+              {earlierOpen > 0 ? `Catching up: ${plural(earlierOpen, "earlier day is", "earlier days are")} open. ` : "This day has passed. "}
+              Tell {earlierOpen > 0 ? "this one" : "it"} briefly below, or move on.
             </Text>
             {skipOn.error ? <Text style={styles.problem}>{skipOn.error.message}</Text> : null}
             <TextLink

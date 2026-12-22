@@ -41,8 +41,9 @@ export async function createTestContext(settings: Record<string, string> = {}, o
   await runMigrations(db);
   const mailer = new MemoryMailer();
   const auth = createAuth({ db, env, mailer });
-  const sessions = createSessionRunner({ db, assistant: options.assistant ?? null });
-  const app = createApp({ db, auth, env, connect: createConnect(env), sessions });
+  const connect = createConnect(env);
+  const sessions = createSessionRunner({ db, assistant: options.assistant ?? null, connect });
+  const app = createApp({ db, auth, env, connect, sessions });
 
   const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
     app.request(path, {

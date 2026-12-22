@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { PhotoRef } from "./connections.ts";
 import { type LinkDetail, type LinkRole, linkRole, PROGRESS, REACTIONS } from "./links.ts";
 import { type ThingKind, thingKind, WORK_MEDIA } from "./things.ts";
 
@@ -45,6 +46,8 @@ export const extractedEntry = z.object({
   tags: z.array(z.string()),
   /** The numbers of the quick notes it draws on, as they were numbered for the model. */
   notes: z.array(z.number()),
+  /** The numbers of the photo groups that show it, as they were numbered for the model. */
+  photos: z.array(z.number()),
   links: z.array(extractedLink),
 });
 export type ExtractedEntry = z.infer<typeof extractedEntry>;
@@ -59,10 +62,25 @@ export const extractedQuestion = z.object({
 
 /** A model's whole reply about one day. */
 export const extraction = z.object({
+  /** What happened, a short line each. Written first, so that a small model does not stop halfway through the day. */
+  outline: z.array(z.string()),
   entries: z.array(extractedEntry),
   questions: z.array(extractedQuestion),
 });
 export type Extraction = z.infer<typeof extraction>;
+
+/** A reply after the server has checked it and added what the photos show. This is what is kept. */
+export interface CheckedLink extends ExtractedLink {
+  /** You did not say it: the photos did. */
+  fromPhotos?: true;
+}
+export interface CheckedEntry extends ExtractedEntry {
+  links: CheckedLink[];
+}
+export interface CheckedReply {
+  entries: CheckedEntry[];
+  questions: Extraction["questions"];
+}
 
 // ---------------------------------------------------------------------------
 // What the app sends
@@ -122,6 +140,8 @@ export interface ProposalLinkDTO {
   thing: ProposalThing;
   /** The name fits several things in the log and the question about it is still open. */
   unsure?: true;
+  /** You did not say it: the photos it draws on did. */
+  fromPhotos?: true;
 }
 
 /** An entry a model proposes. Its id becomes the entry's id when you accept it. */
@@ -133,6 +153,8 @@ export interface ProposalDTO {
   tags: string[];
   /** The quick notes it draws on. */
   noteIds: string[];
+  /** The photos it draws on. */
+  photos: PhotoRef[];
   links: ProposalLinkDTO[];
   /** Open questions that should be answered before this can be saved correctly. */
   waitingOn: string[];

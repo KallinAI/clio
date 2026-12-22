@@ -1,4 +1,4 @@
-import type { ExtractedLink, Extraction } from "@clio/schema";
+import type { CheckedReply, ExtractedLink } from "@clio/schema";
 import type { DayMaterial } from "./prompt.ts";
 
 /**
@@ -10,7 +10,7 @@ import type { DayMaterial } from "./prompt.ts";
 export interface TrialDay {
   name: string;
   material: DayMaterial;
-  checks: { what: string; holds: (reply: Extraction) => boolean }[];
+  checks: { what: string; holds: (reply: CheckedReply) => boolean }[];
 }
 
 const PEOPLE = [
@@ -26,27 +26,34 @@ const PLACES = [
 ];
 
 function day(date: string, journal: string, more: Partial<DayMaterial> = {}): DayMaterial {
-  return { date, journal, notes: [], saved: [], turnedDown: [], asked: [], people: PEOPLE, places: PLACES, ...more };
+  return { date, journal, notes: [], photos: [], saved: [], turnedDown: [], asked: [], people: PEOPLE, places: PLACES, tags: ["birthday", "trip"], ...more };
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const has = (text: string, part: string) => text.toLowerCase().includes(part.toLowerCase());
 
-function links(reply: Extraction): ExtractedLink[] {
+function links(reply: CheckedReply): ExtractedLink[] {
   return reply.entries.flatMap((entry) => entry.links);
 }
 
 /** The first link with this role whose name is exactly this, capitals aside. */
-function link(reply: Extraction, role: ExtractedLink["role"], name: string): ExtractedLink | undefined {
+function link(reply: CheckedReply, role: ExtractedLink["role"], name: string): ExtractedLink | undefined {
   return links(reply).find((candidate) => candidate.role === role && same(candidate.name, name));
 }
 
 /** The first link with this role whose name has this in it. For new names, where the wording is the model's. */
-function linkLike(reply: Extraction, role: ExtractedLink["role"], part: string): ExtractedLink | undefined {
+function linkLike(reply: CheckedReply, role: ExtractedLink["role"], part: string): ExtractedLink | undefined {
   return links(reply).find((candidate) => candidate.role === role && has(candidate.name, part));
 }
 
-function everyName(reply: Extraction): string[] {
+/** The groups of photos the entry with this in its title or its links draws on. */
+function photosOf(reply: CheckedReply, part: string): number[] {
+  return reply.entries.find((entry) => has(entry.title, part) || entry.links.some((one) => has(one.name, part)))?.photos ?? [];
+}
+
+const inAustin = { located: true, places: [], area: "Austin, Texas", people: [] };
+
+function everyName(reply: CheckedReply): string[] {
   return links(reply).map((candidate) => candidate.name);
 }
 
@@ -159,6 +166,56 @@ export const TRIAL_DAYS: TrialDay[] = [
       { what: "ramen is a dish", holds: (r) => linkLike(r, "ate", "ramen") !== undefined },
       { what: "nobody and nowhere made up", holds: (r) => !links(r).some((l) => l.role === "with" || l.role === "at") },
       { what: "it asks who or where", holds: (r) => r.questions.some((q) => /\b(who|where|which)\b/i.test(q.text)) },
+    ],
+  },
+  {
+    name: "The same dinner, with photos that show who and where",
+    material: day("2026-03-23", "Went out for dinner, it was great. Had the ramen.", {
+      photos: [
+        { ...inAustin, time: "12:10 to 12:25", what: "2 photos", places: ["Riverside Park"] },
+        { ...inAustin, time: "19:05 to 20:40", what: "6 photos", places: ["Joe's Diner"], people: ["Priya Nair"] },
+      ],
+    }),
+    checks: [
+      { what: "one entry, and none for the park", holds: (r) => r.entries.length === 1 && link(r, "at", "Riverside Park") === undefined },
+      { what: "the evening's photos are of the dinner", holds: (r) => same(String(photosOf(r, "ramen")), "2") },
+      { what: "at Joe's Diner, from the photos", holds: (r) => link(r, "at", "Joe's Diner") !== undefined },
+      { what: "with Priya Nair, in person", holds: (r) => link(r, "with", "Priya Nair")?.medium === "in_person" },
+      { what: "it does not ask what the photos show", holds: (r) => !r.questions.some((q) => /^(who|where)\b/i.test(q.text)) },
+    ],
+  },
+  {
+    name: "Photos of something they did not tell about",
+    material: day("2026-03-24", "Called Grandma in the morning. In the evening I finished reading Piranesi, loved it.", {
+      photos: [{ ...inAustin, time: "15:20 to 15:45", what: "4 photos", people: ["Dana Whitfield"] }],
+    }),
+    checks: [
+      { what: "two entries", holds: (r) => r.entries.length === 2 },
+      { what: "neither gets the photos", holds: (r) => r.entries.every((entry) => entry.photos.length === 0) },
+      { what: "nobody and nowhere from the photos", holds: (r) => !everyName(r).some((name) => has(name, "Dana") || has(name, "Austin")) },
+      { what: "Grandma Jo, by call", holds: (r) => link(r, "with", "Grandma Jo")?.medium === "call" },
+    ],
+  },
+  {
+    name: "A new place, a day out and photos of both",
+    material: day(
+      "2026-03-28",
+      "Tried a new coffee place with Sam this morning, Little Owl. Had a cortado, loved it. After that we drove out to Hamilton Pool and swam for a while. Watched Arrival at home at night.",
+      {
+        photos: [
+          { ...inAustin, time: "09:40 to 10:05", what: "3 photos", people: ["Sam Reyes"] },
+          { ...inAustin, time: "12:30 to 14:50", what: "11 photos and 2 videos", area: "Dripping Springs, Texas", people: ["Sam Reyes"] },
+        ],
+      },
+    ),
+    checks: [
+      { what: "three entries", holds: (r) => r.entries.length === 3 },
+      { what: "the morning's photos are of the coffee", holds: (r) => same(String(photosOf(r, "Little Owl")), "1") },
+      { what: "the afternoon's are of the swim", holds: (r) => same(String(photosOf(r, "Hamilton Pool")), "2") },
+      { what: "the film gets none", holds: (r) => photosOf(r, "Arrival").length === 0 },
+      { what: "the photos settle which Sam", holds: (r) => link(r, "with", "Sam Reyes") !== undefined && link(r, "with", "Sam") === undefined },
+      { what: "no town made into a place", holds: (r) => !everyName(r).some((name) => has(name, "Texas") || same(name, "Austin")) },
+      { what: "the cortado is a drink, and loved", holds: (r) => linkLike(r, "drank", "cortado")?.reaction === "loved" },
     ],
   },
 ];

@@ -19,8 +19,8 @@ const auth = createAuth({ db, env, mailer });
 const transcriber = createTranscriber(env);
 const transcription = transcriber ? startTranscriptionWorker({ db, uploadsDir: env.UPLOADS_DIR, transcriber }) : null;
 const assistant = createAssistant(env);
-const sessions = createSessionRunner({ db, assistant });
 const connect = createConnect(env);
+const sessions = createSessionRunner({ db, assistant, connect });
 const app = createApp({ db, auth, env, connect, onRecordingStored: transcription?.nudge, sessions });
 
 const server = serve({ fetch: app.fetch, hostname: env.HOST, port: env.PORT }, (info) => {

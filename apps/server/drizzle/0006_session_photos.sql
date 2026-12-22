@@ -1,0 +1,1 @@
+ALTER TABLE "day_sessions" ADD COLUMN "photos" jsonb DEFAULT '[]'::jsonb NOT NULL;

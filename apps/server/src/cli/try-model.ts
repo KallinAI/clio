@@ -1,8 +1,7 @@
-import { extraction, type Extraction } from "@clio/schema";
-import { buildRequest } from "../assist/prompt.ts";
+import type { CheckedReply } from "@clio/schema";
 import { AssistantProblem, createAssistant } from "../assist/provider.ts";
-import { tidyReply } from "../assist/reply.ts";
-import { TRIAL_DAYS, type TrialDay } from "../assist/trial.ts";
+import { readDay } from "../assist/read.ts";
+import { TRIAL_DAYS as ALL_DAYS, type TrialDay } from "../assist/trial.ts";
 import { loadModelSettings } from "../env.ts";
 
 /**
@@ -13,6 +12,7 @@ import { loadModelSettings } from "../env.ts";
  *
  *   --times 4     every day four times, because a model does not answer the same way twice
  *   --at-once 4   that many at the same time, when the service can take it
+ *   --only photos the days with this in their name
  *   --show        the whole of every reply
  */
 
@@ -20,14 +20,16 @@ const args = process.argv.slice(2);
 const overrides: Record<string, string> = {};
 const numbers = { "--times": 1, "--at-once": 1 };
 let show = false;
+let only = "";
 for (let index = 0; index < args.length; index++) {
   const arg = args[index] as string;
   const setting = /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(arg);
   if (setting) overrides[setting[1] as string] = setting[2] as string;
   else if (arg === "--show") show = true;
+  else if (arg === "--only" && args[index + 1]) only = (args[++index] as string).toLowerCase();
   else if ((arg === "--times" || arg === "--at-once") && Number(args[index + 1]) >= 1) numbers[arg] = Math.floor(Number(args[++index]));
   else {
-    console.error("Usage: model:try [--times N] [--at-once N] [--show] [MODEL_URL=... MODEL_NAME=...]");
+    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [MODEL_URL=... MODEL_NAME=...]");
     process.exit(2);
   }
 }
@@ -38,9 +40,15 @@ if (!assistant) {
   process.exit(2);
 }
 
+const TRIAL_DAYS = ALL_DAYS.filter((trial) => trial.name.toLowerCase().includes(only));
+if (TRIAL_DAYS.length === 0) {
+  console.error(`No made-up day has "${only}" in its name.`);
+  process.exit(2);
+}
+
 interface Outcome {
   seconds: number;
-  reply: Extraction | null;
+  reply: CheckedReply | null;
   problem: string | null;
 }
 
@@ -48,18 +56,15 @@ async function ask(trial: TrialDay): Promise<Outcome> {
   const started = Date.now();
   const seconds = () => (Date.now() - started) / 1000;
   try {
-    const answer = await assistant!.extract(buildRequest(trial.material));
-    const checked = extraction.safeParse(answer.value);
-    if (checked.success) return { seconds: seconds(), reply: tidyReply(checked.data, trial.material), problem: null };
-    const first = checked.error.issues[0];
-    return { seconds: seconds(), reply: null, problem: `not in the expected shape: ${first ? `${first.path.join(".")}: ${first.message}` : "unknown"}` };
+    const { reply } = await readDay(assistant!, trial.material);
+    return { seconds: seconds(), reply, problem: null };
   } catch (error) {
     const why = error instanceof AssistantProblem ? `${error.message} (${error.detail ?? "no detail"})` : String(error);
     return { seconds: seconds(), reply: null, problem: why };
   }
 }
 
-function describe(reply: Extraction): string[] {
+function describe(reply: CheckedReply): string[] {
   const lines = reply.entries.flatMap((entry) => {
     const links = entry.links.map((link) => {
       const details = [link.medium, link.kind, link.workMedium, link.progress, link.reaction, link.season === null ? null : `season ${link.season}`, link.episodes ? `episodes ${link.episodes}` : null];
@@ -67,7 +72,8 @@ function describe(reply: Extraction): string[] {
       return `${link.role} ${link.name}${said ? ` [${said}]` : ""}`;
     });
     const tags = entry.tags.map((tag) => ` #${tag}`).join("");
-    return [`- ${entry.title}${links.length > 0 ? ` (${links.join("; ")})` : ""}${tags}`, ...(show && entry.body ? [`    ${entry.body.replace(/\s+/g, " ")}`] : [])];
+    const photos = entry.photos.length > 0 ? ` [photos ${entry.photos.join(", ")}]` : "";
+    return [`- ${entry.title}${links.length > 0 ? ` (${links.join("; ")})` : ""}${tags}${photos}`, ...(show && entry.body ? [`    ${entry.body.replace(/\s+/g, " ")}`] : [])];
   });
   return [...lines, ...reply.questions.map((question) => `? ${question.text}${question.choices.length > 0 ? ` (${question.choices.join(" / ")})` : ""}`)];
 }
@@ -100,7 +106,7 @@ TRIAL_DAYS.forEach((trial, day) => {
   });
   for (const run of runs) if (run.problem) console.log(`  no usable reply after ${run.seconds.toFixed(0)} s: ${run.problem}`);
   // With several runs, one that went wrong says more than all of them.
-  const telling = show ? runs : [runs.find((run) => run.reply && trial.checks.some((check) => !check.holds(run.reply as Extraction))) ?? runs.find((run) => run.reply)];
+  const telling = show ? runs : [runs.find((run) => run.reply && trial.checks.some((check) => !check.holds(run.reply as CheckedReply))) ?? runs.find((run) => run.reply)];
   for (const run of telling) if (run?.reply) for (const line of describe(run.reply)) console.log(`    ${line}`);
 });
 

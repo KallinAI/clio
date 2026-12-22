@@ -43,6 +43,13 @@
       "when": 1797944878614,
       "tag": "0005_connectors",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797946009479,
+      "tag": "0006_session_photos",
+      "breakpoints": true
     }
   ]
 }

@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { narrationUnsent } from "@/lib/drafts";
 import { describeLink, KIND_WORDS, plural } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
+import { Photos } from "./Photos";
 import { Chip, Field, TextLink } from "./ui";
 
 /** How long after the last keystroke the narration is sent to the server. */
@@ -310,8 +311,10 @@ export function ProposalCard(props: {
               you accept.
             </Text>
           ) : null}
+          {link.fromPhotos ? <Text style={styles.small}>From your photos.</Text> : null}
         </View>
       ))}
+      {proposal.photos.length > 0 ? <Photos photos={proposal.photos} atFirst={4} /> : null}
       {proposal.tags.length > 0 ? <Text style={styles.small}>{proposal.tags.map((tag) => `#${tag}`).join(" ")}</Text> : null}
       {proposal.noteIds.length > 0 ? (
         <Text style={styles.small}>Uses {plural(proposal.noteIds.length, "note", "notes")} from this day.</Text>

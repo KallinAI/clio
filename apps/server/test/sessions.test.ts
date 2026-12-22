@@ -16,6 +16,7 @@ import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/
 import { daySessions, entries } from "../src/db/schema.ts";
 import { importText } from "../src/import/load.ts";
 import { createUser } from "../src/users.ts";
+import { type FakeImmich, startFakeImmich } from "./fake-immich.ts";
 import { BASE_URL, createTestContext, type TestContext } from "./helpers.ts";
 
 const OWNER = "owner@example.com";
@@ -75,13 +76,15 @@ const entry = (title: string, links: unknown[] = [], extra: Record<string, unkno
   body: null,
   tags: [],
   notes: [],
+  photos: [],
   links,
   ...extra,
 });
-const reply = (found: unknown[], questions: unknown[] = []) => ({ entries: found, questions });
+const reply = (found: unknown[], questions: unknown[] = []) => ({ outline: [], entries: found, questions });
 
 let ctx: TestContext;
 let plain: TestContext;
+let immich: FakeImmich;
 let model: ReturnType<typeof fakeAssistant>;
 let cookie: string;
 let otherCookie: string;
@@ -89,7 +92,8 @@ let sample: Record<string, ThingDTO>;
 
 beforeAll(async () => {
   model = fakeAssistant();
-  ctx = await createTestContext({}, { assistant: model.assistant });
+  immich = await startFakeImmich();
+  ctx = await createTestContext({ IMMICH_URL: immich.url }, { assistant: model.assistant });
   const owner = await createUser(ctx.db, { email: OWNER, name: "Owner" });
   await createUser(ctx.db, { email: OTHER, name: "Other" });
   await createUser(ctx.db, { email: FRESH, name: "Fresh" });
@@ -105,6 +109,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await ctx.cleanup();
   await plain.cleanup();
+  await immich.close();
 });
 
 function send(method: string, path: string, body: unknown, as: string | null = cookie, on = ctx) {
@@ -168,6 +173,7 @@ function asSave(date: string, proposal: ProposalDTO) {
       ...(thing.fresh?.allowSameName ? { allowSameName: true } : {}),
     })),
     noteIds: proposal.noteIds,
+    photos: proposal.photos,
   };
 }
 
@@ -261,11 +267,11 @@ describe("suggestions", () => {
             link("ate", "short rib", { reaction: "loved" }),
             link("with", "Priya", { medium: "in_person" }),
           ],
-          { body: "Grandma brought her friend Priya.", tags: ["#Family", " family "], notes: [1, 7] },
+          { body: "Grandma brought her friend Priya.", tags: ["#Family", " family ", "Birthday", "dinner"], notes: [1, 7] },
         ),
       ]),
     );
-    const journal = "Had a family dinner with Grandma at Joe's. She brought her friend Priya.";
+    const journal = "Had a birthday dinner with Grandma at Joe's. She brought her friend Priya. #Family";
     const started = await send("POST", `/api/days/${DATE}/suggest`, { journal });
     expect(started.status).toBe(202);
     const running = (await started.json()) as DayDTO;
@@ -287,6 +293,7 @@ describe("suggestions", () => {
     expect(asked.day).not.toContain("2. [");
     expect(asked.known).toContain("- Grandma Jo (also: Grandma)");
     expect(asked.known).toContain("- Joe's Diner");
+    expect(asked.known).toContain("Tags in use: birthday");
 
     const session = (await day(DATE)).session;
     expect(session?.status).toBe("done");
@@ -296,7 +303,8 @@ describe("suggestions", () => {
       status: "open",
       title: "Dinner at Joe's with Grandma",
       body: "Grandma brought her friend Priya.",
-      tags: ["Family", "family"],
+      // One you wrote with a #, and one that is in the log already, spelled the way it is there.
+      tags: ["Family", "birthday"],
       noteIds: [jotted],
       waitingOn: [],
     });
@@ -693,6 +701,82 @@ describe("when the model lets you down", () => {
     release();
     await ctx.sessions.idle();
     expect((await day(DATE)).session?.status).toBe("done");
+  });
+});
+
+describe("a day with photos", () => {
+  const JOES: [number, number] = [39.7817, -89.6501];
+  const ELSEWHERE: [number, number] = [39.8301, -89.6436];
+  const town: [string, string] = ["Springfield", "Illinois"];
+  const jo = { id: randomUUID(), name: "Jo Smith" };
+  const stranger = { id: randomUUID(), name: "Somebody Else" };
+  const told = () => /<photos>\n([\s\S]*?)\n<\/photos>/.exec(model.calls.at(-1)?.day ?? "")?.[1]?.split("\n");
+  const linksOf = (proposal: ProposalDTO) => proposal.links.map((item) => `${item.role} ${item.thing.name}${item.fromPhotos ? " (photos)" : ""}`);
+
+  it("says nothing about photos while Immich is not connected", async () => {
+    immich.add("2026-04-01T19:00:00", { spot: JOES });
+    const session = await suggest("2026-04-01", "Dinner out.", [reply([entry("Dinner", [], { photos: [1] })])]);
+    expect(told()).toBeUndefined();
+    expect(first(session.proposals).photos).toEqual([]);
+  });
+
+  it("tells the model when, where and who, and puts the photos it picks on the suggestion", async () => {
+    const DATE = "2026-04-02";
+    expect((await send("PUT", "/api/connections/immich", { key: "stand-in-key" })).status).toBe(200);
+    expect((await send("PUT", `/api/photo-people/${jo.id}`, { personId: sample["Grandma Jo"]?.id })).status).toBe(200);
+    const dinner = [
+      immich.add(`${DATE}T19:05:00`, { spot: JOES, town, people: [jo, stranger] }),
+      immich.add(`${DATE}T19:40:00`, { spot: JOES, town }),
+      immich.add(`${DATE}T20:10:00`, { spot: JOES, town, type: "VIDEO" }),
+    ];
+    immich.add(`${DATE}T22:30:00`);
+
+    const session = await suggest(DATE, "Dinner at Joe's. Had the trout.", [
+      reply([entry("Dinner at Joe's", [link("at", "Joe's Diner"), link("ate", "Trout")], { photos: [1] })], [{ text: "Who was there?", entry: 1, choices: [] }]),
+    ]);
+    // Joe's is in the log, but not yet where it is. Someone you have not named yet is not passed on.
+    expect(told()).toEqual(["1. [19:05 to 20:10] 2 photos and 1 video, in Springfield, Illinois, with Grandma Jo", "2. [22:30] 1 photo"]);
+    const proposal = first(session.proposals);
+    expect(proposal.photos.map((photo) => photo.id)).toEqual(dinner.map((photo) => photo.id));
+    expect(linksOf(proposal)).toEqual(["at Joe's Diner", "ate Trout", "with Grandma Jo (photos)"]);
+    expect(proposal.links.find((item) => item.role === "with")?.detail).toEqual({ medium: "in_person" });
+    expect(session.questions.map((question) => question.text)).not.toContain("Who was there?");
+
+    expect((await accept(DATE, proposal)).status).toBe(201);
+    expect(first((await day(DATE)).entries).sources.photos).toHaveLength(3);
+  });
+
+  it("does not offer photos again that are in an entry already", async () => {
+    await suggest("2026-04-02", "Dinner at Joe's. Had the trout.", [reply([])]);
+    expect(told()).toEqual(["1. [22:30] 1 photo"]);
+  });
+
+  it("knows the place the next time, from where the last photos there were taken", async () => {
+    const DATE = "2026-04-09";
+    immich.add(`${DATE}T12:15:00`, { spot: ELSEWHERE, town });
+    const photo = immich.add(`${DATE}T19:20:00`, { spot: JOES, town, people: [jo] });
+    const session = await suggest(DATE, "Went out for dinner, it was great.", [reply([entry("Dinner", [], { photos: [2] })])]);
+    expect(told()).toEqual(["1. [12:15] 1 photo, in Springfield, Illinois", "2. [19:20] 1 photo, at Joe's Diner, with Grandma Jo"]);
+    const proposal = first(session.proposals);
+    expect(linksOf(proposal)).toEqual(["at Joe's Diner (photos)", "with Grandma Jo (photos)"]);
+    expect(proposal.photos.map((one) => one.id)).toEqual([photo.id]);
+    expect(proposal.waitingOn).toEqual([]);
+  });
+
+  it("goes on without them when Immich is away", async () => {
+    immich.state.down = true;
+    const session = await suggest("2026-04-09", "Went out for dinner, it was great.", [reply([entry("Dinner")])]);
+    immich.state.down = false;
+    expect(session.status).toBe("done");
+    expect(told()).toBeUndefined();
+    expect(first(session.proposals).photos).toEqual([]);
+  });
+
+  it("still reads a day that was worked out before photos were a part of it", async () => {
+    const DATE = "2026-04-10";
+    const session = await suggest(DATE, "A walk.", [reply([entry("Walk")])]);
+    await ctx.db.execute(sql`update day_sessions set extraction = extraction #- '{entries,0,photos}' where id = ${session.id}`);
+    expect(first((await day(DATE)).session?.proposals ?? [])).toMatchObject({ title: "Walk", photos: [] });
   });
 });
 

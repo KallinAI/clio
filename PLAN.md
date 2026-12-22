@@ -494,7 +494,10 @@ The first local model, 2026-12-22. Six small models were tried on seven made-up 
 - The numbers for the others are from one run each, before the fixes below and before the instructions were tightened, so they compare only roughly. Before those, Gemma 4 E4B was at 77 to 86% as well. The next one to try is Gemma 4 12B: one setting, and it still fits next to speech.
 - Two mistakes were common to small models and are now caught by the app whatever the model: choosing between two people of the same name instead of leaving it to be asked, and naming a person or place that nothing in the day points to.
 - Letting the model think first took three times as long and got no more right.
-- What it still gets wrong: it forgets to ask who or where when that was left out, and now and then mixes up liked and loved.
+- It stopped too soon: with two or three things in a day it often wrote the first entry and forgot the rest (on one day, every other time). Its outline of the day never had that problem, so it now writes a short outline first, and what no entry came out of is asked for once more. That takes two or three seconds more on those days. That day went from 57% to all right in seven runs.
+- Tags: it put "dinner" on every dinner. Only a tag you already use, or a word you wrote with a # in front, is suggested now.
+- What it still gets wrong: it forgets to ask who or where when that was left out, now and then mixes up liked and loved, and sometimes puts two things into one entry.
+- With three days with photos added to the made-up ones it scores 92% (141 of 153, three runs), 5 s on a usual day.
 
 **Step 3: connectors, one at a time.**
 
@@ -511,6 +514,8 @@ Immich, built 2026-12-22 and checked against a throwaway Immich of the same vers
 - Who Immich's people are is asked once each, on the day they turn up: someone in the log, someone new, or leave them out. Someone new joins the log with the entry that names them. You yourself are not asked about when the name matches the Immich account's. Answers can be taken back on the Connections page.
 - An entry keeps which photos it was built from, with when and where they were taken, and shows the pictures from Immich.
 - A photo that reaches Immich after a day was reviewed does not open the day again. Phones back up at odd hours, and every evening's last photos would reopen a day that was just finished. This departs from the rule in section 5 for photos only.
+- The assistant is told about the day's photos in groups: when, where and which people from your log are in them. It cannot see them. It only says which group shows which entry. Who was there and where it was is then filled in by fixed rules, and the suggestion marks what came "From your photos". So "went out for dinner, had the ramen" becomes the dinner at Joe's with Priya, and "coffee with Sam" becomes the right Sam.
+- Photos of something you did not tell about never become a suggestion. The day page offers those as stops, one tap from an entry. Someone Immich recognizes whom you have not named yet is not passed on. When Immich is away or slow, the day is read without photos.
 - Not built: finding the same photo in Immich when it was also taken inside Clio, so it can show up twice on a day.
 
 - The same days run through local, free cloud and paid models to pick a default.

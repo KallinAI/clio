@@ -13,7 +13,11 @@ export const INSTRUCTIONS = `You are the assistant inside Clio, one person's pri
 - The quick notes they jotted on their phone that day, each with a number.
 - Entries already saved for the day, and suggestions they turned down, if any.
 - Questions already asked about the day, with their answers, if any.
-- The names of the people and places already in their log.
+- The names of the people and places already in their log, and the tags they use.
+
+# Outline
+
+Before anything else, go through everything they told you, from the first word to the last and every quick note, and write the outline: one short line for each thing that happened, in the order of the day. Leave out what is already saved, what they turned down and routine filler. Then write the entries from it, so that nothing in the outline is missed.
 
 # Entries
 
@@ -21,8 +25,9 @@ Propose one entry for each thing that happened and is worth finding again: a mea
 
 - title: a few plain words, like "Dinner at Joe's with Grandma". What they did not say, such as who or where, is simply left out.
 - body: the details worth keeping, in the first person and as close to their own words as you can. Null when the title already says it all. Add no facts, feelings or guesses they did not give you.
-- tags: only when one clearly applies, like "birthday". Usually none.
+- tags: a tag from the list of tags they use, when they said that is what it was, or a word they wrote with a # in front. Never a tag of your own. Usually none.
 - notes: the numbers of the quick notes the entry draws on.
+- photos: the numbers of the photo groups that show it. Empty when no photos are given.
 - links: who, where and what, as described next.
 
 # Links
@@ -57,11 +62,32 @@ export interface SavedEntry {
   links: { role: string; thing: { name: string } }[];
 }
 
+/** Given with the photos and not with the standing instructions: a day without any is read better without this. */
+const ABOUT_PHOTOS = `You cannot see these photos. You only know when and where each group was taken, and who is in it. Under photos in an entry, give the numbers of the groups taken at what that entry is about, going by the time of day, the place and the people. A group belongs to one entry at most. Photos never make an entry or a line in the outline: leave out a group that fits nothing they told you about. Do not copy a place, a town or a person from a group into a title, a body or a link, and do not ask who was there or where it was when the group shows it. The app adds that from the group by itself.`;
+
+/** Photos taken at one place around one time, as far as a model is told about them. */
+export interface PhotoGroup {
+  /** As the clock read there: "18:04", or "18:04 to 19:40". */
+  time: string;
+  /** "6 photos", "2 photos and a video". */
+  what: string;
+  /** Whether they say where they were taken. */
+  located: boolean;
+  /** Places in the log that are right there, nearest first. */
+  places: string[];
+  /** The town. */
+  area: string | null;
+  /** People in the log who are in them. */
+  people: string[];
+}
+
 export interface DayMaterial {
   date: string;
   journal: string;
   /** The day's quick notes, in the order they are numbered. */
   notes: { time: string; words: string }[];
+  /** The day's photos that are in no entry yet, in the order the groups are numbered. */
+  photos: PhotoGroup[];
   /** Entries already saved for the day. Only what a model is told about them. */
   saved: SavedEntry[];
   /** Titles of suggestions that were turned down. */
@@ -69,7 +95,10 @@ export interface DayMaterial {
   /** Questions from earlier runs on this day. A null answer means it was skipped. */
   asked: { text: string; answer: string | null }[];
   people: { name: string; aliases: string[] }[];
-  places: { name: string; aliases: string[] }[];
+  /** `located`: the log knows where it is, so photos taken elsewhere are not of it. */
+  places: { name: string; aliases: string[]; located?: boolean }[];
+  /** Tags that are on something in the log. */
+  tags: string[];
 }
 
 const LONG_DATE = new Intl.DateTimeFormat("en-US", {
@@ -92,9 +121,18 @@ function describeSaved(entry: SavedEntry): string {
     .join("\n");
 }
 
-/** Writes one day out as the text a model is given. */
-export function buildRequest(material: DayMaterial): AssistantRequest {
-  const known = `# Known names\n\nPeople already in the log:\n${nameLines(material.people)}\n\nPlaces already in the log:\n${nameLines(material.places)}`;
+function describeGroup(group: PhotoGroup, index: number): string {
+  const where = group.places.length > 0 ? `at ${group.places.join(" or ")}` : group.area ? `in ${group.area}` : null;
+  const who = group.people.length > 0 ? `with ${group.people.join(", ")}` : null;
+  return `${index + 1}. [${group.time}] ${[group.what, where, who].filter(Boolean).join(", ")}`;
+}
+
+/**
+ * Writes one day out as the text a model is given. With `only`, it is asked for
+ * the entries of those lines of its outline, which it left out the first time.
+ */
+export function buildRequest(material: DayMaterial, only: readonly string[] = []): AssistantRequest {
+  const known = `# Known names\n\nPeople already in the log:\n${nameLines(material.people)}\n\nPlaces already in the log:\n${nameLines(material.places)}\n\nTags in use: ${material.tags.join(", ") || "(none yet)"}`;
 
   const parts = [`Date: ${LONG_DATE.format(new Date(`${material.date}T00:00:00Z`))} (${material.date})`];
   parts.push(`<narration>\n${material.journal.trim() || "(nothing written)"}\n</narration>`);
@@ -103,6 +141,9 @@ export function buildRequest(material: DayMaterial): AssistantRequest {
       ? `<quick_notes>\n${material.notes.map((note, index) => `${index + 1}. [${note.time}] ${note.words}`).join("\n")}\n</quick_notes>`
       : "<quick_notes>\n(none)\n</quick_notes>",
   );
+  if (material.photos.length > 0) {
+    parts.push(`<photos>\n${material.photos.map(describeGroup).join("\n")}\n</photos>\n${ABOUT_PHOTOS}`);
+  }
   if (material.saved.length > 0) {
     parts.push(`<already_saved>\n${material.saved.map(describeSaved).join("\n")}\n</already_saved>`);
   }
@@ -114,6 +155,11 @@ export function buildRequest(material: DayMaterial): AssistantRequest {
       `<already_asked>\n${material.asked
         .map((question) => `- ${question.text}\n  ${question.answer === null ? "(skipped)" : `Answer: ${question.answer}`}`)
         .join("\n")}\n</already_asked>`,
+    );
+  }
+  if (only.length > 0) {
+    parts.push(
+      `<left_out>\n${only.map((line) => `- ${line}`).join("\n")}\n</left_out>\nEverything else in this day already has its entry. Take the lines under left_out as the outline and write the entries for those, and for nothing else.`,
     );
   }
   return { instructions: INSTRUCTIONS, known, day: parts.join("\n\n") };

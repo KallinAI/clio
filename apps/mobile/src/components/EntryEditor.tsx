@@ -145,7 +145,7 @@ export function draftOfProposal(date: string, proposal: ProposalDTO, dayNotes: N
     links: proposal.links.map((link) => ({ key: Crypto.randomUUID(), role: link.role, detail: link.detail, thing: link.thing })),
     notes: dayNotes.filter((note) => proposal.noteIds.includes(note.id)),
     mediaIds: [],
-    photos: [],
+    photos: proposal.photos,
   };
 }
 

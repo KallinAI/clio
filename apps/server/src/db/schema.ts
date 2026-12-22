@@ -11,8 +11,9 @@ import {
   SESSION_STATUSES,
   THING_KINDS,
   TRANSCRIPT_STATES,
-  type Extraction,
+  type CheckedReply,
   type LinkDetail,
+  type PhotoRef,
   type QuestionKind,
 } from "@clio/schema";
 import { sql } from "drizzle-orm";
@@ -516,8 +517,10 @@ export const daySessions = pgTable(
     journal: text("journal").notNull().default(""),
     /** The day's quick notes in the order they were numbered for the model. */
     noteIds: jsonb("note_ids").$type<string[]>().notNull().default([]),
+    /** The day's photos in the groups they were numbered in for the model. */
+    photos: jsonb("photos").$type<PhotoRef[][]>().notNull().default([]),
     /** The model's checked reply. Answers to "how" questions are written into it. */
-    extraction: jsonb("extraction").$type<Extraction>(),
+    extraction: jsonb("extraction").$type<CheckedReply>(),
     questions: jsonb("questions").$type<StoredQuestion[]>().notNull().default([]),
     /** Names that were asked about: which thing each one is, or "new". */
     resolutions: jsonb("resolutions").$type<Record<string, string>>().notNull().default({}),

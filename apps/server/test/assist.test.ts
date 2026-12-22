@@ -102,7 +102,8 @@ describe("Claude through Anthropic's SDK", () => {
     // Settings this model turns away are not sent at all.
     for (const key of ["temperature", "top_p", "top_k", "thinking", "tool_choice", "betas"]) expect(body).not.toHaveProperty(key);
     const schema = (body.output_config as { format: { schema: { properties: Record<string, unknown>; additionalProperties: boolean } } }).format.schema;
-    expect(Object.keys(schema.properties)).toEqual(["entries", "questions"]);
+    // The outline comes first: it is what the entries are then written from.
+    expect(Object.keys(schema.properties)).toEqual(["outline", "entries", "questions"]);
     expect(schema.additionalProperties).toBe(false);
   });
 
@@ -179,8 +180,8 @@ describe("a service with an OpenAI-style API", () => {
 
   it("gets a schema every field of which is required, so nothing can be left out", () => {
     // What is sent to the service is made from the same definition the reply is checked against.
-    expect(extraction.safeParse({ entries: [{ title: "x", body: null, tags: [], notes: [], links: [] }], questions: [] }).success).toBe(true);
-    expect(extraction.safeParse({ entries: [{ title: "x" }], questions: [] }).success).toBe(false);
+    expect(extraction.safeParse({ outline: ["x"], entries: [{ title: "x", body: null, tags: [], notes: [], photos: [], links: [] }], questions: [] }).success).toBe(true);
+    expect(extraction.safeParse({ outline: ["x"], entries: [{ title: "x" }], questions: [] }).success).toBe(false);
   });
 });
 
