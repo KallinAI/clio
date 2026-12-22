@@ -5,12 +5,17 @@
 //   curl -X POST 'http://127.0.0.1:<listen port>/__fault/drop-next?path=/api/media'
 //       the next non-GET request whose path starts with that prefix reaches the
 //       server and is fully handled, but its answer is thrown away
+//   curl -X POST 'http://127.0.0.1:<listen port>/__fault/hang-next?path=/api/notes'
+//       the next such request is accepted and then never answered or closed, and never
+//       reaches the server: a connection that went quiet
 //   curl 'http://127.0.0.1:<listen port>/__fault/status'
 import http from "node:http";
 
 const [listenPort, serverPort] = process.argv.slice(2).map(Number);
 let dropNext = null;
+let hangNext = null;
 const dropped = [];
+const hung = [];
 
 http
   .createServer((req, res) => {
@@ -20,9 +25,21 @@ http
       res.end(`armed for ${dropNext}\n`);
       return;
     }
+    if (url.pathname === "/__fault/hang-next") {
+      hangNext = url.searchParams.get("path");
+      res.end(`armed for ${hangNext}\n`);
+      return;
+    }
     if (url.pathname === "/__fault/status") {
       res.setHeader("content-type", "application/json");
-      res.end(`${JSON.stringify({ armedFor: dropNext, dropped })}\n`);
+      res.end(`${JSON.stringify({ armedFor: dropNext, dropped, hangArmedFor: hangNext, hung })}\n`);
+      return;
+    }
+
+    if (hangNext !== null && req.method !== "GET" && url.pathname.startsWith(hangNext)) {
+      hangNext = null;
+      hung.push(`${req.method} ${url.pathname}`);
+      req.resume();
       return;
     }
 

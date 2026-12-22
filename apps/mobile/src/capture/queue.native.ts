@@ -2,7 +2,7 @@ import type { MediaUploadResult, NoteUpload } from "@clio/schema";
 import * as Crypto from "expo-crypto";
 import { Directory, File, Paths, UploadType } from "expo-file-system";
 import * as SQLite from "expo-sqlite";
-import { ApiError, api, UNREACHABLE } from "@/lib/api";
+import { ApiError, api, UNREACHABLE, withTimeLimit } from "@/lib/api";
 import { sessionHeaders } from "@/lib/auth";
 import type { AttachmentState, CaptureInput, CaptureQueue, LocalAttachment, LocalNote, SyncOutcome } from "./types";
 
@@ -17,6 +17,12 @@ import type { AttachmentState, CaptureInput, CaptureQueue, LocalAttachment, Loca
  */
 
 const KEEP_SENT_NOTES_MS = 7 * 24 * 60 * 60 * 1000;
+/** An upload is given up on, and sent again later, when nothing has moved for this long. */
+const UPLOAD_QUIET_MS = 90_000;
+/** Until the first sign of movement, a file gets this much time for every byte: about 20 KB a second. */
+const UPLOAD_MS_PER_BYTE = 1 / 20;
+/** After a try that could not reach the server, try again by itself: soon, then less often. */
+const TRY_AGAIN_AFTER_MS = [15_000, 60_000, 5 * 60_000];
 const LOGGED_OUT = "You are logged out. Log in and your notes will be sent.";
 
 interface NoteRow {
@@ -308,16 +314,21 @@ function parseAnswer(text: string): (Partial<MediaUploadResult> & { error?: stri
 
 async function uploadFile(row: AttachmentRow): Promise<MediaUploadResult> {
   const kept = new File(captureFolder(), row.file_name);
-  let response: { status: number; body: string };
-  try {
-    response = await kept.upload(api.mediaUploadUrl(row.client_id), {
-      httpMethod: "PUT",
-      uploadType: UploadType.BINARY_CONTENT,
-      headers: { "Content-Type": row.mime_type, Accept: "application/json", ...(await sessionHeaders()) },
-    });
-  } catch {
-    throw new ApiError(0, UNREACHABLE);
-  }
+  const headers = { "Content-Type": row.mime_type, Accept: "application/json", ...(await sessionHeaders()) };
+  // Sending the same file again is safe, so an upload that has stopped moving is dropped and retried later.
+  const response = await withTimeLimit(UPLOAD_QUIET_MS + row.byte_size * UPLOAD_MS_PER_BYTE, async (signal, stillMoving) => {
+    try {
+      return await kept.upload(api.mediaUploadUrl(row.client_id), {
+        httpMethod: "PUT",
+        uploadType: UploadType.BINARY_CONTENT,
+        headers,
+        signal,
+        onProgress: () => stillMoving(UPLOAD_QUIET_MS),
+      });
+    } catch {
+      throw new ApiError(0, UNREACHABLE);
+    }
+  });
   const body = parseAnswer(response.body);
   if (response.status !== 200 || !body?.stored || typeof body.byteSize !== "number" || typeof body.sha256 !== "string") {
     throw new ApiError(response.status, body?.error ?? `The server answered ${response.status}`);
@@ -425,6 +436,27 @@ async function runSync(): Promise<SyncOutcome> {
 
 let running: Promise<SyncOutcome> | null = null;
 let again = false;
+let failedTries = 0;
+let tryAgain: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Nothing else may come along to start the next try (the app is open, the connection
+ * is back, nothing new is saved), so a try that could not get through books the next one.
+ */
+function planNextTry(outcome: SyncOutcome): void {
+  if (tryAgain) clearTimeout(tryAgain);
+  tryAgain = null;
+  if (!outcome.stoppedBecause || outcome.stoppedBecause === LOGGED_OUT || outcome.waiting === 0) {
+    failedTries = 0;
+    return;
+  }
+  const wait = TRY_AGAIN_AFTER_MS[Math.min(failedTries, TRY_AGAIN_AFTER_MS.length - 1)];
+  failedTries += 1;
+  tryAgain = setTimeout(() => {
+    tryAgain = null;
+    void sync().catch(() => undefined);
+  }, wait);
+}
 
 function sync(): Promise<SyncOutcome> {
   if (running) {
@@ -439,6 +471,7 @@ function sync(): Promise<SyncOutcome> {
       outcome = await runSync();
     }
     again = false;
+    planNextTry(outcome);
     return outcome;
   })().finally(() => {
     running = null;
