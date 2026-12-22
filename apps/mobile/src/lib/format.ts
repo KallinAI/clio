@@ -221,13 +221,12 @@ const DONE_WITH: Record<WorkMedium, string> = {
   other: "",
 };
 
-/** What "the last time" is called for something, and what to say when there was none. */
-export function lastTime({ kind, medium }: { kind: ThingDTO["kind"]; medium: WorkMedium | null }): { label: string; never: string } {
-  if (kind === "person") return { label: "Last seen in person", never: "Not seen in person yet" };
-  if (kind === "place") return { label: "Last there", never: "No visits yet" };
-  if (kind === "dish") return { label: "Last had", never: "Not had yet" };
-  const done = medium ? DONE_WITH[medium] : "";
-  return done ? { label: `Last ${done}`, never: `Not ${done} yet` } : { label: "Last time", never: "Not yet" };
+/** What "the last time" is called for something. */
+export function lastTime({ kind, medium }: { kind: ThingDTO["kind"]; medium: WorkMedium | null }): string {
+  if (kind === "person") return "Last seen in person";
+  if (kind === "place") return "Last there";
+  if (kind === "dish") return "Last had";
+  return `Last ${(medium && DONE_WITH[medium]) || "time"}`;
 }
 
 /** What you did when something came up, at the start of a sentence about it: "You were at", "You watched". */

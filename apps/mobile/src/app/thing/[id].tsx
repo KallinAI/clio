@@ -88,7 +88,7 @@ function Thing({ page, theme }: { page: ThingPageDTO; theme: Theme }) {
   const styles = makeStyles(theme);
   const { thing, last, tags } = page;
   const work = thing.kind === "work" ? (thing.data as WorkData) : null;
-  const words = lastTime({ kind: thing.kind, medium: work?.medium ?? null });
+  const label = lastTime({ kind: thing.kind, medium: work?.medium ?? null });
   const cover = work?.cover;
   const [changing, setChanging] = useState(false);
 
@@ -130,7 +130,7 @@ function Thing({ page, theme }: { page: ThingPageDTO; theme: Theme }) {
       <OnLists page={page} />
 
       <View style={styles.card}>
-        <Text style={styles.label}>{words.label}</Text>
+        <Text style={styles.label}>{label}</Text>
         {last ? (
           <>
             <Text style={styles.lastDate}>{formatDate(last.date)}</Text>
@@ -138,7 +138,7 @@ function Thing({ page, theme }: { page: ThingPageDTO; theme: Theme }) {
             <Text style={styles.muted}>{TIMES[thing.kind](page.times)}</Text>
           </>
         ) : (
-          <Text style={styles.body}>{words.never}, as far as your log knows.</Text>
+          <Text style={styles.body}>Your log doesn't say when.</Text>
         )}
       </View>
 

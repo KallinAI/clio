@@ -106,7 +106,7 @@ export function ListItem(props: Props) {
       {maybeDone && onTick ? (
         <View style={styles.links}>
           <Text style={styles.asked}>
-            {lastTime(thing).label} {formatDate(maybeDone.date)}.
+            {lastTime(thing)} {formatDate(maybeDone.date)}.
           </Text>
           <TextLink label="Tick it off" onPress={onTick} disabled={busy} accessibilityLabel={`Tick off ${thing.name}, done ${formatDate(maybeDone.date)}`} />
           <TextLink

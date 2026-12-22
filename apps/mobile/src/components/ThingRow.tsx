@@ -5,12 +5,11 @@ import { formatDate, lastTime, listed, plural, REACTION_WORDS } from "@/lib/form
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { Cover } from "./Cover";
 
-/** The last time something came up, how often, and how you found it: "Last watched Dec 20, 2026 · 2 times · loved it". */
-export function describeHit(thing: ThingHit): string {
-  const { label, never } = lastTime(thing);
-  if (!thing.last) return never;
+/** The last time something came up, how often, and how you found it: "Last watched Dec 20, 2026 · 2 times · loved it". Null when no entry says when. */
+export function describeHit(thing: ThingHit): string | null {
+  if (!thing.last) return null;
   return [
-    `${label} ${formatDate(thing.last.date)}`,
+    `${lastTime(thing)} ${formatDate(thing.last.date)}`,
     thing.times > 1 ? plural(thing.times, "time", "times") : null,
     thing.reaction ? REACTION_WORDS[thing.reaction] : null,
   ]
@@ -18,10 +17,16 @@ export function describeHit(thing: ThingHit): string {
     .join(" · ");
 }
 
-/** The same, with the lists it is on. */
+/**
+ * The same, with the lists it is on. A book on your list of the ones you read
+ * needs no entry, so without one this only says what the log has. It never says
+ * that you have not read something, because the log cannot know that.
+ */
 function describe(thing: ThingHit): string {
+  const last = describeHit(thing);
   const on = thing.lists.map(({ name, done }) => `“${name}”${done ? " (done)" : ""}`);
-  return [describeHit(thing), on.length > 0 ? `on ${listed(on)}` : null].filter(Boolean).join(" · ");
+  if (on.length > 0) return last ? `${last} · on ${listed(on)}` : `On ${listed(on)}`;
+  return last ?? (thing.kind === "person" ? "Nothing logged in person yet" : "Nothing logged yet");
 }
 
 /** Among the entries of an answer, "the last time" can as well be a call, so the line only says when and how often. */
