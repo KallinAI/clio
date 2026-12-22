@@ -1,6 +1,6 @@
 # Clio
 
-A personal life log: people, places, meals, media, with quick capture on the phone and a nightly review. It was called Log My Life until 2026-12-21, and the database keeps a short form of that name on purpose (see Conventions). `PLAN.md` is the source of truth for scope, vocabulary and build phases. Read its phase section before starting work on that phase.
+A personal life log: people, places, meals, media, with quick capture on the phone and a nightly review. It was called Log My Life until 2026-12-21, and the database keeps a short form of that name on purpose (see Conventions). `PLAN.md` is the source of truth for scope, vocabulary and build phases. Read its phase section before starting work on that phase. "Progress" at the top of `README.md` is where the owner looks to see how far along this is: bring it up to date (its date, the phase table, the parts of the current phase, what waits on the owner) in the same commit as whatever moves it.
 
 ## Layout
 

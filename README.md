@@ -9,35 +9,82 @@ It is meant to answer two questions at any time:
 
 It is named for Clio, the Greek Muse of history: the one who keeps the record of what happened, and a daughter of Memory.
 
-## Status
+## Progress
 
-Early. Of nine planned phases, the first five are built and the sixth, bringing in old records, has begun: the foundations; quick capture; the nightly session, by hand or with an assistant that suggests the entries, next to the day's photos and calendar events; looking back, with search, questions, and covers for books and shows; and lists and rankings. The assistant runs on a small language model on the server's own graphics card, tried so far on made-up days and questions only.
+Last updated 2026-12-22. Phases 0 to 4 are built and running on the server. Phase 5 is under way, with 3 of its 7 parts done. All of it has been tested with made-up records only, no real days, photos or library yet.
 
-| Works today | Planned |
-|---|---|
-| Login by emailed code, with accounts made ahead of time and sign-up off | Looking up films, with covers |
-| Quick capture on Android: typed note, photo, voice note | Importing old notes and photo history, sharing pages with other people |
-| A home screen widget, a quick-add notification, and sharing into the app from other apps | An iPhone app |
-| Voice notes turned into text on your own machine | |
-| An inbox of your notes in the browser and on the phone | |
-| A page per day: its notes next to the entries you make from them, with who, where and what | |
-| Telling the day in your own words and getting entries suggested, with a few questions where something is unclear. Nothing joins the log until you accept it | |
-| The day's photos from your own [Immich](https://immich.app), grouped by where and when you took them. A place you saved is suggested the next time you are near it, people Immich recognizes are matched to your log once, and a suggested entry gets who was there and where it was from its photos | |
-| What was in your calendar that day, next to your notes. An event is only what was planned: it becomes part of the log when you make an entry of it. For something you told about, it fills in who and where if you left that out | |
-| A count of the days you have not looked at yet, a quick way through them, and an evening reminder on the phone | |
-| A page per person, place, dish, book and film, with the last time and everything logged about it | |
-| The whole log by month, narrowed down by kind, year and tag, and searched by any word in it. Typing a name shows when you last saw them, were there or had it, and how you liked it | |
-| Questions in plain language: "When did I last see Grandma?", "What did I eat at Joe's?", "What's on my reading list that Sam recommended?" The answer always comes from your log and your lists, with what it rests on | |
-| What happened on this day in earlier years | |
-| Looking up a book in [Open Library](https://openlibrary.org) or a show in [TVmaze](https://www.tvmaze.com), for its author, year and cover | |
-| Lists of anything: films to see, books to read, restaurants to try, favorites in order. Nothing on a list has to be in the log yet. When an entry says you watched the film, it offers to tick it off. A list can be searched and narrowed down, by city or by who suggested it | |
-| Saying "add Dune to my watch list" or "Sam says I should read Babel" while telling the day, or in a quick note, and getting it offered for that list | |
-| Favorites in order. Say how somewhere new was, answer "which was better?" up to three times, and it has its place. When you go back, it asks whether that still holds | |
-| Bringing in your Goodreads library: books, when you read them, your stars and reviews, and your shelves as lists. You see what would come in first, a book you already have is not added twice, and an import can be undone. Any other source can be written in [one plain format](PLAN.md#7-backfill-format) | |
-| Pasting lists out of your old notes, headings, check marks, ratings and all: books to read, favorite restaurants, birthdays. You see how each line was read and can put it right before it is saved | |
-| Nightly backups with a restore test | |
+| Phase | Status | Still open |
+|---|---|---|
+| 0. Foundations: server, login, backups | Built | |
+| 1. Quick capture: notes, photos and voice from the phone | Built | Checked on an emulated phone, not yet on a real one |
+| 2. Nightly session: the assistant, photos, calendar | Built | A week of real days. Comparing the local model with cloud ones |
+| 3. Browse and search: pages, questions, covers | Built | Covers for films, which need a catalog |
+| 4. Lists and rankings | Built | Checking the newest screens on a phone |
+| 5. Bringing in old records | **In progress, 3 of 7** | The list below |
+| 6. Sharing trips and albums | Not started | |
+| 7. Gifts and occasions | Not started | |
+| 8. Extras: iPhone, Jellyfin, Audiobookshelf and others | Not started | Optional, one at a time |
+
+Phase 5, part by part:
+
+- [x] The importer: shows what would come in, reports what changed since last time, and can be undone
+- [x] A Goodreads library
+- [x] Lists pasted from old notes
+- [ ] Dated notes, like "5/12/19 dinner with Sam". **Being built now.** Splitting a note into its dated parts works, and having the model read each part is next
+- [ ] Export, in the same format as the import
+- [ ] Years of photos from Immich
+- [ ] Google Timeline
+
+Waiting on the owner:
+
+- Trying the app and its widget on a real phone
+- Connecting Immich and the calendar, then a week of real days
+- Bringing in the real Goodreads library and old lists
+- Picking a film catalog
+- A key for a cloud model, to compare it with the local one
 
 [PLAN.md](PLAN.md) is the full plan: scope, vocabulary, data model and what each phase must prove before it counts as done.
+
+## What works today
+
+During the day:
+
+- Quick capture on Android: a typed note, a photo or a voice note, from the app, a home screen widget, a quick-add notification, or the share button of another app
+- Voice notes turned into text on your own machine
+- An inbox of your notes in the browser and on the phone
+
+In the evening:
+
+- A page per day: its notes next to the entries you make from them, with who, where and what
+- Telling the day in your own words and getting entries suggested, with a few questions where something is unclear. Nothing joins the log until you accept it
+- The day's photos from your own [Immich](https://immich.app), grouped by where and when you took them. A place you saved is suggested the next time you are near it, people Immich recognizes are matched to your log once, and a suggested entry gets who was there and where it was from its photos
+- What was in your calendar that day, next to your notes. An event is only what was planned: it becomes part of the log when you make an entry of it. For something you told about, it fills in who and where if you left that out
+- A count of the days you have not looked at yet, a quick way through them, and an evening reminder on the phone
+
+Looking back:
+
+- A page per person, place, dish, book and film, with the last time and everything logged about it
+- The whole log by month, narrowed down by kind, year and tag, and searched by any word in it. Typing a name shows when you last saw them, were there or had it, and how you liked it
+- Questions in plain language: "When did I last see Grandma?", "What did I eat at Joe's?", "What's on my reading list that Sam recommended?" The answer always comes from your log and your lists, with what it rests on
+- What happened on this day in earlier years
+- Looking up a book in [Open Library](https://openlibrary.org) or a show in [TVmaze](https://www.tvmaze.com), for its author, year and cover
+
+Lists:
+
+- Lists of anything: films to see, books to read, restaurants to try, favorites in order. Nothing on a list has to be in the log yet. When an entry says you watched the film, it offers to tick it off. A list can be searched and narrowed down, by city or by who suggested it
+- Saying "add Dune to my watch list" or "Sam says I should read Babel" while telling the day, or in a quick note, and getting it offered for that list
+- Favorites in order. Say how somewhere new was, answer "which was better?" up to three times, and it has its place. When you go back, it asks whether that still holds
+
+Old records:
+
+- Bringing in your Goodreads library: books, when you read them, your stars and reviews, and your shelves as lists. You see what would come in first, a book you already have is not added twice, and an import can be undone. Any other source can be written in [one plain format](PLAN.md#7-backfill-format)
+- Pasting lists out of your old notes, headings, check marks, ratings and all: books to read, favorite restaurants, birthdays. You see how each line was read and can put it right before it is saved
+
+Running it:
+
+- Login by emailed code, with accounts made ahead of time and sign-up off
+- An assistant that runs on a small language model on the server's own graphics card
+- Nightly backups with a restore test
 
 ## Notes are not lost
 
