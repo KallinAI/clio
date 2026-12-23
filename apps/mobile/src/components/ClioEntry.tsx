@@ -37,6 +37,7 @@ export function ClioEntry(props: {
   const act = useMutation({ mutationFn: (what: () => Promise<unknown>) => what(), onSuccess: () => refreshLog(client) });
   const right = () => act.mutate(() => api.entryIsRight(entry.id));
   const myWords = (note: NoteDTO) => act.mutate(() => api.justMyWords(note.id));
+  const apart = () => act.mutate(() => api.takeApart(entry.id));
   const readAgain = (note: NoteDTO) => act.mutate(() => api.readNoteAgain(note.id));
   const hearAgain = (ids: string[]) => act.mutate(() => Promise.all(ids.map((id) => api.retryTranscript(id))));
 
@@ -78,6 +79,7 @@ export function ClioEntry(props: {
         <View style={styles.actions}>
           <TextLink label="That's right" onPress={right} disabled={act.isPending} accessibilityLabel={`${named} is right`} />
           {first ? <TextLink label="Just my words" onPress={() => myWords(first)} disabled={act.isPending} accessibilityLabel={`Just my words for ${named}`} /> : null}
+          {notes.length > 1 ? <TextLink label="Take apart" onPress={apart} disabled={act.isPending} accessibilityLabel={`Take ${named} apart`} /> : null}
         </View>
       ) : plain && !state ? (
         <View style={styles.actions}>

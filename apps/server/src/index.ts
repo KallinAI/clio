@@ -1,6 +1,7 @@
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
-import { startNoteReader } from "./assist/fill.ts";
+import { readBetter, startNoteReader } from "./assist/fill.ts";
+import { startNights } from "./assist/night.ts";
 import { createAssistant } from "./assist/provider.ts";
 import { createAuth } from "./auth.ts";
 import { createConnect } from "./connect/connections.ts";
@@ -23,7 +24,10 @@ if (placed > 0) console.log(`${placed} notes are entries now.`);
 const mailer = createMailer(env);
 const auth = createAuth({ db, env, mailer });
 const assistant = createAssistant(env);
+const again = assistant ? await readBetter(db) : 0;
+if (again > 0) console.log(`${again} notes are read again, better than before.`);
 const reader = assistant ? startNoteReader({ db, assistant }) : null;
+const nights = assistant ? startNights({ db, assistant }) : null;
 const transcriber = createTranscriber(env);
 const transcription = transcriber ? startTranscriptionWorker({ db, uploadsDir: env.UPLOADS_DIR, transcriber, onDone: reader?.nudge }) : null;
 const connect = createConnect(env);
@@ -47,6 +51,7 @@ const shutdown = () => {
     void (transcription?.stop() ?? Promise.resolve())
       .catch(() => undefined)
       .then(() => reader?.stop())
+      .then(() => nights?.stop())
       .then(() => pool.end())
       .then(() => process.exit(0));
   });

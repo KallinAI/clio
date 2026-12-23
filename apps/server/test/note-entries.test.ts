@@ -1,118 +1,23 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import type { AskedDTO, DayDTO, EntryDTO, ExtractedNote, ExtractedWish, ListPageDTO, ListDTO, NewThing, NoteDTO, NoteUploadResult, QuestionQueueDTO, ThingDTO } from "@clio/schema";
+import type { DayDTO, ListPageDTO, NoteUploadResult, QuestionQueueDTO, ThingDTO } from "@clio/schema";
 import { eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { MOST_TRIES, readNext } from "../src/assist/fill.ts";
-import { type Assistant, AssistantProblem } from "../src/assist/provider.ts";
+import { AssistantProblem } from "../src/assist/provider.ts";
 import { days, entries, notes } from "../src/db/schema.ts";
 import { placeTold } from "../src/notes.ts";
 import { placeWaiting } from "../src/placing.ts";
 import { transcribeNext } from "../src/transcribe.ts";
-import { createUser, findUserByEmail } from "../src/users.ts";
-import { allThatDay, BASE_URL, createTestContext, type TestContext } from "./helpers.ts";
+import { BASE_URL } from "./helpers.ts";
+import { answer, assistant, asks, at, cookie, ctx, day, elsewhen, form, get, holdModel, known, labels, lined, listsNow, names, other, ownerId, plain, read, said, send, valueOf, work, write } from "./note-bench.ts";
 
 /** A note is an entry from the moment it arrives. Clio fills in the rest, and asks about what it is not sure of. */
-
-type Form = ExtractedNote["entries"][number];
-const form = (title: string, some: Partial<Form> = {}): Form => ({ title, people: [], how: null, place: null, ate: [], drank: [], works: [], ...some });
-const plain = (...names: string[]) => names.map((name) => ({ name, reaction: null }));
-const at = (name: string) => ({ name, reaction: null });
-const work = (name: string, what: Form["works"][number]["what"], some: Partial<Form["works"][number]> = {}) => ({ name, what, progress: null, reaction: null, ...some });
-
-/** A stand-in model with an answer lined up for each note, by how its text begins. */
-const lined = { notes: new Map<string, Form[] | AssistantProblem>(), lists: new Map<string, Partial<ExtractedWish>[]>() };
-/** Whoever is named here only comes up in a note, as part of another day. */
-const elsewhen = new Set<string>();
-const read: string[] = [];
-let gate: Promise<void> | null = null;
-const assistant: Assistant = {
-  provider: "test",
-  model: "stand-in",
-  extract: async ({ shape, text }) => {
-    await gate;
-    if (shape === "lists") {
-      const lines = /<lines>\n([\s\S]*?)\n<\/lines>/.exec(text)?.[1] ?? "";
-      const items = [...lined.lists].find(([start]) => lines.includes(start))?.[1] ?? [];
-      return { value: { items: items.map((item) => ({ line: 1, name: "", list: null, kind: "work", workMedium: null, suggestedBy: null, ...item })) }, model: null, usage: null };
-    }
-    if (shape === "when") {
-      const lines = /<statements>\n([\s\S]*?)\n<\/statements>/.exec(text)?.[1]?.split("\n") ?? [];
-      const { statements } = allThatDay(text);
-      return { value: { statements: statements.map((one, at) => ([...elsewhen].some((name) => lines[at]?.includes(name)) ? { ...one, when: "before" } : one)) }, model: null, usage: null };
-    }
-    const told = text.replace(/<\/?note>/g, "").trim();
-    read.push(told);
-    const answer = [...lined.notes].find(([start]) => told.startsWith(start))?.[1] ?? [form(told.slice(0, 40))];
-    if (answer instanceof AssistantProblem) throw answer;
-    return { value: { entries: answer }, model: null, usage: null };
-  },
-};
-
-let ctx: TestContext;
-let cookie: string;
-let other: string;
-let ownerId: string;
-let known: Record<string, string> = {};
-
-beforeAll(async () => {
-  ctx = await createTestContext({}, { assistant });
-  for (const email of ["owner@example.com", "other@example.com"]) await createUser(ctx.db, { email, name: "Someone" });
-  cookie = await ctx.login("owner@example.com");
-  other = await ctx.login("other@example.com");
-  ownerId = (await findUserByEmail(ctx.db, "owner@example.com"))?.id ?? "";
-  // Who and what the log knows before the first note.
-  const things: NewThing[] = [
-    { id: randomUUID(), kind: "person", name: "Dana Whitfield" },
-    { id: randomUUID(), kind: "person", name: "Sam Okafor" },
-    { id: randomUUID(), kind: "person", name: "Sam Reyes" },
-    { id: randomUUID(), kind: "place", name: "Joe's Diner", data: { category: "restaurant", latitude: 41.88, longitude: -87.63 } },
-  ];
-  known = Object.fromEntries(things.map(({ name, id }) => [name, id]));
-  const links = things.map(({ id, kind }) => (kind === "place" ? { thingId: id, role: "at" } : { thingId: id, role: "with", detail: { medium: "in_person" } }));
-  await send("PUT", `/api/entries/${randomUUID()}`, { date: "2019-05-12", title: "Before all this", newThings: things, links }, 201);
-});
-afterAll(() => ctx.cleanup());
-beforeEach(() => {
-  lined.notes.clear();
-  lined.lists.clear();
-  elsewhen.clear();
-  read.length = 0;
-  gate = null;
-});
-
-async function send<T>(method: string, path: string, body?: unknown, status = 200, as = cookie): Promise<T> {
-  const res = await ctx.app.request(path, { method, headers: { "content-type": "application/json", origin: BASE_URL, cookie: as }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-  const text = await res.text();
-  expect(res.status, text).toBe(status);
-  return JSON.parse(text) as T;
-}
-const get = <T>(path: string) => send<T>("GET", path);
-const day = (date: string) => get<DayDTO>(`/api/days/${date}`);
-
-let clock = 0;
-/** Writes a note and waits until it was read. */
-async function write(date: string, text: string | null, more: object = {}): Promise<NoteDTO> {
-  clock += 1;
-  const { note } = await send<NoteUploadResult>("PUT", `/api/notes/${randomUUID()}`, { capturedAt: new Date(Date.parse(`${date}T15:00:00Z`) + clock * 1000).toISOString(), timezone: "America/Chicago", text, ...more }, 201);
-  await ctx.settled();
-  return note;
-}
-const answer = async (question: AskedDTO | undefined, said: string) => {
-  await send("POST", `/api/questions/${question?.id}`, { answer: said });
-  await ctx.settled();
-};
-const said = (entry: EntryDTO | undefined) => entry?.links.map(({ role, thing, detail }) => [role, thing.name, ...Object.values(detail)].join(" ")) ?? [];
-const names = async () => (await get<ThingDTO[]>("/api/things")).map(({ name }) => name);
-const listsNow = () => get<ListDTO[]>("/api/lists");
-const labels = (question: AskedDTO | undefined) => question?.choices.map(({ label }) => label);
-const valueOf = (question: AskedDTO | undefined, label: string) => question?.choices.find((choice) => choice.label.startsWith(label))?.value ?? "";
 
 describe("a note", () => {
   it("is an entry in your words at once, and Clio fills in who, where and what", async () => {
     const date = "2026-01-02";
     lined.notes.set("Dinner with Dana", [form("Dinner at Joe's with Dana", { people: ["Dana"], how: "in_person", place: at("Joe's"), ate: plain("short rib") })]);
-    let open: () => void = () => undefined;
-    gate = new Promise((done) => (open = done));
+    const open = holdModel();
     const { note } = await send<NoteUploadResult>("PUT", `/api/notes/${randomUUID()}`, { capturedAt: `${date}T18:00:00Z`, timezone: "America/Chicago", text: "Dinner with Dana at Joe's, short rib was amazing #family" }, 201);
     expect(note).toMatchObject({ status: "used", reading: "waiting" });
     const before = await day(date);
@@ -304,8 +209,7 @@ describe("when the model is not there or makes no sense", () => {
   it("does not write over what changed while it was reading", async () => {
     const date = "2026-02-03";
     lined.notes.set("Walk", [form("Walk", { people: ["Dana"], how: "in_person" })]);
-    let open: () => void = () => undefined;
-    gate = new Promise((done) => (open = done));
+    const open = holdModel();
     const { note } = await send<NoteUploadResult>("PUT", `/api/notes/${randomUUID()}`, { capturedAt: `${date}T18:00:00Z`, timezone: "UTC", text: "Walk with Dana" }, 201);
     const [entry] = (await day(date)).entries;
     // You were quicker.
@@ -316,7 +220,6 @@ describe("when the model is not there or makes no sense", () => {
   });
 
   it("leaves nothing waiting when two look at the same time", async () => {
-    gate = Promise.resolve();
     const date = "2026-02-04";
     await Promise.all(Array.from({ length: 6 }, (_, at) => send("PUT", `/api/notes/${randomUUID()}`, { capturedAt: `${date}T18:00:0${at}Z`, timezone: "UTC", text: `Note ${at} with Dana` }, 201)));
     await Promise.all([ctx.settled(), readNext(ctx.db, assistant), readNext(ctx.db, assistant)]);

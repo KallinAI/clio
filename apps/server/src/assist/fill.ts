@@ -5,7 +5,7 @@ import { asked, notes } from "../db/schema.ts";
 import { saveEntry } from "../entries.ts";
 import { dropEntries, dropUnused, entriesOfNote, partOf, thingsIn, wordsOfNote } from "../placing.ts";
 import { SaveProblem } from "../things.ts";
-import { applyAnswers, askGaps, askMedium, askWhich, type Doubt, decisions, keepDoubts, oftenWith, placesAround, putOnList } from "./clarify.ts";
+import { answerFromDay, applyAnswers, askGaps, askMedium, askWhich, type Doubt, decisions, keepDoubts, oftenWith, placesAround, putOnList } from "./clarify.ts";
 import { BLANK } from "./fromPhotos.ts";
 import { knownThings, listsOf, namesInLog } from "./known.ts";
 import { type BuiltLink, buildLinks, freshId, nearlyCalled, resolveName } from "./match.ts";
@@ -23,6 +23,14 @@ import { withStarters } from "./wishDrafts.ts";
  */
 
 type NoteRow = typeof notes.$inferSelect;
+
+/**
+ * Goes up by one when notes are read noticeably better than before. Recent ones
+ * are then read again, as long as nobody has changed what came of them.
+ */
+export const READING_VERSION = 2;
+/** How far back that goes, in days. What stands in the log for longer has been seen. */
+const READ_AGAIN_DAYS = 14;
 
 /** A note nothing can be made of is left alone after this many tries. It stays an entry in your words. */
 export const MOST_TRIES = 3;
@@ -88,12 +96,15 @@ async function apply(tx: DbOrTx, note: NoteRow, { parts, wishes }: NoteReading):
   if (its.length === 0 || its.some((entry) => !entry.untouched || entry.noteIds.length > 1)) return;
   const decided = await decisions(tx, ownerId, note.day);
   const before = await thingsIn(tx, its.map(({ id }) => id));
-  await tx.delete(asked).where(and(eq(asked.noteId, noteId), eq(asked.state, "open")));
+  // What it asked for on a list was seen to the first time. You may have taken it off again since.
+  const isAgain = note.readVersion > 0;
+  await tx.delete(asked).where(and(eq(asked.noteId, noteId), eq(asked.state, "open"), isAgain ? sql`not ${asked.about} ?| array['wish', 'item']` : undefined));
+  if (isAgain && parts.length === 0) return;
 
   const first = its[0]?.id ?? null;
   const doubts: Doubt[] = [];
   let added = 0;
-  for (const wish of wishes) {
+  for (const wish of isAgain ? [] : wishes) {
     const put = await putOnList(tx, ownerId, noteId, wish, { decided, entryId: first, onlyList: parts.length === 0 });
     doubts.push(...put.doubts);
     if (put.added) added += 1;
@@ -135,6 +146,20 @@ async function apply(tx: DbOrTx, note: NoteRow, { parts, wishes }: NoteReading):
   await applyAnswers(tx, ownerId, noteId, kept);
   await dropUnused(tx, ownerId, before);
   await keepDoubts(tx, ownerId, noteId, [...doubts, ...gaps.slice(0, 1)]);
+  await answerFromDay(tx, ownerId, note.day);
+}
+
+/** Puts recent notes that an older version read back in line, once, when the server starts. Says how many. */
+export async function readBetter(db: DbOrTx): Promise<number> {
+  const again = await db.execute(sql`
+    update notes as n set read_state = 'waiting', read_attempts = 0, read_next_at = null, read_error = null
+    where n.read_state = 'done' and n.read_version < ${READING_VERSION} and n.status = 'used' and n.day >= current_date - ${READ_AGAIN_DAYS}::int
+      and exists (select 1 from entry_sources as s where s.note_id = n.id)
+      and not exists (
+        select 1 from entry_sources as s join entries as e on e.id = s.entry_id
+        where s.note_id = n.id and (e.clio_at is distinct from e.updated_at or (select count(*) from entry_sources as o where o.entry_id = e.id and o.note_id is not null) > 1)
+      )`);
+  return again.rowCount ?? 0;
 }
 
 export type ReadOutcome =
@@ -175,7 +200,7 @@ export async function readNext(db: Db, assistant: Assistant, now: Date = new Dat
   const [note] = await db.select().from(notes).where(eq(notes.id, id));
   if (!note) return "done";
   const waiting = and(eq(notes.id, id), eq(notes.readState, "waiting"));
-  const finish = { readState: "done" as const, readAttempts: 0, readNextAt: null, readError: null };
+  const finish = { readState: "done" as const, readVersion: READING_VERSION, readAttempts: 0, readNextAt: null, readError: null };
 
   try {
     const words = await wordsOfNote(db, note);

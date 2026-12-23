@@ -40,6 +40,7 @@ export function EntryCard({
   const theme = useTheme();
   const styles = makeStyles(theme);
   const media = [...entry.sources.notes.flatMap((note) => note.media), ...entry.sources.media];
+  const joined = entry.sources.notes.length;
   const called = `Edit ${entry.title ?? "entry"}`;
   const edit = onEdit ? (
     <TextLink label="Edit" onPress={onEdit} accessibilityLabel={called} />
@@ -118,7 +119,7 @@ export function EntryCard({
       ) : null}
       {media.length > 0 ? <SourceFiles media={media} /> : null}
       {entry.sources.photos.length > 0 ? <Photos photos={entry.sources.photos} atFirst={onDay ? 8 : 4} /> : null}
-      {entry.filledIn ? <Text style={styles.small}>Filled in by Clio.</Text> : null}
+      {entry.filledIn ? <Text style={styles.small}>{joined > 1 ? `Put together from ${joined} notes and filled in by Clio.` : "Filled in by Clio."}</Text> : null}
       {children}
     </View>
   );

@@ -3,26 +3,22 @@ import {
   type AskedDTO,
   type AskedKind,
   type CheckedWish,
-  type EntryDTO,
-  type entrySave,
+  dayIsOver,
   LIST_STARTERS,
   listSave,
   type LinkDetail,
-  type LinkRole,
-  type newThing,
   type ThingKind,
 } from "@clio/schema";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import type { z } from "zod";
 import { distance, SAME_SPOT_M } from "../connect/stops.ts";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { asked, type AskedAbout, entries, entryLinks, listItems, lists, notes, things } from "../db/schema.ts";
-import { saveEntry } from "../entries.ts";
 import { addItem, changeItem, saveList } from "../lists.ts";
 import { mediaForNotes } from "../notes.ts";
 import { dropEntries, isUntouched } from "../placing.ts";
-import { hydrateEntries } from "../queries.ts";
 import { sameNameThings, SaveProblem } from "../things.ts";
+import { changeEntry, freshThing, moveDishes, MOST_QUESTIONS, type NewThing, put, putDishes } from "./change.ts";
+import { joinEntries } from "./join.ts";
 import { knownThings, listsOf } from "./known.ts";
 import { type BuiltLink, freshId, type KnownThing, nameKey, nearlyCalled, norm, resolveName } from "./match.ts";
 import { isSomewhere } from "./oldNoteRules.ts";
@@ -39,8 +35,6 @@ import { isToDo } from "./wishes.ts";
 
 type AskedRow = typeof asked.$inferSelect;
 type Made = AskedRow["made"];
-type Save = z.output<typeof entrySave>;
-type NewThing = z.output<typeof newThing>;
 
 /** Something to ask, before it is kept. */
 export interface Doubt {
@@ -50,9 +44,6 @@ export interface Doubt {
   choices: { value: string; label: string }[];
   about: AskedAbout;
 }
-
-/** More than this about one note is an interrogation. The names come first: what is saved depends on them. */
-export const MOST_QUESTIONS = 3;
 
 const NEW_WORDS: Record<ThingKind, string> = { person: "Someone new", place: "A new place", dish: "A new dish", work: "Something new" };
 const MEDIUM_CHOICES = [
@@ -209,99 +200,12 @@ export async function decisions(db: DbOrTx, ownerId: string, day: string): Promi
   const decided: Record<string, string> = {};
   for (const [key, its] of Map.groupBy(rows, ({ about }) => about.link?.key ?? "")) {
     // Somebody new was made with the first answer, and is who is meant from then on.
-    const answers = its.map((row) => ({ day: row.day, thing: row.made[0]?.thingId ?? row.answer }));
-    const [last, before] = answers;
+    const answers = its.map((row) => ({ day: row.day, byYou: !row.about.fromDay, thing: row.made[0]?.thingId ?? row.answer })).sort((a, b) => Number(b.byYou) - Number(a.byYou));
+    const [last, before] = answers.filter(({ byYou }) => byYou);
     const pick = answers.find((one) => one.day === day)?.thing ?? (last && last.thing === before?.thing ? last.thing : null);
     if (key && pick && pick !== "new") decided[key] = pick;
   }
   return decided;
-}
-
-// ---------------------------------------------------------------------------
-// Changing an entry the way an answer says
-// ---------------------------------------------------------------------------
-
-/** An entry as it is, ready to be saved with a change. Photos and events are left out, which keeps them. */
-export const asSave = (entry: EntryDTO): Save => ({
-  date: entry.date,
-  title: entry.title,
-  body: entry.body,
-  status: entry.status,
-  tags: entry.tags,
-  links: entry.links.map(({ role, detail, thing }) => ({ role, detail, thingId: thing.id })),
-  newThings: [],
-  noteIds: entry.sources.notes.map(({ id }) => id),
-  mediaIds: entry.sources.media.map(({ id }) => id),
-  photoPeople: [],
-});
-
-/** Adds a link, or what is new about one that is there. Where it was goes first. */
-function put(save: Save, link: Save["links"][number]): void {
-  const there = save.links.find((other) => other.role === link.role && other.thingId === link.thingId);
-  if (there) there.detail = { ...there.detail, ...link.detail };
-  else if (link.role === "at") save.links.unshift(link);
-  else save.links.push(link);
-}
-
-/** Changes an entry as it is now. One that nobody touched since Clio wrote it stays Clio's. */
-export async function changeEntry(tx: DbOrTx, ownerId: string, entryId: string | null, change: (save: Save) => void | Promise<void>): Promise<void> {
-  if (!entryId) return;
-  const mine = and(eq(entries.id, entryId), eq(entries.ownerId, ownerId));
-  const rows = await tx.select().from(entries).where(mine).for("update");
-  const [state] = await tx.select({ untouched: isUntouched }).from(entries).where(mine);
-  const [entry] = await hydrateEntries(tx, ownerId, rows);
-  if (!entry || !state) throw new SaveProblem(404, "That entry is no longer here.");
-  const save = asSave(entry);
-  await change(save);
-  await saveEntry(tx, ownerId, entryId, save, state.untouched ? {} : undefined);
-}
-
-/** The new thing a name stands for. Its id is worked out from the note, so that it is made once however often this runs. */
-const freshThing = (noteId: string, { kind, name, data = {}, placeId, sameNameOk = false }: { kind: ThingKind; name: string; data?: Record<string, unknown>; placeId: string | null; sameNameOk?: boolean }): NewThing => ({
-  id: freshId(noteId, nameKey({ kind, name, placeId })),
-  kind,
-  name,
-  data,
-  ...(placeId ? { placeId } : {}),
-  allowSameName: sameNameOk,
-});
-
-/** Puts what was had at a place on an entry, once it is clear which place that is. */
-function putDishes(save: Save, noteId: string, placeId: string, dishes: NonNullable<AskedAbout["dishes"]>, mine: readonly KnownThing[]): void {
-  for (const { role, name, detail } of dishes) {
-    const found = resolveName(mine, { kind: "dish", name, placeId }, undefined);
-    if (found.type === "known") put(save, { role, thingId: found.thing.id, detail });
-    else {
-      const fresh = freshThing(noteId, { kind: "dish", name, placeId });
-      if (!save.newThings.some(({ id }) => id === fresh.id)) save.newThings.push(fresh);
-      put(save, { role, thingId: fresh.id, detail });
-    }
-  }
-}
-
-/** The dishes of an entry that Clio made without knowing where they were had belong to the place, now that it is known. */
-async function moveDishes(tx: DbOrTx, ownerId: string, save: Save, placeId: string, mine: readonly KnownThing[]): Promise<void> {
-  const eaten = save.links.filter(({ role }) => role === "ate" || role === "drank").map(({ thingId }) => thingId);
-  if (eaten.length === 0) return;
-  const loose = await tx
-    .select({ id: things.id, name: things.name })
-    .from(things)
-    .where(
-      and(
-        eq(things.ownerId, ownerId),
-        inArray(things.id, eaten),
-        eq(things.source, "note"),
-        sql`${things.placeId} is null and ${things.updatedAt} = ${things.createdAt}`,
-        sql`(select count(*) from entry_links where thing_id = ${things.id}) = 1`,
-        sql`not exists (select 1 from list_items where thing_id = ${things.id})`,
-      ),
-    );
-  for (const { id, name } of loose) {
-    const [same] = sameNameThings(mine, { kind: "dish", name, placeId });
-    if (same) for (const link of save.links.filter(({ thingId }) => thingId === id)) link.thingId = same.id;
-    // Still only Clio's, so its time of change stays what it was.
-    else await tx.update(things).set({ placeId, updatedAt: sql`${things.createdAt}` }).where(eq(things.id, id));
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -383,14 +287,14 @@ async function alsoCalled(tx: DbOrTx, thing: KnownThing, name: string, mine: rea
 }
 
 const which: Handler = async (tx, ownerId, question, answer) => {
-  const { link, dishes = [], item, wish, nearly } = question.about;
+  const { link, dishes = [], item, wish, nearly, fromDay } = question.about;
   if (!link) return { made: [] };
   const mine = await knownThings(tx, ownerId);
   const picked = mine.find(({ id }) => id === answer);
   if (!picked && answer !== "new") throw new SaveProblem(409, "That one is not in your log any more. Pick another.");
   const fresh = picked ? null : freshThing(question.noteId, { ...link, sameNameOk: true });
   const thingId = picked?.id ?? fresh?.id ?? "";
-  if (picked && nearly) await alsoCalled(tx, picked, link.name, mine);
+  if (picked && nearly && !fromDay) await alsoCalled(tx, picked, link.name, mine);
   const made: Made = [{ role: link.role, thingId, detail: link.detail }];
 
   if (item) {
@@ -502,7 +406,13 @@ const list: Handler = async (tx, ownerId, question, answer) => {
   return { made: [], more: doubts, listed: added && onlyList === true };
 };
 
-const HOW: Record<AskedKind, Handler> = { which, medium, reaction, who, where, list };
+const same: Handler = async (tx, ownerId, question, answer) => {
+  const earlier = question.about.same?.entryId;
+  if (answer === "yes" && earlier && question.entryId) await joinEntries(tx, ownerId, [earlier, question.entryId]);
+  return { made: [] };
+};
+
+const HOW: Record<AskedKind, Handler> = { which, medium, reaction, who, where, list, same };
 
 /** Acts on an answer, keeps it, and keeps what it leaves to ask. */
 async function settle(tx: DbOrTx, ownerId: string, question: AskedRow, answer: string): Promise<Made> {
@@ -549,6 +459,36 @@ export async function answerAsked(db: Db, ownerId: string, id: string, input: As
   });
 }
 
+/**
+ * Answers which one a name means where the rest of the day settles it: "Sam" is
+ * Sam Okafor when he is in another entry of that day and no other Sam is. It
+ * holds for that day only, and is not taken for an answer of yours. Says how many it answered.
+ */
+export async function answerFromDay(tx: DbOrTx, ownerId: string, day: string): Promise<number> {
+  const open = await tx
+    .select({ question: asked })
+    .from(asked)
+    .innerJoin(notes, eq(notes.id, asked.noteId))
+    .where(and(eq(asked.ownerId, ownerId), eq(asked.kind, "which"), eq(asked.state, "open"), eq(notes.day, day)))
+    .orderBy(asc(notes.capturedAt), asc(asked.position), asc(asked.id));
+  if (open.length === 0) return 0;
+  const there = await tx
+    .selectDistinct({ id: entryLinks.thingId })
+    .from(entryLinks)
+    .innerJoin(entries, eq(entries.id, entryLinks.entryId))
+    .where(and(eq(entries.ownerId, ownerId), eq(entries.day, day), eq(entries.datePrecision, "day"), eq(entries.status, "confirmed")));
+  let answered = 0;
+  for (const { question } of open) {
+    const [only, another] = question.choices.map(({ value }) => value).filter((value) => there.some(({ id }) => id === value));
+    if (!only || another) continue;
+    const about = { ...question.about, fromDay: true as const };
+    await tx.update(asked).set({ about }).where(eq(asked.id, question.id));
+    await settle(tx, ownerId, { ...question, about }, only);
+    answered += 1;
+  }
+  return answered;
+}
+
 /** Puts what you answered before back on the entries of a note that was read again. */
 export async function applyAnswers(tx: DbOrTx, ownerId: string, noteId: string, entryIds: readonly string[]): Promise<void> {
   const answered = await tx.select().from(asked).where(and(eq(asked.noteId, noteId), eq(asked.state, "answered"))).orderBy(asc(asked.updatedAt));
@@ -576,15 +516,20 @@ export async function applyAnswers(tx: DbOrTx, ownerId: string, noteId: string, 
 
 const MOST_OPEN = 200;
 
-/** The open questions, of one day or of all of them, the newest day first and in the order the notes were written. */
-export async function openQuestions(db: DbOrTx, ownerId: string, day?: string): Promise<AskedDTO[]> {
-  const rows = await db
-    .select({ question: asked, day: notes.day, text: notes.text })
+/**
+ * The open questions, of one day or of all that are over, the newest day first
+ * and in the order the notes were written. While a day still goes on they stand
+ * only on its own page: the rest of it may answer them.
+ */
+export async function openQuestions(db: DbOrTx, ownerId: string, day?: string, now: Date = new Date()): Promise<AskedDTO[]> {
+  const all = await db
+    .select({ question: asked, day: notes.day, timezone: notes.timezone, text: notes.text })
     .from(asked)
     .innerJoin(notes, eq(notes.id, asked.noteId))
     .where(and(eq(asked.ownerId, ownerId), eq(asked.state, "open"), day ? eq(notes.day, day) : undefined))
     .orderBy(desc(notes.day), asc(notes.capturedAt), asc(notes.id), asc(asked.position), asc(asked.createdAt), asc(asked.id))
     .limit(MOST_OPEN);
+  const rows = day ? all : all.filter((row) => dayIsOver(row.day, row.timezone, now));
   const files = await mediaForNotes(db, ownerId, [...new Set(rows.map(({ question }) => question.noteId))]);
   return rows.map(({ question, day: date, text }) => ({
     id: question.id,

@@ -9,6 +9,7 @@ await build({
     "cli/create-user": "src/cli/create-user.ts",
     "cli/load-fixture": "src/cli/load-fixture.ts",
     "cli/export-log": "src/cli/export-log.ts",
+    "cli/go-over": "src/cli/go-over.ts",
     "cli/try-model": "src/cli/try-model.ts",
   },
   outdir: "dist",

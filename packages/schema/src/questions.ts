@@ -8,8 +8,9 @@ import type { EntryDTO } from "./api.ts";
  * which: a name that fits several people, places or things. medium: how you
  * were with someone. who and where: what a meal or an outing leaves out. list:
  * something you want on a list there is not. reaction: how something new was.
+ * same: whether two entries of a day are about one thing.
  */
-export const ASKED_KINDS = ["which", "medium", "who", "where", "list", "reaction"] as const;
+export const ASKED_KINDS = ["which", "medium", "who", "where", "list", "reaction", "same"] as const;
 export type AskedKind = (typeof ASKED_KINDS)[number];
 
 export const ASKED_STATES = ["open", "answered", "skipped"] as const;

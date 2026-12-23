@@ -233,7 +233,11 @@ export async function changeNote(db: Db, ownerId: string, noteId: string, change
       await wordsChanged(tx, ownerId, noteId);
     }
     if (change.status === "dismissed" && before.status !== "dismissed") await dismissNote(tx, ownerId, noteId);
-    if (change.status === "inbox" && before.status === "dismissed") await placeNote(tx, ownerId, noteId);
+    if (change.status === "inbox" && before.status === "dismissed") {
+      // As if it had just arrived, so what it asks for on a list is done again too.
+      await tx.update(notes).set({ readVersion: 0 }).where(mine);
+      await placeNote(tx, ownerId, noteId);
+    }
     const [row] = await tx.select().from(notes).where(mine);
     const files = await mediaForNotes(tx, ownerId, [noteId]);
     return row ? toNoteDTO(row, files.get(noteId) ?? []) : null;

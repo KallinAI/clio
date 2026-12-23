@@ -1,5 +1,5 @@
 import { asWritten } from "@clio/schema";
-import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import type { DbOrTx } from "./db/client.ts";
 import { asked, entries, entryLinks, entrySources, listItems, media, notes, taggings, things } from "./db/schema.ts";
 
@@ -147,10 +147,13 @@ export async function wordsChanged(tx: DbOrTx, ownerId: string, noteId: string):
     if (others.length === 0 && !first.body && first.title?.trim() !== words) await tx.update(entries).set({ body: words || null }).where(eq(entries.id, first.id));
     return;
   }
-  if (first.noteIds.length > 1) {
-    const said = [first.title, first.body].filter(Boolean).join("\n\n");
-    const all = said.includes(words) ? first.body : [first.body, words].filter(Boolean).join("\n\n");
-    await tx.update(entries).set({ body: all, clioAt: sql`now()`, updatedAt: sql`now()` }).where(eq(entries.id, first.id));
+  const joined = its.filter((entry) => entry.noteIds.length > 1);
+  if (joined.length > 0) {
+    // It may be about something else now, so whatever it was joined to stands by itself until the day is gone over again.
+    for (const { id } of joined) await takeApart(tx, ownerId, id, { alone: false });
+    await dropEntries(tx, (await entriesOfNote(tx, note.id)).map(({ id }) => id));
+    await placeNote(tx, ownerId, note.id);
+    await tx.update(notes).set({ readVersion: 0 }).where(eq(notes.id, note.id));
     return;
   }
   const before = await thingsIn(tx, its.map(({ id }) => id));
@@ -158,7 +161,7 @@ export async function wordsChanged(tx: DbOrTx, ownerId: string, noteId: string):
   await reduceTo(tx, first.id, words);
   await tx.delete(asked).where(and(eq(asked.noteId, note.id), eq(asked.state, "open")));
   await dropUnused(tx, ownerId, before);
-  await tx.update(notes).set({ readState: "waiting", readAttempts: 0, readNextAt: null, readError: null }).where(eq(notes.id, note.id));
+  await tx.update(notes).set({ readState: "waiting", readVersion: 0, readAttempts: 0, readNextAt: null, readError: null }).where(eq(notes.id, note.id));
 }
 
 /**
@@ -194,6 +197,65 @@ export async function justOwnWords(tx: DbOrTx, ownerId: string, noteId: string):
   return true;
 }
 
+/**
+ * Takes an entry that Clio put together from several notes apart: each note is
+ * an entry of its own again, and is read again. What you answered about them is
+ * kept. With `alone` they stay apart from then on. False when there is no such
+ * entry, or when it is yours by now.
+ */
+export async function takeApart(tx: DbOrTx, ownerId: string, entryId: string, { alone }: { alone: boolean }): Promise<boolean> {
+  const sources = await tx
+    .select({ id: notes.id })
+    .from(entrySources)
+    .innerJoin(entries, eq(entries.id, entrySources.entryId))
+    .innerJoin(notes, eq(notes.id, entrySources.noteId))
+    .where(and(eq(entrySources.entryId, entryId), eq(entries.ownerId, ownerId)));
+  if (sources.length < 2) return false;
+  // The notes first, like everything else that changes their entries.
+  const its = await tx.select().from(notes).where(inArray(notes.id, sources.map(({ id }) => id))).orderBy(asc(notes.id)).for("update");
+  const [joined] = await tx.select({ row: entries, byClio: sql<boolean>`${entries.clioAt} is not null` }).from(entries).where(eq(entries.id, entryId)).for("update");
+  if (!joined?.byClio) return false;
+
+  const noteIds = its.map(({ id }) => id);
+  const said = [joined.row.title, ...(joined.row.body ?? "").split(/\n\s*\n/)].map((words) => words?.trim() ?? "").filter(Boolean);
+  const before = await thingsIn(tx, [entryId]);
+  // What was answered would go with the entry it is about.
+  await tx.delete(asked).where(and(inArray(asked.noteId, noteIds), eq(asked.state, "open"), or(eq(asked.entryId, entryId), ne(asked.kind, "list"))));
+  const answers = await tx.update(asked).set({ entryId: null }).where(and(inArray(asked.noteId, noteIds), eq(asked.entryId, entryId))).returning({ id: asked.id, made: asked.made });
+  const answered = answers.map(({ id }) => id);
+  const inAnswers = new Set(answers.flatMap(({ made }) => made.map(({ thingId }) => thingId)));
+  await dropEntries(tx, [entryId]);
+
+  for (const note of its) {
+    const parts = await entriesOfNote(tx, note.id);
+    if (parts.every((part) => part.untouched && part.noteIds.length === 1)) {
+      before.push(...(await thingsIn(tx, parts.map(({ id }) => id))));
+      await dropEntries(tx, parts.map(({ id }) => id));
+      await placeNote(tx, ownerId, note.id);
+      // With other parts, there is no telling which of them an answer was about.
+      const [first] = parts.length === 0 ? await entriesOfNote(tx, note.id) : [];
+      if (first) await tx.update(asked).set({ entryId: first.id }).where(and(inArray(asked.id, answered), eq(asked.noteId, note.id)));
+    } else {
+      // Another part of it is yours, or in yet another entry. This part gets its own words back, and is not read again.
+      const words = await wordsOfNote(tx, note);
+      const taken = await tx.select({ sourceId: entries.sourceId }).from(entries).where(and(eq(entries.ownerId, ownerId), eq(entries.source, "note")));
+      const free = [...Array(100).keys()].map((at) => partOf(note.id, at)).find((sourceId) => !taken.some((other) => other.sourceId === sourceId));
+      const own = said.filter((piece) => words.includes(piece)).join("\n\n");
+      if (own) {
+        const [entry] = await tx
+          .insert(entries)
+          .values({ ownerId, day: note.day, datePrecision: "day", ...inOwnWords(own), source: "note", sourceId: free ?? null, clioAt: sql`now()` })
+          .returning({ id: entries.id });
+        if (entry) await tx.insert(entrySources).values({ entryId: entry.id, noteId: note.id });
+      }
+    }
+  }
+  if (alone) await tx.update(notes).set({ alone: true }).where(inArray(notes.id, noteIds));
+  // Someone you named in an answer is put back once the note has been read.
+  await dropUnused(tx, ownerId, before.filter((id) => !inAnswers.has(id)));
+  return true;
+}
+
 /** Takes a note out of the log. An entry of yours that uses it stays, and then so does the note. */
 export async function dismissNote(tx: DbOrTx, ownerId: string, noteId: string): Promise<void> {
   const ids = (await entriesOfNote(tx, noteId)).filter((entry) => entry.untouched && entry.noteIds.length === 1).map(({ id }) => id);
@@ -209,7 +271,7 @@ export async function readAgain(tx: DbOrTx, ownerId: string, noteId: string): Pr
   if (!note || note.status === "dismissed") return false;
   const its = await entriesOfNote(tx, note.id);
   if (its.length === 0 || its.some((entry) => !entry.untouched || entry.noteIds.length > 1)) return false;
-  await tx.update(notes).set({ readState: "waiting", readAttempts: 0, readNextAt: null, readError: null }).where(eq(notes.id, note.id));
+  await tx.update(notes).set({ readState: "waiting", readVersion: 0, readAttempts: 0, readNextAt: null, readError: null }).where(eq(notes.id, note.id));
   return true;
 }
 

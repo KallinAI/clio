@@ -17,7 +17,7 @@ Last updated 2026-12-22. Phases 0 to 4 are built and running on the server, and 
 |---|---|---|
 | 0. Foundations: server, login, backups | Built | |
 | 1. Quick capture: notes, photos and voice from the phone | Built | Checked on an emulated phone, not yet on a real one |
-| 2. From notes to entries: the assistant, photos, calendar | Built, being changed | The run each night, see below. A week of real days. Comparing the local model with cloud ones |
+| 2. From notes to entries: the assistant, photos, calendar | Built | A week of real days. Who and where from photos and the calendar, once those are connected. Comparing the local model with cloud ones |
 | 3. Browse and search: pages, questions, covers | Built | Covers for films, which need a catalog |
 | 4. Lists and rankings | Built, being extended | Tags worked out from your notes, making a list by saying so, and lists that fill themselves, see below. Checking the newest screens on a phone |
 | 5. Bringing in old records | **5 of 8** | The second list below |
@@ -29,8 +29,8 @@ What the first real day asked for, in this order:
 - [x] Clio reads a note better: whole paragraphs, your own words kept, no strangers from books and films, nobody "seen" who only came up in a plan or a memory, "4 stars" understood, fewer needless questions
 - [x] A note is an entry right away and gets filled in by itself. No inbox, no day to finish, and any earlier day can be added to
 - [x] What Clio is not sure about waits as questions on one page, from all days
-- [ ] A run each night: puts notes about one thing together, and takes who and where from photos and the calendar. **Next**
-- [ ] Tags worked out from your notes, with no # needed
+- [x] A run each night: notes about one thing become one entry, which can be taken apart again, and the rest of the day answers questions like "Which Sam?" first
+- [ ] Tags worked out from your notes, with no # needed. **Next**
 - [ ] Making a new list by saying so
 - [ ] Tags with details, and lists that fill themselves from a tag. Gifts will work this way
 
@@ -62,6 +62,11 @@ During the day:
 - Quick capture on Android: a typed note, a photo or a voice note, from the app, a home screen widget, a quick-add notification, or the share button of another app
 - Voice notes turned into text on your own machine
 - Every note is an entry in your log at once, in your own words. A moment later Clio has filled in who, where, what and how you liked it, and says that it did. One tap says it is right, another goes back to just your words
+
+At night, when the day is over:
+
+- Notes about the same thing become one entry: "At Joe's with Dana", "short rib is unreal" and "Dana paid" are one dinner. Every word is kept, and one tap takes it apart again
+- What the rest of the day makes clear is not asked about
 
 Any day, whenever you like:
 

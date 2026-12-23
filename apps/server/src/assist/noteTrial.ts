@@ -214,6 +214,62 @@ export const TRIAL_OTHER_DAYS: TrialOldNote[] = [
     "Got the tickets for the game on Saturday! Section 112, so pretty close. My brother Nick has never been to a game at Wrigley and he's flying in just for it. I promised him a hot dog and at least one bad song. Can't wait.",
     ["?mentioned Nick", "?mentioned Wrigley"],
   ),
+  note(
+    "Got two passes for the comedy festival, because Marcus has been begging me to go with him for years. $95 apiece, and that's before parking. I'd much rather stay in, but it will be nice to see him and Leah again, we've hardly seen them since they moved to the suburbs.",
+    ["?mentioned Marcus", "?mentioned Leah"],
+  ),
+  note(
+    "Ordered the cookbook Nora wouldn't stop talking about at Thanksgiving. It won't be here until after the holidays. I've already promised her the first lasagna out of it.",
+    ["?mentioned Nora"],
+  ),
+  note(
+    "Booked the escape room for the 30th. Dana wanted the haunted one and Sam Okafor wanted the bank heist, so it's the bank heist, because he's paying for dinner.",
+    ["?mentioned Dana", "?mentioned Sam Okafor"],
+  ),
+  note(
+    "Omar stopped by after work and we finally put the shelf up. He wants to see the new Dune movie this weekend, and I said I'd get the tickets. It will be good to get out of the house.",
+    ["with Omar", "?mentioned Dune"],
+  ),
+  note(
+    "Bought Grandma a heated blanket for Christmas. She'd never ask for one, but Mom says she's cold all the time. I can't wait to see her face.",
+    ["?mentioned Grandma Jo", "?mentioned Mom"],
+  ),
+  note(
+    "Tried the ramen place that Priya recommended. She was right about the broth and wrong about the gyoza.",
+    ["?at ramen place", "?ate ramen :*", "?ate gyoza :*", "?ate broth :*", "?mentioned Priya"],
+  ),
+  note(
+    "Lunch with Hannah at the deli on Grand. Colin couldn't make it, he'd love to come next time. We split a reuben, and she told me that Theo is engaged.",
+    ["with Hannah", "?at deli on Grand", "ate reuben :*", "?mentioned Colin", "?mentioned Theo"],
+  ),
+  note(
+    "Spent the evening making the playlist Eric asked me for, forty songs for his wedding. He wants nothing newer than 1995. It'll be great to have everybody in one room in May.",
+    ["?mentioned Eric"],
+  ),
+  note(
+    "Drinks with the team after work. Karen was supposed to come but her kid is sick. Theo told the story about the printer again.",
+    ["with Theo", "?with team", "?mentioned Karen"],
+  ),
+  note(
+    "Hadn't seen Walt in about ten years, and then he was standing in front of me at the hardware store. He looks exactly the same. We should get a beer sometime, and this time I mean it.",
+    ["with Walt", "?at hardware store"],
+  ),
+  note(
+    "Picked up the suit for Colin's wedding. $40 for letting out the pants, which is an insult in more than one way. I'm looking forward to it though, the whole old crew is going to be there.",
+    ["?mentioned Colin"],
+  ),
+  note(
+    "Grandpa would have loved today. First snow, and the whole street out shoveling. I made his pancakes and burned the first two, like he always did.",
+    ["ate pancakes :*", "?mentioned Grandpa"],
+  ),
+  note(
+    "FaceTimed with Tessa while I cooked. She really wants me to come to Lisbon in the spring, and I'm this close to saying yes. Made the lentil soup, it was okay.",
+    ["with Tessa :video", "ate lentil soup :*", "?mentioned Lisbon"],
+  ),
+  note(
+    "Nobody wanted to come to the movies, so I went by myself. Saw Paddington 2 for the third time. Dana says I have a problem.",
+    ["watched Paddington 2 :*", "?mentioned Dana"],
+  ),
 ];
 
 /** Kept apart until the rules were done. */
@@ -257,5 +313,37 @@ export const UNSEEN_OTHER_DAYS: TrialOldNote[] = [
   note(
     "Went by the old apartment with Marcus to pick up the mail. The new people have painted the door yellow. We lived there for six years, and it's where I met Dana, at the party where the sink came off the wall. Marcus wants to put up a plaque. Got a burger on the way back.",
     ["with Marcus", "?at old apartment", "ate burger :*", "?mentioned Dana"],
+  ),
+  note(
+    "Finally bought the concert tickets Leah kept sending me links to. $210 for the two of us, and we'll be so far up that we might as well stay home. She owes me.",
+    ["?mentioned Leah"],
+  ),
+  note(
+    "Emailed the landlord about the heating, again. My brother thinks I should just stop paying. It'll be good to talk it through with Dana when she's back from Denver.",
+    ["?with landlord :message", "?mentioned Dana", "?mentioned brother", "?mentioned Denver"],
+  ),
+  note(
+    "Breakfast at Lou Mitchell's with Mom. She'd like to take Grandma there for her ninetieth, but the stairs are a problem. The waitress gave us both a box of Milk Duds.",
+    ["with Mom", "at Lou Mitchell's", "?ate Milk Duds :*", "?mentioned Grandma Jo"],
+  ),
+  note(
+    "Got the good camera out of the closet, because Omar wants pictures of the baby before she can walk. Took a hundred of my own feet to remember how it works.",
+    ["?mentioned Omar"],
+  ),
+  note(
+    "Ran into Eric at the gym. He was supposed to be in Seattle! He wants me to meet his girlfriend, so we're all having dinner on Saturday.",
+    ["with Eric", "?at gym", "?mentioned Seattle"],
+  ),
+  note(
+    "Wrapped presents all evening. Tessa's is the one I'm proud of, an old map of the town she grew up in. I can't wait to give it to her.",
+    ["?mentioned Tessa"],
+  ),
+  note(
+    "Book club tonight, five of us. Hannah hated the ending and Priya cried at it. Nora hasn't shown up since October, we should check on her.",
+    ["with Hannah", "with Priya", "?mentioned Nora"],
+  ),
+  note(
+    "My sister has wanted to see the northern lights since she was nine, so that's her birthday present sorted. Flights to Tromsø, first week of March, $780 each. I'm not telling her until the morning we leave.",
+    ["?mentioned sister", "?mentioned Tromsø"],
   ),
 ];

@@ -61,6 +61,9 @@ export type ExtractedNote = z.infer<typeof extractedNote>;
 export const saidWhen = z.object({ statements: z.array(z.object({ number: z.number().int(), words: z.string(), when: z.enum(["today", "before", "later", "never"]) })) });
 export type SaidWhen = z.infer<typeof saidWhen>["statements"][number];
 
+/** Which notes of a day are about the same thing: for each, what it is about and the number of an earlier one about that. */
+export const notesTogether = z.object({ notes: z.array(z.object({ number: z.number().int(), about: z.string(), same: z.number().int().nullable() })) });
+
 /** Who, where or what an entry is about, by name. */
 export interface ReadLink {
   role: LinkRole;

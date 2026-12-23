@@ -7,7 +7,10 @@ import { TRIAL_LONG_NOTES, TRIAL_OTHER_DAYS, UNSEEN_LONG_NOTES, UNSEEN_OTHER_DAY
 import { readOldNote } from "../assist/oldNote.ts";
 import { TRIAL_NAMES, TRIAL_OLD_NOTES, UNSEEN_OLD_NOTES, wrongInOldNote } from "../assist/oldNoteTrial.ts";
 import { readDay } from "../assist/read.ts";
+import { readNote } from "../assist/readNote.ts";
 import { TRIAL_DAYS as ALL_DAYS, type TrialDay } from "../assist/trial.ts";
+import { type Told, whichTogether } from "../assist/together.ts";
+import { TRIAL_TOGETHER, UNSEEN_TOGETHER, wrongInTogether } from "../assist/togetherTrial.ts";
 import { checkWishes, linesThatAsk, wishRequest } from "../assist/wishes.ts";
 import { dayOf, TRIAL_LISTS, TRIAL_WISHES, UNSEEN_WISHES, wrongWishes } from "../assist/wishTrial.ts";
 import { loadModelSettings } from "../env.ts";
@@ -27,6 +30,7 @@ import { loadModelSettings } from "../env.ts";
  *   --notes       parts of old notes instead of days
  *   --long        notes of a whole paragraph instead of days
  *   --other-days  notes that speak of another day as well, a plan or a memory
+ *   --together    the notes of a day, and which of them are about the same thing
  *   --unseen      with one of those: the ones kept apart
  *   --library     the questions with a whole library in the log and questions about it, or the sentences with the lists that come with one
  */
@@ -35,8 +39,8 @@ const args = process.argv.slice(2);
 const overrides: Record<string, string> = {};
 const numbers = { "--times": 1, "--at-once": 1 };
 let show = false;
-type Other = "questions" | "lists" | "notes" | "long" | "other-days";
-const OTHERS: readonly string[] = ["--questions", "--lists", "--notes", "--long", "--other-days"];
+type Other = "questions" | "lists" | "notes" | "long" | "other-days" | "together";
+const OTHERS: readonly string[] = ["--questions", "--lists", "--notes", "--long", "--other-days", "--together"];
 let instead: Other | null = null;
 let unseen = false;
 let library = false;
@@ -52,7 +56,7 @@ for (let index = 0; index < args.length; index++) {
   else if (arg === "--only" && args[index + 1]) only = (args[++index] as string).toLowerCase();
   else if ((arg === "--times" || arg === "--at-once") && Number(args[index + 1]) >= 1) numbers[arg] = Math.floor(Number(args[++index]));
   else {
-    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--notes|--long|--other-days] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
+    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--notes|--long|--other-days|--together] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
     process.exit(2);
   }
 }
@@ -78,6 +82,25 @@ if (instead === "notes" || instead === "long" || instead === "other-days") {
     return { got: got.entries, wrong: result.wrong };
   });
   console.log(`Of who, where and what was in them, ${right} of ${facts} came out right (${Math.round((100 * right) / Math.max(facts, 1))}%).`);
+  process.exit(0);
+}
+if (instead === "together") {
+  let [pairs, found, joined, asked] = [0, 0, 0, 0];
+  await tryEach(unseen ? UNSEEN_TOGETHER : TRIAL_TOGETHER, "days of notes", (each) => each.notes.map(([at, text]) => [at, text].filter(Boolean).join(" ")).join(" / "), async (each) => {
+    // Each note is read by itself first, as when it arrives.
+    const told: Told[] = [];
+    for (const [index, [at, text]] of each.notes.entries()) {
+      const { parts } = await readNote(assistant!, { date: "2026-12-10", text }, { ...TRIAL_NAMES, lists: [] });
+      told.push(...parts.map(({ title, body, links }) => ({ at, words: [title, body].filter(Boolean).join("\n"), links: links.map(({ role, name, detail }) => ({ role, name, medium: detail.medium })), noteIds: [String(index)] })));
+    }
+    const got = await whichTogether(assistant!, told);
+    const noteOf = (at: number) => Number(told[at]?.noteIds[0]);
+    const wrong = wrongInTogether(got.groups.map((group) => group.map(noteOf)), each);
+    [pairs, found, joined, asked] = [pairs + wrong.pairs, found + wrong.pairs - wrong.apart.length, joined + wrong.joined.length, asked + got.unsure.length];
+    const say = (what: string, some: [number, number][]) => some.map(([a, b]) => `${what} ${a + 1} and ${b + 1}`);
+    return { got, wrong: [...say("not joined:", wrong.apart), ...say("joined wrongly:", wrong.joined)] };
+  });
+  console.log(`${found} of ${pairs} pairs that belong together were joined, ${joined} were joined wrongly, and ${asked} would be asked about.`);
   process.exit(0);
 }
 const lists = library ? LIBRARY_LISTS : TRIAL_LISTS;

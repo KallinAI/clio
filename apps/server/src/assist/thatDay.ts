@@ -1,5 +1,6 @@
 import { type ExtractedLink, type SaidWhen, saidWhen } from "@clio/schema";
 import type { StoredExchange } from "../db/schema.ts";
+import { sentencesOf } from "./oldNoteRules.ts";
 import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
 import { asker } from "./read.ts";
 
@@ -56,9 +57,32 @@ const PLANNED = /\b(?:should|must|needs? to|have to|has to|will|won['’]t|going
 /** "Mark's visit": the words it goes by say that you met. */
 const MEETING = /\b(?:visit(?:ed)?|met|came|breakfast|brunch|lunch|dinner|coffee|drinks|hung out|ran into|bumped into)\b/i;
 
+const WHEN_LATER = "(?:(?:in|for|this|next) (?:january|february|march|april|may|june|july|august|september|october|november|december|spring|summer|fall|autumn|winter)|on (?:mon|tues|wednes|thurs|fri|satur|sun)day|next \\p{L}+|tomorrow|this weekend)";
+/** "Tickets for the Big Thief show in February with Priya": whoever stands after that is part of the plan. */
+const BOOKED = new RegExp(`\\b(?:tickets?|table|reserv\\p{L}+|booked|signed (?:me |us )?up|invit\\p{L}+)\\b.*\\b${WHEN_LATER}\\b`, "iu");
+
+/** "Tickets for the play Theo keeps asking about", "the cookbook that Nora raved about": why you got it, and not who was there. */
+const GOT = /\b(?:tickets?|passes|table|reserv\p{L}+|booked|signed (?:me |us )?up)\b/iu;
+const GOT_WHAT = /\b(?:bought|ordered|got|picked up|found)\b(?:(?!\b(?:because|since|so|as|and|while|when|for|but|after|before)\b)[^.!?;,])*\s$/i;
+const WISHED = /^(?:\s+(?!and\b|with\b)[\p{L}'’]+){0,4}?\s+(?:want(?:s|ed|ing)?|begg(?:ed|ing)|ask(?:s|ed|ing)|recommend(?:s|ed|ing)|suggest(?:s|ed|ing)|talk(?:s|ed|ing)|rav(?:es?|ed|ing)|sen(?:t|ding)|dream(?:s|ed|t|ing)|told)\b/iu;
+/** "It will be fun to see Theo", "I haven't seen Nora since": the very words say that you did not. */
+const NOT_YET = /(?:\b(?:will|would|going to|gonna)|['’](?:ll|d)) be (?:\p{L}+ ){1,3}?(?:to|having|seeing)\b[^.!?;]*$|\b(?:can['’]?t|cannot|can hardly) wait (?:to|for)\b[^.!?;]*$|\blooking forward to\b[^.!?;]*$|\b(?:have|has|we['’]ve|i['’]ve)(?:n['’]?t| not| hardly| barely| rarely) (?:really |even |been )*(?:se(?:en|eing)|met|talked|spoken|heard)\b[^.!?;]*$/iu;
+
+const firstOf = (name: string) => (name.split(/\s+/)[0] ?? "").toLowerCase();
+const placeOf = (name: string, words: string) => (firstOf(name) === "" ? -1 : words.toLowerCase().indexOf(firstOf(name)));
+
+/** Somebody who only comes up, going by what stands right before and after the name. */
+function onlyComesUp(name: string, words: string): boolean {
+  const at = placeOf(name, words);
+  if (at < 0) return false;
+  const [before, after] = [words.slice(0, at), words.slice(at + firstOf(name).length)];
+  if (/\bwith\s+$/i.test(before)) return BOOKED.test(before);
+  return BOOKED.test(before) || NOT_YET.test(before) || ((GOT.test(before) || GOT_WHAT.test(before)) && WISHED.test(after));
+}
+
 /** Whether something is not of that day, going by the answer and the words it goes by. */
-export function isElsewhen({ role, medium }: Pick<ExtractedLink, "role" | "medium">, { when, words }: Pick<SaidWhen, "when" | "words">): boolean {
-  if (when === "today") return isToCome(words);
+export function isElsewhen({ role, medium, name }: Pick<ExtractedLink, "role" | "medium" | "name">, { when, words }: Pick<SaidWhen, "when" | "words">): boolean {
+  if (when === "today") return isToCome(words) || (role === "with" && onlyComesUp(name, words));
   // Whoever called or wrote did so that day, whatever it was about: "Tessa texted me a picture from 2014".
   const isFromAfar = role === "with" && medium !== null && medium !== "in_person";
   if (when !== "never") return !isFromAfar || (when === "before" ? BACK_THEN : PLANNED).test(words);
@@ -79,7 +103,10 @@ export async function notThatDay(assistant: Assistant, text: string, links: read
   return new Set(
     links.filter((link, at) => {
       const said = statements.find(({ number }) => number === at + 1);
-      return said !== undefined && isElsewhen(link, said);
+      if (!said) return false;
+      // Words without the name say little about who was there. The one sentence that has it says more.
+      const [sentence, ...more] = placeOf(link.name, said.words) < 0 ? sentencesOf(text).filter((one) => placeOf(link.name, one) >= 0) : [];
+      return isElsewhen(link, said) || (sentence !== undefined && more.length === 0 && said.when === "today" && link.role === "with" && onlyComesUp(link.name, sentence));
     }),
   );
 }

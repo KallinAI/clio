@@ -98,6 +98,12 @@ export function localDay(instant: Date, timezone: string): string {
   return instant.toISOString().slice(0, 10);
 }
 
+/** A day lasts until you are asleep, not until midnight: up to this hour the next morning. */
+const DAY_ENDS_HOUR = 4;
+
+/** Whether a day is over where you are. */
+export const dayIsOver = (day: string, timezone: string, now: Date): boolean => localDay(new Date(now.getTime() - DAY_ENDS_HOUR * 3_600_000), timezone) > day;
+
 /** The date a number of days after (or, with a negative number, before) a full date. */
 export function addDays(day: string, count: number): string {
   const [year, month, date] = day.split("-").map(Number);

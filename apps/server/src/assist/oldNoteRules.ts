@@ -35,10 +35,13 @@ const TALK_AFTER = /^["'”’]?\s*(?:trailers?|posters?|soundtrack|tickets|merc
 const THEIRS = /\b(?:he|she|they)(?:['’]s|['’]re|['’]ll| is| are| was| were| will)?\s+(?:\w+ly |now |also |still |just |must |should |wants? to |wanted to |has to |have to |needs? to |might |going to |plans? to )*(?:(?:re-?)?read(?:ing|s)?|watch(?:ing|es|ed)?|see|saw|play(?:ing|s|ed)?|listen(?:ing|s|ed)?(?: to)?|finish(?:ed)?|start(?:ed)?|loves?|hates?|into|obsessed with)\b[^.;!?]*$/i;
 const DID_IT = /^(?:(?:i|we|so|then|finally|and)\s+)*(?:saw|watched|read|finished|started|loved|tried|played|heard)\s+(?:it|both|them)\b/i;
 
+/** "Best show this year" and "That movie we saw": words about something, and not what it is called. */
+const NO_TITLE = /^(?:(?:the |my |our )?(?:best|worst|greatest|funniest|saddest|weirdest)|that|this|another|some)\s+(?:\p{Ll}+ )*(?:show|movie|film|book|game|song|album|concert|podcast|episode|series|thing)s?(?:\s+(?:\p{Ll}+|I|\d+))*$/iu;
 const PLAYED = /\b(?:play(?:ed|ing)|rules|rounds?|won|lost|winn(?:er|ing)|losing|game night|came in (?:first|second|third|last))\b/i;
 
 /** Whether the note says that you did something with it, and not only that it came up. */
 function isDone(name: string, told: string, people: readonly string[], what: WorkMedium): boolean {
+  if (NO_TITLE.test(name.trim()) && !new RegExp(`["“‘']${literally(name.trim())}`, "iu").test(told)) return false;
   const all = standsIn(told, name);
   const capitals = (told.match(/(?<=[\p{L},]\s)\p{Lu}\p{Ll}/gu) ?? []).length > 0;
   // "Dune: Part Two" for "Dune 2" is a title put right. "Cabin rental" for a cabin someone rented is made up.
@@ -177,6 +180,13 @@ const howItWas = <T extends { name: string; reaction: ExtractedLink["reaction"] 
   reaction: reactionSaid(one.name, told, others) ?? againSaid(one.name, told, others) ?? (one.reaction && isJudged(one.name, told, others) ? one.reaction : null),
 });
 
+/** "The cake was from Dinkel's", "Ben brought bagels from Manny's": where something came from, and not where you were. */
+const CAME_FROM = /\b(?:(?:was|were|is|are|came|comes) (?:\p{L}+ly |all |both |just )?|brought\b[^.;!?]*\s)from\s+(?:the )?$/iu;
+const onlyCameFrom = (place: string, told: string) => {
+  const stands = standsIn(told, place);
+  return stands.length > 0 && stands.every(({ before }) => CAME_FROM.test(before));
+};
+
 const PRAISE_AHEAD = /^(?:(?:some|a|an|the|my|our|really|very|so|good|great|nice|amazing|awesome|decent|classic|basic|best|incredible|perfect|delicious|weird|fancy|cheap)\s+)+(?=\p{L})/iu;
 /** "A slice of", "two bowls of", "leftover". */
 const PORTION = /^(?:(?:an?|the|my|some|one|two|three|four|five|six|a few|a couple of|half an?|\d+)\s+)*(?:(?:slice|piece|bowl|plate|cup|glass|mug|pint|bottle|can|scoop|bite|bit|side|order|pile|stack|handful|round|bunch)s?\s+of\s+|(?:leftover|homemade|home-made)\s+)(?:the |my |some )?(?=\p{L})/iu;
@@ -265,7 +275,7 @@ export function entriesOf({ entries }: ExtractedNote, told: string, log: LogName
   const made = entries.map((entry) => {
     // "Thai place off 5th St" is no more of a name than "Thai place", and "near the park" is none at all.
     const isKnown = log.places.some((known) => namesOf(known).some((name) => norm(name) === norm(entry.place?.name ?? "")));
-    const isNowhere = !entry.place || (!isKnown && isSortOf(entry.place.name, told)) || !isKnown && isSomewhere(entry.place.name.replace(/(?:^|\s+)(?:off|near|by|on|around|next to|in)\s+.*$/i, ""), told);
+    const isNowhere = !entry.place || onlyCameFrom(entry.place.name, told) || (!isKnown && isSortOf(entry.place.name, told)) || !isKnown && isSomewhere(entry.place.name.replace(/(?:^|\s+)(?:off|near|by|on|around|next to|in)\s+.*$/i, ""), told);
     const place = isNowhere ? null : entry.place;
     const hosts = place ? homeOf(place.name, log) : [];
     const isOut = entry.place !== null || entry.ate.length + entry.drank.length > 0;

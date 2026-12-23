@@ -13,6 +13,7 @@
     "db:migrate": "tsx --env-file-if-exists=../../.env src/cli/migrate.ts",
     "user:create": "tsx --env-file-if-exists=../../.env src/cli/create-user.ts",
     "fixture:load": "tsx --env-file-if-exists=../../.env src/cli/load-fixture.ts",
+    "days:go-over": "tsx --env-file-if-exists=../../.env src/cli/go-over.ts",
     "log:export": "tsx --env-file-if-exists=../../.env src/cli/export-log.ts",
     "model:try": "tsx --env-file-if-exists=../../.env src/cli/try-model.ts"
   },

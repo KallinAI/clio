@@ -466,6 +466,10 @@ export const notes = pgTable(
     /** Not before this time. Also how a try that died mid-way gets picked up again. */
     readNextAt: timestamp("read_next_at", { withTimezone: true }),
     readError: text("read_error"),
+    /** Which version of the reading its entries are from, so that a better one can go over them again. 0 for one not read yet. */
+    readVersion: integer("read_version").notNull().default(0),
+    /** You took it out of an entry it was joined to, so it is not joined to any other on its own. */
+    alone: boolean("alone").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -551,6 +555,8 @@ export const days = pgTable(
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
     /** What you wrote or said about the day, exactly as you left it. Kept for good. */
     journal: text("journal"),
+    /** When Clio last went over the whole day, after it ended. Whatever changes in its notes after this makes it do so again. */
+    goneOverAt: timestamp("gone_over_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -642,6 +648,10 @@ export interface AskedAbout {
   onlyList?: true;
   /** What is on a list already, where the name is of who suggested it. */
   item?: { listId: string; itemId: string };
+  /** The earlier entry it may be one with, and the notes behind that one. */
+  same?: { entryId: string; noteIds: string[] };
+  /** Not answered by you: only one of the names was there that day, going by its other entries. */
+  fromDay?: true;
 }
 
 /** What Clio was not sure about in an entry it filled in. */

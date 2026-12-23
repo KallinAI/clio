@@ -69,7 +69,7 @@ import { LookupProblem } from "./lookup/catalogs.ts";
 import type { Lookup } from "./lookup/lookup.ts";
 import { hasCover, identifyWork, lookUp } from "./lookup/works.ts";
 import { changeNote, listNotes, openMedia, saveJournal, saveNote, storeMedia, tellDay, UploadProblem } from "./notes.ts";
-import { justOwnWords, readAgain } from "./placing.ts";
+import { justOwnWords, readAgain, takeApart } from "./placing.ts";
 import { entriesById, getEntry, getThingPage, listEntries, listThings } from "./queries.ts";
 import { logFilters, onThisDay, searchLog } from "./search.ts";
 import { changeThing, SaveProblem } from "./things.ts";
@@ -361,7 +361,15 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, a
       const there = id.success && (await confirmEntry(db, c.get("user").id, id.data));
       return there ? c.json({ ok: true }) : c.json({ error: "No such entry." }, 404);
     })
-    // What Clio was not sure about: everything still open, with the entries it is about.
+    // What Clio put together from several notes is one entry each again, and stays that way.
+    .post("/entries/:id/apart", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      const done = id.success && (await db.transaction((tx) => takeApart(tx, c.get("user").id, id.data, { alone: true })));
+      if (!done) return c.json({ error: "There is nothing to take apart here." }, 404);
+      onNoteWaiting?.();
+      return c.json({ ok: true });
+    })
+    // What Clio was not sure about: everything still open from days that are over, with the entries it is about.
     .get("/questions", async (c) => {
       const questions = await openQuestions(db, c.get("user").id);
       const about = [...new Set(questions.flatMap(({ entryId }) => entryId ?? []))];

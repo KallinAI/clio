@@ -23,6 +23,8 @@
 // Given a part of an old note, it finds whoever is named after "with" or "called", Joe's with the
 // short rib, and a film after "watched". Anything else becomes an entry with nobody in it.
 //
+// Asked which notes of a day are about the same thing, it takes "dinner", "Joe's" and "short rib" for one dinner.
+//
 // Asked a question about the log, it knows a few by heart (see `questions` below). For one about
 // lists it finds the names it knows. Any other question gets a reading that looks for its words.
 // "MODEL DOWN" and the others work there too.
@@ -113,6 +115,7 @@ function readNote(text) {
   const [, film] = /\bwatched (\p{Lu}[\p{L}]+)/iu.exec(told) ?? [];
   const isAtJoes = /Joe's/.test(told);
   const out = isAtJoes || who ? [form(`${isAtJoes ? "Dinner at Joe's" : "Time"}${who ? ` with ${who}` : ""}`, { people: who ? [who] : [], how: who ? "in_person" : null, place: isAtJoes ? { name: "Joe's", reaction: null } : null, ate: /short rib/.test(told) ? [{ name: "Short rib", reaction: null }] : [] })] : [];
+  if (out.length === 0 && /short rib/.test(told)) out.push(form("Short rib", { ate: [{ name: "Short rib", reaction: null }] }));
   if (called) out.push(form(`Call with ${called}`, { people: [called], how: "call" }));
   if (film) out.push(form(`Watched ${film}`, { works: [{ name: film, what: "movie", progress: null, reaction: null }] }));
   return { entries: out.length > 0 ? out : [form(told.split(/\s+/).slice(0, 4).join(" "))] };
@@ -128,6 +131,14 @@ function whenWas(text) {
       return { number: at + 1, words, when: /\btickets?\b|\bnext (?:week|month|year)\b/i.test(words) ? "later" : /\byears ago\b|\bold (?:photo|picture)\b/i.test(words) ? "before" : "today" };
     }),
   };
+}
+
+/** Whatever sounds like the one dinner of the day goes with the first note that does. */
+function together(text) {
+  const told = section(text, "notes").split("\n").filter(Boolean);
+  const isDinner = told.map((line) => /\bdinner\b|\bJoe's\b|\bshort rib\b/i.test(line));
+  const first = isDinner.indexOf(true);
+  return { notes: told.map((_, at) => ({ number: at + 1, about: isDinner[at] ? "dinner" : "something else", same: isDinner[at] && at > first ? first + 1 : null })) };
 }
 
 const reading = (extra) => ({ want: "list", show: "entries", did: "anything", names: [], workMedium: null, reaction: null, progress: null, from: null, to: null, words: [], ...extra });
@@ -179,12 +190,12 @@ createServer((req, res) => {
       res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "stand-in model is down" }));
       return;
     }
-    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(shape === "question" ? readQuestion(day) : shape === "lists" ? wanted(day) : shape === "note" ? readNote(day) : shape === "when" ? whenWas(day) : read(day));
+    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(shape === "question" ? readQuestion(day) : shape === "lists" ? wanted(day) : shape === "note" ? readNote(day) : shape === "when" ? whenWas(day) : shape === "together" ? together(day) : read(day));
     const answer = () =>
       res
         .writeHead(200, { "content-type": "application/json" })
         .end(JSON.stringify({ model: "stand-in", usage: { prompt_tokens: 0, completion_tokens: 0 }, choices: [{ finish_reason: "stop", message: { role: "assistant", content } }] }));
     // A note has many parts, and a real model takes about a second for each.
-    setTimeout(answer, /MODEL SLOW/.test(told) ? 8000 : shape === "note" ? 400 : shape === "when" ? 100 : 1200);
+    setTimeout(answer, /MODEL SLOW/.test(told) ? 8000 : shape === "note" ? 400 : shape === "when" || shape === "together" ? 100 : 1200);
   });
 }).listen(port, "127.0.0.1", () => console.log(`fake model service on http://127.0.0.1:${port}`));

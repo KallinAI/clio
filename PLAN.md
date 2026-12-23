@@ -219,11 +219,11 @@ The share sheet and a quick-add notification come after the widget.
 
 ### From a note to an entry
 
-Built, all but the run at night. See phase 2, step 4.
+Built, all but the photos and the calendar in the run at night. See phase 2, step 4.
 
 1. **In the log at once.** What you type, say or photograph is an entry as soon as it is sent, with your own words and the time.
 2. **Filled in.** A moment later Clio adds a title, who, where, what, how you liked it, and tags. A recording is turned into text first.
-3. **Gone over at night.** When the day is over, Clio reads all of it together. It joins notes about the same thing, splits one that holds two, and takes who and where from the photos and the calendar when you did not say.
+3. **Gone over at night.** When the day is over, at four in the morning, Clio goes over all of it together. Notes about the same thing become one entry, which can be taken apart again. A name that was open is settled when the rest of the day says who was meant. Later it will also take who and where from the photos and the calendar when you did not say.
 4. **Your turn, if you want it.** An entry shows what Clio filled in. Change it, leave it, or put the entry back to just your words. What you changed, Clio leaves alone.
 
 What Clio is not sure about after going over the whole day goes into the **review queue**. With two Sams in the log, the entry is there and says "Sam", and the queue asks which one. Nothing waits for an answer.
@@ -572,16 +572,16 @@ The calendar feed, built 2026-12-22 and checked with a made-up calendar. What wa
 
 - The same days run through local, free cloud and paid models to pick a default.
 
-**Step 4: a note is an entry, a run each night, and a review queue.** Asked for on 2026-12-22, after the first day of real use. All but the **run each night** was built the same day; what was settled is below. In the owner's words: "some days I won't be able to go in and review notes or anything", and "a note should just be an entry".
+**Step 4: a note is an entry, a run each night, and a review queue.** Asked for on 2026-12-22, after the first day of real use, and built the same day but for photos and the calendar in the run each night; what was settled is below. In the owner's words: "some days I won't be able to go in and review notes or anything", and "a note should just be an entry".
 
 - What you send from the phone is in the log right away, and Clio fills it in by itself, as described in section 6 under "From a note to an entry". There is no inbox to work through, and no "Suggest entries" to press.
 - Behind an entry, the note stays as you wrote it, with its recording and photos. The two are kept apart there because one note can hold two things and two notes can be about the same dinner. It is also what makes it possible to undo a reading, or to read everything again with a better model. You only ever see entries.
 - No day has to be closed. "Done with this day" and "nothing notable" go, and with them the count of days you have not looked at. The owner: "if the day is over, the day is over".
 - You can open any earlier day and add a note to it. It becomes an entry on that day, not on the day you wrote it, and Clio fills it in like any other.
-- The nightly run is on the server, after the nightly backup, for every day that is over and has something new. A note that arrives late is picked up the next night.
+- The nightly run is on the server, after the nightly backup, for every day that is over and has something new. A day that gets a late note is gone over again.
 - Clio changes only what it filled in itself. What you wrote or changed stays.
 - What Clio filled in is marked until you change it or say it is right. An answer that rests on it says so.
-- One tap puts an entry back to your own words, and one takes back everything a night did.
+- One tap puts an entry back to your own words, and one takes apart what a night put together.
 - Someone or something new gets a page without asking. A name that could be one you have already goes into the review queue, and until you answer it counts for nobody.
 - What you ask for outright is done: "add Dune to my watch list" puts it on the list. Where something goes on a ranked list stays a question.
 - On a day without notes, nothing is made up. Its photos and calendar stay on the day page, one tap from an entry, as now.
@@ -600,9 +600,9 @@ All of it was put right the same day. Right answers for 30 made-up notes of that
 
 - On the 16 the changes were made with, all are right now (29 of 29 facts). The 14 kept apart were tried once at that point, and 7 were right, with 23 of 29 facts. After looking at those mistakes too, 13 are, with 28 facts. The parts of old notes went from 143 to 145 of 150. A note takes a second and a half.
 - What helped was how it is asked, not a bigger model: a long note is read in parts, with the small form that was made for old notes. Gemma 4 12B was tried on the same notes. It found a few more facts (26 of 29 on the ones kept apart), made about as many mistakes, took almost twice as long, and needs 8 GB of the card where the small one needs 5.5. The two do not fit side by side. It gets another look once joining notes and finding tags can be measured.
-- A note that speaks of another day too, a plan or a memory, is gone over once more. Each thing found in it is held against the note, and the model has to copy the words it goes by before it says when that was. Rules settle what those words make plain. Of 16 made-up notes about this, 6 were right before and all are now. Of 10 kept apart, tried once, 8 were. The other notes keep their scores (311 of 313 facts in the parts of old notes). When a meal says "we" and the only person named seems to be from another day, Clio asks who was there and offers that person first.
+- A note that speaks of another day too, a plan or a memory, is gone over once more. Each thing found in it is held against the note, and the model has to copy the words it goes by before it says when that was. Rules settle what those words make plain. Of 16 made-up notes about this, 6 were right before and all are now. Of 10 kept apart, tried once, 8 were. A second round was about people who are only the reason for something ("the cookbook Nora wouldn't stop talking about"): 14 more notes, of which 23 of 28 readings were right before the new rule, and 8 kept apart, all right at the first try. The other notes keep their scores (309 of 313 facts in the parts of old notes). When a meal says "we" and the only person named seems to be from another day, Clio asks who was there and offers that person first.
 
-Built 2026-12-22, all but the run each night. What was settled while building it:
+Built 2026-12-22. What was settled while building it:
 
 - What you type, photograph or say is an entry when it reaches the server. Who, where and what follow within a minute, usually in seconds. While the model is busy or away the entry says so, and is filled in when it is back.
 - Each thing that happened in a note becomes an entry of its own. Its text is always your own words, shared out so that nothing is lost.
@@ -616,8 +616,29 @@ Built 2026-12-22, all but the run each night. What was settled while building it
 - Deleting an entry takes its note off the day. Until you put it back, it waits at the bottom of the page.
 - Notes that were waiting became entries at the first start of the new version, and what had been told about a day became a note.
 - An app from before keeps working. Where it asks for suggestions it is told to update.
-- Not built yet, and waiting for the run each night: joining notes that are about one thing, taking who and where from photos and the calendar, and letting the rest of the day answer before anything is asked. The model is not told about photos and the calendar until then.
+- Not built yet: taking who and where from photos and the calendar when you did not say. The rules for it are there from step 3, and it waits for the owner to connect the two.
 - Not built: answers that say they rest on something Clio filled in.
+
+The run each night, built 2026-12-22:
+
+- A day is over at four in the morning, where you are. The server looks every ten minutes for days that are over and whose notes changed since it last went over them. So a note added to last Tuesday has that day gone over again about ten minutes after you stop writing.
+- The model is asked one thing: which earlier note is each one about the same thing as. Rules have the last word. Two meals are two things, and so are two places, two films, a call about a dinner and the dinner, and seeing the same person again hours later. What only the model puts together, with no name, meal or word in common, becomes a question.
+- Joined, the first note that says who, where or what gives the title. The others' words follow in the order they were written, each in its own paragraph, and nothing is left out. Everyone and everything named in any of them is on the entry, and a dish belongs to the place that only another note named. The entry says "Put together from 3 notes".
+- "Take apart" makes each note its own entry again, and it is not joined to anything after that. "Just my words" does the same and takes out what Clio added.
+- An entry you wrote, changed or said is right is not joined by itself. Clio asks: "Is this about the same thing as "At Joe's with Dana"?" A no is remembered.
+- A photo without words goes to what was written at that spot within two hours, or within half an hour when there is no location.
+- "Which Sam?" is answered by the rest of the day when only one of them is in it. That holds for that day, and does not count as an answer of yours for any other.
+- The questions of a day that is not over stand on that day only. The page with all questions, the start page and the evening reminder have those of days that are over.
+- When the reading gets better, notes of the last two weeks are read again by themselves, as long as nobody has changed what came of them.
+
+How well it joins, on made-up days with the right answers written down before any model saw them:
+
+| | Days all right | Pairs found | Joined wrongly |
+|---|---|---|---|
+| 30 days kept apart, each tried once, in three rounds | 24 | 31 of 35 | 4 |
+| All 52 with the rules as they are now | 51 | 58 of 59 | 0 |
+
+After each round its mistakes led to better rules, so the first line is what to expect of new days, or a little less than that. All wrong joins were about the same person at two times of the day. The small model is good enough for this, and a day takes about a second and a half on top of reading each note.
 
 The review queue, asked for the same day, "to handle ambiguity and provide clarification after Clio goes over the whole day":
 
@@ -638,7 +659,7 @@ Check:
 2. Send three notes about one dinner and one note that names two things, and open nothing. The next day the dinner is one entry, and the other note became two.
 3. Name "Sam" with two Sams in the log. The entry is there, and the next morning the review queue asks which one and shows the note. One tap puts it right on the entry and on that Sam's page.
 4. Change an entry by hand. The next night leaves it alone.
-5. Take back what a night did. Your own words are all still there.
+5. Take apart what a night put together. Your own words are all still there.
 6. Open a day from last week and add "Lunch with Dana". It is in the log on that day, and on Dana's page with that date.
 
 Done when: a full week is logged, including days that nobody opened, and it is known what the nightly run got wrong in it.

@@ -77,6 +77,14 @@ describe("what in a note was not that day", () => {
     expect(parts.map(({ words }) => words)).toEqual([text]);
   });
 
+  it("looks at the sentence with the name when the words that were copied leave it out", async () => {
+    const text = "Ordered the cookbook Dana wouldn't stop talking about at Thanksgiving. It won't be here until next week.";
+    const found = [form("Ordered a cookbook", { people: ["Dana"], how: "in_person" })];
+    expect((await read(text, found, [{ words: "Thanksgiving", when: "today" }])).links).toEqual([]);
+    const there = "Had everyone over last night's leftovers. Dana ordered the wine.";
+    expect((await read(there, found, [{ words: "Had everyone over", when: "today" }])).links).toEqual(["with Dana Whitfield"]);
+  });
+
   it("still makes an entry of a note that is about another day altogether", async () => {
     const text = "Bought the tickets for the game with Dana next month.";
     const { parts, links } = await read(text, [form("Game tickets", { people: ["Dana"], how: "in_person" })], [{ words: "the game with Dana next month", when: "later" }]);
@@ -94,20 +102,31 @@ describe("what in a note was not that day", () => {
   });
 
   it("goes by the words of the note where those settle it", () => {
-    const person = { role: "with", medium: "in_person" } as const;
-    const written = { role: "with", medium: "message" } as const;
-    const dish = { role: "ate", medium: null } as const;
+    const person = { role: "with", medium: "in_person", name: "Nick" } as const;
+    const written = { role: "with", medium: "message", name: "Tessa" } as const;
+    const dish = { role: "ate", medium: null, name: "Hot dog" } as const;
     expect(isElsewhen(person, { when: "today", words: "Dinner with Dana" })).toBe(false);
     expect(isElsewhen(person, { when: "before", words: "a photo of me and Dana" })).toBe(true);
     // The message came that day, however old the picture in it is.
     expect(isElsewhen(written, { when: "before", words: "Tessa texted me a picture of us in Rome, from 2014" })).toBe(false);
     expect(isElsewhen(written, { when: "before", words: "Grandpa used to write every Sunday" })).toBe(true);
     expect(isElsewhen(written, { when: "later", words: "I should text Hannah this weekend" })).toBe(true);
-    expect(isElsewhen({ role: "with", medium: "call" }, { when: "later", words: "Had to call Liam later too" })).toBe(false);
+    expect(isElsewhen({ ...written, medium: "call" }, { when: "later", words: "Had to call Liam later too" })).toBe(false);
     // Still to come, whatever it was called.
     expect(isElsewhen(dish, { when: "today", words: "I promised him a hot dog" })).toBe(true);
     expect(isElsewhen(person, { when: "today", words: "Nick is flying in just for it" })).toBe(true);
     expect(isElsewhen(person, { when: "today", words: "Ran into Nick, who is flying in for it" })).toBe(false);
+    expect(isElsewhen(person, { when: "today", words: "Bought the tickets for the show in February with Nick" })).toBe(true);
+    expect(isElsewhen(person, { when: "today", words: "Dinner with Nick, and we booked a table for next week" })).toBe(false);
+    // Why you got something is not who was there.
+    expect(isElsewhen(person, { when: "today", words: "Today I got the passes for the festival that Nick has been begging me to go to" })).toBe(true);
+    expect(isElsewhen(person, { when: "today", words: "Ordered the cookbook Nick wouldn't stop talking about" })).toBe(true);
+    expect(isElsewhen(person, { when: "today", words: "Ordered pizza because Nick wanted some" })).toBe(false);
+    expect(isElsewhen(person, { when: "today", words: "Got the tickets with Nick, who wanted the front row" })).toBe(false);
+    expect(isElsewhen(person, { when: "today", words: "Nick got the tickets and wanted to leave at six" })).toBe(false);
+    expect(isElsewhen(person, { when: "today", words: "It will be good to see Nick again, with how busy we've all been" })).toBe(true);
+    expect(isElsewhen(person, { when: "today", words: "I haven't seen Nick since they moved" })).toBe(true);
+    expect(isElsewhen(person, { when: "today", words: "Hadn't seen Nick in ten years, and then he was standing in front of me" })).toBe(false);
     // Nobody else's carbonara gets into a note.
     expect(isElsewhen(dish, { when: "never", words: "the carbonara was cold" })).toBe(false);
     expect(isElsewhen(person, { when: "never", words: "Marcus says he hates standing" })).toBe(true);

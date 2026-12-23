@@ -174,6 +174,8 @@ export const api = {
   answerQuestion: (id: string, answer: AskedAnswer) => request<{ ok: true }>("POST", `/api/questions/${id}`, answer),
   /** What Clio filled in is right, so it counts as yours from now on. */
   entryIsRight: (id: string) => request<{ ok: true }>("POST", `/api/entries/${id}/right`),
+  /** What Clio put together from several notes is one entry each again. */
+  takeApart: (id: string) => request<{ ok: true }>("POST", `/api/entries/${id}/apart`),
   /** The day's photos from Immich, grouped into stops. Apart from the day itself, because Immich may be slow or away. */
   dayPhotos: (date: string) => request<DayPhotosDTO>("GET", `/api/days/${date}/photos`),
   photoUrl: (id: string, size: "small" | "large") => `${API_URL}/api/photos/${id}/image?size=${size}`,
