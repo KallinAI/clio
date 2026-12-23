@@ -64,6 +64,16 @@ describe("what a question about a tag is after", () => {
     expect(check("What did I give everybody last year?", { known: [{ detail: "To", said: "everybody" }], wanted: "What it is" })?.known).toEqual([{ detail: "From", words: "me" }]);
   });
 
+  it("takes any name for what it is, whatever is in it", () => {
+    for (const name of ["O'Brien", "Mary-Kate", "Dr. Chen"]) {
+      const question = `What did ${name} give me?`;
+      const hinted = tagsAsked(question, TAGS_ASKED);
+      const reading = { ...readingOf({ question, tag: "gift" }), names: [{ kind: "person" as const, name: name.toLowerCase() }] };
+      const got = checkAskedTag({ asks: "", about: hinted.findIndex((tag) => tag.name === "gift") + 1, known: [], wanted: "What it is" }, question, hinted, reading);
+      expect(got?.known).toEqual([{ detail: "From", words: name }, { detail: "To", words: "me" }]);
+    }
+  });
+
   it("is not about a tag for sharing a word with it", () => {
     // Joe's is a place, and nobody gave anything there.
     expect(check("What did I get at Joe's last time?", { known: [{ detail: "From", said: "Joe" }], wanted: "What it is" })).toBeNull();

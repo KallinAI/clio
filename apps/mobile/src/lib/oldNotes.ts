@@ -1,4 +1,4 @@
-import { asWritten, type DatedNote, noteKey, type NoteEntry, type ReadEntry, type ReadLink, type ThingKind, type WorkMedium } from "@clio/schema";
+import { asWritten, type DatedNote, noteKey, type NoteEntry, type ReadDetail, type ReadEntry, type TagDetailDTO, type ThingKind, type WorkMedium } from "@clio/schema";
 import { norm } from "./draftThing";
 import { formatDate, plural } from "./format";
 
@@ -8,6 +8,8 @@ export interface ReviewedEntry extends ReadEntry {
   /** The date of its part of the note, unless you said otherwise. */
   date: string;
   out: boolean;
+  /** Which of its tags you took off everywhere. They keep their place, for when you want them back. */
+  off: string[];
 }
 
 export interface ReviewedNote extends DatedNote {
@@ -20,11 +22,10 @@ export interface ReviewedNote extends DatedNote {
 
 export const hasYear = ({ date }: Pick<DatedNote, "date">) => /^\d{4}/.test(date);
 
-export const withEntries = (note: ReviewedNote, entries: readonly ReadEntry[], state: "read" | "plain"): ReviewedNote => ({
-  ...note,
-  state,
-  entries: entries.map((entry) => ({ ...entry, date: note.date, out: false })),
-});
+export function withEntries(note: ReviewedNote, entries: readonly ReadEntry[], state: "read" | "plain"): ReviewedNote {
+  const title = tagOf(note.under);
+  return { ...note, state, entries: entries.map((entry) => ({ ...entry, tags: title && !hasTag(entry.tags, title) ? [title, ...entry.tags] : entry.tags, date: note.date, out: false, off: [] })) };
+}
 /** Goes in the way it is written, without a model having read it. */
 export const plainly = (note: ReviewedNote): ReviewedNote => withEntries(note, [asWritten(note.text)], "plain");
 
@@ -37,6 +38,12 @@ export function toReview(dated: readonly DatedNote[], known: readonly string[]):
 
 export const isOut = ({ entries }: ReviewedNote) => entries.length > 0 && entries.every(({ out }) => out);
 
+// ---------------------------------------------------------------------------
+// Tags
+// ---------------------------------------------------------------------------
+
+export const hasTag = (tags: readonly string[], tag: string) => tags.some((one) => norm(one) === norm(tag));
+
 const GENERAL = /^(?:(?:my|the|daily|personal|old|life|food|a) )*(?:journal|diary|log|logs|notes?|days?|entries|memories|misc|stuff|calendar|timeline|things? (?:i|we) did|what (?:i|we) did)\b[^\p{L}]*$/iu;
 /** What the days under a title are tagged with: "Japan trip 2018" says something about them, "Journal 2018" does not. */
 export function tagOf(title: string | null): string | null {
@@ -44,13 +51,60 @@ export function tagOf(title: string | null): string | null {
   return tag === "" || GENERAL.test(tag) || !/\p{L}{3,}/u.test(tag) ? null : tag;
 }
 
-/** The entries of everything that is to come in, ready for the file. */
-export function entriesOf(notes: readonly ReviewedNote[], noTags: readonly string[]): NoteEntry[] {
-  return notes.flatMap(({ key, under, entries }) => {
-    const tag = tagOf(under);
-    return entries.flatMap(({ out, ...entry }, at): NoteEntry[] => (out ? [] : [{ ...entry, id: `${key}:${at}`, tags: tag && !noTags.includes(tag) ? [tag] : [] }]));
-  });
+/** The tags an entry comes in with. */
+export const tagsOn = ({ tags, off }: Pick<ReviewedEntry, "tags" | "off">) => tags.filter((tag) => !hasTag(off, tag));
+/** What it says for their details. */
+export const detailsOn = (entry: Pick<ReviewedEntry, "tags" | "off" | "details">) => entry.details.filter(({ tag }) => hasTag(tagsOn(entry), tag));
+
+/** Every tag in the parts that come in, and on how many entries it is, the most frequent first. None, for one that is off everywhere. */
+export function allTags(notes: readonly ReviewedNote[]): { tag: string; count: number }[] {
+  const found = new Map<string, { tag: string; count: number }>();
+  for (const { tags, off } of notes.flatMap(({ entries }) => entries.filter(({ out }) => !out))) {
+    for (const tag of tags) {
+      const its = found.get(norm(tag)) ?? { tag, count: 0 };
+      found.set(norm(tag), { ...its, count: its.count + (hasTag(off, tag) ? 0 : 1) });
+    }
+  }
+  return [...found.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
 }
+
+/** Takes a tag off every entry, or puts it back on those it was on. */
+export const switchTag = (notes: readonly ReviewedNote[], tag: string, isOn: boolean): ReviewedNote[] =>
+  notes.map((note) => ({
+    ...note,
+    entries: note.entries.map((entry) => (hasTag(entry.tags, tag) ? { ...entry, off: [...entry.off.filter((one) => norm(one) !== norm(tag)), ...(isOn ? [] : [tag])] } : entry)),
+  }));
+
+/** Gives an entry the tags that were typed. Those that are off everywhere stay with it, unless they are typed again. */
+export const withTags = ({ tags, off }: Pick<ReviewedEntry, "tags" | "off">, typed: readonly string[]) => {
+  const stillOff = off.filter((tag) => !hasTag(typed, tag));
+  return { tags: [...typed, ...tags.filter((tag) => hasTag(stillOff, tag))], off: stillOff };
+};
+
+const isMe = (name: string) => /^(?:i|me|my ?self)$/i.test(name);
+
+/** What is said for one detail of a tag. */
+export const saidFor = (details: readonly ReadDetail[], tag: string, name: string) => details.filter((one) => norm(one.tag) === norm(tag) && norm(one.detail) === norm(name));
+
+/** Puts what was typed for a detail of a tag in place of what was said there. People have commas between them, and anything else is one text. */
+export function withDetail(details: readonly ReadDetail[], tag: string, its: readonly Pick<TagDetailDTO, "name" | "kind">[], name: string, typed: string): ReadDetail[] {
+  const others = details.filter((one) => norm(one.tag) !== norm(tag));
+  const said = its.flatMap((detail) => {
+    if (detail.name !== name) return saidFor(details, tag, detail.name);
+    const words = (detail.kind === "person" ? typed.split(",") : [typed]).map((one) => one.trim()).filter(Boolean);
+    return words.map((one) => ({ tag, detail: name, kind: detail.kind, words: detail.kind === "person" && isMe(one) ? "me" : one }));
+  });
+  return [...others, ...said];
+}
+
+/** The entries of everything that is to come in, ready for the file. */
+export const entriesOf = (notes: readonly ReviewedNote[]): NoteEntry[] =>
+  notes.flatMap(({ key, entries }) =>
+    entries.flatMap((entry, at): NoteEntry[] => {
+      const { out, off: _, ...its } = entry;
+      return out ? [] : [{ ...its, tags: tagsOn(entry), details: detailsOn(entry), id: `${key}:${at}` }];
+    }),
+  );
 
 // ---------------------------------------------------------------------------
 // Names
@@ -64,29 +118,39 @@ export interface FoundName {
   count: number;
 }
 
-const isIt = (link: ReadLink, name: Pick<FoundName, "kind" | "medium" | "name">) => link.kind === name.kind && link.medium === name.medium && norm(link.name) === norm(name.name);
+type Name = Pick<FoundName, "kind" | "medium" | "name">;
+const isIt = (one: Name, name: Name) => one.kind === name.kind && one.medium === name.medium && norm(one.name) === norm(name.name);
+/** Whoever a detail of a tag names, and where. A gift for Mom has her name in it, whether she was there or not. */
+const nameOf = ({ kind, words }: ReadDetail): Name[] => ((kind === "person" || kind === "place") && !isMe(words) && norm(words) !== "us" ? [{ kind, medium: null, name: words }] : []);
 
-/** Every person, place and title in the parts that come in, the most frequent first. */
+/** Every person, place and title in the parts that come in, and in how many entries, the most frequent first. */
 export function namesIn(notes: readonly ReviewedNote[]): FoundName[] {
   const found: FoundName[] = [];
-  for (const link of notes.flatMap(({ entries }) => entries.filter(({ out }) => !out).flatMap(({ links }) => links))) {
-    if (link.kind === "dish") continue;
-    const before = found.find((name) => isIt(link, name));
-    if (before) before.count++;
-    else found.push({ kind: link.kind, medium: link.medium, name: link.name, count: 1 });
+  for (const entry of notes.flatMap(({ entries }) => entries.filter(({ out }) => !out))) {
+    const names: Name[] = [...entry.links, ...detailsOn(entry).flatMap(nameOf)].filter(({ kind }) => kind !== "dish");
+    for (const { kind, medium, name } of names.filter((one, at) => names.findIndex((other) => isIt(other, one)) === at)) {
+      const before = found.find((one) => isIt(one, { kind, medium, name }));
+      if (before) before.count++;
+      else found.push({ kind, medium, name, count: 1 });
+    }
   }
   return found.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
 /** Calls something by another name wherever it came up, or takes it out everywhere. The words of the notes stay as they are. */
 export function renameAll(notes: readonly ReviewedNote[], name: FoundName, to: string | null): ReviewedNote[] {
+  const isNamed = (said: ReadDetail) => nameOf(said).some((one) => isIt(one, name));
   return notes.map((note) => ({
     ...note,
     entries: note.entries.map((entry) => {
-      if (!entry.links.some((link) => isIt(link, name))) return entry;
       const links = entry.links.flatMap((link) => (isIt(link, name) ? (to === null ? [] : [{ ...link, name: to }]) : [link]));
-      // Two names that are one now are in an entry once.
-      return { ...entry, links: links.filter((link, at) => links.findIndex((other) => other.role === link.role && isIt(other, link)) === at) };
+      const details = entry.details.flatMap((said) => (isNamed(said) ? (to === null ? [] : [{ ...said, words: to }]) : [said]));
+      return {
+        ...entry,
+        // Two names that are one now are in an entry once, and once in each detail.
+        links: links.filter((link, at) => links.findIndex((other) => other.role === link.role && isIt(other, link)) === at),
+        details: details.filter((said, at) => details.findIndex((other) => other.tag === said.tag && other.detail === said.detail && norm(other.words) === norm(said.words)) === at),
+      };
     }),
   }));
 }

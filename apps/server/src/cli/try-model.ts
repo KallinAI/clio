@@ -12,6 +12,7 @@ import { TRIAL_LOG, TRIAL_QUESTIONS, TRIAL_TODAY, UNSEEN_ABOUT_LISTS, UNSEEN_QUE
 import { TRIAL_LONG_NOTES, TRIAL_OTHER_DAYS, UNSEEN_LONG_NOTES, UNSEEN_OTHER_DAYS } from "../assist/noteTrial.ts";
 import { readOldNote } from "../assist/oldNote.ts";
 import { TRIAL_NAMES, TRIAL_OLD_NOTES, UNSEEN_OLD_NOTES, wrongInOldNote } from "../assist/oldNoteTrial.ts";
+import { TRIAL_OLD_TAGS, UNSEEN_OLD_TAGS, wrongInOldTags } from "../assist/oldTagTrial.ts";
 import { readDay } from "../assist/read.ts";
 import { TRIAL_MIXED, UNSEEN_MIXED, wrongInMixed } from "../assist/mixedTrial.ts";
 import { readNote } from "../assist/readNote.ts";
@@ -46,6 +47,7 @@ import { loadModelSettings } from "../env.ts";
  *   --together    the notes of a day, and which of them are about the same thing
  *   --tags        notes, and what each gets tagged with
  *   --own-tags    the same with tags that somebody says the purpose of
+ *   --old-tags    parts of old notes, with the tags each gets and what it says for their details
  *   --details     notes that have a tag, and what each says for the details of it
  *   --tag-questions  questions about such details, and some that only sound like it
  *   --unseen      with one of those: the ones kept apart
@@ -56,8 +58,8 @@ const args = process.argv.slice(2);
 const overrides: Record<string, string> = {};
 const numbers = { "--times": 1, "--at-once": 1 };
 let show = false;
-type Other = "questions" | "lists" | "new-lists" | "filled" | "both" | "notes" | "long" | "other-days" | "together" | "tags" | "own-tags" | "details" | "tag-questions";
-const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--filled", "--both", "--notes", "--long", "--other-days", "--together", "--tags", "--own-tags", "--details", "--tag-questions"];
+type Other = "questions" | "lists" | "new-lists" | "filled" | "both" | "notes" | "long" | "other-days" | "together" | "tags" | "own-tags" | "old-tags" | "details" | "tag-questions";
+const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--filled", "--both", "--notes", "--long", "--other-days", "--together", "--tags", "--own-tags", "--old-tags", "--details", "--tag-questions"];
 let instead: Other | null = null;
 let unseen = false;
 let library = false;
@@ -73,7 +75,7 @@ for (let index = 0; index < args.length; index++) {
   else if (arg === "--only" && args[index + 1]) only = (args[++index] as string).toLowerCase();
   else if ((arg === "--times" || arg === "--at-once") && Number(args[index + 1]) >= 1) numbers[arg] = Math.floor(Number(args[++index]));
   else {
-    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--new-lists|--filled|--both|--notes|--long|--other-days|--together|--tags|--own-tags|--details|--tag-questions] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
+    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--new-lists|--filled|--both|--notes|--long|--other-days|--together|--tags|--own-tags|--old-tags|--details|--tag-questions] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
     process.exit(2);
   }
 }
@@ -133,6 +135,18 @@ if (instead === "tags" || instead === "own-tags") {
     return { got, wrong: [...wrong.missed.map((tag) => `missed: ${tag}`), ...wrong.extra.map((tag) => `one too many: ${tag} (${got.find((one) => one.tag === tag)?.words})`)] };
   });
   console.log(`${found} of ${wanted} tags were found, and ${extra} were put on that do not belong.`);
+  process.exit(0);
+}
+if (instead === "old-tags") {
+  const [tags, details] = [[0, 0, 0], [0, 0, 0]] as [number[], number[]];
+  await tryEach(unseen ? UNSEEN_OLD_TAGS : TRIAL_OLD_TAGS, "parts of old notes to tag", (each) => each.text.replaceAll("\n", " / "), async (each) => {
+    const got = await readOldNote(assistant!, { date: "2019", text: each.text }, { people: [], places: [], tags: [], inUse: [] });
+    const result = wrongInOldTags(got, each);
+    result.tags.forEach((count, at) => (tags[at] = (tags[at] ?? 0) + count));
+    result.details.forEach((count, at) => (details[at] = (details[at] ?? 0) + count));
+    return { got: got.entries, wrong: result.wrong };
+  });
+  console.log(`${tags[0]} of ${tags[1]} tags were found, and ${tags[2]} were put on that do not belong. Of what they say for their details, ${details[0]} of ${details[1]} were found, with ${details[2]} that they do not say.`);
   process.exit(0);
 }
 if (instead === "tag-questions") {

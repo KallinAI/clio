@@ -1,6 +1,6 @@
 import { belongsOn, type CheckedWish, type ExtractedWish, type ListSuggests, NOT_FOR_THE_LOG, type ThingKind, type WorkMedium } from "@clio/schema";
-import { IS_TOLD, literally, parted, POINTS_AT_IT, POINTS_BACK, WANTS } from "./besides.ts";
-import { norm, SMALL, words } from "./match.ts";
+import { IS_TOLD, parted, POINTS_AT_IT, POINTS_BACK, WANTS } from "./besides.ts";
+import { literally, norm, SMALL, words } from "./match.ts";
 import type { DayMaterial } from "./prompt.ts";
 import type { AssistantRequest } from "./provider.ts";
 import { alike } from "./reply.ts";

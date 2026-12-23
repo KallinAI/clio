@@ -1,5 +1,5 @@
-import { TAG_STARTERS } from "@clio/schema";
-import type { SaidDetail, TagWithDetails } from "./details.ts";
+import { type ReadDetail, TAG_STARTERS } from "@clio/schema";
+import type { TagWithDetails } from "./details.ts";
 import { norm } from "./match.ts";
 
 /**
@@ -183,11 +183,11 @@ const plain = (text: string) =>
     .replace(/[.,!?]+$/, "");
 
 /** What is missing and what is one too many, with how many there were to find. */
-export function wrongInDetails(got: readonly SaidDetail[], { right }: TrialDetails): { wrong: string[]; facts: number; found: number; extra: number } {
+export function wrongInDetails(got: readonly ReadDetail[], { right }: TrialDetails): { wrong: string[]; facts: number; found: number; extra: number } {
   const wanted = Object.entries(right).flatMap(([detail, its]) => [its].flat().map((said) => ({ detail, ways: said.split("|").map((way) => plain(way.replace(/^\?/, ""))), may: said.startsWith("?") })));
-  const fits = ({ detail, words }: SaidDetail, want: (typeof wanted)[number]) => norm(want.detail) === norm(detail) && want.ways.includes(plain(words));
+  const fits = ({ detail, words }: ReadDetail, want: (typeof wanted)[number]) => norm(want.detail) === norm(detail) && want.ways.includes(plain(words));
   // "Section 204" and "row C" read the same as "section 204, row C".
-  const inOne = (detail: string): SaidDetail[] => got.filter((said) => said.detail === detail).reduce<SaidDetail[]>((all, said) => (all[0] ? [{ ...said, words: `${all[0].words}, ${said.words}` }] : [said]), []);
+  const inOne = (detail: string): ReadDetail[] => got.filter((said) => said.detail === detail).reduce<ReadDetail[]>((all, said) => (all[0] ? [{ ...said, words: `${all[0].words}, ${said.words}` }] : [said]), []);
   const isInOne = (detail: string) => wanted.some((want) => inOne(detail).some((said) => fits(said, want)));
   const missed = wanted.filter((want) => !want.may && !got.some((said) => fits(said, want) || inOne(said.detail).some((all) => fits(all, want))));
   const extra = got.filter((said) => !wanted.some((want) => fits(said, want)) && !isInOne(said.detail));

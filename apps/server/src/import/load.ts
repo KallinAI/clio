@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
+  type DetailKind,
   EXPORT_SOURCE,
   type ImportCandidate,
   type ImportCounts,
@@ -438,6 +439,14 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     return log.byId.get(recorded("thing", fileId)?.targetId ?? "");
   };
   const nameOf = (fileId: string) => names.get(fileId) ?? lookUp(fileId)?.name ?? fileId;
+  /** Whoever goes by exactly this name, in the file first and then in the log. Nobody, when that could be two. An export says so itself. */
+  function whoIs(kind: DetailKind, name: string): { id: string; kind: ThingKind; name: string } | undefined {
+    if (exported || kind === "words" || name === "me" || name === "us") return undefined;
+    const isCalled = (one: { kind: ThingKind; name: string; aliases?: readonly string[] | undefined }) => one.kind === kind && [one.name, ...(one.aliases ?? [])].some((its) => norm(its) === norm(name));
+    const inFile = parsed.things.flatMap(({ record }) => (isCalled(record) ? (resolved.get(record.id) ?? []) : []));
+    const its = new Map((inFile.length > 0 ? inFile : log.things.filter(isCalled)).map((thing) => [thing.id, thing]));
+    return its.size === 1 ? [...its.values()][0] : undefined;
+  }
 
   const tagged = tagsOf(log.tags, parsed.tags.map(({ record }) => record), exported !== null, newId);
   // All that are known by their ids go first, because another one can have the name of one of them by now.
@@ -592,11 +601,11 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     const said = new Map<string, Rows["values"][number]>();
     (record.tagDetails ?? []).forEach(({ tag: tagName, detail: called, thing: fileId, words = "" }, position) => {
       const its = tagged.detailOf(tagName, called);
-      const thing = fileId === undefined ? null : lookUp(fileId);
       if (!its) problems.push(`tagDetails.${position}: the tag "${tagName}" has no detail "${called}"`);
-      if (thing === undefined) problems.push(`tagDetails.${position}.thing: nothing with id "${fileId}"`);
-      if (!its || thing === undefined) return;
+      if (fileId !== undefined && !lookUp(fileId)) problems.push(`tagDetails.${position}.thing: nothing with id "${fileId}"`);
+      if (!its || problems.length > 0) return;
       const { tag, detail } = its;
+      const thing = fileId === undefined ? whoIs(detail.kind, words) : lookUp(fileId);
       // A place where only a person can stand is still there by its name.
       const what = thing?.kind === detail.kind ? { thingId: thing.id } : { words: (thing?.name ?? words).slice(0, 300) };
       const key = `${detail.id} ${what.thingId ?? norm(what.words ?? "")}`;

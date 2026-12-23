@@ -1,12 +1,11 @@
-import { TAG_STARTERS, type TagDetailDTO, type ThingDTO, type ThingKind, valueText } from "@clio/schema";
-import { useQuery } from "@tanstack/react-query";
+import { type ThingDTO, type ThingKind, valueText } from "@clio/schema";
 import * as Crypto from "expo-crypto";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { api } from "@/lib/api";
 import { type DraftThing, norm } from "@/lib/draftThing";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import type { MakeRoom } from "@/lib/useBringUp";
+import { useDetailsOf } from "@/lib/useDetailsOf";
 import { ThingPicker } from "./ThingPicker";
 import { Chip, Field } from "./ui";
 
@@ -45,10 +44,7 @@ export function TagDetails(props: {
     props.onType("");
     open(key);
   };
-  const known = useQuery({ queryKey: ["log", "tags"], queryFn: api.tags });
-  // A tag you never used before has the details it starts with, if it has any.
-  const detailsOf = (tag: string): Pick<TagDetailDTO, "name" | "kind">[] =>
-    [...(known.data?.find(({ name }) => norm(name) === norm(tag))?.details ?? TAG_STARTERS.find(({ name }) => known.data && name === norm(tag))?.details ?? [])];
+  const detailsOf = useDetailsOf();
   const tags = props.tags.filter((tag, at) => props.tags.findIndex((one) => norm(one) === norm(tag)) === at && detailsOf(tag).length > 0);
 
   const its = (tag: string, detail: string) => values.filter((value) => norm(value.tag) === norm(tag) && norm(value.detail) === norm(detail));

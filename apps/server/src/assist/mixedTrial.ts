@@ -89,7 +89,7 @@ const plain = (name: string) => words(name).join(" ");
 export function wrongInMixed({ parts, wishes, list }: NoteReading, trial: TrialMixed): { facts: number; right: number; wrong: string[] } {
   const { text, day, entries, lists, made } = trial;
   // A note that is only about a list keeps its words with the list.
-  const about = parts.length === 0 && entries[0] === 0 ? { facts: 0, right: 0, wrong: [] } : wrongInOldNote({ entries: parts.map(({ title, body, links }) => ({ title, body, links })) }, { date: "2026-12-10", text, right: day, entries });
+  const about = parts.length === 0 && entries[0] === 0 ? { facts: 0, right: 0, wrong: [] } : wrongInOldNote({ entries: parts }, { date: "2026-12-10", text, right: day, entries });
   const wrong = [...about.wrong];
   const wanted = lists.map((one) => one.split(/ [<>] /)).map(([names = "", on = "", by]) => ({ names: names.split("/").map(plain), on, by }));
   let right = about.right;

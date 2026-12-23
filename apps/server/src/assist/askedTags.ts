@@ -1,7 +1,7 @@
 import { addDays, type AskedName, askedOfTag, type FromTag, TAG_STARTERS } from "@clio/schema";
 import type { z } from "zod";
-import { heldAgainst, KIND_OF_ANSWER, type TagWithDetails } from "./details.ts";
-import { norm, SMALL, words } from "./match.ts";
+import { endOf, heldAgainst, KIND_OF_ANSWER, type TagWithDetails } from "./details.ts";
+import { literally, norm, SMALL, words } from "./match.ts";
 import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
 import { type Asked, WHEN } from "./question.ts";
 import { asker } from "./read.ts";
@@ -187,35 +187,6 @@ function timeAsked(question: string, { from, to }: Asked): { from: string | null
   return from === to ? { from: addDays(from, -BEFORE), to: addDays(from, AFTER) } : { from, to };
 }
 
-const GIVES = /^(?:give[ns]?|gave|giving|brings?|brought|buys?|bought|makes?|made|sends?|sent|knit(?:ted)?|hand(?:ed)?)$/;
-const GETS = /^(?:gets?|got|gotten|getting|receive[ds]?|unwrap(?:ped)?)$/;
-const BETWEEN = /^(?:ever|already|actually|really|usually|even|also|just|last|first|always|recently|both|once)$/;
-const SOMEBODY = /^(?:me|us|him|her|them|my|our|his|their|you|everybody|everyone)$/;
-const token = (word: string) => words(word)[0] ?? word.toLowerCase();
-
-/**
- * Which end of giving and getting somebody is at, going by the words around the
- * name: "gave Theo", "for Omar", "did Mom get". Null when they do not say.
- */
-function endOf(question: string, name: string, people: readonly string[]): "from" | "to" | null {
-  const said = (question.match(/[\p{L}\p{N}'’]+/gu) ?? []).map(token);
-  const own = (name.match(/[\p{L}\p{N}'’]+/gu) ?? []).map(token);
-  const names = new Set(people.flatMap((one) => (one.match(/[\p{L}\p{N}'’]+/gu) ?? []).map(token)));
-  for (let at = 0; at + own.length <= said.length; at++) {
-    if (!own.every((word, step) => said[at + step] === word)) continue;
-    let next = at + own.length;
-    while (BETWEEN.test(said[next] ?? "")) next++;
-    const verb = said[next] ?? "";
-    if (GIVES.test(verb)) return "from";
-    // "What did Sam get me" is from Sam, and "what did Mom get for her birthday" is not from Mom.
-    if (GETS.test(verb)) return SOMEBODY.test(said[next + 1] ?? "") || names.has(said[next + 1] ?? "") ? "from" : "to";
-    const before = said.slice(0, at).filter((word) => !/^(?:my|our|the)$/.test(word)).at(-1) ?? "";
-    if (/^(?:from|by)$/.test(before)) return "from";
-    if (/^(?:for|to)$/.test(before) || GIVES.test(before) || GETS.test(before)) return "to";
-  }
-  return null;
-}
-
 /** What somebody did, or had done to something: "we read", "I last bake", "been fixed". */
 const DONE = /\b(?:i|we|you|he|she|they|it|been|get|got|have|had|was|were)(?:\s+(?:ever|already|actually|really|usually|even|also|just|last|first|always|recently|both|once|not))*\s+(\p{L}+)/giu;
 
@@ -236,7 +207,7 @@ export function checkAskedTag({ about, known, wanted }: z.infer<typeof askedOfTa
   const detailCalled = (name: string | null) => details.find((one) => name !== null && norm(one.name) === norm(name));
   const people = details.filter(({ kind }) => kind === "person");
   // The way the question has it, with its capitals.
-  const asWritten = (name: string) => new RegExp(name.split(" ").map((word) => word.replace(/[^\p{L}\p{N}]/gu, "\\$&")).join("\\W+"), "iu").exec(question)?.[0] ?? name;
+  const asWritten = (name: string) => new RegExp(name.split(" ").map(literally).join("\\W+"), "iu").exec(question)?.[0] ?? name;
   const named = reading.names.filter(({ kind }) => kind === "person").map(({ name }) => asWritten(name));
 
   const count = /\bhow (?:many|often)\b/i.test(question) && !details.some(({ name }) => telling(name).some((word) => alike(word, /\bhow many (\p{L}+)/iu.exec(question)?.[1]?.toLowerCase() ?? "")));

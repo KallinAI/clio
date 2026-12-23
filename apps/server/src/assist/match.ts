@@ -38,6 +38,8 @@ const LIKELY_MEDIUM: Partial<Record<LinkRole, WorkMedium>> = {
 
 const clean = (text: string) => text.replace(/\s+/g, " ").trim();
 export const norm = (text: string) => clean(text).toLowerCase();
+/** A name as part of a pattern, whatever is in it: "O'Brien", "Florence + The Machine". */
+export const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
 /** The words of a name, so that "Sam" fits "Sam Rivera" and "Joe's" fits "Joe's Diner", but "Sam" does not fit "Samantha". */
 export function words(name: string): string[] {

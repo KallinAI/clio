@@ -189,26 +189,45 @@ export const secondLook = (text: string, tags: readonly NotedTag[]): AssistantRe
  * second look asks about those too. Only ones that seldom mean anything else:
  * a "game" is often one with cards, and a "job" somebody else's.
  */
-const HINTS: Record<string, RegExp> = {
-  work: /\b(?:my (?:boss|manager)|meetings|colleagues?|co-?workers?|promotion|the job in|job offer|deadline)\b/i,
+const NO_PRESENT = "(?:ride|lift|hug|kiss|call|text|message|e?-?mail|letter|hand|look|tour|heads|break|chance|keys?|hard time|high five|beers?|drinks?|coffee|cup|glass|room|table|seat|cold|flu|bath|walk|quote|bill|bit|lot|few|pictures?|photos?|pics?|selfies?|videos?|links?|songs?|memes?|screenshots?|update|warning|invit(?:e|ation))\\b";
+/** What somebody makes in a kitchen, for "Made soup" without a word more. */
+const DISHES = "(?:chili|soup|stew|pasta|lasagna|curry|risotto|pancakes|waffles|bread|banana bread|pizza|tacos|roast|casserole|pies?|cookies|cakes?|muffins|brownies|dumplings|gnocchi|ramen|paella|omelets?|breakfast|lunch|dinner)";
+const HINTS: Record<string, RegExp | RegExp[]> = {
+  work: /\b(?:my (?:boss|manager)|meetings|colleagues?|co-?workers?|promotion|the job in|job offer|deadline|(?:got|was|been) (?:laid off|fired)|gave (?:my )?notice|(?:night|graveyard|late|early|double|closing|opening) shift)\b/i,
   health: /\b(?:doctor|dentist|clinic|surgery|fever|flu|migraine|headache|prescription|antibiotics|stitches|sprained|sore throat)\b/i,
   exercise: /\b(?:(?:to|at) the gym|swam|laps|yoga|hiked|hiking|workout|worked out|kayak\p{L}*|skied|skiing|pickleball|tennis)\b/iu,
-  travel: /\b(?:our flight|my flight|flew|hotel|airbnb|landed|road trip|unpacked)\b/i,
+  travel: /\b(?:our flight|my flight|flew|hotel|airbnb|landed|(?:road|weekend|friends?|family|girls['’]?|guys['’]?|ski|beach|camping|fishing) trip|unpacked)\b/i,
   home: /\b(?:landlord|plumber|electrician|furnace|radiator|water heater|leak\p{L}*|movers|(?:help(?:ed)? me|started|been|finished) pack(?:ing)?|the lease|boxes|the lobby|the laundry room|the stairwell|doorman|smoke (?:alarm|detector)|the super)\b/iu,
   car: /\b(?:mechanic|oil change|tires?|transmission|brakes|(?:my|our) car|the car (?:is|was|needs|broke|wouldn['’]?t|won['’]?t))\b/i,
   money: /\b(?:taxes|a loan|mortgage|refund)\b/i,
   pet: /\b(?:puppy|kitten|litter box|leash|the dog park)\b/i,
-  cooking: /\b(?:baked|recipe|dough|from scratch|cooked)\b/i,
-  concert: /\b(?:concerts?|recital|gig|encore|setlist|live music|the band|orchestra|quartet|choir)\b/i,
+  cooking: [
+    /\b(?:baked|baking(?! (?:shows?|competition|contest|sheets?|soda|powder|aisle)\b)|recipe|dough|from scratch|cooked)\b/i,
+    new RegExp(`(?:^|[.!?\\n]\\s*|\\b[Ww]e |\\bI )[Mm]ade (?:(?:an?|some|the|my|our) )?(?:(?:big|huge|pot of|batch of) ){0,2}${DISHES}(?!\\p{L})`, "u"),
+  ],
+  concert: /\b(?:concerts?|recital|gig|encore|setlist|live music|the band|orchestra|quartet|choir|jazz (?:club|trio|band|set)|open mic)\b/i,
   sports: /\b(?:the game|playoffs?|overtime|innings?|touchdown|goal lead|quarterback|halftime|season opener)\b/i,
-  party: /\b(?:wedding|housewarming|baby shower|reception|costume|(?:birthday|christmas|office|dinner|surprise) party)\b/i,
+  // "Sarah's bday dinner", "Mom's 60th". What was bought for a birthday is no party.
+  party:
+    /\b(?:wedding|housewarming|baby shower|reception|costume|(?:birthday|christmas|office|dinner|surprise) party|(?:birthday|b-?day) (?:for|dinner|lunch|brunch|drinks|bash)|(?<!\bfor )\p{L}+['’]s (?:(?:\d+\p{L}* )?(?:birthday|b-?day)(?! (?:is|was|present|gift|card|cake|in|on)\b)|\d+(?:st|nd|rd|th)(?! (?:st|street|ave|avenue|floor|grade)\b)))(?!\p{L})/iu,
+  // "Bought Mark those coasters again", "got the book from Chloe".
+  gift: [
+    new RegExp(
+      `\\b(?:bought|got|gave|sent|mailed|brought|knit(?:ted)?) (?!(?:me|us|myself|ourselves|everybody|everyone|people|up|home|in|out|back|there|it|to|off|on|all|into|over|down|away|with|at|from|for|the|an?|my|some|so|very|really|only|just|around|lost|stuck|sick) )(?:(?:aunt|uncle|cousin) )?\\p{L}+ (?:an?|the|that|those|these|this|some|two|three|four|\\d+) (?!${NO_PRESENT})`,
+      "iu",
+    ),
+    // Names have a capital here: "got a cheap one from the shop" came from nobody.
+    new RegExp(`\\b[Gg]ot (?:the|that|those|these|this|an?) (?!${NO_PRESENT})[^.!?\\n]{2,40} from (?:(?:[Aa]unt|[Uu]ncle|[Cc]ousin) \\p{L}+|[Mm][ou]m|[Dd]ad|[Gg]rand(?:ma|pa)|\\p{Lu}\\p{L}+)(?![\\p{L}'’])`, "u"),
+    /\b(?:sent|brought|mailed|left) (?:(?:me|us) )?(?:flowers|a (?:card|care package|package|bouquet)|chocolates)\b/i,
+    /\b[Ww]rapped (?:up )?(?:an?|the|his|her|their|some|my|two|three) [^.!?\n]{2,40}? for (?:(?:Mrs?|Ms|Dr)\. )?\p{Lu}\p{L}+/u,
+  ],
   holiday: /\b(?:christmas|xmas|thanksgiving|halloween|easter|hanukkah|passover|ramadan|eid|diwali|new year['’]?s|fourth of july|valentine['’]?s|labor day|memorial day)\b/i,
   news: /\b(?:is engaged|got engaged|pregnant|passed away|getting married|laid off|had (?:the|a|her) baby)\b/i,
 };
 
 const hinted = (text: string): NotedTag[] =>
-  Object.entries(HINTS).flatMap(([tag, hint]) => {
-    const said = hint.exec(text);
+  Object.entries(HINTS).flatMap(([tag, hints]) => {
+    const said = [hints].flat().reduce<RegExpExecArray | null>((found, hint) => found ?? hint.exec(text), null);
     return said ? [{ words: said[0], tag }] : [];
   });
 
@@ -218,8 +237,12 @@ const BOOKED = /\b(?:tickets?|deposit|book(?:ed|ing)|reserv\p{L}+|flights?|signe
 /** Getting ready for a holiday is part of it, and whether to take a job is about work, whenever that would be. */
 const ALSO_BEFOREHAND = new Set(["gift", "holiday", "work", "money", "news"]);
 
-/** Whether a tag is right after all, going by the second look. */
-export function holds({ words, tag }: NotedTag, said: Pick<SaidWhen, "when" | "words">): boolean {
+/** "Saw them last night" is what the note is about, whatever day that was. */
+const JUST_BEFORE = /\b(?:last (?:night|week|weekend)|yesterday|the other (?:day|night)|this (?:morning|week|weekend)|earlier today|(?:on|last) (?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i;
+
+/** Whether a tag is right after all, going by the second look and the note itself. */
+export function holds({ words, tag }: NotedTag, said: Pick<SaidWhen, "when" | "words">, text = ""): boolean {
+  if (said.when === "before") return JUST_BEFORE.test(said.words) || (JUST_BEFORE.test(text) && !LONG_AGO.test(text) && text.length <= LONG);
   return said.when === "today" || (said.when === "later" && (ALSO_BEFOREHAND.has(norm(tag)) || BOOKED.test(words) || BOOKED.test(said.words)));
 }
 
@@ -232,11 +255,19 @@ const JOB = /\b(?:work(?:ed|ing|s|place)?|job|office|boss|manager|meetings?|coll
 /** "My sister Nora made the cake": somebody else did. */
 const BY_OTHERS = /(?:\b(?:she|he|they)|\b(?:my|our|his|her) \p{Ll}+(?: \p{Lu}\p{L}+)?|(?<![\p{L}])(?!(?:I|We|Then|Finally|Also|And|So|Just)\b)\p{Lu}\p{L}+)\s+(?:made|baked|cooked|grilled|brought|ran|swam|hiked)\b/u;
 const BY_ME = /\b(?:I|we|We)\s+(?:\p{Ll}+ly |also |then |just |finally )*(?:made|baked|cooked|grilled|ran|swam|hiked)\b/u;
+/** "Mom's lasagna" on the table is hers. "Made Grandma's soup" is not. */
+const THEIR_DISH = /(?:\b(?:mom|mum|dad|grandma|grandpa|nana)|(?<!\p{L})\p{Lu}\p{L}+)['’]s \p{Ll}+/iu;
+const COOKED = /\b(?:made|making|baked|baking|cooked|cooking|grilled|recipe|from scratch)\b/i;
+/** "Mum called, stressed about work": hers. Without a word like "my boss" it could be anyone's. */
+const ON_THE_PHONE = /\b(?:call(?:ed)?|phoned|rang|phone|chat(?:ted)?|texted|caught up)\b/i;
+const MY_JOB = /\b(?:I|my|our|boss|manager|meetings?|colleagues?|co-?workers?|clients?|project|office|interview|raise|promotion)\b/i;
 /** What only sounds like it, going by the words that were copied for it. */
 const SOUNDS_LIKE: Record<string, (words: string) => boolean> = {
-  cooking: (words) => BY_OTHERS.test(words) && !BY_ME.test(words),
+  cooking: (words) => (BY_OTHERS.test(words) && !BY_ME.test(words)) || (THEIR_DISH.test(words) && !COOKED.test(words)),
+  home: (words) => /\b(?:she|he|they) (?:needs?|wants?|has|have)\b/i.test(words) && !/\b(?:i|we|my|our|me|us)\b/i.test(words),
   exercise: (words) => BY_OTHERS.test(words) && !BY_ME.test(words),
-  work: (words) => words.replace(COMMUTE, "") !== words && !JOB.test(words.replace(COMMUTE, "")),
+  work: (words) => (words.replace(COMMUTE, "") !== words && !JOB.test(words.replace(COMMUTE, ""))) || (ON_THE_PHONE.test(words) && !MY_JOB.test(words)),
+  health: (words) => /\bsick (?:of|and tired of)\b/i.test(words),
   gift: (words) => (/\b(?:my|our)sel(?:f|ves)\b/i.test(words) && !/\b(?:presents?|gave|for (?:his|her|their))\b/i.test(words)) || /^(?:i )?(?:just )?(?:called|phoned|rang|texted|visited)\b/i.test(words),
   car: (words) => /\b(?:bikes?|bicycle|scooter|stroller)\b/i.test(words) && !/\bcar\b/i.test(words),
   party: (words) => /\b(?:neighbou?rs?|upstairs|downstairs|next door)\b/i.test(words) && !/\b(?:we|i|us|me|invited)\b/i.test(words),
@@ -320,7 +351,7 @@ export async function whichTags(assistant: Assistant, text: string, own: readonl
   const wrong = new Set(
     unsure.filter((one, at) => {
       const its = looked?.reply.statements.find(({ number }) => number === at + 1);
-      return its !== undefined ? !holds(one, its) : missed.includes(one);
+      return its !== undefined ? !holds(one, its, text) : missed.includes(one);
     }),
   );
   const theirs = [...fits].flatMap(([tag, its]) => (its?.fits && !first.some((one) => one.tag === tag) ? [{ words: its.tells, tag }] : []));

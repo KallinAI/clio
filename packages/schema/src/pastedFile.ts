@@ -126,7 +126,7 @@ export function pastedFile(lists: readonly PastedList[], notes: readonly NoteEnt
     }
   }
 
-  for (const { id, date, title, body, tags, links } of notes) {
+  for (const { id, date, title, body, tags, details, links } of notes) {
     // A dish is its name together with its place, the same as when it is written by hand.
     const where = links.find(({ role }) => role === "at")?.name;
     const place = where && put("place", where);
@@ -135,7 +135,9 @@ export function pastedFile(lists: readonly PastedList[], notes: readonly NoteEnt
       // How you were with someone always has to be said, if only that nobody knows.
       return clean({ thing: put(kind, name, about), role, detail: role === "with" ? { ...detail, medium: detail.medium ?? "unknown" } : detail });
     });
-    entries.set(id, clean({ type: "entry", id, date, title, body, tags, links: its }));
+    // Who a name in there is, the import finds out. Nobody new is made for it.
+    const tagDetails = details.map(({ tag, detail, words }) => ({ tag, detail, words }));
+    entries.set(id, clean({ type: "entry", id, date, title, body, tags, tagDetails, links: its }));
   }
 
   const records = [

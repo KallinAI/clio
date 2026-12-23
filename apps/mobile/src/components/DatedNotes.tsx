@@ -3,8 +3,11 @@ import { useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { describeLink, formatDate, KIND_HEADINGS, MEDIUM_CHOICES, plural, REACTION_CHOICES, ROLE_WORDS, WORK_MEDIUM_WORDS, workWord } from "@/lib/format";
-import { type FoundName, hasYear, isOut, namesIn, plainly, renameAll, type ReviewedEntry, type ReviewedNote, tagOf, whenFrom } from "@/lib/oldNotes";
+import { allTags, detailsOn, type FoundName, hasTag, hasYear, isOut, namesIn, plainly, renameAll, type ReviewedEntry, type ReviewedNote, saidFor, switchTag, tagsOn, whenFrom, withDetail, withTags } from "@/lib/oldNotes";
+import { typedTags } from "@/lib/tags";
 import { space, type Theme, useTheme } from "@/lib/theme";
+import { useDetailsOf } from "@/lib/useDetailsOf";
+import { TagValues } from "./TagValues";
 import { Chip, Field, TextLink } from "./ui";
 
 /** How many parts to show before "Show all". */
@@ -26,18 +29,16 @@ export function DatedNotes(props: {
   problem: string | null;
   /** Said when nothing on this server can read them. */
   unread: string | null;
-  /** Tags you did not want. */
-  noTags: readonly string[];
-  onNoTags: (tags: string[]) => void;
 }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const [open, setOpen] = useState(false);
-  const { notes, noTags } = props;
+  const { notes } = props;
   const fresh = notes.filter(({ state }) => state !== "known");
   const waiting = fresh.filter(({ state }) => state === "waiting").length;
   const known = notes.length - fresh.length;
-  const tags = [...new Set(fresh.flatMap(({ under }) => tagOf(under) ?? []))];
+  // They would jump about while more of them are found.
+  const tags = props.reading ? [] : allTags(fresh);
   const change = (key: string, to: (note: ReviewedNote) => ReviewedNote) => props.onChange((all) => all.map((one) => (one.key === key ? to(one) : one)));
 
   return (
@@ -69,10 +70,10 @@ export function DatedNotes(props: {
         ) : null}
         {tags.length > 0 ? (
           <View style={styles.group}>
-            <Text style={styles.label}>Tags, after the {tags.length === 1 ? "title" : "titles"} in your note. Press one to leave it off.</Text>
+            <Text style={styles.label}>Tags. Press one to leave it off everywhere.</Text>
             <View style={styles.chips}>
-              {tags.map((tag) => (
-                <Chip key={tag} label={`#${tag}`} selected={!noTags.includes(tag)} onPress={() => props.onNoTags(noTags.includes(tag) ? noTags.filter((one) => one !== tag) : [...noTags, tag])} />
+              {tags.map(({ tag, count }) => (
+                <Chip key={tag} label={count > 1 ? `#${tag} ×${count}` : `#${tag}`} selected={count > 0} onPress={() => props.onChange((all) => switchTag(all, tag, count === 0))} accessibilityLabel={`#${tag}`} />
               ))}
             </View>
           </View>
@@ -228,6 +229,7 @@ function OneEntry({ entry, note, onChange, theme }: { entry: ReviewedEntry; note
     );
   }
   const called = entry.title ?? "The way it is written";
+  const tags = tagsOn(entry);
   return (
     <View style={styles.entry}>
       <View style={styles.row}>
@@ -236,15 +238,21 @@ function OneEntry({ entry, note, onChange, theme }: { entry: ReviewedEntry; note
         {note.entries.length > 1 ? <TextLink label="Leave out" onPress={() => onChange({ ...entry, out: true })} accessibilityLabel={`Leave out ${called}`} /> : null}
       </View>
       {entry.date !== note.date ? <Text style={styles.note}>{formatDate(entry.date)}</Text> : null}
-      {entry.links.length > 0 ? (
+      {entry.links.length > 0 || tags.length > 0 ? (
         <View style={styles.chips}>
           {entry.links.map((link, index) => (
             <Text key={index} style={styles.link}>
               {describeLink({ ...link, thing: link })}
             </Text>
           ))}
+          {tags.map((tag) => (
+            <Text key={`#${tag}`} style={[styles.link, styles.tag]}>
+              #{tag}
+            </Text>
+          ))}
         </View>
       ) : null}
+      <TagValues values={detailsOn(entry).map(({ tag, detail, kind, words }) => ({ tag, detailId: detail, name: detail, kind, thing: null, words }))} />
     </View>
   );
 }
@@ -269,6 +277,10 @@ function EntryForm({ entry, onDone, onCancel, theme }: { entry: ReviewedEntry; o
   const [when, setWhen] = useState(formatDate(entry.date));
   const [body, setBody] = useState(entry.body ?? "");
   const [links, setLinks] = useState(entry.links);
+  const [tagged, setTagged] = useState(tagsOn(entry).join(", "));
+  const [details, setDetails] = useState(entry.details);
+  const detailsOf = useDetailsOf();
+  const tags = typedTags(tagged).filter((tag, at, all) => all.findIndex((one) => hasTag([one], tag)) === at);
   const day = takeDate(when);
   const date = day?.rest === "" && hasYear(day) ? day.date : null;
   const isEmpty = title.trim() === "" && body.trim() === "" && links.every(({ name }) => name.trim() === "");
@@ -316,6 +328,25 @@ function EntryForm({ entry, onDone, onCancel, theme }: { entry: ReviewedEntry; o
           ))}
         </View>
       </View>
+      <Field label="Tags, with commas between" value={tagged} onChangeText={setTagged} autoCapitalize="none" maxLength={1000} />
+      {tags.map((tag) => {
+        const its = detailsOf(tag);
+        return its.length === 0 ? null : (
+          <View key={tag} style={styles.group}>
+            <Text style={styles.label}>#{tag}</Text>
+            {its.map(({ name, kind }) => (
+              <DetailField
+                key={name}
+                label={name}
+                called={`${name}, for ${tag}`}
+                isPerson={kind === "person"}
+                said={saidFor(details, tag, name).map(({ words }) => words)}
+                onChange={(typed) => setDetails((now) => withDetail(now, tag, its, name, typed))}
+              />
+            ))}
+          </View>
+        );
+      })}
       {date ? null : <Text style={styles.problem}>Write when like May 12, 2019, May 2019 or 2019.</Text>}
       <View style={styles.actions}>
         <TextLink
@@ -329,12 +360,32 @@ function EntryForm({ entry, onDone, onCancel, theme }: { entry: ReviewedEntry; o
               title: title.trim() || null,
               body: body.trim() || null,
               links: links.map((link) => ({ ...link, name: link.name.trim() })).filter(({ name }) => name !== ""),
+              ...withTags(entry, tags),
+              details,
             })
           }
         />
         <TextLink label="Cancel" onPress={onCancel} />
       </View>
     </View>
+  );
+}
+
+/** What is said for one detail of a tag, as one text: "Mom, Dad". What is typed stays the way it is typed. */
+function DetailField({ label, called, isPerson, said, onChange }: { label: string; called: string; isPerson: boolean; said: string[]; onChange: (typed: string) => void }) {
+  const [typed, setTyped] = useState(said.join(", "));
+  return (
+    <Field
+      label={label}
+      accessibilityLabel={called}
+      value={typed}
+      onChangeText={(text) => {
+        setTyped(text);
+        onChange(text);
+      }}
+      placeholder={isPerson ? "Names with commas between, or me" : undefined}
+      maxLength={300}
+    />
   );
 }
 
@@ -359,6 +410,7 @@ function makeStyles(theme: Theme) {
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
     entry: { gap: space.sm, borderTopColor: theme.border, borderTopWidth: 1, paddingTop: space.md },
     link: { color: theme.text, backgroundColor: theme.chip, fontSize: 14, borderRadius: 999, paddingHorizontal: space.md, paddingVertical: 6, overflow: "hidden" },
+    tag: { color: theme.muted },
     group: { gap: space.sm },
     row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.lg },
     chips: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm },

@@ -421,7 +421,7 @@ Notes:
 | Search embeddings | Local GPU | A small embedding model |
 | Extraction and follow-up questions | Local GPU for now: Gemma 4 E4B in llama.cpp, wholly on the card, released after five idle minutes | The provider setting. Compared on real days in phase 2 |
 | Answering questions about the log | The provider setting | Phase 3 |
-| Reading the dated parts of pasted notes | The provider setting | One small form for each part, about a second on the local model |
+| Reading the dated parts of pasted notes | The provider setting | One small form for each part and then its tags, about two seconds on the local model |
 
 - **Provider interface:** one internal interface with two adapters. An OpenAI-compatible adapter covers a local model server, Groq and OpenRouter. Claude goes through Anthropic's own SDK.
 - **Paid benchmark:** Claude through the Anthropic API, `claude-opus-5-5` by default. A smaller model is a cost choice to make after seeing the comparison.
@@ -847,7 +847,6 @@ How well it does, on made-up notes with their right tags written down before any
 
 Not built yet:
 
-- The same for old notes you paste, and for the queue of old photos.
 - When a tag is new, looking for older entries it fits too, shown together for one yes.
 
 Tags with details, and lists that fill themselves, asked for on 2026-12-22. Gifts were going to be a phase of their own. The owner wants them to be a tag like any other, on tags and lists that are good enough for it. Built 2026-12-23:
@@ -928,9 +927,21 @@ The details in imports and exports, built 2026-12-23:
 - Undoing an import takes the tags out again that it made, as long as nothing else has them and you did not change them. Before this they stayed behind.
 - The whole of a real log went out and into an empty one this way, came out the same, and left nothing when it was undone.
 
-Still to build:
+Tags for old notes, built 2026-12-23:
 
-- Tags for old notes that are pasted, so that an old gift is a gift with its details. So far only the names of people, places and titles are read out of them.
+- The dated parts of a pasted note get tags and their details the way a note of today does. "12/25/18 - gave Omar a kettle, he gave me slippers" is a gift of that day, and it is on your list of gifts once it comes in.
+- The tags are shown before anything is saved. All of them are at the top with how often each was found, and pressing one leaves it off everywhere. Each part shows its own, with what it says for their details, and all of that can be changed there.
+- Somebody a present was for is among the names, so one put right is right on the present too. Whoever goes by that name in the note or in your log is that person, and anyone else stays a word.
+- Old notes are shorter than those of today, and much of what they mean is not said: "Mom's 60th", "xmas: Dad - drill", "last night: Tame Impala". The rules learned those, and the notes of today have them too.
+- A question about somebody like O'Brien got no answer, because of the apostrophe. That is put right.
+
+How well it does, scored as before:
+
+| Parts of old notes | Read right | Tags found | Too many | Details found | Too many |
+|---|---|---|---|---|---|
+| 207 the rules were made with, before there were any | 182 | 64 of 80 | 3 | 89 of 95 | 11 |
+| The same, with the rules | 203 | 79 of 80 | 2 | 103 of 103 | 1 |
+| 121 others kept apart, tried once | 108 | 49 of 56 | 1 | 51 of 53 | 4 |
 
 ### Phase 5: backfill
 

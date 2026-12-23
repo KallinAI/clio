@@ -89,6 +89,28 @@ describe("tags in a file from elsewhere", () => {
     expect(entry?.tagValues.map(({ thing, words }) => [thing?.kind ?? null, words])).toEqual([[null, "Joe's"], ["person", null], [null, "Christmas"]]);
   });
 
+  it("know who is meant by a name, in the file first and then in the log", async () => {
+    const me = await someone();
+    const [susan, one, other, park] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    await me.entry({
+      date: "2020-01-01",
+      title: "A party",
+      newThings: [{ id: susan, kind: "person", name: "Susan Park", data: {} }, { id: one, kind: "person", name: "Alex", data: {} }, { id: other, kind: "person", name: "Alex", data: {}, allowSameName: true }, { id: park, kind: "place", name: "Kim", data: {} }],
+      links: [susan, one, other, park].map((thingId) => ({ thingId, role: "mentioned" })),
+    });
+    await me.send("PUT", `/api/things/${susan}`, { name: "Susan Park", aliases: ["Aunt Sue"], data: {}, tags: [] });
+    const said = file(
+      { ...mom, name: "Carol", aliases: ["Mom"] },
+      gift("g1", "2025-12-24", { "What it is": "mom", From: "aunt sue", To: "mom" }),
+      // Two people are called that, one is only a place, and one is nobody.
+      gift("g2", "2025-12-25", { From: "Alex", To: "Kim" }),
+      gift("g3", "2025-12-26", { From: "us", To: "Rosa" }),
+    );
+    expect(await me.bring(said)).toMatchObject({ ok: true, inserted: { things: 1, entries: 3 } });
+    const { items } = await me.get<TagPageDTO>("/api/tags/gift");
+    expect(items.map(({ values }) => values.map(({ thing, words }) => (thing ? `${thing.name} (${thing.kind})` : words)))).toEqual([["us", "Rosa"], ["Alex", "Kim"], ["mom", "Susan Park (person)", "Carol (person)"]]);
+  });
+
   it("get what is usual for a tag next to what the file says it has", async () => {
     const me = await someone();
     const priced = { type: "tag", id: "t:gift", name: "gift", details: [{ name: "Price", kind: "words" }] };
@@ -220,6 +242,14 @@ describe("tags in an export", () => {
     expect(await saidIn(me, "present")).toEqual(["2025-12-25 What it is: lamp, For: Dana", "2025-12-26 “A scarf” For: me"]);
     expect(records(await me.exported()).find(({ name }) => name === "Cold places")).toMatchObject({ suggests: { kind: "place", tag: "cold" } });
     expect((await me.get<TagPageDTO>("/api/tags/gift")).items).toEqual([]);
+  });
+
+  it("leave a word a word, whoever goes by it", async () => {
+    const { me } = await filled();
+    await me.entry({ date: "2025-12-27", tags: ["gift"], tagValues: [{ tag: "gift", detail: "From", words: "Dana" }] });
+    const again = await someone();
+    await again.bring(await me.exported());
+    expect((await again.get<TagPageDTO>("/api/tags/gift")).items[0]?.values).toMatchObject([{ name: "From", thing: null, words: "Dana" }]);
   });
 
   it("bring back what was taken out only with something that says it", async () => {

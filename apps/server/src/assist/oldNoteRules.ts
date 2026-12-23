@@ -1,6 +1,6 @@
 import { type ExtractedEntry, type ExtractedLink, type ExtractedNote, type LinkRole, ratingIn, type SAID_MEDIA, type WorkMedium } from "@clio/schema";
 import { BLANK, meant, namesOf } from "./fromPhotos.ts";
-import { norm, SMALL, words } from "./match.ts";
+import { literally, norm, SMALL, words } from "./match.ts";
 import type { LogNames } from "./oldNote.ts";
 import { reactionSaid } from "./reaction.ts";
 import { isSaid } from "./reply.ts";
@@ -14,7 +14,6 @@ import { isSaid } from "./reply.ts";
 export const sentencesOf = (text: string) => text.split(/\n+/).flatMap((line) => line.split(/(?<=[.!?…]["”'’)]*)(?<!\b(?:Mrs?|Ms|Dr|St|Prof|vs)\.)\s+(?=\S)/)).map((sentence) => sentence.trim()).filter(Boolean);
 
 type Medium = (typeof SAID_MEDIA)[number];
-const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Every place a name stands in the note, with what is before and after it in its sentence. */
 function standsIn(told: string, name: string): { before: string; its: string; after: string; next: string }[] {

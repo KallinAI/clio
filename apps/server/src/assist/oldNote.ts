@@ -1,4 +1,4 @@
-import { asWritten, extractedNote, type ExtractedEntry, type ExtractedLink, type LinkRole, type OldNote, type ReadEntry, type ReadLink, type ReadNote, type ThingKind } from "@clio/schema";
+import { asWritten, extractedNote, type ExtractedEntry, type ExtractedLink, type LinkRole, type OldNote, type ReadDetail, type ReadLink, type ReadNote, type ThingKind } from "@clio/schema";
 import type { StoredExchange } from "../db/schema.ts";
 import { meant, type Named, namesOf } from "./fromPhotos.ts";
 import { norm, SMALL, words } from "./match.ts";
@@ -7,6 +7,8 @@ import type { DayMaterial } from "./prompt.ts";
 import type { Assistant, AssistantRequest } from "./provider.ts";
 import { asker } from "./read.ts";
 import { addsTo, alike, tidyReply } from "./reply.ts";
+import type { OwnTag } from "./tagging.ts";
+import { detailParts, tagParts, tagsIn } from "./tagParts.ts";
 import { notThatDay } from "./thatDay.ts";
 
 /**
@@ -59,26 +61,30 @@ const PAST = /\b(?:\p{L}{3,}ed|saw|met|went|had|ate|drank|was|were|did|got|came|
 /** "Need to try that new sushi spot next week": nothing that happened. */
 const isToCome = (sentence: string) => TO_COME.test(sentence) || (LATER.test(sentence) && !PAST.test(sentence));
 
+/** "Dinner w/ Sam @ Joe's" in whole words. */
+const writtenOut = (text: string) => text.replace(/(^|\s)w\/\s*/gi, "$1with ").replace(/\s@\s*(?=\S)/g, " at ");
+
 /** The note without what was still to come, and with its shorthand written out. */
 export const toldIn = (text: string) =>
-  text
-    .split("\n")
-    .map((line) => sentencesOf(line).filter((sentence) => !isToCome(sentence)).join(" "))
-    .filter(Boolean)
-    .join("\n")
-    .replace(/(^|\s)w\/\s*/gi, "$1with ")
-    .replace(/\s@\s*(?=\S)/g, " at ");
+  writtenOut(
+    text
+      .split("\n")
+      .map((line) => sentencesOf(line).filter((sentence) => !isToCome(sentence)).join(" "))
+      .filter(Boolean)
+      .join("\n"),
+  );
 
 // ---------------------------------------------------------------------------
 // Links
 // ---------------------------------------------------------------------------
 
 const KIND_OF: Partial<Record<LinkRole, ThingKind>> = { with: "person", at: "place", ate: "dish", drank: "dish", watched: "work", read: "work", listened: "work", played: "work" };
+const knownAs = (kind: ReadDetail["kind"], log: LogNames): Named[] => (kind === "person" ? log.people : kind === "place" ? log.places : []);
 
 function linkOf(link: ExtractedLink, told: string, log: LogNames): ReadLink | null {
   const kind = KIND_OF[link.role];
   if (!kind) return null;
-  const known: Named[] = kind === "person" ? log.people : kind === "place" ? log.places : [];
+  const known = knownAs(kind, log);
   // "The diner" is not Joe's Diner, and "Mom's" is where Mom is.
   const isNoName = kind === "person" ? isCrowd(link.name) : kind === "place" && (isSomewhere(link.name, told) || homeOf(link.name, log).length > 0);
   if (isNoName && !known.some((thing) => namesOf(thing).some((name) => norm(name) === norm(link.name)))) return null;
@@ -168,14 +174,24 @@ export async function readParts(
   };
 }
 
-/** Reads one part of an old note. Fails with an AssistantProblem. */
-export async function readOldNote(assistant: Assistant, note: OldNote, log: LogNames, transcript: StoredExchange[] = []): Promise<ReadNote> {
-  if (toldIn(note.text) === "") return { entries: [asWritten(note.text)] };
-  const { title, parts } = await readParts(assistant, note, log, { transcript });
-  if (parts.length === 0) {
-    // "Long day at work": nothing to link, but a title says what the words are about.
-    const plain = asWritten(note.text);
-    return { entries: [{ ...plain, title: plain.title ?? title }] };
+/** Whoever a detail names goes by the name they have in the log, the way they do when they were there. */
+function detailOf(said: ReadDetail, log: LogNames): ReadDetail {
+  const mine = meant(said.words, knownAs(said.kind, log));
+  return mine.length === 1 && mine[0] ? { ...said, words: mine[0].name } : said;
+}
+
+/** Reads one part of an old note. Once it is given the tags there are, it gets its own, with what it says for their details. Fails with an AssistantProblem. */
+export async function readOldNote(assistant: Assistant, note: OldNote, { inUse, ...log }: LogNames & { inUse?: readonly OwnTag[] }, transcript: StoredExchange[] = []): Promise<ReadNote> {
+  const told = toldIn(note.text);
+  if (told === "") return { entries: [{ ...asWritten(note.text), tags: tagsIn(note.text, log.tags) }] };
+  const { title, parts } = await readParts(assistant, note, log, { told, transcript });
+  // "Long day at work": nothing to link, but a title says what the words are about.
+  const plain = asWritten(note.text);
+  const entries = parts.length === 0 ? [{ ...plain, title: plain.title ?? title, words: told }] : parts.map(({ title: its, words: own, adds, links }) => ({ title: its || null, body: own !== "" && adds ? own : null, links, words: writtenOut(own) }));
+  const tagged = entries.map((entry) => ({ ...entry, tags: tagsIn(entry.words, log.tags), details: [] as ReadDetail[] }));
+  if (inUse) {
+    await tagParts(assistant, told, tagged, inUse, transcript);
+    await detailParts(assistant, told, tagged, inUse, transcript);
   }
-  return { entries: parts.map((part): ReadEntry => ({ title: part.title || null, body: part.words !== "" && part.adds ? part.words : null, links: part.links })) };
+  return { entries: tagged.map(({ words: _, details, ...entry }) => ({ ...entry, details: details.map((said) => detailOf(said, log)) })) };
 }

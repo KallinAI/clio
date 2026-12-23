@@ -1,0 +1,59 @@
+import type { NotedTag, ReadDetail, ReadLink } from "@clio/schema";
+import type { StoredExchange } from "../db/schema.ts";
+import { readDetails, withDetails } from "./details.ts";
+import { norm } from "./match.ts";
+import type { Assistant } from "./provider.ts";
+import { type OwnTag, partOfTag, whichTags } from "./tagging.ts";
+
+/**
+ * Puts tags on the entries that a note comes to, and fills in what it says for
+ * the details of those. Notes of today and old ones that are pasted get theirs
+ * the same way.
+ */
+
+/** An entry that a note comes to, as far as its tags go. */
+export interface PartToTag {
+  title: string | null;
+  /** Its share of the words of the note. None, when it shares a sentence with another. */
+  words: string;
+  links: readonly ReadLink[];
+  tags: string[];
+  details: ReadDetail[];
+}
+
+/** The tags somebody wrote themselves, spelled the way they spell them elsewhere. */
+export const tagsIn = (words: string, known: readonly string[]) => [
+  ...new Set([...words.matchAll(/(?<![\p{L}\p{N}&#/])#(\p{L}[\p{L}\p{N}_-]{0,59})/gu)].map(([, tag = ""]) => known.find((other) => norm(other) === norm(tag)) ?? tag)),
+];
+
+/** The entry that a tag is about, going by the words that say so. */
+export const partFor = <T extends PartToTag>(tagged: NotedTag, parts: readonly T[]): T | undefined =>
+  parts[partOfTag(tagged, parts.map(({ title, words, links }) => ({ title, words, names: links.map(({ name }) => name) })))];
+
+export function putTag(part: PartToTag, tag: string): void {
+  if (!part.tags.some((one) => norm(one) === norm(tag))) part.tags.push(tag);
+}
+
+/** Works out what the note is tagged with, and puts each tag on the entry it is about. */
+export async function tagParts(assistant: Assistant, text: string, parts: readonly PartToTag[], inUse: readonly OwnTag[], transcript: StoredExchange[] = []): Promise<void> {
+  const isShared = parts.length > 1 && parts.some(({ words }) => words === "");
+  const isUsual = (tag: string) => !inUse.some((one) => norm(one.name) === norm(tag) && one.about);
+  for (const tagged of await whichTags(assistant, text, inUse, transcript, isShared ? [] : parts.map(({ words }) => words))) {
+    const part = partFor(tagged, parts);
+    // "Saw Megalopolis at the Music Box": the reading has it as a film, so it was no concert. "Saw the Swift concert" was one.
+    const isFilm = norm(tagged.tag) === "concert" && isUsual(tagged.tag) && !/\b(?:concert|gig|recital|live|band|encore)\b/i.test(tagged.words) && part?.links.some(({ role, name }) => role === "watched" && norm(tagged.words).includes(norm(name)));
+    if (part && !isFilm) putTag(part, tagged.tag);
+  }
+}
+
+/** Fills in what the note says for the details of the tags that its entries have. */
+export async function detailParts(assistant: Assistant, text: string, parts: readonly PartToTag[], inUse: readonly OwnTag[], transcript: StoredExchange[] = []): Promise<void> {
+  for (const part of parts) {
+    for (const tag of part.tags) {
+      const its = withDetails(tag, inUse);
+      // Two herons in one note were seen in two places.
+      const isTwice = part.words !== "" && parts.some((one) => one !== part && one.words !== "" && one.tags.includes(tag));
+      if (its) part.details.push(...(await readDetails(assistant, isTwice ? part.words : text, its, transcript)));
+    }
+  }
+}

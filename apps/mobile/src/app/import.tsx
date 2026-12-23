@@ -34,15 +34,13 @@ interface Pasted {
   /** Days whose year is still to be asked for. */
   undated: DatedNote[];
   notes: ReviewedNote[];
-  /** Tags you did not want on them. */
-  noTags: string[];
 }
 
 /** All of it as it is now, as a file. Null as long as something is not clear yet. */
-function fileOf({ id, lists, undated, notes, noTags }: Pasted): Picked | null {
+function fileOf({ id, lists, undated, notes }: Pasted): Picked | null {
   const taken = lists.filter(({ skip }) => !skip);
   const isClear = undated.length === 0 && notes.every(({ state }) => state !== "waiting") && taken.every(({ sort, use, name }) => sort && (use === "did" || use === "log" || name));
-  const days = entriesOf(notes, noTags);
+  const days = entriesOf(notes);
   if (!isClear || (taken.length === 0 && days.length === 0)) return null;
   return { id, format: "clio", file: { name: pastedName(lists, daysName(notes)), text: pastedFile(taken, days) } };
 }
@@ -176,7 +174,6 @@ export default function ImportScreen() {
       lists: lists.map((list) => ({ ...firstLook(list, mine.data ?? []), skip: dated.length > 0 && isEmpty(list) })),
       undated: isClear ? [] : dated,
       notes: isClear ? toReview(dated, []) : [],
-      noTags: [],
     };
     setPasted(next);
     if (next.notes.length > 0) void readDays(next.id, next.notes);
@@ -223,7 +220,7 @@ export default function ImportScreen() {
                 <Text style={styles.heading}>Your notes</Text>
                 <Text style={styles.text}>
                   Paste a note as it is. Lists: books to read, favorite restaurants, films you saw, with one thing on each line and each list under its heading. Days: what happened, with the date in front, behind or above it.
-                  Both can be in one note.
+                  Clio works out who, where and what, and which tags they get. Both can be in one note.
                 </Text>
                 <Field
                   label="Your note"
@@ -283,8 +280,6 @@ export default function ImportScreen() {
               onStop={stopReading}
               problem={stuck}
               unread={unread}
-              noTags={pasted.noTags}
-              onNoTags={(noTags) => setPasted((now) => now && { ...now, noTags })}
             />
           ) : null}
           {pasted && !picked && !reading ? <Text style={styles.text}>{unclear(pasted)}</Text> : null}

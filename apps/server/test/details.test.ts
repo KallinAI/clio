@@ -42,6 +42,7 @@ describe("what a note says for the details of a tag", () => {
   it("leaves out what says nothing", () => {
     expect(check("Chipped in for Karen's goodbye present, she cried", { "What it is": ["present"], From: ["everybody else", "she"], To: ["Karen"], Occasion: ["goodbye present"] })).toEqual(["To: Karen", "Occasion: goodbye present"]);
     expect(check("Opened presents at Grandma's", { Occasion: ["Grandma's"], "What it is": ["presents", "none", "", "nothing"] })).toEqual([]);
+    expect(check("Found something for everybody. Presents for the kids too, a puzzle", { "What it is": ["something for everybody", "Presents for the kids", "a puzzle"] })).toEqual(["What it is: puzzle"]);
     // The whole note over again is no answer.
     const note = "The mechanic showed me something that looked like glitter in the fluid and said that is never good";
     expect(check(note, { "What was done": ["mechanic showed me something that looked like glitter in the fluid"] }, own("car", { "What was done": "words" }))).toEqual([]);
@@ -76,6 +77,43 @@ describe("what a note says for the details of a tag", () => {
     expect(check("Got Dana the red one", { "What it is": ["the red one"] })).toEqual(["What it is: red one"]);
     expect(check("Air Force Ones and a hat for Theo", { "What it is": ["Air Force Ones", "a hat"] })).toEqual(["What it is: Air Force Ones", "What it is: hat"]);
     expect(fullest(["blanket", "wool blanket", "Blanket", "Wool blanket", "scarf"])).toEqual(["wool blanket", "scarf"]);
+  });
+
+  it("knows whose day it was, and that whoever has a birthday is given something", () => {
+    const said = { "What it is": ["tiny ceramic bird"], From: ["Aunt Carol"], To: ["me"], Occasion: ["Aunt Carol's birthday"] };
+    expect(check("Aunt Carol's birthday, tiny ceramic bird from Brighton", said)).toEqual(["What it is: tiny ceramic bird", "From: me", "To: Aunt Carol", "Occasion: birthday"]);
+    // Unless the note says that it went the other way.
+    for (const text of ["Aunt Carol's birthday, and she gave me a tiny ceramic bird", "Aunt Carol's birthday. Aunt Carol brought a tiny ceramic bird", "Got a tiny ceramic bird from her at Aunt Carol's birthday"])
+      expect(check(text, said), text).toEqual(["What it is: tiny ceramic bird", "From: Aunt Carol", "To: me", "Occasion: birthday"]);
+    expect(check("O'Brien's 60th, a bottle of gin", { "What it is": ["a bottle of gin"], From: ["O'Brien"], To: ["me"], Occasion: ["O'Brien's 60th"] })).toEqual(["What it is: bottle of gin", "From: me", "To: O'Brien", "Occasion: 60th"]);
+    // Whose it was only goes when that is said already.
+    expect(check("Tessa + Omar's wedding, gave them the dutch oven", { "What it is": ["the dutch oven"], From: ["me"], To: ["Tessa", "Omar"], Occasion: ["Tessa + Omar's wedding"] })).toEqual(["What it is: dutch oven", "From: me", "To: Tessa", "To: Omar", "Occasion: wedding"]);
+    expect(check("Mom gave me Grandma's ring", { "What it is": ["Grandma's ring"], From: ["Mom"], To: ["me"] })).toEqual(["What it is: Grandma's ring", "From: Mom", "To: me"]);
+  });
+
+  it("keeps the beginning of what was not copied word for word", () => {
+    expect(check("Got the book from Chloe, the one with the faded blue cover.", { "What it is": ["the book with the faded blue cover"] })).toEqual(["What it is: book"]);
+    expect(check("Got the book from Chloe", { "What it is": ["a record with songs on it", "gift from Chloe"] })).toEqual([]);
+  });
+
+  it("is no time and no place where something else is asked for", () => {
+    expect(check("Leo's blue truck from Uncle Jerry last fall, at the lake house", { "What it is": ["blue truck"], Occasion: ["last fall", "at the lake house"] })).toEqual(["What it is: blue truck"]);
+    const seats = own("concert", { Seats: "words", "Which year": "words" });
+    expect(check("Sat at the very back, last year", { Seats: ["at the very back"], "Which year": ["last year"] }, seats)).toEqual(["Seats: at the very back", "Which year: last year"]);
+  });
+
+  it("is not whoever came along, where it came from, or what tells it from others", () => {
+    const concert = own("concert", { "Who played": "words", Seats: "words" });
+    expect(check("Mitski with Marcus at the Armory, row 4", { "Who played": ["Mitski", "Marcus"], Seats: ["row 4"] }, concert)).toEqual(["Who played: Mitski", "Seats: row 4"]);
+    expect(check("Heard Marcus play with Mitski", { "Who played": ["Marcus", "Mitski"] }, concert)).toEqual(["Who played: Marcus"]);
+    expect(check("For Uncle Pete, the clay bowl from the church market", { "What it is": ["clay bowl"], To: ["Uncle Pete"], Occasion: ["church market"] })).toEqual(["What it is: clay bowl", "To: Uncle Pete"]);
+    expect(check("A lamp from the shop on the corner", { Thing: ["lamp"], Shop: ["shop on the corner"] }, own("find", { Thing: "words", Shop: "words" }))).toEqual(["Thing: lamp", "Shop: shop on the corner"]);
+    expect(check("Bought Leo the paint box he wanted, the one with the gold lid", { "What it is": ["paint box", "gold lid"], To: ["Leo"] })).toEqual(["What it is: paint box", "To: Leo"]);
+  });
+
+  it("is nobody who was left out, and not everybody once there are names", () => {
+    expect(check("Something for everybody now except Dad. A compass for Eric, mugs for Dana's kids.", { To: ["everybody", "Dad", "Eric", "Dana's kids"] })).toEqual(["To: Eric", "To: Dana's kids"]);
+    expect(check("Baked cookies for everybody", { "What it is": ["cookies"], To: ["everybody"] })).toEqual(["What it is: cookies", "To: everybody"]);
   });
 
   it("knows the one who writes only as a person, and not at both ends", () => {

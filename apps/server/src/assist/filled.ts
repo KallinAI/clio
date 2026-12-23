@@ -1,5 +1,5 @@
-import { literally, parted, POINTS_BACK } from "./besides.ts";
-import { SMALL, words } from "./match.ts";
+import { parted, POINTS_BACK } from "./besides.ts";
+import { literally, SMALL, words } from "./match.ts";
 import { asks, bare, isSameWord, type KnownList, listSaid, PLEASE, PUTS, SAYS_LIST, sentencesOf } from "./wishes.ts";
 
 /**

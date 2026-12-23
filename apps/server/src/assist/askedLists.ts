@@ -1,6 +1,5 @@
 import type { AskedName, FromLists, ListSuggests } from "@clio/schema";
-import { literally } from "./besides.ts";
-import { SMALL, words } from "./match.ts";
+import { literally, SMALL, words } from "./match.ts";
 import { FAVORITE, isToDo, isUnderWay, type KnownList, likeness, namesList } from "./wishes.ts";
 
 /**

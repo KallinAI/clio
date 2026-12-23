@@ -1,4 +1,4 @@
-import { words } from "./match.ts";
+import { literally, words } from "./match.ts";
 import { WE_DID } from "./oldNoteRules.ts";
 import { alike } from "./reply.ts";
 
@@ -18,7 +18,6 @@ export const POINTS_BACK = /\b(it|that|them|those|both|this|there|she|he|they)\b
 /** The same for a thing, and not for whoever spoke of it: "that one goes on the watch list". */
 export const POINTS_AT_IT = /\b(?:it|them|those|these|both|this|there|that(?! (?:i|we|you|he|she|they|it)\b))\b/i;
 
-export const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** What a sentence says about a list. */
 export interface AboutList {

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { type LinkDetail, type LinkRole, PROGRESS, REACTIONS } from "./links.ts";
 import { MAX_JOURNAL_LENGTH, SAID_MEDIA } from "./sessions.ts";
+import type { DetailKind } from "./tags.ts";
 import { type ThingKind, WORK_MEDIA, type WorkMedium } from "./things.ts";
 
 /**
@@ -74,17 +75,28 @@ export interface ReadLink {
   detail: LinkDetail;
 }
 
+/** What a note says for one detail of a tag: a few words, or a name. Who or what that is in the log is not known yet. */
+export interface ReadDetail {
+  tag: string;
+  detail: string;
+  kind: DetailKind;
+  words: string;
+}
+
 /** An entry as it was read. Its text is always the note's own words. */
 export interface ReadEntry {
   title: string | null;
   body: string | null;
   links: ReadLink[];
+  tags: string[];
+  /** What it says for the details of those tags. */
+  details: ReadDetail[];
 }
 
 /** A part of a note as it stands, for when nothing reads it or there is nothing to make of it. A short one is its own title. */
 export function asWritten(text: string): ReadEntry {
   const isShort = text.length <= 80 && !text.includes("\n");
-  return { title: isShort ? text.replace(/[.,;]+$/, "") : null, body: isShort ? null : text, links: [] };
+  return { title: isShort ? text.replace(/[.,;]+$/, "") : null, body: isShort ? null : text, links: [], tags: [], details: [] };
 }
 
 /** An entry out of a dated note, once it is put right. */
@@ -92,7 +104,6 @@ export interface NoteEntry extends ReadEntry {
   /** The key of its part of the note, and which of its entries it is. */
   id: string;
   date: string;
-  tags: string[];
 }
 
 /** What was read out of one part of a note. */

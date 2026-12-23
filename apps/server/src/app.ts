@@ -43,7 +43,7 @@ import { z } from "zod";
 import { answerAsked as answerFromLog } from "./answer.ts";
 import { takeTagOff } from "./assist/change.ts";
 import { answerAsked, openQuestions } from "./assist/clarify.ts";
-import { namesInLog } from "./assist/known.ts";
+import { namesInLog, tagsInUse } from "./assist/known.ts";
 import { readOldNote } from "./assist/oldNote.ts";
 import { type Assistant, AssistantProblem } from "./assist/provider.ts";
 import type { Auth } from "./auth.ts";
@@ -617,7 +617,8 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, a
       if (!body.success || hasNul(sent)) return c.json({ error: "This part of the note is empty or too long to read." }, 400);
       if (!assistant) return c.json({ error: "No assistant is set up on this server yet, so your notes come in the way they are written." }, 409);
       try {
-        return c.json(await readOldNote(assistant, body.data, await namesInLog(db, c.get("user").id)));
+        const ownerId = c.get("user").id;
+        return c.json(await readOldNote(assistant, body.data, { ...(await namesInLog(db, ownerId)), inUse: await tagsInUse(db, ownerId) }));
       } catch (error) {
         if (!(error instanceof AssistantProblem)) throw error;
         console.error(`assistant: a part of an old note could not be read: ${error.detail ?? error.message}`);

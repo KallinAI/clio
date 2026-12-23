@@ -1,7 +1,7 @@
 import { type AskedList, type CheckedWish, type ExtractedList, type LIST_HOLDS, type ListSuggests, NOT_FOR_THE_LOG, sortIn, TAG_STARTERS, useIn } from "@clio/schema";
-import { literally, parted } from "./besides.ts";
+import { parted } from "./besides.ts";
 import { type LoggedThing, thingsIn } from "./filled.ts";
-import { norm, SMALL, words } from "./match.ts";
+import { literally, norm, SMALL, words } from "./match.ts";
 import type { AssistantRequest } from "./provider.ts";
 import type { OwnTag } from "./tagging.ts";
 import { bare, inPlainWords, isOfWords, isSaid, isSameWord, type KnownList, namesList, nameOf, NO_SUCH_LIST, PUTS, SAYS_LIST, sentencesOf } from "./wishes.ts";

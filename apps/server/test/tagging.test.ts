@@ -71,6 +71,13 @@ describe("what a note is tagged with", () => {
     expect((await tags("Flat tire on the bike", [{ words: "Flat tire on the bike", tag: "car" }])).got).toEqual([]);
   });
 
+  it("does not take the work somebody tells of on the phone for the writer's own, nor a feeling for being sick", async () => {
+    for (const words of ["Dad called, stressed about work", "Long chat with Omar, work stress again"]) expect((await tags(words, [{ words, tag: "work" }])).got, words).toEqual([]);
+    for (const words of ["Called my boss about work", "Stressed about work"]) expect((await tags(words, [{ words, tag: "work" }])).got, words).toEqual(["work"]);
+    expect((await tags("So sick of this snow", [{ words: "So sick of this snow", tag: "health" }])).got).toEqual([]);
+    expect((await tags("Sick all day", [{ words: "Sick all day", tag: "health" }])).got).toEqual(["health"]);
+  });
+
   it("leaves out what somebody else did", async () => {
     const cake = "My sister Nora made the cake";
     expect((await tags(`Big day. ${cake}.`, [{ words: cake, tag: "cooking" }])).got).toEqual([]);
@@ -94,6 +101,38 @@ describe("what a note is tagged with", () => {
     expect((await tags(long, found, [], { pet: "today", trip: "later" })).got).toEqual(["pet"]);
     // Booking one is something done that day.
     expect((await tags(long, [{ words: "Booked the cabin for May", tag: "travel" }], [], { trip: "later" })).got).toEqual(["travel"]);
+  });
+
+  it("asks about what it read past, when the words nearly always mean a tag", async () => {
+    const asks = async (text: string) => /<statements>\n([\s\S]*?)\n</.exec((await tags(text)).asked.find(({ shape }) => shape === "when")?.text ?? "")?.[1] ?? null;
+    const party = "1. The writer was at a party or a celebration.";
+    for (const text of ["Sarah's bday dinner, huge mess", "Birthday for Chloe, loud but fun", "Aisha's B-day, took her out", "Mom's 60th. Dad cried."]) expect(await asks(text), text).toBe(party);
+    for (const text of ["Got a card for Mom's birthday", "Leo's birthday is on Friday", "Walked by Dana's 3rd floor window", "Nora's birthday present came"]) expect(await asks(text), text).toBeNull();
+    const present = "1. Somebody was given a present, or the writer bought one.";
+    for (const text of ["bought mark those weird coasters again", "Got the book from Chloe, the blue one", "gave tom the vinyl record", "mom sent flowers", "Aunt Carol mailed us a card", "Wrapped up the soap for Mrs. Lind, just because"]) expect(await asks(text), text).toBe(present);
+    for (const text of ["Bought myself a winter coat", "Got a cheap one from the shop", "Gave Dana a ride home", "Got a call from Chloe", "got home a bit late", "Gave Leo a bath", "Sent Dad a picture of it", "The train stood still and they gave everybody a banana", "Wrapped the leftovers in foil"])
+      expect(await asks(text), text).toBeNull();
+    const cooked = "1. The writer cooked or baked something.";
+    for (const text of ["Made soup and watched the rain", "Quiet night. We made pancakes.", "Baking all afternoon"]) expect(await asks(text), text).toBe(cooked);
+    for (const text of ["Dad made soup", "Half asleep in front of a baking show", "Made a mess of it"]) expect(await asks(text), text).toBeNull();
+    expect(await asks("Another night shift behind me")).toBe("1. There was something at the writer's job.");
+    expect(await asks("Weekend trip with Mike and Tom")).toBe("1. The writer was away on a trip, or booked one.");
+    expect(await asks("Tripped over the cat")).toBeNull();
+  });
+
+  it("takes what was only just before for what the note is about", async () => {
+    const said = [{ words: "the Swift concert", tag: "concert" }];
+    expect((await tags("Went to the Swift concert last night", [], [], { music: "before" })).got).toEqual(["concert"]);
+    expect((await tags("Heard a song from the Swift concert", [], [], { music: "before" })).got).toEqual([]);
+    // Not where it speaks of long ago as well.
+    expect((await tags("Dana came by last night. She has a photo from the Swift concert, back when we worked at the marina.", said, [], { music: "before" })).got).toEqual([]);
+  });
+
+  it("leaves out a dish of somebody else, and what somebody else needs done", async () => {
+    expect((await tags("Big spread, Mom's lasagna", [{ words: "Mom's lasagna", tag: "cooking" }])).got).toEqual([]);
+    expect((await tags("Made Mom's lasagna", [{ words: "Made Mom's lasagna", tag: "cooking" }])).got).toEqual(["cooking"]);
+    expect((await tags("Call with Carol, she needs a new plumber", [{ words: "she needs a new plumber", tag: "home" }])).got).toEqual([]);
+    expect((await tags("The plumber came, he has to order a part for our sink", [{ words: "he has to order a part for our sink", tag: "home" }])).got).toEqual(["home"]);
   });
 
   it("asks whether a tag of your own fits, going by what it was used for", async () => {

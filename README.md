@@ -11,7 +11,7 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Progress
 
-Last updated 2026-12-23. Phases 0 to 4 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and the rest of that change comes before the last parts of phase 5.
+Last updated 2026-12-23. Phases 0 to 4 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, so the photos are next.
 
 | Phase | Status | Still open |
 |---|---|---|
@@ -19,7 +19,7 @@ Last updated 2026-12-23. Phases 0 to 4 are built and running on the server, and 
 | 1. Quick capture: notes, photos and voice from the phone | Built | Checked on an emulated phone, not yet on a real one |
 | 2. From notes to entries: the assistant, photos, calendar | Built | A week of real days. Who and where from photos and the calendar, once those are connected. Comparing the local model with cloud ones |
 | 3. Browse and search: pages, questions, covers | Built | Covers for films, which need a catalog |
-| 4. Lists and rankings | Built, being extended | Tags for old notes, see below |
+| 4. Lists and rankings | Built | |
 | 5. Bringing in old records | **5 of 8** | The second list below |
 | 6. Sharing trips and albums | Not started | |
 | 7. Extras: iPhone, Jellyfin, Audiobookshelf and others | Not started | Optional, one at a time |
@@ -38,7 +38,7 @@ What the first real day asked for, in this order:
 - [x] A page with all your tags. Say what one is for in your own words and Clio goes by that, give it another name, leave it to yourself, or delete it
 - [x] Questions about them, like "What did I give Mom last year?" or "How much was the last oil change?"
 - [x] Tags and their details in imports and exports, so nothing about a gift is lost on the way out or back in
-- [ ] Tags for old notes that you paste, with their details. **Next**
+- [x] Tags for old notes that you paste, with their details, so an old gift is a gift too
 
 Phase 5, part by part:
 
@@ -47,7 +47,7 @@ Phase 5, part by part:
 - [x] Lists pasted from old notes
 - [x] Dated notes, like "5/12/19 dinner with Sam", read by the assistant
 - [x] Export: the whole log as one file, which can be imported again
-- [ ] Years of photos from Immich. Written, not checked yet
+- [ ] Years of photos from Immich. Written, being checked. **Next**
 - [ ] A queue of old photos to write about: group by group, a few words become an entry on the day they were taken
 - [ ] Google Timeline
 
@@ -106,7 +106,7 @@ Old records:
 
 - Bringing in your Goodreads library: books, when you read them, your stars and reviews, and your shelves as lists. A book without a date counts as read all the same, and you can put in the year later. You see what would come in first, a book you already have is not added twice, and an import can be undone. Any other source can be written in [one plain format](PLAN.md#7-backfill-format)
 - Pasting lists out of your old notes, headings, check marks, ratings and all: books to read, favorite restaurants, birthdays. You see how each line was read and can put it right before it is saved
-- Pasting old notes with dates, like "5/12/19 - dinner w/ Sam at Joe's, short rib was amazing". The assistant works out who, where and what, and your own words stay as they are. You see each next to what it made of it, and a name you correct is right everywhere
+- Pasting old notes with dates, like "5/12/19 - dinner w/ Sam at Joe's, short rib was amazing". The assistant works out who, where and what, and the tags: "xmas: gave Omar a kettle" goes on your list of gifts. Your own words stay as they are. You see each next to what it made of it, and a name you correct is right everywhere
 - Downloading everything as one zip file: your whole log as plain text, with the photos and recordings of your quick notes. Imported again, it makes the same log on another server, or brings back what you deleted by mistake
 
 Running it:

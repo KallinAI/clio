@@ -1,16 +1,16 @@
-import { type AskedList, type CheckedWish, extractedList, type ReadLink, wishExtraction } from "@clio/schema";
+import { type AskedList, type CheckedWish, extractedList, type ReadDetail, type ReadLink, wishExtraction } from "@clio/schema";
 import type { ZodType } from "zod";
 import type { StoredExchange } from "../db/schema.ts";
 import { inOwnWords } from "../placing.ts";
-import { readDetails, type SaidDetail, withDetails } from "./details.ts";
+import { readDetails, withDetails } from "./details.ts";
 import { type FilledList, forTheLog, withoutLogged } from "./filled.ts";
-import { norm } from "./match.ts";
 import { asksForList, checkList, listOfTagged, listRequest, withoutList } from "./newLists.ts";
 import { type LogNames, readParts, toldIn } from "./oldNote.ts";
 import type { DayMaterial } from "./prompt.ts";
 import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
 import { asker } from "./read.ts";
-import { type OwnTag, partOfTag, whichTags } from "./tagging.ts";
+import type { OwnTag } from "./tagging.ts";
+import { detailParts, partFor, putTag, tagParts, tagsIn } from "./tagParts.ts";
 import { checkWishes, type KnownList, linesThatAsk, oneListEach, wishRequest, withoutWishes } from "./wishes.ts";
 
 /**
@@ -25,7 +25,7 @@ export interface NotePart {
   body: string | null;
   tags: string[];
   /** What it says for the details of those tags. */
-  details: SaidDetail[];
+  details: ReadDetail[];
   links: ReadLink[];
   /** Its share of your words, which the title or the text has. */
   words: string;
@@ -44,11 +44,6 @@ export interface NoteReading {
   /** It says nothing but that there should be such a list, so once there is one it has been seen to. */
   onlyList: boolean;
 }
-
-/** The tags you wrote yourself, spelled the way you spell them elsewhere. */
-const tagsIn = (words: string, inUse: readonly string[]) => [
-  ...new Set([...words.matchAll(/(?<![\p{L}\p{N}&#/])#(\p{L}[\p{L}\p{N}_-]{0,59})/gu)].map(([, tag = ""]) => inUse.find((other) => norm(other) === norm(tag)) ?? tag)),
-];
 
 export async function readNote(
   assistant: Assistant,
@@ -116,26 +111,12 @@ export async function readNote(
   const parts = found.map(({ title: its, words, ...more }): NotePart => (isShared ? { title: its, body: words || null, tags: tagsIn(words, log.tags), details: [], words, links: more.links, where: more.where, setAside: more.setAside } : whatIs(words, its, more)));
   if (parts.length === 0) parts.push(whatIs(own, title));
 
-  const about = parts.map((part) => ({ title: part.title, words: part.words, names: part.links.map(({ name }) => name) }));
-  const isUsual = (tag: string) => !log.inUse.some((one) => norm(one.name) === norm(tag) && one.about);
-  for (const tagged of await whichTags(assistant, rest, log.inUse, transcript, isShared ? [] : parts.map(({ words }) => words))) {
-    const part = parts[partOfTag(tagged, about)];
-    // "Saw Megalopolis at the Music Box": the reading has it as a film, so it was no concert.
-    const isFilm = norm(tagged.tag) === "concert" && isUsual(tagged.tag) && part?.links.some(({ role, name }) => role === "watched" && norm(tagged.words).includes(norm(name)));
-    if (part && !isFilm && !part.tags.some((tag) => norm(tag) === norm(tagged.tag))) part.tags.push(tagged.tag);
-  }
+  await tagParts(assistant, rest, parts, log.inUse, transcript);
   // "Dana gave me a scarf. Put it on my gifts list."
   for (const { before, tag } of logged) {
-    const part = before === null ? undefined : (parts[partOfTag({ tag, words: before }, about)] ?? parts.at(-1));
-    if (part && !part.tags.some((one) => norm(one) === norm(tag))) part.tags.push(tag);
+    const part = before === null ? undefined : (partFor({ tag, words: before }, parts) ?? parts.at(-1));
+    if (part) putTag(part, tag);
   }
-  for (const part of parts) {
-    for (const tag of part.tags) {
-      const its = withDetails(tag, log.inUse);
-      // Two herons in one note were seen in two places.
-      const isTwice = part.words !== "" && parts.some((one) => one !== part && one.words !== "" && one.tags.includes(tag));
-      if (its) part.details.push(...(await readDetails(assistant, isTwice ? part.words : rest, its, transcript)));
-    }
-  }
+  await detailParts(assistant, rest, parts, log.inUse, transcript);
   return { parts: [...parts, ...(await inLog())], wishes, list, onlyList };
 }

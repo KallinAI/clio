@@ -1,7 +1,7 @@
 import type { CheckedEntry, CheckedReply, ExtractedLink, Extraction, ThingKind } from "@clio/schema";
 import { addFromCalendar } from "./fromCalendar.ts";
 import { addFromPhotos, BLANK, isAnswered, meant, type Named, namesOf } from "./fromPhotos.ts";
-import { norm, SMALL, words } from "./match.ts";
+import { literally, norm, SMALL, words } from "./match.ts";
 import type { DayMaterial } from "./prompt.ts";
 import { reactionSaid } from "./reaction.ts";
 
@@ -185,7 +185,6 @@ function settleKind(link: ExtractedLink): ExtractedLink {
   return inParts && (link.workMedium === null || link.workMedium === "movie") ? { ...link, workMedium: "tv" } : link;
 }
 
-const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Puts another name in a title or a text wherever this one stands. */
 function swap(text: string, from: string, to: string): string {
