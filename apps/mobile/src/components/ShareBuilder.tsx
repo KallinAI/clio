@@ -70,7 +70,7 @@ export function ShareBuilder(props: {
   const around = daysAround(look);
   const taken = useQuery({ queryKey: ["photos", "to share", around], queryFn: () => api.photosOfDays(around), enabled: around.length > 0 });
   // Once it is known which there are, so that a day does not open and close again while you look at it.
-  const others = photosBesides(look, taken.data?.photos ?? [], taken.isLoading ? [] : choices.loose);
+  const others = photosBesides(look, taken.data, taken.isLoading ? [] : choices.loose);
   const isLoose = new Set(choices.loose.map(({ id }) => id));
   const chooseLoose = (date: string, ids: readonly string[]) => choose({ loose: [...choices.loose.filter((photo) => photo.date !== date), ...(others.get(date) ?? []).filter(({ id }) => ids.includes(id))] });
 

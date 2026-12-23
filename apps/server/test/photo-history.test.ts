@@ -34,6 +34,7 @@ describe("years of photos", () => {
     area: null,
     town: at && ({ name: at.name, region: at.state, country: "United States" } satisfies Town),
     isFromCamera: true,
+    byteSize: null,
     people,
   });
   /** One photo at noon, on so many days, each `step` days after the one before. */

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { DayDTO, EntryDTO, TagDTO, TagPageDTO, TripDTO, TripsAnsweredDTO } from "@clio/schema";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { entries } from "../src/db/schema.ts";
+import { entries, media } from "../src/db/schema.ts";
 import { importText } from "../src/import/load.ts";
 import { at, ctx, day, form, get, lined, other, ownerId, send, write } from "./note-bench.ts";
 
@@ -169,6 +169,19 @@ describe("where an entry was", () => {
     }
     await ctx.settled();
     expect(await send<TripDTO[]>("GET", `/api/trips?today=${TODAY}`, undefined, 200, other)).toEqual([]);
+  });
+
+  it("is known from the photos on its note, wherever that was written, and called after the town most of them are from", async () => {
+    // One of the capitol a bit further north, two of the lake, and the first one from the next town over.
+    const spots = [[43.0436, -89.3337], [43.0747, -89.3841], [43.0641, -89.4012], [43.0661, -89.4043]] as const;
+    for (const date of ["2026-03-20", "2026-03-21"]) {
+      // At home again, where the spring of that year has shown that it is.
+      const { media: files } = await write(date, `Looked through all of them, ${date}`, { location: CHICAGO, attachments: spots.map(() => ({ clientId: randomUUID(), kind: "photo", mimeType: "image/jpeg", byteSize: 1000 })) });
+      expect(await trips("2026-03-20")).toEqual([]);
+      for (const [at, [lat, lng]] of spots.entries()) await ctx.db.update(media).set({ takenAt: new Date(`${date}T18:00:00Z`), lat, lng }).where(eq(media.id, files[at]?.id ?? ""));
+    }
+    expect(await trips("2026-03-20")).toMatchObject([{ name: "Madison 2026", to: "2026-03-21", towns: ["Madison"], entries: [{}, {}] }]);
+    await ctx.db.update(media).set({ lat: null, lng: null });
   });
 
   it("does not count when only its month is known, or when it was never more than suggested", async () => {

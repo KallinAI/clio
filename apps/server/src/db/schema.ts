@@ -577,8 +577,11 @@ export const media = pgTable(
     sha256: text("sha256"),
     path: text("path"),
     storedAt: timestamp("stored_at", { withTimezone: true }),
-    /** Filled in when the same photo is found in Immich. The upload is kept either way. */
+    /** The same photo in Immich, once it is found there, with when and where it was taken. A phone does not say where. The upload is kept either way. */
     immichAssetId: text("immich_asset_id"),
+    takenAt: timestamp("taken_at", { withTimezone: true }),
+    lat: doublePrecision("lat"),
+    lng: doublePrecision("lng"),
     /** Recordings only. Set to waiting when the file is stored; the transcription worker takes it from there. */
     transcriptState: text("transcript_state", { enum: TRANSCRIPT_STATES }).notNull().default("none"),
     transcript: text("transcript"),

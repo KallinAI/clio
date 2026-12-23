@@ -76,15 +76,18 @@ function linkOf(text: string): { link: Told["links"][number] } | { open: Told["o
 
 /**
  * "22:00 @joes Dinner at Joe's | at Joe's Diner": when and where it was written, its words, and what they were read as.
- * "-" for one that was written on a later day, and "++" between two notes that are one entry.
+ * "-" for one that was written on a later day, and "++" between two notes that are one entry. "22:00 +19:20 Dinner" has
+ * the photo on it that is "+19:20" among those of the day.
  */
-function toldOf(line: string): Told {
+function toldOf(line: string, photos: readonly string[] = []): Told {
   const [said = "", links = ""] = line.split(/ ?\| /);
   const its = links === "" ? [] : links.split(", ").map(linkOf);
   return {
     notes: said.split(" ++ ").map((note) => {
-      const [, clock = "", where, words = ""] = /^(\S+)(?: @(\w+))?(?: (.*))?$/.exec(note) ?? [];
-      return { words, hour: clock === "-" ? null : hourOf(clock), spot: where ? (SPOTS[where] ?? null) : null };
+      const [, clock = "", where, own = "", words = ""] = /^(\S+)(?: @(\w+))?((?: \+\d+:\d\d)*)(?: (.*))?$/.exec(note) ?? [];
+      const its = own.split(" ").filter(Boolean).map((time) => photos.findIndex((photo) => photo.startsWith(`${time} `)));
+      if (its.includes(-1)) throw new Error(`A photo of ${line} is not among those of the day`);
+      return { words, hour: clock === "-" ? null : hourOf(clock), spot: where ? (SPOTS[where] ?? null) : null, photos: its };
     }),
     links: its.flatMap((one) => ("link" in one ? [one.link] : [])),
     open: its.flatMap((one) => ("open" in one ? [one.open] : [])),
@@ -100,9 +103,9 @@ function shownAs(name: string): Moment["people"][number] {
   return { key: name, id, name: full, could: [] };
 }
 
-/** "19:05-20:10 joes Grandma, Lena": when and where they were taken, and who is in them. */
+/** "19:05-20:10 joes Grandma, Lena": when and where they were taken, and who is in them. "+19:20 joes Grandma" for one that is on a note. */
 function momentOf(line: string): Moment {
-  const [, from = "", to = from, where = "", names = ""] = /^(\d+:\d\d)(?:-(\d+:\d\d))? (\w+)(?: (.*))?$/.exec(line) ?? [];
+  const [, from = "", to = from, where = "", names = ""] = /^\+?(\d+:\d\d)(?:-(\d+:\d\d))? (\w+)(?: (.*))?$/.exec(line) ?? [];
   const at = SPOTS[where] ?? null;
   const near = LOG.filter(({ data }) => at && data.category !== "city" && typeof data.latitude === "number" && Math.abs(data.latitude - at.latitude) < 0.0014 && Math.abs(Number(data.longitude) - at.longitude) < 0.0018);
   const isRoutine = near.some(({ data }) => data.routine === true);
@@ -115,7 +118,7 @@ function momentOf(line: string): Moment {
     isRoutine,
     isHome: near.some(({ name }) => name === "Home"),
     people: names === "" ? [] : names.split(", ").map(shownAs),
-    count: 5,
+    count: line.startsWith("+") ? 1 : 5,
   };
 }
 
@@ -134,6 +137,8 @@ interface Day {
   planned?: string[];
   /** What is right for each of them, in order. */
   right: string[];
+  /** What the rules say instead, where less than that is accepted. */
+  now?: string[];
 }
 
 const HOMES = [SPOTS.home, SPOTS.work].filter((one) => one !== undefined);
@@ -141,7 +146,7 @@ const HOMES = [SPOTS.home, SPOTS.work].filter((one) => one !== undefined);
 /** What came of each entry: "with Grandma (photos)", "photos 19:05", "ask photos 19:05", "ask Dinner with Grandma", "Sam is Sam Reyes". */
 function read({ told, photos = [], planned = [] }: Day): string[] {
   const [moments, plans] = [photos.map(momentOf), planned.map(planOf)];
-  return whatElse(told.map(toldOf), moments, plans, HOMES).map(({ links, moments: its, plans: kept, named, faces, ask }) =>
+  return whatElse(told.map((line) => toldOf(line, photos)), moments, plans, HOMES).map(({ links, moments: its, plans: kept, named, faces, ask }) =>
     [
       ...named.map(({ key, id }) => `${key} is ${id}`),
       ...links.map(({ role, name, id, medium, from }) => `${role} ${name}${id === null ? " new" : ""}${medium && medium !== "in_person" ? ` ${medium}` : ""} (${from})`),
@@ -1067,7 +1072,163 @@ const FOR_ONE_RULE: Record<string, Day> = {
   "a sandwich at the desk": { told: ["13:20 Sandwich at my desk, emails until three | ate a sandwich"], planned: ["12:15-13:15 Lunch w Omar"], right: [""] },
 };
 
-const run = (days: Record<string, Day>) => it.each(Object.entries(days))("%s", (_, day) => expect(read(day)).toEqual(day.right));
+/** With a photo on the note itself that is in Immich too. That one is of it for sure, and says when and where it was. */
+const BROUGHT_UP: Record<string, Day> = {
+  "one of two could not come, all in one breath": {
+    told: ["22:00 dinner with Dana was so nice and Omar couldn't make it because he was sick | with Dana, mentioned Omar"],
+    planned: ["19:00-21:00 Dinner with Dana and Omar | The Blue Door, 1 Oak St, Chicago"],
+    right: ["at The Blue Door (calendar); plan Dinner with Dana and Omar"],
+  },
+  "both of two could not come": {
+    told: ["22:00 dinner was soup because Dana and Omar couldn't make it | mentioned Dana, mentioned Omar, ate soup"],
+    planned: ["19:00-21:00 Dinner with Dana and Omar | The Blue Door, 1 Oak St, Chicago"],
+    right: [""],
+  },
+  "somebody picked up, and something eaten together": { told: ["20:00 picked up Theo from school and we got tacos | with Theo, ate tacos"], photos: ["15:40-16:10 lake Theo, Mia"], right: ["with Mia (photos); photos 15:40"] },
+  "somebody dropped off, and something eaten alone": { told: ["20:00 Dropped Theo off at soccer, grabbed a bagel | with Theo, ate bagel"], photos: ["15:40-16:10 lake Theo, Mia"], right: [""] },
+  "somebody only picked up": { told: ["20:00 picked up Theo from school | with Theo"], photos: ["15:40-16:10 lake Theo, Mia"], right: [""] },
+  "something eaten after an appointment": {
+    told: ["20:00 Took Mom to the dentist, after that we had soup | with Mom, ate soup"],
+    photos: ["11:30-12:10 joes Mom, Dad"],
+    planned: ["10:00-11:00 Mom dentist | Oak Street Dental, 12 Oak St, Chicago"],
+    right: ["at Oak Street Dental new (calendar); at Joe's Diner (photos); with Dad (photos); photos 11:30; plan Mom dentist"],
+  },
+  "something eaten after a lunch": { told: ["22:00 Lunch with Dana, then had pie | with Dana, ate pie"], photos: ["15:40-16:10 lake Dana, Omar"], right: ["with Omar Haddad (photos); photos 15:40"] },
+  "lunch with one, coffee with another, and photos of the first": { told: ["22:00 Lunch with Dana, then coffee with Omar | with Dana, with Omar, drank coffee"], photos: ["16:00-16:20 lake Dana, Priya"], right: [""] },
+  "something eaten after a dinner, and a photo from the morning": { told: ["22:00 Dinner with Dana, after that we had pie | with Dana, ate pie"], photos: ["10:40-11:10 lake Dana, Omar"], right: [""] },
+  "lunch at work, with everyone": { told: ["13:10 Team lunch in the conference room"], photos: ["12:05-12:50 work Omar, Priya"], right: ["with Omar Haddad (photos); with Priya Nair (photos); photos 12:05"] },
+  "lunch at work, and photos from home": { told: ["13:10 Team lunch in the conference room"], photos: ["12:05-12:50 home Omar"], right: [""] },
+  "something eaten at work, whenever that was": { told: ["18:30 Donuts in the break room | ate donuts"], photos: ["10:05-10:20 work Omar"], right: [""] },
+  "lunch with the team, somewhere else": { told: ["13:10 Team lunch at Joe's | at Joe's Diner"], photos: ["12:05-12:20 work Omar, Priya"], right: [""] },
+  "a message instead of the call that was planned": { told: ["18:00 Texted Dad, he is busy until Sunday | with Dad message"], planned: ["17:00-17:30 Call Dad"], right: [""] },
+  "something cooked, after something else": {
+    told: ["21:30 The zoo was packed. Made lasagna with Dana | with Dana, ate lasagna"],
+    photos: ["14:30-16:00 zoo Theo, Mia", "18:40-19:20 home Dana, Omar"],
+    right: ["at Lincoln Park Zoo (photos); with Theo (photos); with Mia (photos); with Omar Haddad (photos); photos 14:30 18:40"],
+  },
+  "a wedding in one breath, with nobody named": {
+    told: ["23:55 home from the wedding, the vows were short and sweet and then dinner and dancing till my feet gave out"],
+    photos: ["15:05-15:40 church Omar, Dana", "18:30-22:10 bar Omar, Priya"],
+    right: ["with Omar Haddad (photos); with Dana Whitfield (photos); with Priya Nair (photos); photos 15:05 18:30"],
+  },
+  "a call that was planned": { told: ["18:00 Called Dad about the car | with Dad call"], planned: ["17:00-17:30 Call Dad"], right: ["plan Call Dad"] },
+};
+
+const ON_THE_NOTE: Record<string, Day> = {
+  "one from a dinner, with the others from there": { told: ["22:00 +19:20 Dinner was great"], photos: ["+19:20 lake Grandma", "19:05-20:10 lake Grandma, Lena"], right: ["with Grandma (photos); with Lena Fischer (photos); photos 19:20 19:05"] },
+  "words that do not say what it was": { told: ["22:30 +17:05 What a sky!!"], photos: ["+17:05 lake", "16:50-17:20 lake Theo, Mia"], right: ["with Theo (photos); with Mia (photos); photos 17:05 16:50"] },
+  "not a word": { told: ["22:30 +17:05"], photos: ["+17:05 joes Dana", "16:50-17:20 joes Dana, Lena"], right: ["at Joe's Diner (photos); with Dana Whitfield (photos); with Lena Fischer (photos); photos 17:05 16:50"] },
+  "taken where nothing says where": { told: ["22:30 +17:05 What a sky!!"], photos: ["+17:05 nowhere", "16:50-17:20 nowhere Theo"], right: ["with Theo (photos); photos 17:05 16:50"] },
+  "at the same spot in the morning, with somebody else": { told: ["22:30 +17:05 What a sky!!"], photos: ["+17:05 lake", "16:50-17:20 lake Theo", "11:00-11:30 lake Dana"], right: ["with Theo (photos); photos 17:05 16:50"] },
+  "somewhere else right after": { told: ["22:30 +17:05 What a sky!!"], photos: ["+17:05 lake", "17:20-17:40 joes Omar"], right: ["photos 17:05"] },
+  "something broken at home": { told: ["20:00 +08:10 The sink is leaking again"], photos: ["+08:10 home", "08:00-08:50 home Theo, Mia"], right: ["photos 08:10"] },
+  "one of the children at home": { told: ["20:00 +08:10 First lost tooth!!"], photos: ["+08:10 home Theo", "08:00-08:50 home Theo, Mia"], right: ["with Theo (photos); photos 08:10"] },
+  "breakfast at home": { told: ["21:00 +08:10 Pancakes!! | ate pancakes"], photos: ["+08:10 home", "08:00-08:50 home Theo, Mia"], right: ["with Theo (photos); with Mia (photos); photos 08:10 08:00"] },
+  "something new at work": { told: ["18:30 +15:10 New standing desk!"], photos: ["+15:10 work", "15:00-15:20 work Omar"], right: ["photos 15:10"] },
+  "pizza at work": { told: ["18:30 +12:20 Pizza for everyone! | ate pizza"], photos: ["+12:20 work", "12:05-12:50 work Omar, Priya"], right: ["with Omar Haddad (photos); with Priya Nair (photos); photos 12:20 12:05"] },
+  "the second of three things": {
+    told: ["22:00 +15:10 Breakfast with Mom. The zoo with the kids was a hit. Dinner at Joe's | with Mom, at Joe's Diner"],
+    photos: ["+15:10 zoo Theo", "14:30-16:00 zoo Theo, Mia", "19:00-20:00 joes Grandma"],
+    right: ["at Lincoln Park Zoo (photos); with Theo (photos); with Mia (photos); with Grandma (photos); photos 15:10 14:30 19:00"],
+  },
+  "the last of two, with others from before that": { told: ["22:00 +19:18 Worked on the car. Dinner was great"], photos: ["+19:18 joes Omar", "18:00-19:05 lake Dana", "19:10-20:10 joes Omar"], right: ["at Joe's Diner (photos); with Omar Haddad (photos); photos 19:18 19:10"] },
+  "a dinner somewhere, with nothing else from there": { told: ["22:00 +19:20 Dinner was great"], photos: ["+19:20 joes Omar", "18:00-19:00 lake Dana"], right: ["at Joe's Diner (photos); with Omar Haddad (photos); photos 19:20"] },
+  // The morning is taken for all that is said there.
+  "the one that is not a book": { told: ["22:00 +17:05 Read all morning. The light was unreal | read Dune"], photos: ["+17:05 lake", "16:50-17:20 lake Theo"], right: ["with Theo (photos); photos 17:05 16:50"], now: ["photos 17:05"] },
+  "a book, read there": { told: ["22:00 +17:05 Read for an hour by the water | read Dune"], photos: ["+17:05 lake", "16:50-17:20 lake Theo"], right: ["with Theo (photos); photos 17:05 16:50"] },
+  "an appointment, written about another day": { told: ["- No cavities!!"], planned: ["10:00-11:00 Dentist | Dr. Patel, 5 Elm St, Chicago"], right: ["at Dr. Patel new (calendar); plan Dentist"] },
+  "a dinner that was somewhere else than planned": { told: ["22:00 +19:40 Dinner was great"], photos: ["+19:40 zoo"], planned: [GRANDMA_AT_JOES], right: ["at Lincoln Park Zoo (photos); photos 19:40"] },
+  "lunch, told after the dinner": {
+    told: ["22:00 +12:40 Dinner at Joe's was fine, lunch was the highlight | at Joe's Diner"],
+    photos: ["+12:40 lake Omar", "12:30-13:10 lake Omar, Dana", "19:00-19:40 joes Grandma"],
+    right: ["with Grandma (photos); with Omar Haddad (photos); with Dana Whitfield (photos); photos 12:40 12:30 19:00"],
+  },
+  "two, from two places": {
+    told: ["22:00 +11:20 +19:20 Such a full day"],
+    photos: ["+11:20 zoo Theo", "+19:20 joes Grandma", "10:20-11:50 zoo Theo, Mia", "19:05-20:10 joes Grandma, Lena"],
+    right: ["with Theo (photos); with Grandma (photos); with Mia (photos); with Lena Fischer (photos); photos 11:20 19:20 10:20 19:05"],
+  },
+  "on the second of two notes that are one": {
+    told: ["12:50 Lunch with Omar ++ 21:30 +17:05 The light was unreal | with Omar"],
+    photos: ["+17:05 lake", "16:50-17:20 lake Theo, Mia", "12:20-12:45 joes Omar"],
+    right: ["at Joe's Diner (photos); with Theo (photos); with Mia (photos); photos 17:05 16:50 12:20"],
+  },
+  "one each on two notes about the same party": {
+    told: ["16:10 +15:30 Grandma's cake was amazing | ate cake, mentioned Grandma", "18:00 +17:10 So many presents"],
+    photos: ["+15:30 lake Grandma", "+17:10 lake Theo", "14:30-17:40 lake Grandma, Theo, Mia, Dana"],
+    right: ["with Grandma (photos); with Theo (photos); with Mia (photos); with Dana Whitfield (photos); photos 15:30 14:30", "with Theo (photos); photos 17:10"],
+  },
+  "the same one on two notes": {
+    told: ["20:00 +19:20 The cake!! | ate cake", "21:00 +19:20 Best birthday ever"],
+    photos: ["+19:20 joes Grandma"],
+    right: ["at Joe's Diner (photos); with Grandma (photos); photos 19:20", "at Joe's Diner (photos); with Grandma (photos); photos 19:20"],
+  },
+  "the others are of another note": {
+    told: ["20:30 Dinner with Grandma at Joe's | with Grandma, at Joe's Diner", "22:00 +19:20 The pie!! | ate pie"],
+    photos: ["+19:20 joes", "19:05-20:10 joes Grandma, Lena"],
+    right: ["with Lena Fischer (photos); photos 19:05", "at Joe's Diner (photos); photos 19:20"],
+  },
+  "from the morning, on a note about the dinner": { told: ["19:30 @joes +08:30 Long day, finally dinner"], photos: ["+08:30 home Theo", "19:10-20:00 joes Dana"], right: ["at Joe's Diner (photos); with Theo (photos); with Dana Whitfield (photos); photos 08:30 19:10"] },
+  "from home, on a note about a trip": {
+    told: ["22:00 +09:10 Day trip to Milwaukee with Dana | at Milwaukee, with Dana"],
+    photos: ["+09:10 home Theo", "12:00-12:40 milw1 Dana, Lena", "15:00-15:40 milw2 Dana"],
+    right: ["with Theo (photos); with Lena Fischer (photos); photos 09:10 12:00 15:00"],
+  },
+  "from another place than the one that is named": { told: ["21:00 +16:10 Dinner at Joe's after all that | at Joe's Diner"], photos: ["+16:10 zoo Mia"], right: ["with Mia (photos); photos 16:10"] },
+  "from another time than the one that is said": { told: ["21:00 +16:10 Dinner was just soup | ate soup"], photos: ["+16:10 zoo Mia", "15:30-16:20 zoo Mia, Theo"], right: ["with Mia (photos); photos 16:10"] },
+  "from around the corner": { told: ["22:00 +18:40 Walked over to Joe's for dinner | at Joe's Diner"], photos: ["+18:40 nearjoes Omar", "18:30-18:45 nearjoes Omar, Dana"], right: ["with Omar Haddad (photos); with Dana Whitfield (photos); photos 18:40 18:30"] },
+  "from before the couch": { told: ["22:00 +13:10 On the couch with a blanket, finally"], photos: ["+13:10 joes Omar"], right: ["with Omar Haddad (photos); photos 13:10"] },
+  "right between two places": { told: ["22:00 +19:20 The cake!! | ate cake"], photos: ["+19:20 blue Dana"], right: ["with Dana Whitfield (photos); photos 19:20"] },
+  "of somebody else than the one who is named": { told: ["22:00 +19:20 Dinner with Dana | with Dana"], photos: ["+19:20 lake Lena", "19:05-20:10 lake Lena, Omar"], right: ["with Lena Fischer (photos); with Omar Haddad (photos); photos 19:20 19:05"] },
+  "of a film at home": { told: ["22:30 +20:10 Watched Dune with Omar | with Omar, watched Dune"], photos: ["+20:10 home", "20:00-20:40 home Omar, Lena"], right: ["with Lena Fischer (photos); photos 20:10 20:00"] },
+  "of the bill": { told: ["22:00 +20:05 $84 for two, never again"], photos: ["+20:05 joes", "19:05-20:00 joes Dana"], right: ["at Joe's Diner (photos); with Dana Whitfield (photos); photos 20:05 19:05"] },
+  "of whoever runs the place": { told: ["22:00 +20:05 Talked to the owner, she remembers us"], photos: ["+20:05 joes"], right: ["at Joe's Diner (photos); photos 20:05"] },
+  "of new tires": { told: ["18:00 +11:20 New tires, $600"], photos: ["+11:20 bar", "11:10-11:30 bar"], right: ["photos 11:20 11:10"] },
+  "of somebody asleep on the way home": { told: ["21:00 +18:40 Theo fell asleep in the car on the way back | with Theo unknown"], photos: ["+18:40 lake Theo", "17:00-18:45 lake Theo, Mia, Dana"], right: ["with Theo (photos); with Mia (photos); with Dana Whitfield (photos); photos 18:40 17:00"] },
+  "of somebody the log does not know": { told: ["22:00 +19:20 Met Omar's new girlfriend | mentioned Omar"], photos: ["+19:20 lake new Rosa"], right: ["photos 19:20; who is Rosa"] },
+  "that says which Sam": { told: ["22:00 +19:20 Dinner with Sam | with Sam?"], photos: ["+19:20 lake Sam Okafor"], right: ["Sam is Sam Okafor; photos 19:20"] },
+  "of tickets for tomorrow": { told: ["13:00 +12:50 Got tickets for the concert tomorrow!!"], photos: ["+12:50 joes Omar"], right: ["with Omar Haddad (photos); photos 12:50"] },
+  "instead of the gym": { told: ["21:00 +16:10 Skipped the gym, worth it"], photos: ["+16:10 bar Dana", "16:00-17:00 bar Dana, Lena"], right: ["with Dana Whitfield (photos); with Lena Fischer (photos); photos 16:10 16:00"] },
+  "written the day after": { told: ["- +17:05 The light was unreal"], photos: ["+17:05 lake", "16:50-17:20 lake Theo, Mia"], right: ["with Theo (photos); with Mia (photos); photos 17:05 16:50"] },
+  "after a call": { told: ["20:00 +19:50 Called Mom, she loved the tree | with Mom call"], photos: ["+19:50 home Theo"], right: ["with Theo (photos); photos 19:50"] },
+  // Whoever is in these was not there.
+  "of a screen": { told: ["20:00 +19:50 FaceTimed my parents | with Mom video"], photos: ["+19:50 home Mom, Dad"], right: ["photos 19:50"] },
+  "of the news": { told: ["21:00 +20:30 Dana was on the news!! | mentioned Dana"], photos: ["+20:30 home Dana"], right: ["photos 20:30"] },
+  "of an old photo": { told: ["15:30 +14:50 Found this old photo of Grandma and Mom | mentioned Grandma, mentioned Mom"], photos: ["+14:50 home Grandma, Mom"], right: ["photos 14:50"] },
+  "of an old photo of somebody the log does not know": { told: ["15:30 +14:50 Found this old picture of Grandpa"], photos: ["+14:50 home new Walter"], right: ["photos 14:50"] },
+  "of an album, with others of it": { told: ["18:00 +15:10 Went through the old photo albums"], photos: ["+15:10 lake Dana", "15:00-15:40 lake Dana, Lena"], right: ["photos 15:10 15:00"] },
+  "of a yearbook": { told: ["15:00 +14:20 Found us in the yearbook lol"], photos: ["+14:20 joes Dana"], right: ["at Joe's Diner (photos); photos 14:20"] },
+  "of a card": { told: ["18:00 +17:40 Got the sweetest card from the Okafors"], photos: ["+17:40 home Sam Okafor"], right: ["photos 17:40"] },
+  "of prints that came": { told: ["18:00 +17:40 The wedding pictures finally came!"], photos: ["+17:40 home Dana, Omar"], right: ["photos 17:40"] },
+  "of somebody who is missed": { told: ["19:30 +18:50 Miss her so much. Dinner was quiet"], photos: ["+18:50 home Grandma"], right: ["photos 18:50"] },
+  "of somebody who died": { told: ["21:00 +08:30 Three years since Grandma passed away | mentioned Grandma"], photos: ["+08:30 home Grandma"], right: ["photos 08:30"] },
+  "of somebody whose birthday it would be": { told: ["21:00 +19:00 She would have turned 90 today"], photos: ["+19:00 home Grandma"], right: ["photos 19:00"] },
+  "of a screen, and who is on it": { told: ["21:30 +20:40 Took a picture of the screen, what a goal"], photos: ["+20:40 home Omar"], right: ["photos 20:40"] },
+  "of a poster": { told: ["15:00 +11:20 A photo of the big poster, so we remember the name"], photos: ["+11:20 joes Dana"], right: ["at Joe's Diner (photos); photos 11:20"] },
+  "alone, with a face in it": { told: ["21:00 +16:10 The zoo by myself, bliss"], photos: ["+16:10 zoo Mia"], right: ["at Lincoln Park Zoo (photos); photos 16:10"] },
+  // And these were.
+  "of whoever will be missed": { told: ["22:00 +19:20 Last night of camp, gonna miss them so much"], photos: ["+19:20 lake Dana, Omar"], right: ["with Dana Whitfield (photos); with Omar Haddad (photos); photos 19:20"] },
+  "that turned out well": { told: ["22:00 +16:10 Got the best photo of Theo today | mentioned Theo"], photos: ["+16:10 lake Theo"], right: ["with Theo (photos); photos 16:10"] },
+  "of somebody by a poster": { told: ["22:00 +16:10 Got a picture of Theo with the dinosaur poster | mentioned Theo"], photos: ["+16:10 lake Theo"], right: ["with Theo (photos); photos 16:10"] },
+  "with the family, for a card": { told: ["22:00 +16:10 Family pictures for the Christmas card"], photos: ["+16:10 lake Theo, Mia"], right: ["with Theo (photos); with Mia (photos); photos 16:10"] },
+  "of a card game": { told: ["22:30 +20:10 Card night"], photos: ["+20:10 lake Dana, Omar"], right: ["with Dana Whitfield (photos); with Omar Haddad (photos); photos 20:10"] },
+  "alone, of a painting": { told: ["21:00 +11:10 Museum by myself, lovely | at Museum of Science"], photos: ["+11:10 lake", "10:50-12:00 lake Dana"], right: ["photos 11:10"] },
+  // With something in the calendar.
+  "while a plan was on, at that place": { told: ["23:40 +19:40 So good!!"], photos: ["+19:40 joes"], planned: [GRANDMA_AT_JOES], right: ["at Joe's Diner (photos); with Grandma (calendar); photos 19:40; plan Dinner with Grandma"] },
+  "while an appointment was on": { told: ["22:00 +10:20 No cavities!!"], photos: ["+10:20 bar"], planned: ["10:00-11:00 Dentist | Dr. Patel, 5 Elm St, Chicago"], right: ["at Dr. Patel new (calendar); photos 10:20; plan Dentist"] },
+  "at a concert, with only the name of the band in the calendar": {
+    told: ["23:30 +20:40 What a concert!!"],
+    photos: ["+20:40 bar"],
+    planned: ["20:00-23:00 The Decemberists | Riviera, 4746 N Racine Ave, Chicago"],
+    right: ["at Riviera new (calendar); photos 20:40; plan The Decemberists"],
+  },
+  "at a game, while there was something else to go to": { told: ["23:30 +20:40 What a game!!"], photos: ["+20:40 bar"], planned: ["20:00-23:00 Book club | Riviera, 4746 N Racine Ave, Chicago"], right: ["photos 20:40; ask Book club"] },
+  "on a night out that may have been the concert": { told: ["23:30 +20:40 Such a fun night!!"], photos: ["+20:40 bar"], planned: ["20:00-23:00 The Decemberists | Riviera, 4746 N Racine Ave, Chicago"], right: ["photos 20:40; ask The Decemberists"] },
+  "at a concert, an hour before the band": { told: ["23:30 +18:20 What a concert!!"], photos: ["+18:20 bar"], planned: ["20:00-23:00 The Decemberists | Riviera, 4746 N Racine Ave, Chicago"], right: ["photos 18:20; ask The Decemberists"] },
+  "while a plan was on, somewhere else": { told: ["23:40 +19:40 So good!!"], photos: ["+19:40 zoo"], planned: [GRANDMA_AT_JOES], right: ["at Lincoln Park Zoo (photos); photos 19:40"] },
+};
+
+const run = (days: Record<string, Day>) => it.each(Object.entries(days))("%s", (_, day) => expect(read(day)).toEqual(day.now ?? day.right));
 
 describe("photos that an entry is about", () => run(FROM_PHOTOS));
 describe("several entries and several photos", () => run(SHARED_OUT));
@@ -1088,12 +1249,14 @@ describe("whole sentences", () => run(IN_WHOLE_SENTENCES));
 describe("spoken", () => run(SPOKEN));
 describe("one more look", () => run(ONE_MORE_LOOK));
 describe("one for each rule", () => run(FOR_ONE_RULE));
+describe("what thirty more days brought up", () => run(BROUGHT_UP));
+describe("a photo on the note", () => run(ON_THE_NOTE));
 
 /**
- * Days written by two others, who knew what is wanted and not how it is worked out. `right` is what they
+ * Days written by three others, who knew what is wanted and not how it is worked out. `right` is what they
  * had in mind and stays that way. Where the rules say something else, and that is accepted, it is in `now`.
  */
-const BY_OTHERS = JSON.parse(readFileSync(new URL("./days-by-others.json", import.meta.url), "utf8")) as (Day & { name: string; now?: string[] })[];
+const BY_OTHERS = JSON.parse(readFileSync(new URL("./days-by-others.json", import.meta.url), "utf8")) as (Day & { name: string })[];
 /** They did not have to say whether something comes from the photos or the calendar when it is in both. */
 const factsIn = (found: string) => found.split("; ").map((fact) => fact.replace(/ \((?:photos|calendar)\)$/, "")).sort();
 describe("days by others", () => {
@@ -1102,7 +1265,7 @@ describe("days by others", () => {
 
 /** The same with what you answered about the photos and plans, by entry and by their place in the list. */
 const found = ({ told, photos = [], planned = [] }: Omit<Day, "right">, answers: Pick<Told, "its" | "notIts" | "notPlans">[] = []) =>
-  whatElse(told.map((line, at) => ({ ...toldOf(line), ...answers[at] })), photos.map(momentOf), planned.map(planOf), HOMES);
+  whatElse(told.map((line, at) => ({ ...toldOf(line, photos), ...answers[at] })), photos.map(momentOf), planned.map(planOf), HOMES);
 const inShort = (links: readonly { role: string; name: string }[] | undefined) => links?.map(({ role, name }) => `${role} ${name}`);
 
 describe("what a yes adds", () => {
@@ -1149,6 +1312,20 @@ describe("where a place is", () => {
     expect(spots("12:30 Lunch at Kasama by the museum | at Kasama, at Museum of Science", "12:20-12:50 kasama")).toEqual([]);
     // One that is known stays where it is.
     expect(spots("12:30 Lunch at Joe's | at Joe's Diner", "12:20-12:50 joes")).toEqual([]);
+  });
+});
+
+describe("where a place is, by a photo on the note", () => {
+  const spots = (told: string, ...photos: string[]) => found({ told: [told], photos })[0]?.spots;
+
+  it("is where that was taken, whenever the note was written", () => {
+    expect(spots("22:00 +12:50 Kasama finally!! | at Kasama", "+12:50 kasama Dana", "12:40-13:50 kasama Dana, Lena")).toEqual([{ place: "Kasama", moments: [0, 1] }]);
+    expect(spots("- +12:50 Kasama finally!! | at Kasama", "+12:50 kasama")).toEqual([{ place: "Kasama", moments: [0] }]);
+  });
+
+  it("is not, when it is from another time or right next to another place", () => {
+    expect(spots("22:00 +12:50 Dinner at Kasama | at Kasama", "+12:50 kasama")).toEqual([]);
+    expect(spots("22:00 +12:50 Lunch at Kasama | at Kasama", "+12:50 blue")).toEqual([]);
   });
 });
 

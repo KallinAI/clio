@@ -39,7 +39,7 @@ interface Place {
 
 /** What each entry with a date says about where you were, from the first to the last. */
 export async function toldIn(db: DbOrTx, ownerId: string, since?: string): Promise<{ told: Told[]; settled: Set<string> }> {
-  const { rows } = await db.execute<{ id: string; date: string; isFromTrips: boolean; tags: string[]; places: string[]; words: string | null; spots: [number, number][] }>(sql`
+  const { rows } = await db.execute<{ id: string; date: string; isFromTrips: boolean; tags: string[]; places: string[]; words: string | null; spots: [latitude: number, longitude: number, count: number][] }>(sql`
     select e.id, to_char(e.day, 'YYYY-MM-DD') as date,
       e.source in (${PHOTOS_SOURCE}, ${TIMELINE_SOURCE}) or exists (
         select 1 from entry_sources s join photo_groups g on g.note_id = s.note_id where s.entry_id = e.id and g.town is not null) as "isFromTrips",
@@ -49,13 +49,17 @@ export async function toldIn(db: DbOrTx, ownerId: string, since?: string): Promi
       case when concat_ws(' ', e.title, e.body) ~* '\\m(home|back)\\M' or exists (
         select 1 from entry_links l join things t on t.id = l.thing_id where l.entry_id = e.id and l.role = 'at' and not t.data ? 'latitude'
       ) then left(concat_ws(e'\\n', e.title, e.body), ${MOST_READ}) end as words,
-      -- A tenth of a degree is about ten kilometres, near enough to know the town by.
+      -- A hundredth of a degree is about a kilometre. With less than that a town is taken for the one next to it.
       coalesce((
-        select json_agg(distinct jsonb_build_array(round(spot.lat::numeric, 1), round(spot.lng::numeric, 1))) from (
-          select p.lat, p.lng from entry_photos p where p.entry_id = e.id
-          union all
-          select n.lat, n.lng from entry_sources s join notes n on n.id = s.note_id where s.entry_id = e.id
-        ) as spot where spot.lat is not null), '[]') as spots
+        select json_agg(json_build_array(square.lat, square.lng, square.count)) from (
+          select round(spot.lat::numeric, 2) as lat, round(spot.lng::numeric, 2) as lng, count(*) as count from (
+            select p.lat, p.lng from entry_photos p where p.entry_id = e.id
+            union all
+            select n.lat, n.lng from entry_sources s join notes n on n.id = s.note_id where s.entry_id = e.id
+            union all
+            select m.lat, m.lng from entry_sources s join media m on m.note_id = s.note_id where s.entry_id = e.id
+          ) as spot where spot.lat is not null group by 1, 2
+        ) as square), '[]') as spots
     from entries e
     where e.owner_id = ${ownerId} and e.status = 'confirmed' and e.date_precision = 'day' and (${since ?? null}::date is null or e.day >= ${since ?? null}::date)
     order by e.day, e.created_at, e.id`);
@@ -73,6 +77,17 @@ export async function toldIn(db: DbOrTx, ownerId: string, since?: string): Promi
     known.set(key, town ?? null);
     return town ? [{ ...town, center: { latitude, longitude } }] : [];
   };
+  /** The towns of some spots, the one with the most of them first: a trip is called after that. */
+  const townsAt = (spots: readonly [number, number, number][]): Where[] => {
+    const its = new Map<string, { town: Where; count: number }>();
+    for (const [latitude, longitude, count] of spots) {
+      for (const town of spotAt(latitude, longitude)) {
+        const key = `${town.name}|${town.region}|${town.country}`;
+        its.set(key, { town: its.get(key)?.town ?? town, count: (its.get(key)?.count ?? 0) + count });
+      }
+    }
+    return [...its.values()].sort((one, other) => other.count - one.count).map(({ town }) => town);
+  };
   const onMap = ({ name, category, latitude, longitude, region, country }: Place): Where[] =>
     latitude === undefined || longitude === undefined ? [] : category === "city" ? [{ name, region: region ?? null, country: country ?? null, center: { latitude, longitude } }] : spotAt(latitude, longitude);
 
@@ -87,7 +102,7 @@ export async function toldIn(db: DbOrTx, ownerId: string, since?: string): Promi
       id,
       date,
       away: [],
-      at: [...there.flatMap(onMap), ...spots.flatMap(([latitude, longitude]) => spotAt(latitude, longitude))],
+      at: [...there.flatMap(onMap), ...townsAt(spots)],
       named: meanings(byName),
       base: meanings(byName.filter(({ name }) => baseIn(words ?? "", name))),
       ...onTheWay,

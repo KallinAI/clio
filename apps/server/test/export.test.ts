@@ -4,7 +4,7 @@ import { type DayDTO, type EntryDTO, type ListPageDTO, type NewThing, type NoteU
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ZipFile } from "yazl";
-import { days, entries, lists, notes, thingIds } from "../src/db/schema.ts";
+import { days, entries, lists, media, notes, thingIds } from "../src/db/schema.ts";
 import { collectLog } from "../src/export/log.ts";
 import { zipOf } from "../src/export/zip.ts";
 import { createTestContext, type TestContext } from "./helpers.ts";
@@ -24,7 +24,7 @@ const withoutNotes = (text: string) =>
     }));
 
 const [joes, rib, okafor, otherSam, dune, emma, babel, chicago] = Array.from({ length: 8 }, () => randomUUID()) as [string, string, string, string, string, string, string, string];
-const [face, photo] = [randomUUID(), randomUUID()];
+const [face, photo, snapped] = [randomUUID(), randomUUID(), randomUUID()];
 const [dinner, coffee, secondCoffee, readDune] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
 const [teapot, scarf, gifts] = [randomUUID(), randomUUID(), randomUUID()];
 const picture = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8, 0xff, 0xd9]);
@@ -60,6 +60,8 @@ beforeAll(async () => {
   });
   noteId = note.id;
   await me.send("PUT", `/api/media/${shot}`, picture);
+  // It was found in Immich as well.
+  await here.db.update(media).set({ immichAssetId: snapped, takenAt: new Date("2026-12-20T18:55:00.000Z"), lat: 41.88, lng: -87.63 }).where(eq(media.clientId, shot));
   await me.send("PUT", `/api/notes/${randomUUID()}`, { capturedAt: "2026-12-21T08:00:00.000-06:00", timezone: "America/Chicago", text: "Someone told me to read Babel" });
 
   await me.entry(
@@ -197,7 +199,11 @@ describe("an export", () => {
       ],
       tags: ["Family", "birthday"],
       written: expect.any(String),
-      photos: [{ id: photo, kind: "photo", takenAt: "2026-12-20T19:10:00.000Z", latitude: 41.88, longitude: -87.63 }],
+      // One that is only on its note comes along with the note, and that is not brought in anywhere.
+      photos: [
+        { id: snapped, kind: "photo", takenAt: "2026-12-20T18:55:00.000Z", latitude: 41.88, longitude: -87.63 },
+        { id: photo, kind: "photo", takenAt: "2026-12-20T19:10:00.000Z", latitude: 41.88, longitude: -87.63 },
+      ],
       events: [{ id: "a".repeat(32), title: "Dinner with Sam", startsAt: "2026-12-21T01:00:00.000Z" }],
       fromNotes: [noteId],
     });

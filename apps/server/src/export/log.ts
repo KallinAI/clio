@@ -133,6 +133,13 @@ function recordsOf(log: Awaited<ReturnType<typeof readLog>>, files: ReadonlyMap<
     );
   }
   for (const { day, status, journal, tripSettled } of log.days) records.push(withoutEmpty<ImportDay>({ type: "day", id: day, status, told: journal ?? undefined, tripSettled: tripSettled || undefined }));
+  /** What an entry has photos of. One on its notes that is in Immich too is one of them, since an import brings no notes. */
+  const photosOf = (id: string) => {
+    const onNotes = (log.sources.get(id) ?? []).flatMap(({ noteId, mediaId }) => (mediaId ? log.media.filter((file) => file.id === mediaId) : (filesOf.get(noteId) ?? [])));
+    const its = onNotes.flatMap(({ kind, immichId, takenAt, lat, lng }) => (kind === "audio" || immichId === null || takenAt === null ? [] : [{ kind, immichId, takenAt, lat, lng }]));
+    const all = new Map([...its, ...(log.photos.get(id) ?? [])].map((photo) => [photo.immichId, photo]));
+    return [...all.values()].sort((a, b) => a.takenAt.getTime() - b.takenAt.getTime() || inOrder(a.immichId, b.immichId));
+  };
   for (const entry of log.entries) {
     records.push(
       withoutEmpty<ImportEntry>({
@@ -145,7 +152,7 @@ function recordsOf(log: Awaited<ReturnType<typeof readLog>>, files: ReadonlyMap<
         tags: tagsOf("entry", entry.id),
         tagDetails: (log.values.get(entry.id) ?? []).map(({ tag, detail, thingId, words }) => withoutEmpty<ImportTagDetail>({ tag, detail, thing: thingId ?? undefined, words: words ?? undefined })),
         written: entry.createdAt.toISOString(),
-        photos: (log.photos.get(entry.id) ?? []).map(({ immichId, kind, takenAt, lat, lng }) => ({ id: immichId, kind, takenAt: takenAt.toISOString(), latitude: lat, longitude: lng })),
+        photos: photosOf(entry.id).map(({ immichId, kind, takenAt, lat, lng }) => ({ id: immichId, kind, takenAt: takenAt.toISOString(), latitude: lat, longitude: lng })),
         events: (log.events.get(entry.id) ?? []).map(({ eventId, title, startsAt }) => ({ id: eventId, title, startsAt: startsAt?.toISOString() ?? null })),
         fromNotes: (log.sources.get(entry.id) ?? []).flatMap(({ noteId }) => noteId ?? []),
         fromFiles: (log.sources.get(entry.id) ?? []).flatMap(({ mediaId }) => mediaId ?? []),
@@ -273,6 +280,10 @@ async function readLog(tx: DbOrTx, ownerId: string) {
       day: notes.day,
       capturedAt: notes.capturedAt,
       timezone: notes.timezone,
+      immichId: media.immichAssetId,
+      takenAt: media.takenAt,
+      lat: media.lat,
+      lng: media.lng,
     })
     .from(media)
     .innerJoin(notes, eq(notes.id, media.noteId))

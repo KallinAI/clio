@@ -40,6 +40,8 @@ export interface MorePhotosDTO {
   problem: string | null;
   /** Everything you took on those days, oldest first, whether an entry has it or not. */
   photos: LoosePhoto[];
+  /** Which of them are on a note of yours, each with the file there. */
+  onNotes: { photo: string; file: string }[];
 }
 
 /** For how many days a page is up. Null is until you take it down. */

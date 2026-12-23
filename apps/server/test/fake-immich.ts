@@ -27,6 +27,8 @@ export interface FakePhoto {
   ownerId: string;
   visibility: "timeline" | "archive" | "locked";
   isTrashed: boolean;
+  /** How many bytes the file has. */
+  size: number;
 }
 
 export interface FakeAlbum {
@@ -81,6 +83,7 @@ export async function startFakeImmich(port = 0) {
       country: photo.town ? "United States" : null,
       make: photo.camera?.[0] ?? null,
       model: photo.camera?.[1] ?? null,
+      fileSizeInByte: photo.size,
       timeZone: `UTC${photo.offset < 0 ? "-" : "+"}${Math.abs(photo.offset)}`,
     },
     people: photo.people.map((person) => ({ birthDate: null, thumbnailPath: "", isHidden: false, ...person })),
@@ -167,6 +170,8 @@ export async function startFakeImmich(port = 0) {
         ownerId: userId,
         visibility: "timeline",
         isTrashed: false,
+        // No two are the same size, as with real ones.
+        size: 2_000_000 + photos.length,
         ...extra,
       };
       photos.push(photo);

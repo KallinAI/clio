@@ -11,7 +11,7 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Progress
 
-Last updated 2026-12-23. Phases 0 to 6 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. The run each night also takes who was there and where from the day's photos and the calendar, once those are connected. Clio finds trips by itself, from photos, a Timeline or just your words, and puts a tag on all of one with a tap. What has a tag can be shared as a page with a link, with more photos of those days when you want them. That part is switched off until the owner says yes to a public address for it.
+Last updated 2026-12-23. Phases 0 to 6 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. The run each night also takes who was there and where from the day's photos and the calendar, once those are connected. A photo you add to a note helps with that too: Clio finds it again in Immich and shows it once. Clio finds trips by itself, from photos, a Timeline or just your words, and puts a tag on all of one with a tap. What has a tag can be shared as a page with a link, with more photos of those days when you want them. That part is switched off until the owner says yes to a public address for it.
 
 | Phase | Status | Still open |
 |---|---|---|
@@ -86,7 +86,7 @@ At night, when the day is over:
 
 - Notes about the same thing become one entry: "At Joe's with Dana", "short rib is unreal" and "Dana paid" are one dinner. Every word is kept, and one tap takes it apart again
 - What the rest of the day makes clear is not asked about
-- "Dinner was so good" gets its photos, whoever is in them and the restaurant they were taken at. "The concert was loud" gets the place from your calendar. The entry says where it has that from, one tap takes it off again, and where Clio is not sure it asks, with the photos next to the question
+- "Dinner was so good" gets its photos, whoever is in them and the restaurant they were taken at. One photo on the note is enough to find the others from that dinner. "The concert was loud" gets the place from your calendar. The entry says where it has that from, one tap takes it off again, and where Clio is not sure it asks, with the photos next to the question
 
 Any day, whenever you like:
 

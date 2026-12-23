@@ -576,7 +576,7 @@ Immich, built 2026-12-22 and checked against a throwaway Immich of the same vers
 - Phones back up at odd hours, so a photo may reach Immich days later. It finds its entry all the same: Clio looks again now and then for two weeks (step 4).
 - The model is told nothing about photos. Which entry they belong to, and who and where come from them, is worked out by fixed rules in the run each night (step 4). So "went out for dinner, had the ramen" becomes the dinner at Joe's with Priya, and "coffee with Sam" becomes the right Sam.
 - Photos of something you did not tell about are never made into an entry. The day page offers them as stops, one tap from one.
-- Not built: finding the same photo in Immich when it was also taken inside Clio, so it can show up twice on a day.
+- A photo on a note is known again in Immich and counts once (step 4).
 
 The calendar feed, built 2026-12-22 and checked with a made-up calendar. What was settled while building it:
 
@@ -671,7 +671,9 @@ Who and where from photos and the calendar, built 2026-12-23. What was settled w
 - The entry says what it has from where: "From your photos: Dana and Joe's Diner." "Just my words" takes all of it off, for good.
 - It is worked out anew each time, since a photo may arrive days later and somebody in it may get a name only then. So Clio looks at the last two weeks again and again, first every hour and then less often, and at all days after a new connection. When Immich or the calendar does not answer, an entry keeps what it has.
 - What you write after midnight is about the evening before, and so are its photos.
-- Not built: photos that also hang on a note, which can show up twice, and the names of places that Clio does not know yet.
+- A photo you put on a note is mostly in Immich too. Clio knows it again there by the exact length of the file, on the days around it: Android takes out where a photo was taken before it hands it to an app, so nothing that looks at the contents would match. It counts once, and it says when and where it was taken and with whom. The other photos from then and there are of that note as well. This goes for an entry of yours with a photo on its note, too, as far as the photo itself goes.
+- A photo of an old photo, a card or a screen does not mean that whoever is in it was there. A photo of a broken sink says when that was, and nothing about who was home.
+- Not built: knowing a photo again that the phone converted before it was added, as an iPhone does, and the names of places that Clio does not know yet.
 
 How good the rules are, on made-up days with the right answers written down first:
 
@@ -680,12 +682,13 @@ How good the rules are, on made-up days with the right answers written down firs
 | 114 entries kept apart, tried once, in two rounds | 87 | 6 | 21 |
 | 112 notes by somebody who had not seen the rules, tried once | 70 | 4 | 38 |
 | 68 notes by somebody else again, tried once, with what the 112 showed worked in | 51 | 3 | 14 |
-| Those 180 with the rules as they are now | 166 | 1 | 13 |
-| All 455 days written with the rules at hand | 455 | 0 | 0 |
+| 47 notes by a third, with photos on them, tried once | 37 | 2 | 8 |
+| Those 227 with the rules as they are now | 210 | 2 | 15 |
+| All 542 days written with the rules at hand | 542 | 0 | 0 |
 
-The third line is what to expect of real days, or somewhat better, since what it showed is worked in too. Its three were photos taken for a meal at the edge of its time, like one from 10:50 AM for "breakfast out", and Clio asks about those now. What was less in the first round was often how people write: "we should go again" after a dinner made Clio think of another day.
+The third and the fourth line are what to expect of real days, or somewhat better, since what they showed is worked in too. The three of the third were photos taken for a meal at the edge of its time, like one from 10:50 AM for "breakfast out", and Clio asks about those now. One of the two after that was a picture of the TV, with somebody on it who looked like a friend. What was less in the first round was often how people write: "we should go again" after a dinner made Clio think of another day.
 
-Of the 14 that are still read differently than their authors had in mind, eleven only leave out something: that it was at home or at work, an event that lasts all day, or which of two places next door to each other it was. The 90 days by others are among the tests, with those 14 marked.
+Of the 17 that are still read differently than their authors had in mind, twelve only leave out something: that it was at home or at work, an event that lasts all day, or which of two places next door to each other it was. The 120 days by others are among the tests, with those 17 marked.
 
 The review queue, asked for the same day, "to handle ambiguity and provide clarification after Clio goes over the whole day":
 

@@ -35,6 +35,8 @@ export interface ImmichPhoto extends PhotoRef {
   isFromCamera: boolean;
   /** People recognized in it who have a name in Immich. */
   people: { id: string; name: string }[];
+  /** How large the file is, to know a photo again that is on a note too. */
+  byteSize: number | null;
 }
 
 export interface ImmichAlbum {
@@ -99,6 +101,7 @@ const asset = z.object({
       country: z.string().nullish(),
       make: z.string().nullish(),
       model: z.string().nullish(),
+      fileSizeInByte: z.number().nullish(),
     })
     .nullish(),
   people: z.array(z.object({ id: z.uuid(), name: z.string(), isHidden: z.boolean().nullish() })).nullish(),
@@ -139,6 +142,7 @@ function toPhoto(item: Asset): ImmichPhoto {
     people: (item.people ?? [])
       .filter((person) => !person.isHidden && person.name.trim() !== "")
       .map((person) => ({ id: person.id.toLowerCase(), name: person.name.trim() })),
+    byteSize: item.exifInfo?.fileSizeInByte ?? null,
   };
 }
 

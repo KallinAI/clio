@@ -96,6 +96,8 @@ export interface MediaDTO {
   transcriptState: TranscriptState;
   /** Words recognized in a recording. Null until done, and when nothing was said. */
   transcript: string | null;
+  /** When it was taken, for a photo or video that is in Immich too. Null for all others: only when it was added is known. */
+  takenAt: string | null;
 }
 
 export interface NoteDTO {

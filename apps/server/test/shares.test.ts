@@ -9,6 +9,7 @@ import {
   firstChoices,
   type LoosePhoto,
   type MorePhotosDTO,
+  type NoteDTO,
   type NoteUploadResult,
   type ShareChoices,
   type ShareDTO,
@@ -307,7 +308,7 @@ describe("more photos of those days", () => {
 
   it("are all you took then, whether an entry has them or not, by the date where that was", async () => {
     const before = immich.seen.length;
-    expect(await more(["2018-11-05", "2018-11-03", "2018-11-04", "2018-11-04"])).toEqual({ state: "ready", problem: null, photos: [pines!, lake, pier!, gone, stars!].map(loose) });
+    expect(await more(["2018-11-05", "2018-11-03", "2018-11-04", "2018-11-04"])).toEqual({ state: "ready", problem: null, photos: [pines!, lake, pier!, gone, stars!].map(loose), onNotes: [] });
     // Days in a row are one question.
     expect(immich.seen.slice(before).map(({ path }) => path)).toEqual(["/api/search/metadata"]);
   });
@@ -325,9 +326,9 @@ describe("more photos of those days", () => {
   });
 
   it("are yours alone, and missed when Immich does not answer", async () => {
-    expect(await more(["2018-11-04"], other)).toEqual({ state: "off", problem: null, photos: [] });
+    expect(await more(["2018-11-04"], other)).toEqual({ state: "off", problem: null, photos: [], onNotes: [] });
     immich.state.down = true;
-    expect(await more(["2018-11-04"])).toEqual({ state: "problem", problem: expect.stringMatching(/did not answer/), photos: [] });
+    expect(await more(["2018-11-04"])).toEqual({ state: "problem", problem: expect.stringMatching(/did not answer/), photos: [], onNotes: [] });
     immich.state.down = false;
     expect((await ctx.app.request("/api/shares/photos", { method: "POST", body: "{}" })).status).toBe(401);
   });
@@ -620,4 +621,25 @@ it("leaves the pages of others alone", async () => {
   const { error } = await me.send<{ error: string }>("PUT", `/api/shares/${randomUUID()}`, { of: { entries: [theirs.entries[0]?.id] }, choices: { ...theirs, entries: [{ ...theirs.entries[0], text: "Mine now" }] } }, 400);
   expect(error).toMatch(/^There is nothing on this page yet/);
   expect((await ctx.app.request("/api/shares")).status).toBe(401);
+});
+
+it("knows a photo on a note again among those of that day, and goes by when it was taken", async () => {
+  const [note] = (await me.get<{ notes: NoteDTO[] }>("/api/days/2018-11-03")).notes;
+  const before = await look();
+  expect(before.entries.map(({ title, at }) => [title, at])).toEqual([
+    ["Drove up with Dana", "2018-11-04T00:00:00.000Z"],
+    ["Campfire. Omar burned the marshmallows again", "2018-11-04T02:00:00.000Z"],
+    ["Fish fry", "2018-11-05T18:00:00.000Z"],
+  ]);
+  const byteSize = note?.media[0]?.byteSize ?? 0;
+  const same = immich.add("2018-11-03T17:50:00", { size: byteSize });
+  // Somebody else has one that is as long.
+  const theirs = randomUUID();
+  await other.send("PUT", `/api/notes/${randomUUID()}`, { capturedAt: "2018-11-03T20:00:00.000-06:00", timezone: "America/Chicago", text: "Theirs", attachments: [{ clientId: theirs, kind: "photo", mimeType: "image/jpeg", byteSize }] });
+  await other.send("PUT", `/api/media/${theirs}`, Buffer.alloc(byteSize, 1));
+  const found = await me.send<MorePhotosDTO>("POST", "/api/shares/photos", { days: ["2018-11-03"] });
+  expect(found.photos.map(({ id }) => id)).toContain(same.id);
+  expect(found.onNotes).toEqual([{ photo: same.id, file: snapshot }]);
+  // It was taken before they drove up, whenever the note was written.
+  expect((await look()).entries.map(({ title, at }) => [title, at])).toEqual([["Campfire. Omar burned the marshmallows again", "2018-11-03T23:50:00.000Z"], ...[0, 2].map((at) => [before.entries[at]?.title, before.entries[at]?.at])]);
 });

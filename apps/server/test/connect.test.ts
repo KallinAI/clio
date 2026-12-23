@@ -408,6 +408,7 @@ describe("stops", () => {
     area: null,
     town: null,
     isFromCamera: true,
+    byteSize: null,
     people: [],
   });
   const sizes = (...photos: ReturnType<typeof taken>[]) => groupStops(photos).map((stop) => stop.photos.length);

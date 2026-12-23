@@ -1,4 +1,4 @@
-import { type LoosePhoto, type ShareChoices, type ShareDTO, type ShareLookDTO, type ShareOf, shareOf, type SharePhoto } from "@clio/schema";
+import { type LoosePhoto, type MorePhotosDTO, type ShareChoices, type ShareDTO, type ShareLookDTO, type ShareOf, shareOf, type SharePhoto } from "@clio/schema";
 import { api } from "./api";
 import { dateOf, formatDate, plural } from "./format";
 
@@ -29,9 +29,11 @@ export interface PageDraft {
 }
 
 /** The photos found for a page that none of its entries has, by day and oldest first, with those that are on it already even when they cannot be read just now. */
-export function photosBesides({ entries }: Pick<ShareLookDTO, "entries">, found: readonly LoosePhoto[], chosen: readonly LoosePhoto[]): Map<string, LoosePhoto[]> {
+export function photosBesides({ entries }: Pick<ShareLookDTO, "entries">, found: Pick<MorePhotosDTO, "photos" | "onNotes"> | undefined, chosen: readonly LoosePhoto[]): Map<string, LoosePhoto[]> {
   const theirs = new Set(entries.flatMap(({ photos }) => photos.map(({ id }) => id)));
-  const besides = new Map([...found.filter(({ id }) => !theirs.has(id)), ...chosen].map((photo) => [photo.id, photo]));
+  // What was put on a note is there already, by the id of the file on it.
+  for (const { photo, file } of found?.onNotes ?? []) if (theirs.has(file)) theirs.add(photo);
+  const besides = new Map([...(found?.photos ?? []).filter(({ id }) => !theirs.has(id)), ...chosen].map((photo) => [photo.id, photo]));
   const days = new Map<string, LoosePhoto[]>();
   for (const photo of [...besides.values()].sort((one, other) => (one.at < other.at ? -1 : one.at > other.at ? 1 : 0))) days.set(photo.date, [...(days.get(photo.date) ?? []), photo]);
   return days;

@@ -14,7 +14,9 @@ import { hydrateEntries, isOneOf, isWithin } from "../queries.ts";
 
 /** When an entry was during its day: its first photo, else its first note, else when it was saved. */
 const timeOf = sql`coalesce(
-  (select min(p.taken_at) from entry_photos as p where p.entry_id = ${entries.id}),
+  least(
+    (select min(p.taken_at) from entry_photos as p where p.entry_id = ${entries.id}),
+    (select min(m.taken_at) from entry_sources as s join media as m on m.note_id = s.note_id where s.entry_id = ${entries.id})),
   (select min(n.captured_at) from entry_sources as s join notes as n on n.id = s.note_id where s.entry_id = ${entries.id}),
   ${entries.createdAt})`;
 
@@ -96,7 +98,7 @@ export function whereOf(places: readonly Place[], names: readonly string[], name
 
 /** When it was, as far as that is known: a note about an earlier day says nothing about when. */
 function momentOf({ date, sources }: EntryDTO): string | null {
-  const taken = sources.photos.map(({ takenAt }) => takenAt);
+  const taken = [...sources.photos, ...sources.notes.flatMap(({ media }) => media)].flatMap(({ takenAt }) => takenAt ?? []);
   const written = sources.notes.filter(({ capturedAt, timezone }) => localDay(new Date(capturedAt), timezone) === date).map(({ capturedAt }) => capturedAt);
   return (taken.length > 0 ? taken : written).sort()[0] ?? null;
 }

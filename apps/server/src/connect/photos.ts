@@ -1,10 +1,11 @@
 import { addDays, type DayPhotosDTO, formatEntryDate, type MorePhotosDTO, type StopDTO, type StopPersonDTO, type ThingSummary } from "@clio/schema";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, or } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { entries, entryPhotos, things } from "../db/schema.ts";
+import { entries, entryPhotos, entrySources, things } from "../db/schema.ts";
 import { type Connect, knownFaces, openImmich } from "./connections.ts";
 import { goingBy, isYou, personOfFace } from "./faces.ts";
 import { type ImmichImage, type ImmichPhoto, ImmichProblem } from "./immich.ts";
+import { onNotes } from "./onNotes.ts";
 import { distance, groupStops, mostCommon, type Point, type Stop } from "./stops.ts";
 
 /** Every function here is scoped to one owner. Nothing reads across accounts. */
@@ -40,12 +41,7 @@ export async function dayPhotos(db: Db, connect: Connect, ownerId: string, date:
     .where(and(eq(things.ownerId, ownerId), inArray(things.kind, ["person", "place"])))
     .orderBy(asc(things.name), asc(things.id));
   const faces = await knownFaces(db, ownerId, [...new Set(photos.flatMap((photo) => photo.people.map((person) => person.id)))]);
-  const used = await db
-    .select({ photo: entryPhotos.immichId, id: entries.id, title: entries.title, day: entries.day, precision: entries.datePrecision })
-    .from(entryPhotos)
-    .innerJoin(entries, eq(entries.id, entryPhotos.entryId))
-    .where(and(eq(entries.ownerId, ownerId), inArray(entryPhotos.immichId, photos.map((photo) => photo.id))))
-    .orderBy(asc(entries.createdAt), asc(entries.id));
+  const used = await usesOf(db, ownerId, photos);
 
   const persons = mine.filter((thing) => thing.kind === "person");
   const nobody = new Set(account.leaveOut);
@@ -76,15 +72,36 @@ export async function dayPhotos(db: Db, connect: Connect, ownerId: string, date:
   };
 }
 
+/** Which entries have which of some photos, on their own or on one of their notes, the first one made first. */
+async function usesOf(db: Db, ownerId: string, photos: readonly ImmichPhoto[]) {
+  const noted = await onNotes(db, ownerId, photos);
+  const entry = { id: entries.id, title: entries.title, day: entries.day, precision: entries.datePrecision, madeAt: entries.createdAt };
+  const its = await db
+    .select({ photo: entryPhotos.immichId, ...entry })
+    .from(entryPhotos)
+    .innerJoin(entries, eq(entries.id, entryPhotos.entryId))
+    .where(and(eq(entries.ownerId, ownerId), inArray(entryPhotos.immichId, photos.map(({ id }) => id))));
+  if (noted.length > 0) {
+    const [noteIds, mediaIds] = [noted.map(({ noteId }) => noteId), noted.map(({ mediaId }) => mediaId)];
+    const behind = await db
+      .select({ noteId: entrySources.noteId, mediaId: entrySources.mediaId, ...entry })
+      .from(entrySources)
+      .innerJoin(entries, eq(entries.id, entrySources.entryId))
+      .where(and(eq(entries.ownerId, ownerId), or(inArray(entrySources.noteId, noteIds), inArray(entrySources.mediaId, mediaIds))));
+    for (const { noteId, mediaId, ...row } of behind) for (const one of noted) if (one.noteId === noteId || one.mediaId === mediaId) its.push({ photo: one.photoId, ...row });
+  }
+  return its.sort((one, other) => one.madeAt.getTime() - other.madeAt.getTime() || one.id.localeCompare(other.id));
+}
+
 /** So many stretches of days are asked for at once. */
 const AT_ONCE = 4;
 
 /** Everything you took a photo of on some days, to put more of it on a page. */
 export async function photosOfDays(db: Db, connect: Connect, ownerId: string, days: readonly string[]): Promise<MorePhotosDTO> {
   const account = await openImmich(db, connect, ownerId);
-  if (!account) return { state: "off", problem: null, photos: [] };
+  if (!account) return { state: "off", problem: null, photos: [], onNotes: [] };
   const { immich, key, userId } = account;
-  if (!key) return { state: "problem", problem: RECONNECT, photos: [] };
+  if (!key) return { state: "problem", problem: RECONNECT, photos: [], onNotes: [] };
 
   // Days in a row are one request.
   const stretches: { from: string; to: string }[] = [];
@@ -100,16 +117,15 @@ export async function photosOfDays(db: Db, connect: Connect, ownerId: string, da
   try {
     await Promise.all(Array.from({ length: AT_ONCE }, askNext));
   } catch (error) {
-    if (error instanceof ImmichProblem) return { state: "problem", problem: error.message, photos: [] };
+    if (error instanceof ImmichProblem) return { state: "problem", problem: error.message, photos: [], onNotes: [] };
     throw error;
   }
+  const its = photos.filter(({ kind }) => kind === "photo").sort((one, other) => Date.parse(one.takenAt) - Date.parse(other.takenAt));
   return {
     state: "ready",
     problem: null,
-    photos: photos
-      .filter(({ kind }) => kind === "photo")
-      .sort((one, other) => Date.parse(one.takenAt) - Date.parse(other.takenAt))
-      .map(({ id, takenAt, takenLocal }) => ({ id, date: takenLocal.slice(0, 10), at: takenAt })),
+    photos: its.map(({ id, takenAt, takenLocal }) => ({ id, date: takenLocal.slice(0, 10), at: takenAt })),
+    onNotes: (await onNotes(db, ownerId, its)).map(({ photoId, mediaId }) => ({ photo: photoId, file: mediaId })),
   };
 }
 

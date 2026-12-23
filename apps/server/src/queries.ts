@@ -244,6 +244,12 @@ export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow
       : [];
   const mediaById = new Map<string, MediaDTO>(mediaRows.map((m) => [m.id, toMediaDTO(m)]));
   const mediaOrder = new Map(mediaRows.map((m, index) => [m.id, index]));
+  // A photo that is on a note of the entry is there already, and is not shown once more for being in Immich too.
+  const ownPhotos = new Set(
+    sourceRows.flatMap(({ entryId, noteId, mediaId }) =>
+      [...(noteFiles.get(noteId ?? "") ?? []), ...mediaRows.filter(({ id }) => id === mediaId)].map(({ immichAssetId }) => `${entryId} ${immichAssetId}`),
+    ),
+  );
 
   const photoRows = await db
     .select()
@@ -252,6 +258,7 @@ export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow
     .orderBy(asc(entryPhotos.takenAt), asc(entryPhotos.immichId));
   const photosByEntry = new Map<string, PhotoRef[]>();
   for (const p of photoRows) {
+    if (ownPhotos.has(`${p.entryId} ${p.immichId}`)) continue;
     const list = photosByEntry.get(p.entryId) ?? [];
     list.push(photoRefOf(p));
     photosByEntry.set(p.entryId, list);

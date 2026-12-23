@@ -18,8 +18,11 @@ import { sentencesOf } from "./oldNoteRules.ts";
 
 /** An entry of the day, with what matters for whether photos or a plan are about the same thing. */
 export interface Told {
-  /** What each of its notes says, when it was written, in hours of that day, and where. No hour for one that was written on another day. */
-  notes: { words: string; hour: number | null; spot: Point | null }[];
+  /**
+   * What each of its notes says, when it was written, in hours of that day, and where. No hour for one that was written on
+   * another day. `photos` are those on the note itself, by their place in the list. The others from there stand by themselves.
+   */
+  notes: { words: string; hour: number | null; spot: Point | null; photos?: readonly number[] }[];
   links: { role: LinkRole; id: string; name: string; medium?: ContactMedium | undefined; isTown?: boolean; spot?: Point | null }[];
   /** Names that fit several people or places, and who or what they could be. */
   open: { key: string; kind: "person" | "place"; could: string[] }[];
@@ -167,6 +170,8 @@ function saidOfThen(sentence: string): string {
 }
 /** Bringing somebody somewhere. What they are in photos for is something else, unless it was right then. */
 const ERRAND = /\b(?:took (?:\S+ ){1,3}to (?:school|daycare|ballet|practice|the (?:airport|station|doctor|dentist|vet))|dropp(?:ed|ing)(?! by)|pick(?:ed|ing) (?:\S+ ){0,3}up|drop-?off|pick-?up)\b/i;
+/** Lunch, but at work, so that whoever was in photos there had some too. */
+const AT_WORK = /\b(?:team (?:breakfast|lunch)|office (?:breakfast|lunch|party|potluck)|(?:conference|meeting|break|big) room|(?:breakfast|lunch|pizza|bagels|do(?:ugh)?nuts|cake) (?:at work|(?:at|in) the office))\b/i;
 /** Done at home or at a desk, where nobody takes photos of it. */
 const ODD_JOB = /\b(?:fix(?:ed|ing)|repair(?:ed|ing)|paint(?:ed|ing)|clean(?:ed|ing)|(?:un)?pack(?:ed|ing)|assembl(?:ed|ing)|install(?:ed|ing)|mow(?:ed|ing)|rak(?:ed|ing)|organiz(?:ed|ing)|laundry|chores|taxes|budget|homework|stud(?:ied|ying))\b/i;
 const SHOPPING = /\b(?:shopp(?:ed|ing)|bought|browsed)\b/i;
@@ -201,6 +206,19 @@ const TALK = /\b(?:argu(?:ed|ing|ment)|fought|fight|talk(?:ed|s)?|spoke|calls?|c
 /** "Just me and Lena" is two. */
 const ALONE = /\b(?:alone|by myself|on my own|solo|just me(?!\s*(?:and|&|\+|,|with)))\b/i;
 const WE = /\b(?:we|us|our|ours|together)\b/i;
+/** A photo of a photo, a card, a screen, or of somebody who is missed. Whoever is in it was not there. */
+const PICTURED = new RegExp(
+  `\\b(?:${[
+    "(?:old|found|framed|printed|developed)(?: \\S+){0,3} (?:photos?|pictures?|pics?|polaroids?|portraits?|prints|slides|negatives)",
+    "(?:photos?|pictures?|pics?|portraits?|prints|cards?|postcards?|invitations?)(?: \\S+){0,2} (?:came|arrived|are here|are back|are in)",
+    "(?:cards?|postcards?|invitations?) from|yearbooks?|scrapbooks?|photo ?(?:albums?|books?)|throwback|years ago|(?:was|were|is|are|me|us|him|her|them) on (?:the )?(?:news|tv|television)",
+    "rest in peace|rip|in memory of|passed (?:away|on)|would have (?:been|turned|loved)",
+  ].join("|")})\\b|(?<!\\b(?:gonna|going to|will|to) |['’]ll )\\bmiss(?:ing)? (?:her|him|them|you)\\b`,
+  "i",
+);
+
+/** A photo of a screen or a poster. Whoever is in that one was not there either, and whoever is in the others from there was. */
+const OF_A_SCREEN = /\b(?:(?:photos?|pictures?|pics?|shots?|snaps?) of (?:(?:the|an?|my|our|his|her|their|that|this|some|old|big|huge) ){0,3}(?:tv|telly|television|screens?|paintings?|portraits?|posters?|billboards?)|screenshots?)\b/i;
 
 /** What a text is about itself: "Concert after dinner" is about the concert. */
 const itself = (text: string) => text.replace(/\b(?:after|before|about)\s+(?:(?:the|a|an|my|our)\s+)?[\p{L}\p{N}'’]+/giu, " ").replace(FIGURE_OF_SPEECH, " ").replace(ON_TV, " ");
@@ -218,14 +236,17 @@ function hoursIn(text: string): Hours[] {
 
 /** One of the things an entry tells of, with what is said about that one. */
 interface Part {
-  /** Which entry it is from. */
+  /** Which entry it is from, and which of its notes. */
   entry: number;
+  note: number;
   words: string;
   /** Without what is said of another day. */
   tells: string;
   /** A photo or a place, and not a word. */
   isBare: boolean;
   written: { hour: number; spot: Point | null }[];
+  /** The photos on its note that are of this. */
+  own: Moment[];
   links: Told["links"];
   open: Told["open"];
   /** Everyone the entry names, with this or with something else it tells of. */
@@ -273,18 +294,20 @@ function partsOf({ notes, links, open }: Told, entry: number, planned: readonly 
   const sites = links.filter(({ role, isTown }) => role === "at" && !isTown);
   const isSite = (text: string) => sites.some(({ name }) => sharedWith(text, name) > 0);
   const isDish = (text: string) => dishes.some((dish) => holds(words(itself(text)), dish));
-  /** Something that was cooked, or that is in the calendar, is a thing of its own too, and so is "afterwards at Joe's". */
-  const isNamed = (text: string) => (MADE.test(text) && isDish(text)) || planned.some((plan) => holds(words(itself(text)).map(stem), plan)) || (ONWARDS.test(text) && isSite(text));
-  const all = notes.flatMap((note) => {
+  /** Something that was cooked, or that is in the calendar, is a thing of its own too, and so is "afterwards at Joe's", or "after that we had soup". */
+  const isNamed = (text: string) => (MADE.test(text) && isDish(text)) || planned.some((plan) => holds(words(itself(text)).map(stem), plan)) || (ONWARDS.test(text) && (isSite(text) || isDish(text)));
+  const all = notes.flatMap((note, index) => {
     const its = note.words.trim() === "" ? [""] : thingsIn(note.words, isNamed, (text) => isDish(text) || isSite(text));
     const tells = its.map((one) => sentencesOf(one).map(saidOfThen).join(" ").trim());
     const hours = tells.map(hoursIn);
     return its.map((said, at) => ({
       entry,
+      note: index,
       words: said,
       tells: tells[at] ?? "",
       isBare: said === "",
       written: note.hour === null ? [] : [{ hour: note.hour, spot: note.spot }],
+      own: [],
       hours: hours[at] ?? [],
       between: {
         from: hours.slice(0, at).findLast((one) => one.length > 0)?.reduce((least, [from]) => Math.min(least, from), 48) ?? null,
@@ -335,9 +358,15 @@ const TOWN_M = 40_000;
 const [NO, MAYBE, BY_TIME, SURE, SAID] = [0, 1, 2, 3, 4] as const;
 type Fit = typeof NO | typeof MAYBE | typeof BY_TIME | typeof SURE | typeof SAID;
 
+const isSameSpot = (a: Moment, b: Moment) => (a.spot && b.spot ? distance(a.spot, b.spot) <= SAME_SPOT_M : a.spot === b.spot);
+/** Whether a photo on its note is one of these, or was taken with them. That is as good as having written it there and then. */
+const hasOneOf = ({ own }: Part, moment: Moment) => own.some((its) => isSameSpot(its, moment) && Math.max(its.from - moment.to, moment.from - its.to) <= JUST_AFTER);
+
 /** How long after the photos it was written, in hours: 0 while they were taken, less than that before. Null when that is not known. */
-function since({ written }: Part, { from, to }: Moment): number | null {
-  const apart = written.map(({ hour }) => (hour < from ? hour - from : hour > to ? hour - to : 0));
+function since(part: Part, moment: Moment): number | null {
+  if (hasOneOf(part, moment)) return 0;
+  const { from, to } = moment;
+  const apart = part.written.map(({ hour }) => (hour < from ? hour - from : hour > to ? hour - to : 0));
   return apart.length === 0 ? null : apart.reduce((best, one) => (Math.abs(one) < Math.abs(best) ? one : best));
 }
 
@@ -360,40 +389,60 @@ function isInTown({ spot, town }: Moment, its: Told["links"][number]): boolean |
 /** "The zoo" is Lincoln Park Zoo when that is where the photos are from. */
 const isThatSort = ({ tells }: Part, { places }: Moment) => places.some(({ name }) => words(tells).includes(words(name).at(-1) ?? ""));
 
+const isDuring = ({ from, to }: Moment, [start, end]: readonly [from: number, to: number, ...rest: number[]]) => to >= start && from <= end;
+/** How far photos are from the nearest place it names, in metres. Null when one of them is not on the map. */
+function awayFrom(part: Part, { spot }: Moment): number | null {
+  const places = placesOf(part);
+  return spot && places.length > 0 && places.every((place) => place.spot) ? Math.min(...places.map((place) => distance(spot, place.spot as Point))) : null;
+}
+/** Whether they were taken in the towns it names. */
+const inTowns = (part: Part, moment: Moment) => part.links.filter(({ role, isTown }) => role === "at" && isTown).map((town) => isInTown(moment, town));
+
+/** Whether the words say that it was at another time than the photos, somewhere else, or with nobody. */
+function isRuledOut(part: Part, moment: Moment): boolean {
+  const { tells, hours, written, isBare } = part;
+  const { spot, people } = moment;
+  if (!isBare && tells === "") return true;
+  if (isFromAfar(part) || (people.length > 0 && ALONE.test(tells)) || (hours.length > 0 && !hours.some((one) => isDuring(moment, one)))) return true;
+  // You cannot have been in two places at once.
+  if (written.some((note) => spot && note.spot && note.hour >= moment.from && note.hour <= moment.to && distance(note.spot, spot) > 2 * SAME_SPOT_M)) return true;
+  if (isAt(part, moment)) return false;
+  // What was watched on the couch was not where these were taken. "Now on the couch" says nothing about the dinner before.
+  if (moment.places.length > 0 && OWN_HOME.test(sentencesOf(tells)[0] ?? "")) return true;
+  const towns = inTowns(part, moment);
+  return (awayFrom(part, moment) ?? 0) > ELSEWHERE_M || (towns.length > 0 && towns.every((isIn) => isIn === false));
+}
+
 /** How well photos fit a part. `isMeanwhile` says that they were taken while a plan was on that it is surely about. */
 function fitOf(part: Part, moment: Moment, homes: readonly Point[], isMeanwhile: boolean): Fit {
-  const { tells, hours, between, next, written, isBare } = part;
+  const { tells, hours, between, next, written } = part;
   const { spot, isRoutine, isHome, people } = moment;
-  if (!isBare && tells === "") return NO;
-  const isIn = ([from, to]: Hours) => moment.to >= from && moment.from <= to;
-  const isThen = hours.some(isIn);
-  const isMostlyThen = hours.some(([, , from, to]) => moment.to >= from && moment.from <= to);
-  if (isFromAfar(part) || (people.length > 0 && ALONE.test(tells)) || (hours.length > 0 && !isThen)) return NO;
-  // You cannot have been in two places at once.
-  if (written.some((note) => spot && note.spot && note.hour >= moment.from && note.hour <= moment.to && distance(note.spot, spot) > 2 * SAME_SPOT_M)) return NO;
-
+  if (isRuledOut(part, moment)) return NO;
   if (isAt(part, moment)) return SURE;
-  // What was watched on the couch was not where these were taken. "Now on the couch" says nothing about the dinner before.
-  if (moment.places.length > 0 && OWN_HOME.test(sentencesOf(tells)[0] ?? "")) return NO;
-  const places = placesOf(part);
-  const away = spot && places.length > 0 && places.every((place) => place.spot) ? Math.min(...places.map((place) => distance(spot, place.spot as Point))) : null;
-  if (away !== null && away > ELSEWHERE_M) return NO;
-  const towns = part.links.filter(({ role, isTown }) => role === "at" && isTown).map((town) => isInTown(moment, town));
-  if (towns.length > 0 && towns.every((isIn) => isIn === false)) return NO;
+  const isThen = hours.some((one) => isDuring(moment, one));
+  const isMostlyThen = hours.some(([, , from, to]) => isDuring(moment, [from, to]));
+  const [places, away, towns] = [placesOf(part), awayFrom(part, moment), inTowns(part, moment)];
 
   const after = since(part, moment);
   const isJustNow = after !== null && after >= -JUST_BEFORE && after <= JUST_AFTER;
   const isRightThen = after !== null && Math.abs(after) <= JUST_BEFORE;
-  const shown = isShown(part, moment);
-  const wasWrittenThere = written.some((note) => spot && note.spot && note.hour >= moment.from - 2 * JUST_BEFORE && note.hour <= moment.to + SOON_AFTER && distance(note.spot, spot) <= SAME_SPOT_M);
+  const isBetween = moment.from >= (between.from ?? 0) && moment.to <= (between.to ?? 48);
+  // "Took Mom to the dentist, after that we had soup" was with Mom as well.
+  const shown = isShown(part, moment) || (isBetween && company(part).length === 0 && people.some(({ id }) => id !== null && part.everyone.includes(id)));
+  const hasOne = hasOneOf(part, moment);
+  const wasWrittenThere = hasOne || written.some((note) => spot && note.spot && note.hour >= moment.from - 2 * JUST_BEFORE && note.hour <= moment.to + SOON_AFTER && distance(note.spot, spot) <= SAME_SPOT_M);
   // Written before the photos, it is about something earlier, unless they show the one it names, there and then.
   if (after !== null && after < -JUST_BEFORE && !((shown || wasWrittenThere) && after >= -SOON_AFTER)) return NO;
+  // With one of them on the note, it is about being there. At home and at work that could still be anything.
+  if (hasOne && !isRoutine) return SURE;
   if (away !== null) return isJustNow || isThen ? MAYBE : NO;
   if (isMeanwhile) return SURE;
 
   const atHome = AT_HOME.test(tells) || WITH_FAMILY.test(tells);
   const [outing, isOfPhotos] = [isOuting(part), mayHavePhotos(part)];
   const isTalk = TALK.test(tells) && !isOfPhotos;
+  // "Picked up Theo and we got tacos" is more than an errand.
+  const isErrand = ERRAND.test(tells) && !(WE.test(tells) && has(part, "ate", "drank"));
   if (shown) {
     // Something they said may be of the evening there are photos of. With nobody else in them, it is.
     if (isTalk) return !isJustNow && !isThen ? NO : showsAnother(part, moment) ? MAYBE : SURE;
@@ -406,7 +455,7 @@ function fitOf(part: Part, moment: Moment, homes: readonly Point[], isMeanwhile:
     // Only about them, and not about something you did.
     if (!isOfPhotos && !isThen && !TOGETHER_WITH.test(tells) && inPerson(part).length > 0 && inPerson(part).every(({ medium }) => medium === "unknown")) return isRoutine ? NO : MAYBE;
     // Somebody it names, at some other time of the day, is no more than that.
-    return isJustNow || isThen || (!ERRAND.test(tells) && (atHome || !isRoutine) && (isOfPhotos || TOGETHER_WITH.test(tells))) ? SURE : NO;
+    return isJustNow || isThen || (!isErrand && (atHome || !isRoutine) && (isOfPhotos || TOGETHER_WITH.test(tells))) ? SURE : NO;
   }
 
   if (!isRoutine && HERE.test(tells) && (wasWrittenThere || isRightThen)) return SURE;
@@ -427,6 +476,7 @@ function fitOf(part: Part, moment: Moment, homes: readonly Point[], isMeanwhile:
     // Cake for everyone, or pancakes a moment ago: these are the ones who had some.
     if (isJustNow && (EVERYONE.test(tells) || (isHome && has(part, "ate")))) return SURE;
     if (isJustNow && isWithSome && isNewFace) return MAYBE;
+    if (isThen && AT_WORK.test(tells)) return isHome ? NO : BY_TIME;
     if (!isThen || WITH_OTHERS.test(tells)) return NO;
     return people.some(({ id }) => id !== null && part.everyone.includes(id)) ? BY_TIME : MAYBE;
   }
@@ -440,14 +490,12 @@ function fitOf(part: Part, moment: Moment, homes: readonly Point[], isMeanwhile:
   // What was cooked at home is told of like an outing.
   if (!outing && !(isHome && MADE.test(tells) && has(part, "ate"))) return !isRoutine && isKnown && has(part, "ate", "drank") && after !== null && after <= SOON_AFTER ? MAYBE : NO;
   // Of "a tasting, then dinner" photos from the evening are of the dinner.
-  if (after !== null && after <= SOON_AFTER && !next.some(isIn)) return BY_TIME;
+  if (after !== null && after <= SOON_AFTER && !next.some((one) => isDuring(moment, one))) return BY_TIME;
   // Told in a row, it was after the brunch and before the dinner.
-  const isBetween = moment.from >= (between.from ?? 0) && moment.to <= (between.to ?? 48);
   const isBound = (between.from !== null && between.to !== null) || ((between.from !== null || between.to !== null) && isWithSome && people.length > 0);
   return isBetween && isBound ? BY_TIME : MAYBE;
 }
 
-const isSameSpot = (a: Moment, b: Moment) => (a.spot && b.spot ? distance(a.spot, b.spot) <= SAME_SPOT_M : a.spot === b.spot);
 const isWithSameOne = (a: Moment, b: Moment) => !a.isRoutine && !b.isRoutine && a.people.some(({ key }) => b.people.some((other) => other.key === key));
 /** On the way home from it, or for dessert around the corner: the same people, close by and right after or before. */
 const goesOn = (a: Moment, b: Moment) => isWithSameOne(a, b) && a.spot !== null && b.spot !== null && distance(a.spot, b.spot) <= ELSEWHERE_M && Math.max(a.from - b.to, b.from - a.to) <= JUST_AFTER;
@@ -459,6 +507,35 @@ function apartFrom(part: Part, moment: Moment): number {
   return (off.length > 0 ? Math.min(...off) : 0) + Math.abs(since(part, moment) ?? 0) / 4;
 }
 
+/** Of some parts that photos fit equally well, the one they are of. Somebody may be around all day, a place is mostly for one thing, and one with a photo from elsewhere on it is of that. */
+function likeliest(parts: readonly Part[], moment: Moment): Part | undefined {
+  const could = parts.map((part) => ({
+    part,
+    isThere: isAt(part, moment),
+    hasOther: part.own.length > 0 && !hasOneOf(part, moment),
+    shown: isShown(part, moment),
+    saysWhen: part.hours.length > 0,
+    apart: apartFrom(part, moment),
+  }));
+  return could.sort((a, b) => Number(b.isThere) - Number(a.isThere) || Number(a.hasOther) - Number(b.hasOther) || Number(b.shown) - Number(a.shown) || Number(b.saysWhen) - Number(a.saysWhen) || a.apart - b.apart)[0]?.part;
+}
+
+/** Puts each photo that is on a note with the one thing it tells of that it fits best. It is of the note, whatever that says. */
+function putOnParts(told: readonly Told[], parts: readonly Part[], moments: readonly Moment[], homes: readonly Point[]): void {
+  for (const [entry, { notes }] of told.entries()) {
+    for (const [note, { photos = [] }] of notes.entries()) {
+      for (const moment of photos.flatMap((at) => moments[at] ?? [])) {
+        const could = parts.filter((part) => part.entry === entry && part.note === note).map((part) => ({ part, fit: fitOf({ ...part, own: [moment] }, moment, homes, false) }));
+        const best = Math.max(...could.map(({ fit }) => fit));
+        likeliest(could.flatMap(({ part, fit }) => (fit === best ? [part] : [])), moment)?.own.push(moment);
+      }
+    }
+  }
+}
+
+/** One that is on a note is spoken for. */
+const isOnNote = (moment: Moment, parts: readonly Part[]) => parts.some(({ own }) => own.includes(moment));
+
 /** Which photos a part is about, which were taken on the way home from it, and which it may be about. */
 interface Share {
   its: number[];
@@ -469,7 +546,7 @@ interface Share {
 /** How well all photos fit all parts, with what you said about them. `sure` is the plans each part is surely about. */
 function fitsOf(told: readonly Told[], parts: readonly Part[], moments: readonly Moment[], homes: readonly Point[], sure: readonly (readonly Plan[])[]): Fit[][] {
   const fits = parts.map((part, index) =>
-    moments.map((moment, at): Fit => (told[part.entry]?.notIts?.includes(at) ? NO : fitOf(part, moment, homes, !moment.isRoutine && (sure[index] ?? []).some((plan) => isSight(part, plan) && isMeanwhile(moment, plan))))),
+    moments.map((moment, at): Fit => (isOnNote(moment, parts) || told[part.entry]?.notIts?.includes(at) ? NO : fitOf(part, moment, homes, !moment.isRoutine && (sure[index] ?? []).some((plan) => isSight(part, plan) && isMeanwhile(moment, plan))))),
   );
   for (const [entry, { its = [] }] of told.entries()) {
     for (const at of its) {
@@ -487,25 +564,24 @@ function shareOut(told: readonly Told[], parts: readonly Part[], moments: readon
   const fits = fitsOf(told, parts, moments, homes, plans);
   const owner = moments.map((moment, at) => {
     const best = Math.max(0, ...fits.map((row) => row[at] ?? NO));
-    const could = parts.flatMap((part, index) => (best !== NO && fits[index]?.[at] === best ? [{ index, isThere: isAt(part, moment), shown: isShown(part, moment), saysWhen: part.hours.length > 0, apart: apartFrom(part, moment) }] : []));
-    // Somebody may be around all day, a place is mostly for one thing.
-    return could.sort((a, b) => Number(b.isThere) - Number(a.isThere) || Number(b.shown) - Number(a.shown) || Number(b.saysWhen) - Number(a.saysWhen) || a.apart - b.apart)[0]?.index ?? null;
+    const its = best === NO ? undefined : likeliest(parts.filter((_, index) => fits[index]?.[at] === best), moment);
+    return its ? parts.indexOf(its) : null;
   });
   const shares = parts.map((part, index): Share => {
     const near = (a: number, b: number) => apartFrom(part, moments[a] as Moment) - apartFrom(part, moments[b] as Moment) || (moments[b]?.count ?? 0) - (moments[a]?.count ?? 0);
     const having = (fit: Fit) => moments.flatMap((_, at) => (owner[at] === index && fits[index]?.[at] === fit ? [at] : [])).sort(near);
-    const alike = (at: number, others: readonly number[]) => others.filter((other) => isSameSpot(moments[at] as Moment, moments[other] as Moment));
+    const alike = (one: Moment, others: readonly number[]) => others.filter((other) => isSameSpot(one, moments[other] as Moment));
     const [said, sure, byTime, maybe] = [having(SAID), having(SURE), having(BY_TIME), having(MAYBE)];
     // A meal is had in one place, and so is whatever was at a place that is named.
-    const [best] = [...said, ...sure];
-    if (best !== undefined) {
+    const best = part.own.find((moment) => !isRuledOut(part, moment)) ?? moments[said[0] ?? sure[0] ?? -1];
+    if (best) {
       const its = [...said, ...(placesOf(part).length === 1 || mealsIn(part.tells).length === 1 ? alike(best, sure) : sure), ...alike(best, byTime)];
       const allDay = ALL_DAY_LONG.test(part.tells) ? [...byTime, ...maybe].filter((at) => !its.includes(at) && its.some((other) => isWithSameOne(moments[at] as Moment, moments[other] as Moment))) : [];
       return { its: [...its, ...allDay], after: [], maybe: [] };
     }
     const [first] = byTime;
-    if (first === undefined) return { its: [], after: [], maybe: maybe.slice(0, 1).flatMap((at) => alike(at, maybe)) };
-    const there = alike(first, byTime);
+    if (first === undefined) return { its: [], after: [], maybe: maybe.slice(0, 1).flatMap((at) => alike(moments[at] as Moment, maybe)) };
+    const there = alike(moments[first] as Moment, byTime);
     // Taken in two places at a time that both fit, there is no telling which.
     return there.length === byTime.length ? { its: there, after: [], maybe: [] } : { its: [], after: [], maybe: there };
   });
@@ -523,7 +599,7 @@ function shareOut(told: readonly Told[], parts: readonly Part[], moments: readon
     if (other) [other.its, other.maybe] = [[...other.its, at], []];
   }
   for (const [at, moment] of moments.entries()) {
-    if (shares.some(({ its }) => its.includes(at))) continue;
+    if (isOnNote(moment, parts) || shares.some(({ its }) => its.includes(at))) continue;
     const before = shares.find(({ its, after }, index) => !told[parts[index]?.entry ?? 0]?.notIts?.includes(at) && [...its, ...after].some((other) => goesOn(moments[other] as Moment, moment)));
     if (!before) continue;
     before.after.push(at);
@@ -550,6 +626,8 @@ const NOT_AS_PLANNED =
 const AFTER_ALL = /\b(?:almost|nearly|after all|went anyway|(?:glad|happy) (?:that )?(?:i|we) (?:went|came|made it))\b/i;
 /** Said of somebody, that one did not come, and it may have taken place all the same. */
 const STAYED_AWAY = /\b(?:bailed|backed out|no[- ]shows?|missed|missing|(?:did not|didn['’]?t|could not|couldn['’]?t) (?:come|make it|show))\b/i;
+/** Where a sentence goes on to something else: "it was lovely and Omar couldn't make it". */
+const GOES_ON = /[,;:]\s+|\s+(?=(?:and|but|because|so|since|while|though|although|which)\b)/i;
 /** "What a show" is about whatever was on. */
 const WHATEVER = /\b(?:show|concert|gig|play|musical|opera|movie|film|game|match|party|class|lesson|appointment|meeting|event|performance)\b/i;
 /** "No cavities" is about the dentist: what people say of an appointment without calling it one. */
@@ -593,7 +671,8 @@ const isSomewhere = ({ places, newPlace }: Plan) => places.length > 0 || newPlac
 function samePeople(part: Part, plan: Plan): boolean {
   const planned = words(WITH.exec(plan.title)?.[1] ?? "");
   const could = couldBe(part, "person");
-  return inPerson(part).some(({ id, name }) => plan.people.some((person) => person.id === id) || words(name).some((word) => planned.includes(word))) || plan.people.some(({ id }) => could.includes(id));
+  const those = CALL.test(plan.title) || VIDEO.test(plan.title) ? company(part).filter(({ medium }) => medium !== "message") : inPerson(part);
+  return those.some(({ id, name }) => plan.people.some((person) => person.id === id) || words(name).some((word) => planned.includes(word))) || plan.people.some(({ id }) => could.includes(id));
 }
 
 function samePlace(part: Part, plan: Plan): boolean {
@@ -606,12 +685,16 @@ function samePlace(part: Part, plan: Plan): boolean {
 const wasOn = ({ from, to }: Plan, hour: number) => from !== null && to !== null && hour >= from - JUST_BEFORE && hour <= to + JUST_AFTER;
 /** The same with some more time around it, for what has something else in common with the plan. */
 const isAround = ({ from, to }: Plan, hour: number) => from !== null && to !== null && hour >= from - 2 * JUST_BEFORE && hour <= to + SOON_AFTER;
-const isWrittenAt = ({ written }: Part, plan: Plan) => written.some(({ hour, spot }) => spot && wasOn(plan, hour) && plan.places.some((place) => place.spot && distance(place.spot, spot) <= SAME_SPOT_M));
+/** When and where it was written, and when and where the photos on its note were taken. */
+const whenOf = ({ written, own }: Part): Part["written"] => [...written, ...own.map(({ from, spot }) => ({ hour: from, spot }))];
+const isWrittenAt = (part: Part, plan: Plan) => whenOf(part).some(({ hour, spot }) => spot && wasOn(plan, hour) && plan.places.some((place) => place.spot && distance(place.spot, spot) <= SAME_SPOT_M));
 
 /** Whether what you told rules a plan out: it was with someone else, somewhere else, another meal, or a call. */
 function differs(part: Part, plan: Plan, isTheThing: boolean): boolean {
-  const { words: said, written } = part;
+  const { words: said, written, own } = part;
   if (written.length > 0 && plan.from !== null && written.every(({ hour }) => hour < (plan.from ?? 0) - 2 * JUST_BEFORE)) return true;
+  // The photo on it is from somewhere else, while the plan was on.
+  if (own.some(({ from, spot }) => spot && plan.places.length > 0 && wasOn(plan, from) && plan.places.every((place) => place.spot && distance(place.spot, spot) > 2 * SAME_SPOT_M))) return true;
   if (plan.people.length > 0 || WITH.test(plan.title)) {
     const names = inPerson(part).length + couldBe(part, "person").length;
     // A show you saw alone after all was still that show.
@@ -630,12 +713,23 @@ function missingFrom(plan: Plan, told: readonly Told[]): Set<string> | null {
   const missing = new Set<string>();
   const what = whatOf(plan);
   const saysIt = (text: string) => words(text).some((word) => what.includes(stem(word)));
+  const names = plan.people.flatMap(({ name }) => words(name));
+  /** Who of them stayed away in a sentence: whoever is named right with that, or else in all of it. "Dana and Omar" stay together. */
+  const namedIn = (text: string) => plan.people.filter(({ name }) => words(name).some((word) => words(text).includes(word)));
+  const stayedAway = (text: string) => {
+    const pieces: string[] = [];
+    for (const piece of text.split(GOES_ON)) {
+      if (names.includes(words(pieces.at(-1) ?? "").at(-1) ?? "")) pieces[pieces.length - 1] += ` ${piece}`;
+      else pieces.push(piece);
+    }
+    return [...pieces.filter((piece) => STAYED_AWAY.test(piece)), text].map(namedIn).find((those) => those.length > 0) ?? [];
+  };
   const all = told.flatMap(({ notes }) => notes.flatMap((note) => sentencesOf(note.words)));
   for (const sentence of all) {
     if (!NOT_AS_PLANNED.test(sentence) || AFTER_ALL.test(sentence)) continue;
     // "Instead of cleaning" says that nothing came of the cleaning.
     const said = /\binstead of (.*)/i.exec(sentence)?.[1] ?? sentence;
-    const named = plan.people.filter(({ name }) => words(name).some((word) => words(said).includes(word)));
+    const named = stayedAway(said);
     if (named.length === 0 && !saysIt(said)) continue;
     const isTold = all.some((other) => words(other === sentence ? other.replace(/[^,;]*$/, "") : other).some((word) => what.includes(stem(word)) && !EVERYDAY.has(stem(word))));
     if (!STAYED_AWAY.test(sentence)) return null;
@@ -664,7 +758,7 @@ function inOtherWords(part: Part, plan: Plan, what: readonly string[]): Pick<Com
   if (has(part, "played") && isAll(GAMES)) return { by: ["a game"], isTheThing: true };
   // Films are mostly watched at home.
   if (has(part, "watched") && isAll(FILMS)) return { by: ["a film"], isTheThing: false };
-  if ((company(part).length > 0 && !samePeople(part, plan)) || part.written.some(({ hour }) => hour > (plan.to ?? 48) + STILL_SAID)) return null;
+  if ((company(part).length > 0 && !samePeople(part, plan)) || (whenOf(part).length > 0 && whenOf(part).every(({ hour }) => hour > (plan.to ?? 48) + STILL_SAID))) return null;
   return KINDRED.some(([planned, said]) => planned.test(plan.title) && said.test(part.words)) ? { by: ["an appointment"], isTheThing: what.some((word) => !EVERYDAY.has(word)) } : null;
 }
 
@@ -677,7 +771,7 @@ function inCommon(part: Part, plan: Plan): Common | null {
   if (plan.from === null || part.isBare !== (part.words === "")) return null;
   const said = new Set(words(itself([part.words, ...part.links.map(({ name }) => name)].join("\n"))).map(stem));
   const what = whatOf(plan);
-  const isClose = part.written.some(({ hour }) => isAround(plan, hour));
+  const [when, isClose] = [whenOf(part), whenOf(part).some(({ hour }) => isAround(plan, hour))];
   const inWords = what.filter((word) => said.has(word));
   const isOnlyWhose = inWords.every((word) => WHOSE.has(word));
   const same = inWords.length === 0 ? inOtherWords(part, plan, what) : { by: inWords, isTheThing: inWords.some((word) => !EVERYDAY.has(word)) };
@@ -688,8 +782,8 @@ function inCommon(part: Part, plan: Plan): Common | null {
   if (same && (inWords.length === 0 || !isOnlyWhose || isClose)) return { score, ...same, isOnlyThen: inWords.length > 0 && isOnlyWhose };
   const then = { by: [THEN], isTheThing: false, isOnlyThen: false };
   // Nothing in common but the time, and who or where.
-  if (who || where || isWrittenAt(part, plan)) return isClose || part.written.length === 0 || what.length === 0 ? { ...then, score: Math.max(score, 2) } : null;
-  const isThen = part.written.some(({ hour }) => wasOn(plan, hour)) || part.hours.some(([from, to]) => (plan.to ?? 0) >= from && (plan.from ?? 48) <= to);
+  if (who || where || isWrittenAt(part, plan)) return isClose || when.length === 0 || what.length === 0 ? { ...then, score: Math.max(score, 2) } : null;
+  const isThen = when.some(({ hour }) => wasOn(plan, hour)) || part.hours.some(([from, to]) => (plan.to ?? 0) >= from && (plan.from ?? 48) <= to);
   if (what.length === 0) return isThen && mealsIn(part.words).length > 0 ? { ...then, score: 1 } : null;
   if (!isClose) return null;
   if (WHATEVER.test(part.words) && mealsIn(plan.title).length === 0) return { ...then, score: 1 };
@@ -720,7 +814,7 @@ function kept(parts: readonly Part[], plans: readonly Plan[], told: readonly Tol
     });
   });
   /** Of two notes about a cake, the one written right after it was picked up is about that. */
-  const weight = ({ at, part, common }: Kept) => common.score + (parts[part]?.written.some(({ hour }) => isAround(plans[at] as Plan, hour)) ? 0.5 : 0);
+  const weight = ({ at, part, common }: Kept) => common.score + (whenOf(parts[part] as Part).some(({ hour }) => isAround(plans[at] as Plan, hour)) ? 0.5 : 0);
   const fitting = all.filter((one) => {
     const { at, part, common } = one;
     const isAsGood = all.filter((other) => other.at === at && other.part !== part && weight(other) >= weight(one));
@@ -732,9 +826,12 @@ function kept(parts: readonly Part[], plans: readonly Plan[], told: readonly Tol
   return fitting.filter(({ at, part, common }) => !common.by.includes(THEN) || !fitting.some((other) => other.part === part && other.at !== at && other.common.score > common.score));
 }
 
-/** Whether a plan was surely kept, going by the words alone: it is that very thing, with the same people, at that place, or "we" did it. */
+/** "What a concert", with a photo from while "Wilco" was on: the title does not say what it is, and so it is that. */
+const isThatShow = (part: Part, plan: Plan) =>
+  isSomewhere(plan) && WHATEVER.test(part.words) && ![WHATEVER, TOGETHER].some((kind) => kind.test(plan.title)) && !OUTING.test(itself(plan.title)) && part.own.some((its) => isMeanwhile(its, plan));
+/** Whether a plan was surely kept: it is that very thing, with the same people, at that place, or "we" did it. */
 const isSurely = (part: Part, plan: Plan, { isTheThing, isOnlyThen }: Common) =>
-  isTheThing || samePeople(part, plan) || samePlace(part, plan) || isWrittenAt(part, plan) || (plan.people.length > 0 && WE.test(part.words) && !isOnlyThen);
+  isTheThing || samePeople(part, plan) || samePlace(part, plan) || isWrittenAt(part, plan) || isThatShow(part, plan) || (plan.people.length > 0 && WE.test(part.words) && !isOnlyThen);
 /** Whether people take photos of it. */
 const isSight = (part: Part, plan: Plan) =>
   has(part, "watched", "played", "ate", "drank", "at") || mealsIn(plan.title).length > 0 || OUTING.test(itself(plan.title)) || VENUE.test([...plan.places.map(({ name }) => name), plan.newPlace].join(" "));
@@ -789,11 +886,21 @@ function unplaced(part: Part, mine: readonly Moment[]): string | null {
   return only && !another && !only.spot && mine.length > 0 && mine.every(({ spot, isRoutine, places }) => spot && !isRoutine && places.length === 0) ? only.id : null;
 }
 
+/** What is to be believed of the photos on a note itself: nobody was there in a photo of a photo, and it was not where the words speak of something else. */
+function asMeant(part: Part, note: string): Moment[] {
+  const showsNobody = PICTURED.test(note) || OF_A_SCREEN.test(note) || ALONE.test(part.tells) || company(part).some(({ medium }) => medium === "video");
+  return part.own.map((moment) => {
+    const its = showsNobody ? { ...moment, people: [] } : moment;
+    return isRuledOut(part, its) ? { ...its, spot: null, places: [] } : its;
+  });
+}
+
 /** What the photos and plans of a day add to each of its entries. `homes` is where you live and work. */
 export function whatElse(asTold: readonly Told[], moments: readonly Moment[], plans: readonly Plan[], homes: readonly Point[] = []): Found[] {
   const told = asTold.map((entry) => ({ ...entry, notes: entry.notes.map((note) => ({ ...note, words: writtenOut(note.words) })) }));
   const inCalendar = plans.map((plan) => whatOf(plan).filter((word) => !EVERYDAY.has(word))).filter((what) => what.length > 0);
   const parts = told.flatMap((entry, at) => partsOf(entry, at, inCalendar));
+  putOnParts(told, parts, moments, homes);
   const planned = kept(parts, plans, told);
   const surely = parts.map((part, at) => planned.flatMap(({ at: which, part: its, common }) => (its === at && isSurely(part, plans[which] as Plan, common) ? [plans[which] as Plan] : [])));
   const shares = shareOut(told, parts, moments, homes, surely);
@@ -821,16 +928,19 @@ export function whatElse(asTold: readonly Told[], moments: readonly Moment[], pl
     for (const [at, part] of parts.entries()) {
       if (part.entry !== index) continue;
       const { its = [], after = [] } = shares[at] ?? {};
-      const mine = [...its, ...after].sort((a, b) => a - b).flatMap((moment) => moments[moment] ?? []);
-      found.moments.push(...its, ...after);
+      const own = asMeant(part, entry.notes[part.note]?.words ?? "");
+      const ownAt = part.own.map((moment) => moments.indexOf(moment));
+      const others = [...its, ...after].sort((a, b) => a - b).flatMap((moment) => moments[moment] ?? []);
+      const mine = [...own, ...others.map((moment) => (PICTURED.test(part.words) ? { ...moment, people: [] } : moment))];
+      found.moments.push(...ownAt, ...its, ...after);
       const { known, faces, where, links } = shownIn(part, mine);
       settle(part, "person", known.map(({ id }) => id));
       settle(part, "place", where.map(({ id }) => id));
       add(links);
       found.faces.push(...faces);
-      const taken = its.flatMap((moment) => moments[moment] ?? []);
-      const spot = unplaced(part, taken);
-      if (spot && taken.some((moment) => isFromThere(part, moment))) found.spots.push({ place: spot, moments: its });
+      const taken = [...ownAt.filter((_, which) => own[which]?.spot), ...its];
+      const spot = unplaced(part, taken.flatMap((moment) => moments[moment] ?? []));
+      if (spot && taken.some((moment) => isFromThere(part, moments[moment] as Moment))) found.spots.push({ place: spot, moments: taken });
 
       for (const { at: which, common, missing } of planned.filter((one) => one.part === at)) {
         const plan = plans[which] as Plan;

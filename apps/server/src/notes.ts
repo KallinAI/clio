@@ -49,6 +49,7 @@ export function toMediaDTO(row: MediaRow): MediaDTO {
     sha256: row.sha256,
     transcriptState: row.transcriptState,
     transcript: row.transcript,
+    takenAt: row.takenAt?.toISOString() ?? null,
   };
 }
 

@@ -4,6 +4,7 @@ import { type Connect, knownFaces, openImmich } from "../connect/connections.ts"
 import { dayEvents } from "../connect/events.ts";
 import { type Face, whoIs } from "../connect/faces.ts";
 import { type ImmichPhoto, ImmichProblem } from "../connect/immich.ts";
+import { type OnNote, onNotes } from "../connect/onNotes.ts";
 import { peopleIn, placesAt } from "../connect/photos.ts";
 import { groupStops, mostCommon, type Stop } from "../connect/stops.ts";
 import type { Db, DbOrTx } from "../db/client.ts";
@@ -27,6 +28,9 @@ import { type Found, type FoundLink, type Moment, type Plan, type Told, whatElse
  * Nothing you wrote is changed by it. An entry you changed or made yourself is
  * left alone, and what it has of photos and events is not given to another.
  *
+ * A photo that is on a note is in Immich too, most often. It is not put on the
+ * entry a second time, but it says when, where and with whom it was.
+ *
  * Every function here is scoped to one owner. Nothing reads or writes across accounts.
  */
 
@@ -40,10 +44,29 @@ const MOST_ASKED = 3;
 /** After so many days nobody remembers what a photo was of, and those still on the phone have arrived. */
 export const RECENT_DAYS = 14;
 
+/** Some of a stop's photos, by themselves. */
+interface Free extends Stop {
+  /** The note they are on, for those that are. */
+  onNote: string | null;
+}
+
+/** The stops of a day, each without the photos that are on a note, and those by themselves. One can be on several notes. */
+function apart(stops: readonly Stop[], noted: readonly OnNote[]): Free[] {
+  const notesWith = ({ id }: ImmichPhoto) => noted.flatMap(({ photoId, noteId }) => (photoId === id ? [noteId] : []));
+  return stops.flatMap(({ photos, center }) =>
+    [null, ...new Set(photos.flatMap(notesWith))].flatMap((onNote): Free[] => {
+      const some = photos.filter((photo) => (onNote === null ? notesWith(photo).length === 0 : notesWith(photo).includes(onNote)));
+      return some.length > 0 ? [{ photos: some, center, onNote }] : [];
+    }),
+  );
+}
+
 /** When something was, in hours since a day began, by a clock without a timezone. */
 const hoursInto = (day: string, local: string) => (Date.parse(`${local.slice(0, 19)}Z`) - Date.parse(`${day}T00:00:00Z`)) / HOUR;
 
 const isAtNight = (hour: number) => hour >= 0 && hour < NIGHT_ENDS;
+/** Whether it was between getting up and going to bed, by hours since that day began. */
+const isThatDay = (hour: number) => hour >= NIGHT_ENDS && hour < 24 + NIGHT_ENDS;
 
 /** When a note was written, by the clock there: "2026-12-21T19:05:00". */
 function clockAt({ capturedAt, timezone }: { capturedAt: string | Date; timezone: string }): string {
@@ -77,7 +100,7 @@ async function readOutside(db: Db, connect: Connect, ownerId: string, day: strin
   if (!account.key) return { ...outside, isAway: true };
   try {
     const all = await account.immich.photosOn(account.key, account.userId, day, addDays(day, 1));
-    const photos = all.filter(({ takenLocal }) => hoursInto(day, takenLocal) >= NIGHT_ENDS && hoursInto(day, takenLocal) < 24 + NIGHT_ENDS);
+    const photos = all.filter(({ takenLocal }) => isThatDay(hoursInto(day, takenLocal)));
     return { ...outside, photos };
   } catch (error) {
     if (error instanceof ImmichProblem) return { ...outside, isAway: true };
@@ -170,8 +193,8 @@ async function entriesOf(tx: DbOrTx, ownerId: string, day: string): Promise<DayE
   });
 }
 
-/** What each note of an entry says, as far as that is in the entry, with when and where it was written. */
-function notesOf({ entry, byClio }: DayEntry, day: string): Told["notes"] {
+/** What each note of an entry says, as far as that is in the entry, with when and where it was written, and the photos on it. */
+function notesOf({ entry, byClio }: DayEntry, day: string, free: readonly Free[]): Told["notes"] {
   const pieces = saidIn({ entry, byClio }).flatMap((text) => text.split(/\n\s*\n/));
   if (entry.sources.notes.length === 0) return [{ words: pieces.join("\n\n"), hour: null, spot: null }];
   const written = entry.sources.notes.map(({ text, media }) => [text, ...media.map(({ transcript }) => transcript)].join("\n\n"));
@@ -180,7 +203,12 @@ function notesOf({ entry, byClio }: DayEntry, day: string): Told["notes"] {
   return entry.sources.notes.map((note, at) => {
     const hour = hoursInto(day, clockAt(note));
     const isThen = hour >= 0 && hour < 24 + NIGHT_ENDS;
-    return { words: pieces.filter((_, index) => noteOf[index] === at).join("\n\n"), hour: isThen ? hour : null, spot: isThen && note.location ? { latitude: note.location.lat, longitude: note.location.lng } : null };
+    return {
+      words: pieces.filter((_, index) => noteOf[index] === at).join("\n\n"),
+      hour: isThen ? hour : null,
+      spot: isThen && note.location ? { latitude: note.location.lat, longitude: note.location.lng } : null,
+      photos: free.flatMap(({ onNote }, which) => (onNote === note.id ? [which] : [])),
+    };
   });
 }
 
@@ -304,7 +332,10 @@ async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, no
     // What other entries have is theirs, and so is a plan that you said an entry is.
     const taken = await takenBy(tx, ownerId, all.flatMap(({ entry, isOpen }) => (isOpen ? [entry.id] : [])), stops.flatMap((stop) => stop.photos.map(({ id }) => id)), (events ?? []).map(({ id }) => id));
     for (const question of questions) if (question.kind === "event" && isYes(question) && question.about.event) taken.add(question.about.event.id);
-    const free = stops.filter((stop) => !stop.photos.some(({ id }) => taken.has(id)));
+    // Those on a note of the day are of that one, whoever has the others from there.
+    const noted = (await onNotes(tx, ownerId, photos ?? [])).filter(({ noteId }) => noteIds.includes(noteId));
+    const isNoted = new Set(noted.map(({ photoId }) => photoId));
+    const free = apart(stops, noted).filter(({ photos, onNote }) => onNote !== null || !photos.some(({ id }) => taken.has(id)));
     const planned = (events ?? []).filter(({ id }) => !taken.has(id));
     const faces = await facesIn(tx, ownerId, free, named.filter(({ kind }) => kind === "person"), account);
     const moments = free.map((stop) => momentOf(stop, day, places, faces));
@@ -314,10 +345,13 @@ async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, no
       photos: sources.photos.filter(({ id }) => !photos?.some((photo) => photo.id === id)),
       events: sources.events.filter(({ id }) => !events?.some((event) => event.id === id)),
     });
+    /** Whether Immich had a photo of that day that is on one of its notes, and does not have it any more. */
+    const hasGone = ({ sources }: EntryDTO) =>
+      sources.notes.some(({ media, timezone }) => media.some(({ id, takenAt }) => takenAt !== null && isThatDay(hoursInto(day, clockAt({ capturedAt: takenAt, timezone }))) && !noted.some(({ mediaId }) => mediaId === id)));
     /** Its links without what is worked out anew. As long as it has photos that are gone, who was in them stays. */
     const linksOf = (entry: EntryDTO): EntryLinkDTO[] => {
       const gone = goneFrom(entry);
-      const stays: Record<LinkSource, boolean> = { photos: !photos || gone.photos.length > 0, calendar: !events || gone.events.length > 0 };
+      const stays: Record<LinkSource, boolean> = { photos: !photos || gone.photos.length > 0 || hasGone(entry), calendar: !events || gone.events.length > 0 };
       return entry.links.filter(({ detail }) => !detail.from || stays[detail.from]);
     };
     const photosAskedIn = (question: Question) => free.flatMap((stop, at) => (stop.photos.some(({ id }) => question.about.photos?.some((photo) => photo.id === id)) ? [at] : []));
@@ -329,7 +363,7 @@ async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, no
         const aboutPhotos = askedAbout(one.entry, "photos");
         const notPlanned = askedAbout(one.entry, "event").filter(isNo).map(({ about }) => about.event?.id);
         return {
-          notes: notesOf(one, day),
+          notes: notesOf(one, day, free),
           links: linksOf(one.entry).map(({ role, detail, thing }) => {
             const data = log.get(thing.id)?.data ?? {};
             return { role, id: thing.id, name: thing.name, medium: detail.medium, isTown: data.category === "city", spot: spotOf(data) };
@@ -379,7 +413,7 @@ async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, no
         }
         save.links = once(own).slice(0, 60);
         save.newThings = newThings.filter(({ id }) => save.links.some(({ thingId }) => thingId === id));
-        if (photos) save.photos = [...gone.photos, ...taken(got.moments).map(refOf)].slice(0, 500);
+        if (photos) save.photos = [...gone.photos, ...taken(got.moments).filter(({ id }) => !isNoted.has(id)).map(refOf)].slice(0, 500);
         if (events) save.events = [...new Map([...gone.events, ...kept, ...got.plans.flatMap((plan) => planned[plan] ?? []).map(eventRefOf)].map((event) => [event.id, event])).values()].slice(0, 60);
         if (saysThat(asIs, save)) return false;
         isNew = true;
@@ -388,9 +422,10 @@ async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, no
       if (isNew) {
         went.changed += 1;
         for (const { role, thingId } of links) if (role === "at") await dishesTo(tx, ownerId, entry.id, thingId);
-        for (const { place, moments: there } of got.spots) await learnWhere(tx, [place], taken(there));
         await dropSettled(tx, ownerId, entry.id);
       }
+      // A photo on its note says where a place is, even when that changes nothing about the entry.
+      for (const { place, moments: there } of got.spots) await learnWhere(tx, [place], taken(there));
 
       const doubt = isRecent && got.ask ? doubtOf(entry.id, got.ask, wanted(got.ask.links), moments, taken, planned) : null;
       const open = [...(photos ? askedAbout(entry, "photos") : []), ...(events ? askedAbout(entry, "event") : [])].filter(({ state }) => state === "open");
