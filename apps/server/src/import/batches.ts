@@ -3,7 +3,7 @@ import { and, desc, eq, inArray, isNotNull, like, notExists, or, type SQL, sql }
 import { alias } from "drizzle-orm/pg-core";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { days, entries, entryLinks, entrySources, importBatches, importRecords, listItems, lists, taggings, thingIds, things } from "../db/schema.ts";
-import { refreshNoteStatuses } from "../entries.ts";
+import { settleNotes } from "../placing.ts";
 import { newestFirst } from "../queries.ts";
 import { noCounts } from "./load.ts";
 
@@ -111,7 +111,7 @@ export async function undoImport(db: Db, ownerId: string, batchId: string): Prom
     // Tags point at either kind and do not go by themselves.
     await tx.execute(sql`delete from ${taggings} where ${taggings.targetId} = any(${sql.param([...goneEntries, ...goneThings].map(({ id }) => id))}::uuid[])`);
 
-    await refreshNoteStatuses(tx, ownerId, noted.flatMap(({ noteId }) => noteId ?? []));
+    await settleNotes(tx, ownerId, noted.flatMap(({ noteId }) => noteId ?? []), "dismiss");
 
     // Only what is still there is remembered, so that the file does not bring it in a second time.
     const isIn = (type: (typeof importRecords.$inferSelect)["type"], table: SQL) => sql`(${importRecords.type} = ${type} and exists (select 1 from ${table} as its where its.id = ${importRecords.targetId}))`;

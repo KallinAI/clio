@@ -77,6 +77,38 @@ export function nearNames<T extends NamedThing>(mine: readonly T[], want: { kind
   );
 }
 
+/** One letter more, less or other, or two in a long word: "Pria" for "Priya", "Severence" for "Severance". "Ben" is not "Bea". */
+function isSlip(a: string, b: string): boolean {
+  if (a === b || a[0] !== b[0]) return false;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  if (short.length < 3 || (short.length === 3 && long.length === 3)) return false;
+  const allowed = short.length >= 6 ? 2 : 1;
+  if (long.length - short.length > allowed) return false;
+  let row = Array.from({ length: long.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= short.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= long.length; j++) next.push(Math.min((row[j] ?? 0) + 1, (next[j - 1] ?? 0) + 1, (row[j - 1] ?? 0) + (short[i - 1] === long[j - 1] ? 0 : 1)));
+    row = next;
+  }
+  return (row[long.length] ?? 9) <= allowed;
+}
+
+/** What a name that is not in the log may be a slip for. Someone may be called by the first name only. */
+export function nearlyCalled<T extends NamedThing>(mine: readonly T[], want: { kind: ThingKind; name: string; placeId: string | null }): T[] {
+  const said = words(want.name);
+  if (said.length === 0) return [];
+  return mine.filter(
+    (thing) =>
+      thing.kind === want.kind &&
+      (want.kind !== "dish" || thing.placeId === want.placeId) &&
+      [thing.name, ...thing.aliases].some((name) => {
+        const theirs = words(name);
+        if (want.kind === "person" ? said.length > theirs.length : said.length !== theirs.length) return false;
+        return said.every((word, at) => word === theirs[at] || isSlip(word, theirs[at] ?? ""));
+      }),
+  );
+}
+
 export type Resolution<T extends NamedThing = KnownThing> =
   | { type: "known"; thing: T }
   /** Not in the log. `sameNameOk` is set when you said it is a different one from those of the same name. */
@@ -129,6 +161,8 @@ export interface BuiltLink {
   key: string;
   /** Set when the name fits several things in the log and no answer has settled it. */
   candidates: KnownThing[] | null;
+  /** None of those has quite that name. */
+  nearly?: true;
 }
 
 function kindOf(link: ExtractedLink, name: string, mine: readonly KnownThing[]): ThingKind | null {

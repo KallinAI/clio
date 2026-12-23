@@ -1,4 +1,4 @@
-import { judgedInRemark } from "./judged.ts";
+import { judgedInRemark, OUT_OF, ratingIn } from "./judged.ts";
 import type { Reaction } from "./links.ts";
 import { FOOD, headingName, inSmallLetters, isHeading, isSentence, isSmall, listWords, NOT_FOR_THE_LOG, place, type Row, rowsOf, SMALL, sortIn, tidy, useIn, WANTED, withoutMarks, work } from "./pastedLines.ts";
 import type { PlaceCategory, ThingKind, WorkMedium } from "./things.ts";
@@ -135,17 +135,6 @@ function toldBy(text: string, anyCase: boolean): { name: string; whole: boolean 
   return null;
 }
 
-const OUT_OF = /(?<![\d/.])(\d{1,3}(?:\.\d+)?)\s*\/\s*(5|10|100)(?![\d/])/;
-const STARS = /(\d(?:\.\d+)?)\s*(?:-\s*)?stars?\b|([★⭐]{1,5})\uFE0F?[½☆]*/iu;
-
-/** A rating as a reaction. Three stars of five are liked, the way Goodreads explains its own. */
-function ratingIn(text: string): Reaction | null {
-  const outOf = OUT_OF.exec(text);
-  const stars = STARS.exec(text);
-  const of5 = outOf ? (Number(outOf[1]) / Number(outOf[2])) * 5 : stars ? (stars[1] ? Number(stars[1]) : (stars[2]?.match(/[★⭐]/gu)?.length ?? 0)) : null;
-  if (of5 === null || of5 > 5) return null;
-  return of5 >= 4.5 ? "loved" : of5 >= 3 ? "liked" : of5 >= 2 ? "fine" : "disliked";
-}
 const RATED_AFTER = /^(.*\S)[\s,]+(\d{1,2}(?:\.\d+)?\s*\/\s*(?:5|10)|\d(?:\.\d)?\s+stars?|[★⭐]{1,5}\uFE0F?[½☆]*)$/iu;
 
 /** A birthday needs the day, and may do without the year. */
@@ -434,7 +423,7 @@ function readLine(text: string, remarks: readonly string[], sort: PastedSort | n
   for (const remark of remarks) read.from ??= toldBy(remark, ways.small)?.name ?? null;
 
   const its = [noteOf(left), ...remarks];
-  const found = its.map(ratingIn).find((reaction) => reaction !== null) ?? its.map(judgedInRemark).find((reaction) => reaction !== null) ?? null;
+  const found = its.map((one) => ratingIn(one)?.reaction ?? null).find((reaction) => reaction !== null) ?? its.map(judgedInRemark).find((reaction) => reaction !== null) ?? null;
   if (found && sort?.kind !== "person" && (list.use !== "todo" || read.done)) read.reaction = found;
   read.name = nameOf(head);
   read.note = [noteOf(left), ...remarks].filter(Boolean).join("\n") || null;
@@ -482,7 +471,7 @@ function readTable(rows: readonly Row[]): { sort: PastedSort | null; did: boolea
     const rating = cell("rating");
     const on = takeDate(cell("on"));
     const year = Number(cell("year"));
-    const reaction = rating ? ratingIn(/\//.test(rating) || STARS.test(rating) ? rating : `${rating}/${outOf}`) : null;
+    const reaction = (rating && ratingIn(/\/|star|[★⭐]/iu.test(rating) ? rating : `${rating}/${outOf}`)?.reaction) || null;
     const note = [rating ? (/^[\d.]+$/.test(rating) ? `${rating}/${outOf}` : rating) : "", on ? on.rest : cell("on"), cell("note"), ...others].filter(Boolean).join("\n");
     return {
       line: row.line,

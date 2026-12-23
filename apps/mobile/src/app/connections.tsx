@@ -20,7 +20,8 @@ export default function ConnectionsScreen() {
       <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Stack.Screen options={{ title: "Connections" }} />
         <Text style={styles.muted}>
-          Services Clio can look at to help you remember a day. They only make suggestions: nothing goes into your log until you save it.
+          Services Clio can look at to help you remember a day. What they know is shown next to your entries, and only goes into your log when you put it
+          there.
         </Text>
         {connections.isPending ? <ActivityIndicator color={theme.muted} /> : null}
         {connections.error ? (
@@ -195,8 +196,8 @@ function Calendars({ calendars, theme }: { calendars: ConnectionsDTO["calendars"
     <View style={styles.card}>
       <Text style={styles.heading}>Calendar</Text>
       <Text style={styles.text}>
-        Shows what was in your calendar next to a day's notes. Planned is not the same as happened, so an event only goes into your log when you make an
-        entry of it. When you tell about something that was in it, the suggestion takes who and where from there if you left that out.
+        Shows what was in your calendar next to what you wrote about a day. Planned is not the same as happened, so an event only goes into your log when you
+        make an entry of it.
       </Text>
 
       {calendars.map((calendar) => {

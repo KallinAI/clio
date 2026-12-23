@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { Readable } from "node:stream";
 import { serveStatic } from "@hono/node-server/serve-static";
 import {
+  askedAnswer,
   askRequest,
   calendarConnect,
   coverRef,
@@ -27,8 +28,7 @@ import {
   noteUpload,
   oldNote,
   photoPersonChange,
-  proposalChange,
-  questionAnswer,
+  type QuestionQueueDTO,
   suggestStart,
   thingChange,
   thingKind,
@@ -38,10 +38,11 @@ import { cors } from "hono/cors";
 import { createMiddleware } from "hono/factory";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
-import { answerAsked } from "./answer.ts";
+import { answerAsked as answerFromLog } from "./answer.ts";
+import { answerAsked, openQuestions } from "./assist/clarify.ts";
+import { namesInLog } from "./assist/known.ts";
 import { readOldNote } from "./assist/oldNote.ts";
 import { type Assistant, AssistantProblem } from "./assist/provider.ts";
-import { answerQuestion, changeProposal, namesInLog, saveJournal, SessionProblem, type SessionRunner } from "./assist/sessions.ts";
 import type { Auth } from "./auth.ts";
 import {
   answerFace,
@@ -55,9 +56,9 @@ import { connectCalendar, dayEvents, disconnectCalendar } from "./connect/events
 import { FeedProblem } from "./connect/feed.ts";
 import { ImmichProblem } from "./connect/immich.ts";
 import { dayPhotos, photoImage } from "./connect/photos.ts";
-import { getDay, listDays, openDays, setDayStatus } from "./days.ts";
+import { getDay, listDays, setDayStatus } from "./days.ts";
 import type { Db } from "./db/client.ts";
-import { deleteEntry, saveEntry } from "./entries.ts";
+import { confirmEntry, deleteEntry, saveEntry } from "./entries.ts";
 import { type Env, trustedOrigins } from "./env.ts";
 import { collectLog } from "./export/log.ts";
 import { zipOf } from "./export/zip.ts";
@@ -67,8 +68,9 @@ import { addItem, changeItem, deleteList, getList, leaveOut, listLists, removeIt
 import { LookupProblem } from "./lookup/catalogs.ts";
 import type { Lookup } from "./lookup/lookup.ts";
 import { hasCover, identifyWork, lookUp } from "./lookup/works.ts";
-import { changeNote, listNotes, openMedia, saveNote, storeMedia, UploadProblem } from "./notes.ts";
-import { getEntry, getThingPage, listEntries, listThings } from "./queries.ts";
+import { changeNote, listNotes, openMedia, saveJournal, saveNote, storeMedia, tellDay, UploadProblem } from "./notes.ts";
+import { justOwnWords, readAgain } from "./placing.ts";
+import { entriesById, getEntry, getThingPage, listEntries, listThings } from "./queries.ts";
 import { logFilters, onThisDay, searchLog } from "./search.ts";
 import { changeThing, SaveProblem } from "./things.ts";
 import { retryTranscript } from "./transcribe.ts";
@@ -83,10 +85,10 @@ interface AppDeps {
   lookup: Lookup;
   /** Called when a voice note has just been stored, so transcription can start straight away. */
   onRecordingStored?: () => void;
-  /** Runs the assistant on a day. Without one the day is written by hand. */
-  sessions?: SessionRunner;
-  /** Reads questions about the log. Without one there is only the search. */
+  /** Reads notes and questions about the log. Without one notes stay the way they were written, and there is only the search. */
   assistant?: Assistant | null;
+  /** Called when a note is waiting to be filled in, so that starts straight away. */
+  onNoteWaiting?: () => void;
 }
 
 type Vars = { Variables: { user: MeDTO } };
@@ -99,9 +101,12 @@ function refused(c: Context, error: unknown) {
   return c.json({ error: error.message, ...(error.sameName ? { sameName: error.sameName } : {}) }, error.status);
 }
 
-export function createApp({ db, auth, env, connect, lookup, onRecordingStored, sessions, assistant }: AppDeps) {
+/** An app from before notes were entries. It gets by, except for what it can no longer do. */
+const UPDATE_APP = "Clio works differently now: notes are in your log right away. Update the app to go on here.";
+
+export function createApp({ db, auth, env, connect, lookup, onRecordingStored, assistant, onNoteWaiting }: AppDeps) {
   const app = new Hono();
-  const assisted = sessions?.ready ?? false;
+  const assisted = Boolean(assistant);
 
   // Browser protections for a page that is on the internet: no framing by other sites,
   // no guessing of file types, HTTPS only once seen over HTTPS.
@@ -242,7 +247,7 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, s
       if (!body.success || hasNul(sent)) return c.json({ error: "Ask a question of up to 300 characters." }, 400);
       if (!assistant) return c.json({ error: "No assistant is set up on this server yet. You can still search for a name or a word." }, 409);
       try {
-        return c.json(await answerAsked(db, assistant, c.get("user").id, body.data));
+        return c.json(await answerFromLog(db, assistant, c.get("user").id, body.data));
       } catch (error) {
         if (!(error instanceof AssistantProblem)) throw error;
         console.error(`assistant: a question could not be read: ${error.detail ?? error.message}`);
@@ -337,6 +342,8 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, s
       if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
       try {
         const result = await saveEntry(db, c.get("user").id, id.data, body.data);
+        // A note you took out of an entry is one of its own again.
+        onNoteWaiting?.();
         return c.json(result.entry, result.created ? 201 : 200);
       } catch (error) {
         return refused(c, error);
@@ -348,18 +355,39 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, s
       const gone = await deleteEntry(db, c.get("user").id, id.data);
       return gone ? c.json({ ok: true }) : c.json({ error: "No such entry." }, 404);
     })
-    // Reviewing: a day's quick notes next to the entries made from them.
+    // "That's right": what Clio filled in is yours from here on.
+    .post("/entries/:id/right", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      const there = id.success && (await confirmEntry(db, c.get("user").id, id.data));
+      return there ? c.json({ ok: true }) : c.json({ error: "No such entry." }, 404);
+    })
+    // What Clio was not sure about: everything still open, with the entries it is about.
+    .get("/questions", async (c) => {
+      const questions = await openQuestions(db, c.get("user").id);
+      const about = [...new Set(questions.flatMap(({ entryId }) => entryId ?? []))];
+      return c.json({ questions, entries: await entriesById(db, c.get("user").id, about) } satisfies QuestionQueueDTO);
+    })
+    // An answer, or a skip. The entry it is about is changed with it.
+    .post("/questions/:id", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      const sent: unknown = await c.req.json().catch(() => null);
+      const body = askedAnswer.safeParse(sent);
+      if (!id.success || !body.success || hasNul(sent)) return c.json({ error: "Pick one of the answers, or skip the question." }, 400);
+      try {
+        await answerAsked(db, c.get("user").id, id.data, body.data);
+      } catch (error) {
+        return refused(c, error);
+      }
+      return c.json({ ok: true });
+    })
+    // A day: its entries, the questions about them, and the notes they came from.
     .get("/days", async (c) => {
       const query = z.object({ limit: z.coerce.number().int().min(1).max(366).optional() }).safeParse(c.req.query());
       if (!query.success) return c.json({ error: "Bad query" }, 400);
       return c.json(await listDays(db, c.get("user").id, query.data));
     })
-    // The days that still need looking at. `today` is the date where the person is.
-    .get("/days/open", async (c) => {
-      const today = c.req.query("today") ?? "";
-      if (!isDay(today)) return c.json({ error: "Expected today as a date like 2026-12-21" }, 400);
-      return c.json(await openDays(db, c.get("user").id, today));
-    })
+    // An app from before asks which days still need looking at. None do: days end by themselves.
+    .get("/days/open", (c) => c.json({ since: null, days: [], count: 0 }))
     .get("/days/:date", async (c) => {
       const date = c.req.param("date");
       if (!isDay(date)) return c.json({ error: "Expected a date like 2026-12-21" }, 400);
@@ -386,7 +414,7 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, s
       if (!isDay(date)) return c.json({ error: "Expected a date like 2026-12-21" }, 400);
       return c.json(await dayEvents(db, connect, c.get("user").id, date));
     })
-    // What you wrote or said about the day. Kept as it is, whether or not a model ever reads it.
+    // An app from before keeps what is typed about a day here while it is being typed.
     .put("/days/:date/journal", async (c) => {
       const date = c.req.param("date");
       if (!isDay(date)) return c.json({ error: "Expected a date like 2026-12-21" }, 400);
@@ -397,7 +425,7 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, s
       await saveJournal(db, c.get("user").id, date, body.data.text);
       return c.json({ ok: true });
     })
-    // Asks the assistant to suggest entries for the day. Answers at once; the day shows the run until it is done.
+    // The same app sends the whole day off to be read. That is a note for the day like any other.
     .post("/days/:date/suggest", async (c) => {
       const date = c.req.param("date");
       if (!isDay(date)) return c.json({ error: "Expected a date like 2026-12-21" }, 400);
@@ -405,52 +433,21 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, s
       if (hasNul(sent)) return c.json({ error: "That text has a character that cannot be saved." }, 400);
       const body = suggestStart.safeParse(sent);
       if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
-      if (!sessions) return c.json({ error: "No assistant is set up on this server yet. You can still write the entries by hand." }, 409);
-      try {
-        await sessions.start(c.get("user").id, date, body.data);
-      } catch (error) {
-        if (error instanceof SessionProblem) return c.json({ error: error.message }, error.status);
-        throw error;
-      }
+      const told = body.data.journal ?? (await getDay(db, c.get("user").id, date)).journal ?? "";
+      if (told.trim()) await tellDay(db, c.get("user").id, date, told);
+      onNoteWaiting?.();
       return c.json(await getDay(db, c.get("user").id, date, assisted), 202);
     })
-    // An answer to one of the assistant's questions, a skip, or "that's enough".
-    .post("/sessions/:id/answers", async (c) => {
-      const id = z.uuid().toLowerCase().safeParse(c.req.param("id"));
-      if (!id.success) return c.json({ error: "Bad id" }, 400);
-      const sent: unknown = await c.req.json().catch(() => null);
-      if (hasNul(sent)) return c.json({ error: "That text has a character that cannot be saved." }, 400);
-      const body = questionAnswer.safeParse(sent);
-      if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
-      try {
-        const date = await answerQuestion(db, c.get("user").id, id.data, body.data);
-        return c.json(await getDay(db, c.get("user").id, date, assisted));
-      } catch (error) {
-        if (error instanceof SessionProblem) return c.json({ error: error.message }, error.status);
-        throw error;
-      }
-    })
-    // Turning a suggestion down, or putting it back. Accepting one is saving its entry.
-    .put("/proposals/:id", async (c) => {
-      const id = z.uuid().toLowerCase().safeParse(c.req.param("id"));
-      if (!id.success) return c.json({ error: "Bad id" }, 400);
-      const body = proposalChange.safeParse(await c.req.json().catch(() => null));
-      if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
-      try {
-        const date = await changeProposal(db, c.get("user").id, id.data, body.data.status);
-        return c.json(await getDay(db, c.get("user").id, date, assisted));
-      } catch (error) {
-        if (error instanceof SessionProblem) return c.json({ error: error.message }, error.status);
-        throw error;
-      }
-    })
-    // Quick notes. The phone picks the ids, so every upload here can be repeated safely.
+    .post("/sessions/:id/answers", (c) => c.json({ error: UPDATE_APP }, 409))
+    .put("/proposals/:id", (c) => c.json({ error: UPDATE_APP }, 409))
+    // Notes. The phone picks the ids, so every upload here can be repeated safely. Each is an entry once it is here.
     .put("/notes/:clientId", async (c) => {
       const clientId = z.uuid().safeParse(c.req.param("clientId"));
       if (!clientId.success) return c.json({ error: "Bad note id" }, 400);
       const body = noteUpload.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
       const result = await saveNote(db, c.get("user").id, clientId.data, body.data);
+      onNoteWaiting?.();
       return c.json(result, result.created ? 201 : 200);
     })
     .get("/notes", async (c) => {
@@ -466,7 +463,23 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, s
       const body = noteChange.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
       const note = await changeNote(db, c.get("user").id, id.data, body.data);
+      onNoteWaiting?.();
       return note ? c.json(note) : c.json({ error: "No such note" }, 404);
+    })
+    // "Just my words": what Clio made of a note is undone, and it stays that way.
+    .post("/notes/:id/own-words", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      const there = id.success && (await db.transaction((tx) => justOwnWords(tx, c.get("user").id, id.data)));
+      return there ? c.json({ ok: true }) : c.json({ error: "No such note" }, 404);
+    })
+    // Has Clio go over a note again.
+    .post("/notes/:id/read", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      if (!assistant) return c.json({ error: "No model is set up on this server, so notes stay the way you write them." }, 409);
+      const may = id.success && (await db.transaction((tx) => readAgain(tx, c.get("user").id, id.data)));
+      if (!may) return c.json({ error: "You changed this one yourself, so Clio leaves it alone." }, 409);
+      onNoteWaiting?.();
+      return c.json({ ok: true });
     })
     .put("/media/:clientId", async (c) => {
       const clientId = z.uuid().safeParse(c.req.param("clientId"));

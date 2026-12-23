@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import type { NoteDTO } from "@clio/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { media } from "../src/db/schema.ts";
+import { entries, entrySources, media } from "../src/db/schema.ts";
 import { loadEnv } from "../src/env.ts";
 import { createLookup } from "../src/lookup/lookup.ts";
 import {
@@ -75,15 +75,15 @@ async function row(clientId: string) {
   return found;
 }
 
-async function inbox(as = cookie): Promise<NoteDTO[]> {
-  const res = await ctx.get("/api/notes?status=inbox", { cookie: as });
+async function kept(as = cookie): Promise<NoteDTO[]> {
+  const res = await ctx.get("/api/notes?status=used", { cookie: as });
   expect(res.status).toBe(200);
   return (await res.json()) as NoteDTO[];
 }
 
 function noteWith(notes: NoteDTO[], clientId: string): NoteDTO {
   const found = notes.find((note) => note.media.some((file) => file.clientId === clientId));
-  if (!found) throw new Error("note not in the inbox");
+  if (!found) throw new Error("no such note");
   return found;
 }
 
@@ -110,7 +110,7 @@ describe("voice note transcription", () => {
     expect((await row(voice)).transcriptState).toBe("waiting");
     expect((await row(photo)).transcriptState).toBe("none");
 
-    const files = (await inbox()).flatMap((note) => note.media);
+    const files = (await kept()).flatMap((note) => note.media);
     expect(files.find((file) => file.clientId === voice)).toMatchObject({ transcriptState: "waiting", transcript: null });
     expect(files.find((file) => file.clientId === photo)).toMatchObject({ transcriptState: "none", transcript: null });
   });
@@ -161,9 +161,12 @@ describe("voice note transcription", () => {
     });
     expect(stored.transcribedAt).toBeInstanceOf(Date);
 
-    const note = noteWith(await inbox(), voice);
+    const note = noteWith(await kept(), voice);
     expect(note.transcript).toBe("Dinner at Joe's with Grandma.");
     expect(note.media[0]).toMatchObject({ transcriptState: "done", transcript: "Dinner at Joe's with Grandma." });
+    // They are what its entry says from now on.
+    const [entry] = await ctx.db.select({ title: entries.title }).from(entries).innerJoin(entrySources, eq(entrySources.entryId, entries.id)).where(eq(entrySources.noteId, note.id));
+    expect(entry?.title).toBe("Dinner at Joe's with Grandma");
 
     // Nothing left to do.
     expect(await transcribeNext(ctx.db, uploads(), service)).toBe("nothing");
@@ -174,7 +177,7 @@ describe("voice note transcription", () => {
     const voice = await upload("audio");
     expect(await transcribeNext(ctx.db, uploads(), fake(() => "   "))).toBe("done");
     expect(await row(voice)).toMatchObject({ transcriptState: "done", transcript: null });
-    expect(noteWith(await inbox(), voice).transcript).toBeNull();
+    expect(noteWith(await kept(), voice).transcript).toBeNull();
   });
 
   it("keeps a recording waiting while the speech service is down, then finishes it", async () => {
@@ -227,7 +230,7 @@ describe("voice note transcription", () => {
 
     const failed = await row(voice);
     expect(failed.transcriptError).toContain("not audio");
-    expect(noteWith(await inbox(), voice).media[0]).toMatchObject({ transcriptState: "failed", transcript: null });
+    expect(noteWith(await kept(), voice).media[0]).toMatchObject({ transcriptState: "failed", transcript: null });
 
     // Someone else cannot retry it.
     const headers = { origin: BASE_URL };
@@ -299,9 +302,9 @@ describe("voice note transcription", () => {
     expect(await transcribeNext(ctx.db, uploads(), service)).toBe("done");
     expect(await transcribeNext(ctx.db, uploads(), service)).toBe("done");
 
-    expect(noteWith(await inbox(), mine).transcript).toBe("Mine.");
-    expect(noteWith(await inbox(otherCookie), theirs).transcript).toBe("Theirs.");
-    expect((await inbox()).some((note) => note.transcript === "Theirs.")).toBe(false);
+    expect(noteWith(await kept(), mine).transcript).toBe("Mine.");
+    expect(noteWith(await kept(otherCookie), theirs).transcript).toBe("Theirs.");
+    expect((await kept()).some((note) => note.transcript === "Theirs.")).toBe(false);
   });
 
   it("works through everything waiting in the background, oldest first", async () => {

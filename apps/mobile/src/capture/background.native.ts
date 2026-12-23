@@ -12,7 +12,7 @@ TaskManager.defineTask(TASK, async () => {
     // A convenient moment to put the quick-add notification back after a restart of the phone.
     await restoreQuickAdd();
     const outcome = await queue.sync();
-    // And to bring the evening reminder's count of open days up to date.
+    // And to bring the evening reminder's count of questions up to date.
     await refreshEvening();
     return outcome.stoppedBecause ? BackgroundTask.BackgroundTaskResult.Failed : BackgroundTask.BackgroundTaskResult.Success;
   } catch {

@@ -25,6 +25,21 @@ export function judgedIn(about: string): Reaction | "unclear" | null {
   return found ? (TURNED.test(about) ? "unclear" : found[1]) : null;
 }
 
+const NUMBERS = ["one", "two", "three", "four", "five"];
+/** "4/5", "8 out of 10". */
+export const OUT_OF = /(?<![\d/.])(\d{1,3}(?:\.\d+)?)\s*(?:\/|out of)\s*(5|10|100)(?![\d/])/i;
+const STARS = /(?:(\d(?:\.\d+)?)|\b(one|two|three|four|five))(?:\s+and a half)?\s*(?:-\s*)?stars?\b(?!\s+(?:hotel|resort|restaurant|place|general|review))|([★⭐]{1,5})\uFE0F?[½☆]*/iu;
+
+/** A rating as a reaction, and where it stands. Three stars of five are liked, the way Goodreads explains its own. */
+export function ratingIn(text: string): { reaction: Reaction; at: number } | null {
+  const outOf = OUT_OF.exec(text);
+  const stars = STARS.exec(text);
+  const [, number, word, signs] = stars ?? [];
+  const of5 = outOf ? (Number(outOf[1]) / Number(outOf[2])) * 5 : number ? Number(number) : word ? NUMBERS.indexOf(word.toLowerCase()) + 1 : signs ? [...signs].length : null;
+  if (of5 === null || of5 > 5) return null;
+  return { reaction: of5 >= 4.5 ? "loved" : of5 >= 3 ? "liked" : of5 >= 2 ? "fine" : "disliked", at: (outOf ?? stars)?.index ?? 0 };
+}
+
 const BEFORE = /^(?:(?:it|this|that|which)(?:\s+(?:was|is)|['’]s)?\s+|(?:i|we|really|absolutely|totally|pretty|just|very|kinda|honestly|actually|quite|such an?|an?)\s+)+/i;
 const AFTER = /\s+(?:it|this|that|them|one|book|movie|film|show|read|watch|game|album|meal|food|place|spot|overall|again|all of it|every (?:minute|page|bite|second|word)(?: of it)?)$/i;
 

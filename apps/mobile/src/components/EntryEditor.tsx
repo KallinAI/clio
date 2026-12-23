@@ -8,7 +8,6 @@ import {
   type LookupHit,
   type NoteDTO,
   type PhotoRef,
-  type ProposalDTO,
   ROLE_TARGET_KINDS,
   type SameNameProblem,
   type StopDTO,
@@ -37,6 +36,7 @@ import {
   typedWhen,
   workWord,
 } from "@/lib/format";
+import { refreshLog } from "@/lib/refresh";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import type { MakeRoom } from "@/lib/useBringUp";
 import { Cover } from "./Cover";
@@ -74,27 +74,25 @@ export interface Draft {
   photos: PhotoRef[];
   /** The calendar events it is built from. */
   events: EventRef[];
+  /** Other entries that became part of it, and go once it is saved. */
+  joined: string[];
 }
 
-/** A blank entry for a day, optionally started from a quick note. */
-export function newDraft(date: string, from?: NoteDTO): Draft {
-  const words = (from?.text ?? from?.transcript ?? "").trim();
-  // A short jotting makes a good title to trim. Anything longer belongs in the text.
-  const short = words.length <= 80 && !words.includes("\n");
-  return {
-    id: Crypto.randomUUID(),
-    existing: false,
-    when: typedWhen(date),
-    title: short ? words : "",
-    body: short ? "" : words,
-    tags: "",
-    links: [],
-    notes: from ? [from] : [],
-    mediaIds: [],
-    photos: [],
-    events: [],
-  };
-}
+/** A blank entry for a day. */
+export const newDraft = (date: string): Draft => ({
+  id: Crypto.randomUUID(),
+  existing: false,
+  when: typedWhen(date),
+  title: "",
+  body: "",
+  tags: "",
+  links: [],
+  notes: [],
+  mediaIds: [],
+  photos: [],
+  events: [],
+  joined: [],
+});
 
 /** An entry started from a stop: its photos, the place if it is known, and everyone who is. */
 export function draftOfStop(date: string, stop: StopDTO, { place, newPeople }: StopAnswers): Draft {
@@ -161,26 +159,27 @@ export function draftOf(entry: EntryDTO): Draft {
     mediaIds: entry.sources.media.map((file) => file.id),
     photos: entry.sources.photos,
     events: entry.sources.events,
+    joined: [],
   };
 }
 
-/**
- * A suggestion, laid out as an entry being written. It keeps the suggestion's
- * id, so saving it is what accepts the suggestion.
- */
-export function draftOfProposal(date: string, proposal: ProposalDTO, dayNotes: NoteDTO[]): Draft {
+/** Makes another entry part of the one being written: its words, who and what, and everything it was built from. */
+export function joinInto(draft: Draft, entry: EntryDTO): Draft {
+  const other = draftOf(entry);
+  const all = <T,>(ours: T[], theirs: T[], key: (item: T) => string) => [...ours, ...theirs.filter((item) => !ours.some((mine) => key(mine) === key(item)))];
+  // A title that Clio made up says nothing you said.
+  const words = other.body && entry.filledIn ? [other.body] : [other.title, other.body];
+  const tags = [draft.tags, other.tags].flatMap((typed) => typed.split(",")).map((tag) => tag.trim());
   return {
-    id: proposal.id,
-    existing: false,
-    when: typedWhen(date),
-    title: proposal.title ?? "",
-    body: proposal.body ?? "",
-    tags: proposal.tags.join(", "),
-    links: proposal.links.map((link) => ({ key: Crypto.randomUUID(), role: link.role, detail: link.detail, thing: link.thing })),
-    notes: dayNotes.filter((note) => proposal.noteIds.includes(note.id)),
-    mediaIds: [],
-    photos: proposal.photos,
-    events: proposal.events,
+    ...draft,
+    body: [draft.body.trim(), ...words].filter(Boolean).join("\n\n"),
+    tags: [...new Set(tags.filter(Boolean))].join(", "),
+    links: all(draft.links, other.links, ({ role, thing }) => `${role} ${thing.id}`),
+    notes: all(draft.notes, other.notes, ({ id }) => id),
+    mediaIds: all(draft.mediaIds, other.mediaIds, (id) => id),
+    photos: all(draft.photos, other.photos, ({ id }) => id),
+    events: all(draft.events, other.events, ({ id }) => id),
+    joined: [...draft.joined, entry.id],
   };
 }
 
@@ -256,10 +255,18 @@ const LIKELY_MEDIA: Partial<Record<LinkRole, WorkMedium[]>> = {
 
 const WORK_ROLES: LinkRole[] = ["watched", "read", "listened", "played"];
 
+/** Deletes an entry. One that is gone already will do: an earlier try got through and only its answer was lost. */
+async function takeOut(id: string): Promise<void> {
+  try {
+    await api.deleteEntry(id);
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 404)) throw error;
+  }
+}
+
 /**
  * The card an entry is written and edited on: its words, who and what it
- * involved, tags, and the quick notes it came from. The same card will later
- * arrive filled in by a suggestion, to accept or change.
+ * involved, tags, and the notes it came from.
  */
 export function EntryEditor(props: {
   draft: Draft;
@@ -281,16 +288,15 @@ export function EntryEditor(props: {
   const [sameName, setSameName] = useState<SameNameProblem["sameName"]>([]);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-  function refreshLists() {
-    for (const key of ["day", "days", "inbox", "log", "things", "thing", "entry", "photos", "events", "connections", "lookup"]) {
-      void client.invalidateQueries({ queryKey: [key] });
-    }
-  }
-
   const save = useMutation({
-    mutationFn: () => api.saveEntry(draft.id, toSave(draft)),
+    mutationFn: async () => {
+      const entry = await api.saveEntry(draft.id, toSave(draft));
+      // What they said is in this one now. One that could not be taken out is still there to see, and to delete.
+      await Promise.allSettled(draft.joined.map(takeOut));
+      return entry;
+    },
     onSuccess: (entry) => {
-      refreshLists();
+      void refreshLog(client);
       props.onSaved(entry);
     },
     onError: (error) => {
@@ -299,16 +305,9 @@ export function EntryEditor(props: {
   });
 
   const remove = useMutation({
-    mutationFn: async () => {
-      try {
-        await api.deleteEntry(draft.id);
-      } catch (error) {
-        // Already gone: an earlier try got through and only its answer was lost.
-        if (!(error instanceof ApiError && error.status === 404)) throw error;
-      }
-    },
+    mutationFn: () => takeOut(draft.id),
     onSuccess: () => {
-      refreshLists();
+      void refreshLog(client);
       props.onDeleted();
     },
   });
@@ -515,7 +514,9 @@ export function EntryEditor(props: {
       {confirmingDelete ? (
         <View style={styles.question}>
           <Text style={styles.questionText}>
-            Delete this entry? The notes it came from go back to your inbox. People and places stay.
+            {draft.notes.length > 0
+              ? "Delete this entry? You can put your note back at the bottom of its day. People and places you added yourself stay."
+              : "Delete this entry? People and places stay."}
           </Text>
           <View style={styles.actions}>
             <TextLink label="Yes, delete it" danger onPress={() => remove.mutate()} disabled={busy} />

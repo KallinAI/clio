@@ -1,6 +1,8 @@
 import { api } from "@/lib/api";
-import { thisTimezone } from "@/lib/format";
+import { dateOf, thisTimezone } from "@/lib/format";
 import type { CaptureQueue } from "./types";
+
+const listeners = new Set<() => void>();
 
 /**
  * The browser version. It has no storage of its own, so a note goes straight
@@ -12,14 +14,16 @@ export const queue: CaptureQueue = {
   async save(input) {
     if (input.files?.length) throw new Error("Photos and voice notes are captured on the phone.");
     if (!input.text?.trim()) throw new Error("There is nothing to save yet.");
-    const clientId = crypto.randomUUID();
+    const clientId = input.id ?? crypto.randomUUID();
     const capturedAt = new Date().toISOString();
     const timezone = thisTimezone();
-    await api.putNote(clientId, { capturedAt, timezone, text: input.text, location: input.location ?? null });
+    await api.putNote(clientId, { capturedAt, timezone, text: input.text, location: input.location ?? null, ...(input.day ? { day: input.day } : {}) });
+    for (const listener of listeners) listener();
     return {
       clientId,
       capturedAt,
       timezone,
+      day: input.day ?? dateOf(capturedAt),
       location: input.location ?? null,
       text: input.text,
       attachments: [],
@@ -36,7 +40,10 @@ export const queue: CaptureQueue = {
   async sync() {
     return { sent: 0, waiting: 0, stoppedBecause: null };
   },
-  subscribe() {
-    return () => undefined;
+  subscribe(listener) {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
   },
 };

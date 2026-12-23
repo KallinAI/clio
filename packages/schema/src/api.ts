@@ -37,6 +37,8 @@ export interface EntryDTO {
   title: string | null;
   body: string | null;
   status: EntryStatus;
+  /** Clio filled this in from your note, and you have not changed it or said that it is right. */
+  filledIn: boolean;
   links: EntryLinkDTO[];
   tags: string[];
   /** The quick notes, files, Immich photos and calendar events this entry was built from. */

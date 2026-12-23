@@ -9,7 +9,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { AppState, Linking, StyleSheet, Text, View } from "react-native";
 import { space, useTheme } from "@/lib/theme";
-import { useLocationForCapture } from "./hooks";
+import { useWhereAndWhen } from "./hooks";
 import { queue } from "./queue";
 import { BigButton, errorMessage, Problem, SavedPanel } from "./ui";
 
@@ -24,7 +24,7 @@ function clock(ms: number): string {
 }
 
 /** Recording starts by itself when the screen opens. One tap stops and keeps it. */
-export function VoiceCapture({ onDone }: { onDone: () => void }) {
+export function VoiceCapture({ day, onDone }: { day?: string | undefined; onDone: () => void }) {
   const theme = useTheme();
   const recorder = useAudioRecorder(SPEECH);
   const state = useAudioRecorderState(recorder, 250);
@@ -33,7 +33,7 @@ export function VoiceCapture({ onDone }: { onDone: () => void }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
   const [round, setRound] = useState(0);
-  const location = useLocationForCapture();
+  const whereAndWhen = useWhereAndWhen(day);
   const started = useRef(false);
 
   // Runs once per recording: when the screen opens, and again for "Record another".
@@ -92,7 +92,7 @@ export function VoiceCapture({ onDone }: { onDone: () => void }) {
       if (!uri) throw new Error("The recording was empty. Please try again.");
       const note = await queue.save({
         files: [{ uri, kind: "audio", mimeType: "audio/mp4", durationMs: Math.round(durationMs) }],
-        location: await location(),
+        ...(await whereAndWhen()),
       });
       setSavedId(note.clientId);
     } catch (error) {

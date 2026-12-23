@@ -59,15 +59,18 @@ export interface Assistant {
 /**
  * A failure to pass on to the person. `message` is plain words fit to show;
  * `detail` is for the server log. `invalid` marks a reply that came back but
- * was not usable, which is worth asking for once more.
+ * was not usable, which is worth asking for once more. `away` marks a service
+ * that could not be asked at all, which says nothing about what was asked.
  */
 export class AssistantProblem extends Error {
   readonly detail: string | null;
   readonly invalid: boolean;
-  constructor(message: string, options: { detail?: string; invalid?: boolean } = {}) {
+  readonly away: boolean;
+  constructor(message: string, options: { detail?: string; invalid?: boolean; away?: boolean } = {}) {
     super(message);
     this.detail = options.detail ?? null;
     this.invalid = options.invalid ?? false;
+    this.away = options.away ?? false;
   }
 }
 

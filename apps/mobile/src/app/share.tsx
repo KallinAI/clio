@@ -127,7 +127,7 @@ export default function ShareScreen() {
       {saved ? (
         <View style={styles.center}>
           <Text style={styles.big}>Saved</Text>
-          <Text style={styles.muted}>It is in your inbox.</Text>
+          <Text style={styles.muted}>It goes into your log by itself.</Text>
           <BigButton label="Done" onPress={close} />
         </View>
       ) : nothing ? (

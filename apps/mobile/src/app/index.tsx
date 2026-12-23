@@ -1,20 +1,22 @@
 import type { EntryDTO } from "@clio/schema";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "expo-router";
+import { Link, useIsFocused } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { queue } from "@/capture/queue";
 import { Days } from "@/components/Days";
 import { EntryCard } from "@/components/EntryCard";
-import { Inbox } from "@/components/Inbox";
 import { ListRows } from "@/components/ListRows";
 import { Chip } from "@/components/ui";
+import { Unsent } from "@/components/Unsent";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { CAPTURE_KINDS, captureLabel } from "@/lib/capture";
 import { clearDrafts } from "@/lib/drafts";
 import { KIND_HEADINGS, KIND_ORDER, plural, today } from "@/lib/format";
 import { canPickFile } from "@/lib/pickFile";
+import { lookAgainIn, notesOf, stillToCome, useRefreshWhenRead } from "@/lib/reading";
+import { refreshLog } from "@/lib/refresh";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import {
   EVENING_HOURS,
@@ -22,6 +24,7 @@ import {
   eveningSetting,
   hourLabel,
   pauseEvening,
+  refreshEvening,
   turnEveningOff,
   turnEveningOn,
 } from "@/notify/evening";
@@ -39,8 +42,16 @@ export default function HomeScreen() {
   const client = useQueryClient();
   const now = today();
   // All of it goes stale together when an entry changes, so it all sits under "log".
-  const recent = useQuery({ queryKey: ["log", "recent"], queryFn: api.recent });
   const filters = useQuery({ queryKey: ["log", "filters"], queryFn: api.logFilters });
+  const assistant = filters.data?.asks ?? false;
+  // What you just jotted down is filled in while you look.
+  const showing = useIsFocused();
+  const recent = useQuery({
+    queryKey: ["log", "recent"],
+    queryFn: api.recent,
+    refetchInterval: (query) => showing && lookAgainIn(notesOf(query.state.data), assistant),
+  });
+  useRefreshWhenRead(stillToCome(notesOf(recent.data), assistant) !== null);
   const lists = useQuery({ queryKey: ["log", "lists"], queryFn: api.lists });
   const thisDay = useQuery({ queryKey: ["log", "this day", now], queryFn: () => api.onThisDay(now) });
 
@@ -49,9 +60,7 @@ export default function HomeScreen() {
   const refreshing = recent.isRefetching && !loading;
 
   function refresh() {
-    void client.invalidateQueries({ queryKey: ["log"] });
-    void client.invalidateQueries({ queryKey: ["inbox"] });
-    void client.invalidateQueries({ queryKey: ["days"] });
+    void refreshLog(client);
     void queue.sync();
   }
 
@@ -94,9 +103,11 @@ export default function HomeScreen() {
         </Pressable>
       </Link>
 
-      <Days />
+      <Unsent />
 
-      <Inbox />
+      <Questions theme={theme} />
+
+      <Days />
 
       {lists.data ? (
         <Section title="Lists" theme={theme}>
@@ -182,6 +193,26 @@ export default function HomeScreen() {
   );
 }
 
+/** The way to what Clio wants to know, while there is anything. */
+function Questions({ theme }: { theme: Theme }) {
+  const styles = makeStyles(theme);
+  const queue = useQuery({ queryKey: ["questions"], queryFn: api.questions });
+  const count = queue.data?.questions.length;
+  // The evening reminder says how many there are, so it follows this number.
+  useEffect(() => {
+    if (count !== undefined) void refreshEvening(count);
+  }, [count]);
+  if (!count) return null;
+  return (
+    <Link href="/questions" asChild>
+      <Pressable style={styles.questions} accessibilityRole="link">
+        <Text style={styles.questionsText}>Clio has {plural(count, "question", "questions")} for you</Text>
+        <Text style={styles.link}>Answer ›</Text>
+      </Pressable>
+    </Link>
+  );
+}
+
 /** Something that happened on this date in an earlier year. */
 function Earlier({ entry, now, theme }: { entry: EntryDTO; now: string; theme: Theme }) {
   const styles = makeStyles(theme);
@@ -253,7 +284,7 @@ function EveningSetting({ theme }: { theme: Theme }) {
       <View style={styles.card}>
         <View style={styles.row}>
           <Text style={[styles.body, styles.grow]}>
-            Remind me in the evening to look back on the day, and say how many earlier days are still open.
+            Remind me in the evening to add to the day, and say when Clio has questions.
           </Text>
           <Pressable
             onPress={() => setting && void change(!setting.on, setting.hour)}
@@ -373,6 +404,17 @@ function makeStyles(theme: Theme) {
       paddingVertical: space.md,
     },
     searchText: { color: theme.muted, fontSize: 16 },
+    questions: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: space.md,
+      backgroundColor: theme.chip,
+      borderRadius: 14,
+      paddingHorizontal: space.lg,
+      paddingVertical: space.md,
+    },
+    questionsText: { color: theme.text, fontSize: 15, fontWeight: "600", flexShrink: 1 },
     ago: { color: theme.muted, fontSize: 14, fontWeight: "600" },
     spinner: { marginVertical: space.xl },
     section: { gap: space.sm },

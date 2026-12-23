@@ -15,6 +15,7 @@ export * from "./notes.ts";
 export * from "./oldNotes.ts";
 export * from "./pasted.ts";
 export * from "./pastedFile.ts";
+export * from "./questions.ts";
 export * from "./sessions.ts";
 export * from "./things.ts";
 export * from "./writtenDates.ts";

@@ -9,9 +9,13 @@ export interface CapturedFile {
 }
 
 export interface CaptureInput {
+  /** Made up beforehand, so that saving again after a lost answer does not make a second note. */
+  id?: string;
   text?: string;
   files?: CapturedFile[];
   location?: NoteLocation | null;
+  /** The day it is about, when that is not today. */
+  day?: string;
 }
 
 /** Where one attached file stands on its way to the server. */
@@ -41,6 +45,8 @@ export interface LocalNote {
   clientId: string;
   capturedAt: string;
   timezone: string;
+  /** The day it is about: YYYY-MM-DD. */
+  day: string;
   location: NoteLocation | null;
   text: string | null;
   attachments: LocalAttachment[];
@@ -71,6 +77,6 @@ export interface CaptureQueue {
   list(): Promise<LocalNote[]>;
   /** Sends whatever is waiting. Safe to call at any time; overlapping calls share one run. */
   sync(): Promise<SyncOutcome>;
-  /** Calls back whenever the phone's notes change. Returns a function that stops it. */
+  /** Calls back whenever the phone's notes change, or one got to the server. Returns a function that stops it. */
   subscribe(listener: () => void): () => void;
 }

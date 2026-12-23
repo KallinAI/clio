@@ -11,7 +11,6 @@ import type {
 } from "@clio/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { importText } from "../src/import/load.ts";
-import { type Transcriber, transcribeNext } from "../src/transcribe.ts";
 import { createUser } from "../src/users.ts";
 import { BASE_URL, createTestContext, type TestContext } from "./helpers.ts";
 
@@ -116,22 +115,21 @@ describe("which day a note belongs to", () => {
   });
 });
 
-describe("confirming a day by hand", () => {
+describe("a day written by hand", () => {
   const date = "2026-12-21";
   const entryId = randomUUID();
   let dinnerNote: string;
 
-  it("shows the day's quick note, waiting", async () => {
+  it("has the note as an entry, in its own words", async () => {
     const jotted = await note(date, { text: "Dinner at Joe's with Grandma, had the short rib" });
     dinnerNote = jotted.id;
     const view = await day(date);
-    expect(view.status).toBe("open");
-    expect(view.entries).toEqual([]);
+    expect(view.entries).toMatchObject([{ title: "Dinner at Joe's with Grandma, had the short rib", body: null, status: "confirmed", filledIn: false, links: [], sources: { notes: [{ id: dinnerNote }] } }]);
     expect(view.notes).toHaveLength(1);
-    expect(view.notes[0]).toMatchObject({ id: dinnerNote, status: "inbox", late: false, usedIn: [] });
+    expect(view.notes[0]).toMatchObject({ id: dinnerNote, status: "used", usedIn: [{ id: view.entries[0]?.id }] });
   });
 
-  it("saves an entry with its links and remembers the note it came from", async () => {
+  it("takes an entry of yours for the note in place of that one", async () => {
     const res = await save(entryId, {
       date,
       title: "Dinner at Joe's",
@@ -154,12 +152,6 @@ describe("confirming a day by hand", () => {
     expect(view.notes[0]).toMatchObject({ status: "used", usedIn: [{ id: entryId, title: "Dinner at Joe's", date }] });
   });
 
-  it("marks the day reviewed", async () => {
-    const view = await mark(date, "reviewed");
-    expect(view.status).toBe("reviewed");
-    expect(view.reviewedAt).not.toBeNull();
-  });
-
   it("is found under both the person and the place", async () => {
     const grandma = await page(sample["Grandma Jo"]?.id ?? "");
     expect(grandma.last).toMatchObject({ entryId, date });
@@ -173,23 +165,13 @@ describe("confirming a day by hand", () => {
     expect(joes.entries.map((e) => e.id)).toContain(entryId);
   });
 
-  it("reopens when a photo arrives afterwards, without touching the entry", async () => {
+  it("has a photo that arrives afterwards as an entry of its own, until you add it to one", async () => {
     const before = (await day(date)).entries;
-    // Taken that evening, but it only reached the server after the review.
     const late = await noteWithFile(date, "photo", "19:30:00");
-
-    const reopened = await day(date);
-    expect(reopened.status).toBe("reopened");
-    expect(reopened.entries).toEqual(before);
-    expect(reopened.notes.map((n) => [n.id, n.late])).toEqual([
-      [dinnerNote, false],
-      [late.note.id, true],
-    ]);
-
     expect((await late.upload()).status).toBe(200);
-    expect((await day(date)).status).toBe("reopened");
+    const view = await day(date);
+    expect(view.entries).toMatchObject([before[0], { title: null, body: null, sources: { notes: [{ id: late.note.id, media: [{ stored: true }] }] } }]);
 
-    // Add the photo to the entry that is already there, then finish the day again.
     const res = await save(entryId, {
       date,
       title: "Dinner at Joe's",
@@ -198,12 +180,10 @@ describe("confirming a day by hand", () => {
       noteIds: [dinnerNote, late.note.id],
     });
     expect(res.status).toBe(200);
-    const done = await mark(date, "reviewed");
-    expect(done.status).toBe("reviewed");
+    const done = await day(date);
     expect(done.entries.map((e) => e.id)).toEqual([entryId]);
     expect(done.entries[0]?.sources.notes.map((n) => n.id)).toEqual([dinnerNote, late.note.id]);
     expect(done.entries[0]?.sources.notes[1]?.media[0]?.stored).toBe(true);
-    expect(done.notes.every((n) => !n.late && n.status === "used")).toBe(true);
   });
 });
 
@@ -498,9 +478,9 @@ describe("what an entry must look like", () => {
     expect(view.entries.map((e) => e.id)).toEqual([entry]);
     expect(view.notes).toMatchObject([{ id: jotted.id, status: "used", usedIn: [{ id: entry }] }]);
 
-    // And it can be deleted by the same spelling, which frees the note.
+    // And it can be deleted by the same spelling, and the note with it.
     expect((await send("DELETE", `/api/entries/${entry.toUpperCase()}`, undefined)).status).toBe(200);
-    expect((await day(date)).notes).toMatchObject([{ id: jotted.id, status: "inbox", usedIn: [] }]);
+    expect(await day(date)).toMatchObject({ entries: [], notes: [{ id: jotted.id, status: "dismissed", usedIn: [] }] });
   });
 
   it("says so when the words hold a character that cannot be saved", async () => {
@@ -580,7 +560,7 @@ describe("accounts are separate", () => {
 describe("editing and removing an entry", () => {
   const date = "2026-10-05";
 
-  it("replaces links, tags and sources, and frees notes that are no longer used", async () => {
+  it("replaces links, tags and sources, and a note you take out is an entry of its own again", async () => {
     const first = await note(date, { ...at(date, "09:00:00"), text: "one" });
     const second = await note(date, { ...at(date, "15:00:00"), text: "two" });
     const id = randomUUID();
@@ -612,21 +592,18 @@ describe("editing and removing an entry", () => {
     expect(entry.sources.notes.map((n) => n.id)).toEqual([first.id]);
 
     const view = await day(date);
-    expect(view.entries).toHaveLength(1);
+    expect(view.entries.map((e) => [e.id === id, e.sources.notes.map((n) => n.id)])).toEqual([
+      [true, [first.id]],
+      [false, [second.id]],
+    ]);
     expect(view.notes.map((n) => [n.status, n.usedIn.length])).toEqual([
       ["used", 1],
-      ["inbox", 0],
+      ["used", 1],
     ]);
-
-    // A suggestion built from a note does not use the note up.
-    const suggestion = randomUUID();
-    expect((await save(suggestion, { date, title: "Maybe", status: "proposed", noteIds: [second.id] })).status).toBe(201);
-    expect((await day(date)).notes[1]?.status).toBe("inbox");
-    expect((await send("DELETE", `/api/entries/${suggestion}`, undefined)).status).toBe(200);
 
     // Moving it to another day takes it off this one.
     expect((await save(id, { date: "2026-10-06", title: "Birthday lunch at Joe's", noteIds: [first.id] })).status).toBe(200);
-    expect((await day(date)).entries).toEqual([]);
+    expect((await day(date)).entries.map((e) => e.sources.notes.map((n) => n.id))).toEqual([[second.id]]);
     expect((await day("2026-10-06")).entries.map((e) => e.id)).toEqual([id]);
     expect((await day(date)).notes[0]?.usedIn).toEqual([{ id, title: "Birthday lunch at Joe's", date: "2026-10-06" }]);
 
@@ -634,9 +611,10 @@ describe("editing and removing an entry", () => {
     expect((await send("DELETE", `/api/entries/${id}`, undefined)).status).toBe(200);
     expect((await send("DELETE", `/api/entries/${id}`, undefined)).status).toBe(404);
     expect((await day("2026-10-06")).entries).toEqual([]);
+    // The note it was built from is gone with it, and can be put back.
     expect((await day(date)).notes.map((n) => [n.status, n.usedIn.length])).toEqual([
-      ["inbox", 0],
-      ["inbox", 0],
+      ["dismissed", 0],
+      ["used", 1],
     ]);
     expect(await things()).toHaveLength(thingsBefore);
   });
@@ -652,95 +630,26 @@ describe("editing and removing an entry", () => {
   });
 });
 
-describe("material that arrives late", () => {
-  it("reopens a skipped day too", async () => {
+describe("a note written later", () => {
+  it("is about the day you write it for", async () => {
     const date = "2026-07-01";
-    expect((await mark(date, "skipped")).status).toBe("skipped");
-    const late = await note(date, { text: "Forgot about this" });
-    const view = await day(date);
-    expect(view.status).toBe("reopened");
-    expect(view.notes).toMatchObject([{ id: late.id, late: true }]);
+    const written = await note("2026-07-04", { day: date, text: "Forgot about this" });
+    expect(written).toMatchObject({ day: date, capturedAt: "2026-07-04T18:00:00.000Z" });
+    expect((await day(date)).entries).toMatchObject([{ date, title: "Forgot about this" }]);
+    expect((await day("2026-07-04")).entries).toEqual([]);
+    expect((await send("PUT", `/api/notes/${randomUUID()}`, { ...at(date), day: "last week", text: "x" })).status).toBe(400);
   });
 
-  it("reopens the day when a file lands after the review", async () => {
-    const date = "2026-07-02";
-    const pending = await noteWithFile(date);
-    await mark(date, "reviewed");
-    expect((await day(date)).status).toBe("reviewed");
-
-    expect((await pending.upload()).status).toBe(200);
-    const view = await day(date);
-    expect(view.status).toBe("reopened");
-    expect(view.notes[0]?.late).toBe(true);
-    // Sending the same file again changes nothing.
-    await mark(date, "reviewed");
-    expect((await pending.upload()).status).toBe(200);
-    expect((await day(date)).status).toBe("reviewed");
-  });
-
-  it("reopens the day when a recording's words arrive after the review", async () => {
-    const date = "2026-07-03";
-    const voice = await noteWithFile(date, "audio");
-    expect((await voice.upload()).status).toBe(200);
-    await mark(date, "reviewed");
-
-    const transcriber: Transcriber = { model: "test", transcribe: async () => "Picked up the cake" };
-    expect(await transcribeNext(ctx.db, ctx.env.UPLOADS_DIR, transcriber)).toBe("done");
-    const view = await day(date);
-    expect(view.status).toBe("reopened");
-    expect(view.notes[0]).toMatchObject({ late: true, transcript: "Picked up the cake" });
-  });
-
-  it("leaves the day alone for a dismissed note, a repeated note, and another day's note", async () => {
-    const date = "2026-07-04";
-    const dismissed = await noteWithFile(date);
-    expect((await send("PATCH", `/api/notes/${dismissed.note.id}`, { status: "dismissed" })).status).toBe(200);
-    const kept = await note(date, { text: "Already here" });
-    await mark(date, "reviewed");
-
-    expect((await dismissed.upload()).status).toBe(200);
-    const repeat = await send("PUT", `/api/notes/${kept.clientId}`, { ...at(date), text: "Already here" });
-    expect(repeat.status).toBe(200);
-    await note("2026-07-05", { text: "Next day" });
-
-    expect((await day(date)).status).toBe("reviewed");
-    expect((await day("2026-07-05")).status).toBe("open");
-  });
-
-  it("counts a review from what was on the page, so a note that slipped in is still new", async () => {
+  it("goes after what was written before it, and an entry without a note where it was saved", async () => {
     const date = "2026-07-07";
-    const seen = await note(date, { ...at(date, "09:00:00"), text: "Seen on the page" });
-    const onScreen = await day(date);
-    expect(onScreen.asOf).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/);
-
-    // It reaches the server after the page was read and before "Done" is pressed.
-    const slipped = await note(date, { ...at(date, "10:00:00"), text: "Arrived while the page was open" });
-    const res = await send("PUT", `/api/days/${date}`, { status: "reviewed", asOf: onScreen.asOf });
-    expect(res.status).toBe(200);
-    const after = (await res.json()) as DayDTO;
-    expect(after.status).toBe("reopened");
-    expect(after.notes.map((n) => [n.id, n.late])).toEqual([
-      [seen.id, false],
-      [slipped.id, true],
-    ]);
-
-    // Having seen it now, finishing again holds.
-    const done = await send("PUT", `/api/days/${date}`, { status: "reviewed", asOf: after.asOf });
-    expect(((await done.json()) as DayDTO).status).toBe("reviewed");
-    expect((await day(date)).status).toBe("reviewed");
+    await note(date, { ...at(date, "21:00:00"), text: "Evening" });
+    await note(date, { ...at(date, "08:00:00"), text: "Morning" });
+    await note("2026-07-09", { day: date, text: "Two days later" });
+    expect((await save(randomUUID(), { date, title: "By hand, just now" })).status).toBe(201);
+    expect((await day(date)).entries.map((e) => e.title)).toEqual(["Morning", "Evening", "Two days later", "By hand, just now"]);
   });
 
-  it("does not believe a page that claims to be from the future", async () => {
-    const date = "2026-07-08";
-    const res = await send("PUT", `/api/days/${date}`, { status: "skipped", asOf: "2099-01-01T00:00:00.000000Z" });
-    expect(((await res.json()) as DayDTO).status).toBe("skipped");
-    await note(date, { text: "Still counts as new" });
-    expect((await day(date)).status).toBe("reopened");
-
-    expect((await send("PUT", `/api/days/${date}`, { status: "reviewed", asOf: "this evening" })).status).toBe(400);
-  });
-
-  it("keeps every entry exactly as it was", async () => {
+  it("leaves every other entry exactly as it was", async () => {
     const date = "2026-07-06";
     const id = randomUUID();
     expect(
@@ -754,20 +663,22 @@ describe("material that arrives late", () => {
         })
       ).status,
     ).toBe(201);
-    const before = (await mark(date, "reviewed")).entries;
+    const [before] = (await day(date)).entries;
     await note(date, { text: "Ticket stub" });
     await note(date, { text: "And the cafe after" });
     const after = await day(date);
-    expect(after.status).toBe("reopened");
-    expect(after.entries).toEqual(before);
+    expect(after.entries).toHaveLength(3);
+    expect(after.entries.find((entry) => entry.id === id)).toEqual(before);
   });
 });
 
 describe("where a day stands", () => {
-  it("can be opened again by hand, and takes only statuses you can set yourself", async () => {
+  it("can still be marked by an app from before, and goes no further than that", async () => {
     const date = "2026-04-01";
     const reviewed = await mark(date, "reviewed");
     expect(reviewed.reviewedAt).not.toBeNull();
+    await note(date, { text: "Something new" });
+    expect((await day(date)).status).toBe("reviewed");
     expect(await mark(date, "open")).toMatchObject({ status: "open", reviewedAt: null });
 
     expect((await send("PUT", `/api/days/${date}`, { status: "reopened" })).status).toBe(400);
@@ -776,10 +687,10 @@ describe("where a day stands", () => {
     expect((await ctx.get("/api/days/yesterday", { cookie })).status).toBe(400);
   });
 
-  it("lists the days that have something, newest first, with what is waiting", async () => {
+  it("lists the days that have something, newest first", async () => {
     const date = "2026-03-10";
     const used = await note(date, { text: "Used" });
-    await note(date, { text: "Waiting" });
+    await note(date, { text: "In its own words" });
     const dropped = await note(date, { text: "Dropped" });
     expect((await send("PATCH", `/api/notes/${dropped.id}`, { status: "dismissed" })).status).toBe(200);
     expect((await save(randomUUID(), { date, title: "Something", noteIds: [used.id] })).status).toBe(201);
@@ -790,10 +701,10 @@ describe("where a day stands", () => {
 
     const list = await read<DaySummaryDTO[]>("/api/days?limit=366");
     expect(list.map((d) => d.date)).toEqual([...list.map((d) => d.date)].sort().reverse());
-    expect(list.find((d) => d.date === date)).toEqual({ date, status: "open", notes: 2, waiting: 1, entries: 1, told: false });
+    expect(list.find((d) => d.date === date)).toEqual({ date, status: "open", notes: 2, waiting: 0, entries: 2, told: false });
     expect(list.find((d) => d.date === "2026-03-11")).toBeUndefined();
-    expect(list.find((d) => d.date === "2026-12-21")).toMatchObject({ status: "reviewed", notes: 2, waiting: 0, entries: 1 });
-    expect(list.find((d) => d.date === "2026-07-01")).toMatchObject({ status: "reopened", waiting: 1 });
+    expect(list.find((d) => d.date === "2026-12-21")).toMatchObject({ notes: 2, waiting: 0, entries: 1 });
+    expect(list.find((d) => d.date === "2026-07-01")).toMatchObject({ notes: 1, entries: 1 });
     // Entries dated only to a month never show up as a day.
     expect(list.find((d) => d.date === "2019-05-01")).toBeUndefined();
 

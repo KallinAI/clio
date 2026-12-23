@@ -132,6 +132,12 @@ export async function getEntry(db: Db, ownerId: string, entryId: string): Promis
   return entry ?? null;
 }
 
+/** These entries, in no particular order. */
+export async function entriesById(db: Db, ownerId: string, ids: readonly string[]): Promise<EntryDTO[]> {
+  if (ids.length === 0) return [];
+  return hydrateEntries(db, ownerId, await db.select().from(entries).where(and(eq(entries.ownerId, ownerId), isOneOf(entries.id, ids))));
+}
+
 /** Turns entry rows into what the app reads: each with its links, tags and sources, in the order given. */
 export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow[]): Promise<EntryDTO[]> {
   if (rows.length === 0) return [];
@@ -241,6 +247,8 @@ export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow
     title: r.title,
     body: r.body,
     status: r.status,
+    // In your own words alone there is nothing of Clio's in it: a short note is its title, and a long one its text.
+    filledIn: r.clioAt !== null && (linksByEntry.has(r.id) || (r.title !== null && r.body !== null)),
     links: linksByEntry.get(r.id) ?? [],
     tags: tagsByEntry.get(r.id) ?? [],
     sources: {

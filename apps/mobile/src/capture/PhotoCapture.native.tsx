@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { space, useTheme } from "@/lib/theme";
-import { useLocationForCapture } from "./hooks";
+import { useWhereAndWhen } from "./hooks";
 import { queue } from "./queue";
 import type { CapturedFile } from "./types";
 import { BigButton, errorMessage, Problem, SavedPanel } from "./ui";
@@ -13,7 +13,7 @@ import { BigButton, errorMessage, Problem, SavedPanel } from "./ui";
  * The camera is live as soon as the screen opens. One tap on the shutter takes
  * the picture and keeps it; words can be added afterwards.
  */
-export function PhotoCapture({ onDone }: { onDone: () => void }) {
+export function PhotoCapture({ day, onDone }: { day?: string | undefined; onDone: () => void }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const camera = useRef<CameraView>(null);
@@ -24,7 +24,7 @@ export function PhotoCapture({ onDone }: { onDone: () => void }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
   const [savedCount, setSavedCount] = useState(1);
-  const location = useLocationForCapture();
+  const whereAndWhen = useWhereAndWhen(day);
   const asked = useRef(false);
 
   // The first time, the phone's own question appears straight away. The screen
@@ -44,7 +44,7 @@ export function PhotoCapture({ onDone }: { onDone: () => void }) {
   }, [checkPermission]);
 
   async function keep(files: CapturedFile[]) {
-    const note = await queue.save({ files, location: await location() });
+    const note = await queue.save({ files, ...(await whereAndWhen()) });
     setSavedCount(files.length);
     setSavedId(note.clientId);
   }

@@ -4,21 +4,28 @@ import {
   parseEntryDate,
   ROLE_TARGET_KINDS,
 } from "@clio/schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { setFace } from "./connect/connections.ts";
 import { distance, middle, pointOf, SAME_SPOT_M } from "./connect/stops.ts";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { entries, entryEvents, entryLinks, entryPhotos, entrySources, listItems, media, notes, proposals, taggings, things } from "./db/schema.ts";
+import { entries, entryEvents, entryLinks, entryPhotos, entrySources, media, notes, taggings, things } from "./db/schema.ts";
+import { dropEntries, dropUnused, settleNotes, takeOver, thingsIn } from "./placing.ts";
 import { hydrateEntries } from "./queries.ts";
 import { addThings, KIND_WORDS, SaveProblem, tagTarget } from "./things.ts";
 
 /** Every function here is scoped to one owner. Nothing reads or writes across accounts. */
 
+/** Clio saves it, from a note, and not you. `sourceId` says which of the note's entries a new one is. */
+export interface ByClio {
+  sourceId?: string;
+}
+
 /**
- * Saves a whole entry by hand: its words, links, tags and what it was built
- * from. Whatever the entry had before is replaced. Things that do not exist yet
- * are made in the same step, so nothing new is created unless the entry is saved.
+ * Saves a whole entry: its words, links, tags and what it was built from.
+ * Whatever the entry had before is replaced. Things that do not exist yet are
+ * made in the same step, so nothing new is created unless the entry is saved.
+ * This is the one way in, for what you write and for what Clio fills in.
  *
  * Safe to repeat: the app makes up the ids of the entry and of any new thing,
  * so sending the same save twice changes nothing the second time.
@@ -28,10 +35,11 @@ import { addThings, KIND_WORDS, SaveProblem, tagTarget } from "./things.ts";
  * held back and the matches are sent back, so the app can ask which was meant.
  */
 export async function saveEntry(
-  db: Db,
+  db: DbOrTx,
   ownerId: string,
   entryId: string,
   input: z.output<typeof entrySave>,
+  byClio?: ByClio,
 ): Promise<{ entry: EntryDTO; created: boolean }> {
   const when = parseEntryDate(input.date);
   if (!when) throw new SaveProblem(400, "date: Expected YYYY, YYYY-MM or YYYY-MM-DD");
@@ -40,12 +48,14 @@ export async function saveEntry(
     title: input.title?.trim() || null,
     body: input.body?.trim() ? input.body.trim() : null,
     status: input.status,
+    // What you save is yours from then on, whoever wrote it first.
+    clioAt: byClio ? sql`now()` : null,
   };
 
   return db.transaction(async (tx) => {
     const inserted = await tx
       .insert(entries)
-      .values({ id: entryId, ownerId, ...fields })
+      .values({ id: entryId, ownerId, ...fields, ...(byClio ? { source: "note", sourceId: byClio.sourceId ?? null } : {}) })
       .onConflictDoNothing({ target: entries.id })
       .returning();
     let row = inserted[0];
@@ -57,13 +67,17 @@ export async function saveEntry(
         .where(and(eq(entries.id, entryId), eq(entries.ownerId, ownerId)))
         .for("update");
       if (!found[0]) throw new SaveProblem(404, "No such entry.");
-      const updated = await tx.update(entries).set(fields).where(eq(entries.id, entryId)).returning();
+      const updated = await tx
+        .update(entries)
+        .set({ ...fields, ...(byClio ? { updatedAt: sql`now()` } : {}) })
+        .where(eq(entries.id, entryId))
+        .returning();
       row = updated[0];
       if (!row) throw new Error("entry vanished while it was being saved");
     }
 
     // Things: the ones you already have, plus the ones this save makes.
-    const byId = await addThings(tx, ownerId, input.newThings);
+    const byId = await addThings(tx, ownerId, input.newThings, byClio ? "note" : "manual");
 
     const linked = new Set<string>();
     const linkRows = input.links.map((link, position) => {
@@ -83,8 +97,10 @@ export async function saveEntry(
       if (!usedHere.has(thing.id)) throw new SaveProblem(400, `newThings: "${thing.name}" is not used by this entry`);
     }
 
+    const linkedBefore = await thingsIn(tx, [entryId]);
     await tx.delete(entryLinks).where(eq(entryLinks.entryId, entryId));
     if (linkRows.length > 0) await tx.insert(entryLinks).values(linkRows);
+    await dropUnused(tx, ownerId, linkedBefore.filter((id) => !usedHere.has(id)));
 
     await tx.delete(taggings).where(and(eq(taggings.targetType, "entry"), eq(taggings.targetId, entryId)));
     await tagTarget(tx, ownerId, "entry", entryId, input.tags);
@@ -113,7 +129,8 @@ export async function saveEntry(
       ...mediaIds.map((mediaId) => ({ entryId, mediaId })),
     ];
     if (sources.length > 0) await tx.insert(entrySources).values(sources);
-    await refreshNoteStatuses(tx, ownerId, [...new Set([...before, ...noteIds])]);
+    if (!byClio && input.status === "confirmed") await takeOver(tx, ownerId, entryId, noteIds.filter((id) => !before.includes(id)));
+    await settleNotes(tx, ownerId, [...new Set([...before, ...noteIds])], "place");
 
     // Photos and events that were not mentioned stay as they are. An older app on a phone does not know about them,
     // and saving an entry there should not take them off.
@@ -149,15 +166,6 @@ export async function saveEntry(
       await setFace(tx, ownerId, named.immichId, named.personId);
     }
 
-    // An entry saved under a suggestion's id is that suggestion, accepted. It stays accepted
-    // even if the entry is deleted later, so a deleted entry is not suggested all over again.
-    const accepted = await tx
-      .update(proposals)
-      .set({ status: "accepted" })
-      .where(and(eq(proposals.id, entryId), eq(proposals.ownerId, ownerId)))
-      .returning({ id: proposals.id });
-    if (accepted[0] && created) await tx.update(entries).set({ source: "session" }).where(eq(entries.id, entryId));
-
     const [entry] = await hydrateEntries(tx, ownerId, [row]);
     if (!entry) throw new Error("entry saved but could not be read back");
     return { entry, created };
@@ -183,8 +191,9 @@ async function learnWhere(tx: DbOrTx, placeId: string, photos: { latitude: numbe
 }
 
 /**
- * Removes an entry. The notes it was built from go back to the inbox unless
- * another entry uses them. People, places and other things it mentioned stay.
+ * Removes an entry, and with it the notes it was built from, unless another
+ * entry uses them. They can be put back. People, places and other things it
+ * mentioned stay, apart from those Clio made for it that nothing else mentions.
  */
 export async function deleteEntry(db: Db, ownerId: string, entryId: string): Promise<boolean> {
   return db.transaction(async (tx) => {
@@ -195,10 +204,10 @@ export async function deleteEntry(db: Db, ownerId: string, entryId: string): Pro
       .for("update");
     if (!found[0]) return false;
     const before = await sourceNoteIds(tx, entryId);
-    await tx.delete(taggings).where(and(eq(taggings.targetType, "entry"), eq(taggings.targetId, entryId)));
-    // Its links and sources go with it.
-    await tx.delete(entries).where(eq(entries.id, entryId));
-    await refreshNoteStatuses(tx, ownerId, before);
+    const linked = await thingsIn(tx, [entryId]);
+    await dropEntries(tx, [entryId]);
+    await dropUnused(tx, ownerId, linked);
+    await settleNotes(tx, ownerId, before, "dismiss");
     return true;
   });
 }
@@ -208,31 +217,9 @@ async function sourceNoteIds(tx: DbOrTx, entryId: string): Promise<string[]> {
   return rows.map((row) => row.noteId).filter((id) => id !== null);
 }
 
-/**
- * A note is "used" while a confirmed entry is built from it or it put something
- * on a list, and goes back to the inbox when neither is so. A suggestion that
- * has not been accepted does not use up a note.
- */
-export async function refreshNoteStatuses(tx: DbOrTx, ownerId: string, noteIds: string[]): Promise<void> {
-  if (noteIds.length === 0) return;
-  const usedRows = await tx
-    .selectDistinct({ noteId: entrySources.noteId })
-    .from(entrySources)
-    .innerJoin(entries, eq(entries.id, entrySources.entryId))
-    .where(and(eq(entries.ownerId, ownerId), eq(entries.status, "confirmed"), inArray(entrySources.noteId, noteIds)));
-  const askedFor = await tx.selectDistinct({ noteId: listItems.noteId }).from(listItems).where(inArray(listItems.noteId, noteIds));
-  const used = [...usedRows, ...askedFor].map((row) => row.noteId).filter((id) => id !== null);
-  const free = noteIds.filter((id) => !used.includes(id));
-  if (used.length > 0) {
-    await tx
-      .update(notes)
-      .set({ status: "used" })
-      .where(and(eq(notes.ownerId, ownerId), inArray(notes.id, used)));
-  }
-  if (free.length > 0) {
-    await tx
-      .update(notes)
-      .set({ status: "inbox" })
-      .where(and(eq(notes.ownerId, ownerId), inArray(notes.id, free), eq(notes.status, "used")));
-  }
+/** "That's right": what Clio filled in is yours from now on. False when there is no such entry. */
+export async function confirmEntry(db: DbOrTx, ownerId: string, entryId: string): Promise<boolean> {
+  const mine = and(eq(entries.id, entryId), eq(entries.ownerId, ownerId));
+  const right = await db.update(entries).set({ clioAt: null }).where(mine).returning({ id: entries.id });
+  return right.length > 0;
 }

@@ -1,4 +1,4 @@
-import { type ContactMedium, type EntryLinkDTO, type LinkRole, parsePartialDate, type PlaceCategory, type Progress, type Reaction, takeDate, type ThingDTO, UNKNOWN_DATE, type WorkMedium } from "@clio/schema";
+import { type ContactMedium, type EntryLinkDTO, isDay, type LinkRole, parsePartialDate, type PlaceCategory, type Progress, type Reaction, takeDate, type ThingDTO, UNKNOWN_DATE, type WorkMedium } from "@clio/schema";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -21,6 +21,18 @@ export function readWhen(text: string): string | null {
   if (text.trim() === "") return UNKNOWN_DATE;
   const read = takeDate(text.trim());
   return read?.rest === "" && parsePartialDate(read.date) ? read.date : null;
+}
+
+/** Reads a day typed in a box: any full date, and "Dec 12" or "12/12" for the last one there was. Null for none, or one that is still to come. */
+export function readDay(text: string): string | null {
+  const now = today();
+  const year = Number(now.slice(0, 4));
+  const between = /^\s*\d+\s*\/\s*\d+\s*$/.test(text) ? "/" : ", ";
+  for (const tried of [text, `${text}${between}${year}`, `${text}${between}${year - 1}`]) {
+    const date = readWhen(tried);
+    if (date && isDay(date) && date <= now) return date;
+  }
+  return null;
 }
 
 /** The month something is from, as a heading: "December 2026". Only a year stays a year. */
@@ -48,12 +60,12 @@ const MONTHS_LONG = [
 ];
 
 /** A full date with its weekday: "Monday, December 21, 2026", or short, "Mon, Dec 21". Another year is always named. */
-export function formatDay(date: string, length: "long" | "short" = "long"): string {
+export function formatDay(date: string, length: "long" | "short" | "no-year" = "long"): string {
   const [year, month, day] = date.split("-").map(Number);
   if (!year || !month || !day) return date;
   const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] ?? "";
-  if (length === "short") {
-    const otherYear = year === Number(today().slice(0, 4)) ? "" : `, ${year}`;
+  if (length !== "long") {
+    const otherYear = length === "no-year" || year === Number(today().slice(0, 4)) ? "" : `, ${year}`;
     return `${weekday.slice(0, 3)}, ${MONTHS[month - 1]} ${day}${otherYear}`;
   }
   return `${weekday}, ${MONTHS_LONG[month - 1]} ${day}, ${year}`;
@@ -83,6 +95,17 @@ export function formatTime(iso: string, timezone?: string): string {
     }
   }
   return moment.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+/** The date it was where a note was written, which may be another than the day it is about. */
+export function writtenOn({ capturedAt, timezone }: { capturedAt: string; timezone: string }): string {
+  try {
+    const [month, day, year] = new Date(capturedAt).toLocaleDateString("en-US", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).split("/");
+    if (year) return `${year}-${month}-${day}`;
+  } catch {
+    // A timezone name this device does not know. Fall back to the device's own.
+  }
+  return dateOf(capturedAt);
 }
 
 /** The time on the clock where something happened: "2026-12-21T18:04:11" becomes "6:04 PM", wherever this device is. */

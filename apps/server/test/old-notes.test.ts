@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { type EntryDTO, type ExtractedNote, type ImportReport, type ImportUndoneDTO, type KnownNotesDTO, noteKey, type NoteEntry, type OldNote, pastedFile, type ReadNote, splitDated, type ThingDTO } from "@clio/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type LogNames, readOldNote } from "../src/assist/oldNote.ts";
+import { partSaid } from "../src/assist/oldNoteRules.ts";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/assist/provider.ts";
 import { createUser } from "../src/users.ts";
 import { createTestContext, type TestContext } from "./helpers.ts";
@@ -94,6 +95,61 @@ describe("reading a part of an old note", () => {
   it("makes no place of somewhere without a name, and a person of whose home it was", async () => {
     expect(said(await read("Dinner at a Thai place downtown", [form("Dinner", { place: { name: "Thai place downtown", reaction: null }, ate: plain("Thai food") })]))).toEqual([]);
     expect(said(await read("Dinner at Dana's, lasagna", [form("Dinner at Dana's", { place: { name: "Dana's", reaction: null }, ate: plain("lasagna") })]))).toEqual(["with Dana Whitfield in_person", "ate Lasagna"]);
+  });
+});
+
+describe("reading a note of a whole paragraph", () => {
+  const book = (name: string, some: object = {}) => ({ name, what: "book" as const, progress: null, reaction: null, ...some });
+
+  it("knows what stars come to, and which of the things in it they are for", async () => {
+    const text = "I finished The Overstory this morning. It's long. I'd give it 4 out of 5 stars. I liked it less than Bewilderment.";
+    expect(said(await read(text, [form("Finished The Overstory", { works: [book("Overstory", { progress: "finished" })] })]))).toEqual(["read The Overstory liked finished"]);
+    expect(said(await read("Saw Megalopolis at the Music Box. One star, and that's for the costumes.", [form("Megalopolis", { place: { name: "Music Box", reaction: null }, works: [{ name: "Megalopolis", what: "movie", progress: null, reaction: null }] })]))).toEqual([
+      "at Music Box",
+      "watched Megalopolis disliked",
+    ]);
+  });
+
+  it("goes by the note for how far you got with a book", async () => {
+    const text = "I'm giving up on Infinite Jest, again. I started Project Hail Mary instead.";
+    expect(said(await read(text, [form("Reading", { works: [book("Infinite Jest", { progress: "continued" }), book("Project Hail Mary", { progress: "continued" })] })]))).toEqual(["read Infinite Jest abandoned", "read Project Hail Mary started"]);
+  });
+
+  it("takes nobody for someone who was there who was only quoted, suspected or dreamt of", async () => {
+    expect(said(await read("Thinking about the job in Denver. Dana says I should go and look.", [form("The job in Denver", { people: ["Dana"], how: "in_person" })]))).toEqual([]);
+    expect(said(await read("Someone at work gave me a pan. I suspect Dana.", [form("A pan", { people: ["Dana"], how: "in_person" })]))).toEqual([]);
+    expect(said(await read("Weird dream last night: Dana was checking passports at the gym.", [form("Weird dream", { people: ["Dana"], how: "in_person" })]))).toEqual([]);
+    expect(said(await read("Stuck at the airport. Played cards with two brothers from Omaha.", [form("Playing cards", { people: ["two brothers from Omaha"], how: "in_person" })]))).toEqual([]);
+  });
+
+  it("finds whose birthday it was, and the parents who are named later on", async () => {
+    expect(said(await read("Leo turned five today! Grandma fell asleep in the garden chair.", [form("Leo's birthday")]))).toEqual(["with Leo in_person", "with Grandma Jo in_person"]);
+    expect(said(await read("Took my parents to dinner. They brought Dad the wrong steak. Mom was a good sport.", [form("Dinner with my parents", { people: ["my parents"], how: "in_person" })]))).toEqual(["with Mom in_person", "with Dad in_person"]);
+  });
+
+  it("names a dish and a place the way someone would look for them", async () => {
+    const text = "Lunch at a tiny place with no sign: a slice of lemon cake and the short ribs from the New York Times. The ribs were incredible.";
+    const entries = await read(text, [form("Lunch", { place: { name: "tiny place with no sign", reaction: null }, ate: plain("slice of lemon cake", "short ribs from the New York Times") })]);
+    expect(said(entries)).toEqual(["ate Lemon cake", "ate Short ribs loved"]);
+  });
+
+  it("does not end a sentence at Ms. or Dr., and gives a note without names a title", async () => {
+    expect(said(await read("I wrote an email to the building manager, Ms. Crawford, about it.", [form("Email to Ms. Crawford", { people: ["Ms. Crawford"], how: "message" })]))).toEqual(["with Ms. Crawford message"]);
+    const text = "Long day at work. The release got pushed again because the payment tests were failing, and I went straight to bed.";
+    expect(await read(text, [form("Long day at work")])).toEqual([{ title: "Long day at work", body: text, links: [] }]);
+  });
+});
+
+describe("which part of a show it was", () => {
+  it.each([
+    ["Watched The Bear S2", 2, null],
+    ["The Bear s2e3 tonight, so tense", 2, "3"],
+    ["The Bear, season two, episodes 3-5", 2, "3-5"],
+    ["Third season of The Bear is the best one", 3, null],
+    ["Started The Bear with Sam. Season two is weirder than the first", 2, null],
+    ["The Bear is good, and the salmon was too", null, null],
+  ])("%s", (told, season, episodes) => {
+    expect(partSaid("The Bear", told)).toEqual({ season, episodes });
   });
 });
 

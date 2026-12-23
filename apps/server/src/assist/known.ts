@@ -1,0 +1,62 @@
+import type { ThingKind, WorkMedium } from "@clio/schema";
+import { and, asc, eq, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import type { DbOrTx } from "../db/client.ts";
+import { lists, taggings, tags, things } from "../db/schema.ts";
+import { hintOf } from "../things.ts";
+import type { KnownThing } from "./match.ts";
+import type { DayMaterial } from "./prompt.ts";
+import type { OwnList } from "./wishDrafts.ts";
+
+/** What the log knows already, as far as reading a note needs it. */
+
+/** Everything in the log that a name could mean, each with a few words to tell it from its namesakes. */
+export async function knownThings(db: DbOrTx, ownerId: string): Promise<KnownThing[]> {
+  const place = alias(things, "place");
+  const rows = await db
+    .select({
+      id: things.id,
+      kind: things.kind,
+      name: things.name,
+      aliases: things.aliases,
+      placeId: things.placeId,
+      data: things.data,
+      placeName: place.name,
+    })
+    .from(things)
+    .leftJoin(place, eq(place.id, things.placeId))
+    .where(eq(things.ownerId, ownerId))
+    .orderBy(asc(things.name), asc(things.id));
+  const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
+  return rows.map((row) => ({
+    id: row.id,
+    kind: row.kind,
+    name: row.name,
+    aliases: row.aliases,
+    placeId: row.placeId,
+    located: typeof row.data.latitude === "number" && typeof row.data.longitude === "number",
+    medium: row.kind === "work" ? (text(row.data.medium) as WorkMedium | null) : null,
+    hint: hintOf(row, row.placeName),
+  }));
+}
+
+/** The people, places and tags there are to know a name by. */
+export async function namesInLog(db: DbOrTx, ownerId: string): Promise<Pick<DayMaterial, "people" | "places" | "tags">> {
+  const mine = await knownThings(db, ownerId);
+  const named = (kind: ThingKind) => mine.filter((thing) => thing.kind === kind).map(({ name, aliases, located }) => ({ name, aliases, located }));
+  // Tags of entries only. A shelf of books that was imported says nothing about a day.
+  const inUse = await db
+    .selectDistinct({ name: tags.name })
+    .from(tags)
+    .innerJoin(taggings, and(eq(taggings.tagId, tags.id), eq(taggings.targetType, "entry")))
+    .where(eq(tags.ownerId, ownerId))
+    .orderBy(asc(tags.name));
+  return { people: named("person"), places: named("place"), tags: inUse.map((tag) => tag.name) };
+}
+
+export const listsOf = (db: DbOrTx, ownerId: string): Promise<OwnList[]> =>
+  db
+    .select({ id: lists.id, name: lists.name, ranked: lists.ranked, ticksOff: lists.ticksOff, suggests: lists.suggests })
+    .from(lists)
+    .where(eq(lists.ownerId, ownerId))
+    .orderBy(sql`lower(${lists.name})`);

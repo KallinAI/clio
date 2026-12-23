@@ -7,14 +7,12 @@ import type { OnListDTO, RankOfferDTO, TickOfferDTO } from "./lists.ts";
 import type { ThingHit } from "./log.ts";
 import { type CatalogRef, catalogRef } from "./lookup.ts";
 import type { NoteDTO } from "./notes.ts";
-import type { SessionDTO } from "./sessions.ts";
+import type { AskedDTO } from "./questions.ts";
 import { thingDataByKind, thingKind } from "./things.ts";
 
 /**
- * Reviewing a day: looking at what was jotted down and turning it into entries.
- *
- * open: not looked at yet. reviewed: done. skipped: nothing notable happened.
- * reopened: it was reviewed or skipped, and then something new arrived for it.
+ * Days used to be closed by hand. They end by themselves now, and nothing goes
+ * by this any more, apart from exports and apps from before.
  */
 export const DAY_STATUSES = ["open", "reviewed", "skipped", "reopened"] as const;
 export type DayStatus = (typeof DAY_STATUSES)[number];
@@ -115,12 +113,12 @@ export const entrySave = z
   });
 export type EntrySave = z.input<typeof entrySave>;
 
-/** A quick note as the day view shows it. */
+/** A note as the day view shows it. */
 export interface DayNoteDTO extends NoteDTO {
-  /** True when the note, one of its files, or a recording's words arrived after the day was last reviewed. */
+  /** From when days were closed by hand. Always false. */
   late: boolean;
-  /** Entries built from this note, and lists it put something on. */
-  usedIn: { id: string; title: string | null; date: string }[];
+  /** Entries built from this note, and with `list` the lists it put something on, with what that is and the id it has there. */
+  usedIn: { id: string; title: string | null; date: string; list?: true; thing?: ThingSummary; item?: string }[];
 }
 
 export interface DayDTO {
@@ -134,6 +132,8 @@ export interface DayDTO {
   notes: DayNoteDTO[];
   /** Entries dated to exactly this day, confirmed or not. */
   entries: EntryDTO[];
+  /** What Clio was not sure about in them. */
+  asked: AskedDTO[];
   /** Things on your lists that an entry of this day may have finished. Nothing is ticked off without asking. */
   ticks: TickOfferDTO[];
   /** Questions about ranked lists: where something from this day goes, and at most one about a provisional place. */
@@ -142,8 +142,8 @@ export interface DayDTO {
   journal: string | null;
   /** Whether this server has a model set up to suggest entries. Without one the day is written by hand. */
   assistant: boolean;
-  /** The latest run of the assistant on this day, if there was one. */
-  session: SessionDTO | null;
+  /** An app from before notes were entries looks for suggestions here. There are none any more. */
+  session: null;
 }
 
 /** One line in the list of days. */

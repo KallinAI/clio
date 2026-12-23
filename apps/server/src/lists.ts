@@ -18,7 +18,8 @@ import { and, asc, desc, eq, inArray, ne, or, type SQL, sql } from "drizzle-orm"
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { comparisons, entries, entryLinks, listItems, lists, notes, proposals, things } from "./db/schema.ts";
+import { comparisons, entries, entryLinks, listItems, lists, notes, things } from "./db/schema.ts";
+import { settleNotes } from "./placing.ts";
 import { countsForItsKind, newestFirst, tagsOfThing, thingHits } from "./queries.ts";
 import { type Answer, middleOf, nextAgainst, outdated, type Range, rangeOf } from "./ranking.ts";
 import { addThings, type NamedThing, SaveProblem } from "./things.ts";
@@ -332,7 +333,7 @@ export async function getList(db: Db, ownerId: string, listId: string): Promise<
 }
 
 /** Saves a list's name and how it behaves. What is on it stays. The app makes up the id, so this can be sent again. */
-export async function saveList(db: Db, ownerId: string, listId: string, input: z.output<typeof listSave>): Promise<void> {
+export async function saveList(db: DbOrTx, ownerId: string, listId: string, input: z.output<typeof listSave>): Promise<void> {
   await db.transaction(async (tx) => {
     const [twin] = await tx
       .select({ name: lists.name })
@@ -369,8 +370,27 @@ export async function leaveOut(db: Db, ownerId: string, listId: string, thingId:
 
 /** Deletes a list. What was on it stays in the log. */
 export async function deleteList(db: Db, ownerId: string, listId: string): Promise<boolean> {
-  const gone = await db.delete(lists).where(and(eq(lists.id, listId), eq(lists.ownerId, ownerId))).returning({ id: lists.id });
-  return gone.length > 0;
+  return db.transaction(async (tx) => {
+    const asking = await notesAsking(tx, ownerId, eq(listItems.listId, listId));
+    const gone = await tx.delete(lists).where(and(eq(lists.id, listId), eq(lists.ownerId, ownerId))).returning({ id: lists.id });
+    await settleNotes(tx, ownerId, asking, "dismiss");
+    return gone.length > 0;
+  });
+}
+
+/**
+ * The notes that put something on a list. One that asked for nothing else has
+ * nothing left to say once that is off again, and goes with it. The notes are
+ * taken before the list, in the order that reading a note takes them too.
+ */
+async function notesAsking(tx: DbOrTx, ownerId: string, items: SQL): Promise<string[]> {
+  const rows = await tx
+    .select({ id: notes.id })
+    .from(notes)
+    .where(and(eq(notes.ownerId, ownerId), inArray(notes.id, tx.select({ id: listItems.noteId }).from(listItems).where(items))))
+    .orderBy(asc(notes.id))
+    .for("update");
+  return rows.map(({ id }) => id);
 }
 
 /** Changes to one list go one after the other, so that no two of them work out positions at once. */
@@ -476,10 +496,17 @@ async function keepReaction(
  * The newest goes on top, except on a ranked list. There it goes to the end, or
  * to where the things are that you found the same, when you say how you found it.
  */
-export async function addItem(db: Db, ownerId: string, listId: string, itemId: string, input: z.output<typeof listItemAdd>): Promise<void> {
+export async function addItem(
+  db: DbOrTx,
+  ownerId: string,
+  listId: string,
+  itemId: string,
+  input: z.output<typeof listItemAdd>,
+  by: "manual" | "note" = "manual",
+): Promise<void> {
   await db.transaction(async (tx) => {
     const list = await lockList(tx, ownerId, listId);
-    const byId = await addThings(tx, ownerId, input.newThings);
+    const byId = await addThings(tx, ownerId, input.newThings, by);
     const thing = byId.get(input.thingId);
     if (!thing) throw new SaveProblem(400, "thingId: that is not in your log");
     checkFriend(byId, input.suggestedBy);
@@ -512,8 +539,6 @@ export async function addItem(db: Db, ownerId: string, listId: string, itemId: s
       .onConflictDoNothing({ target: listItems.id })
       .returning({ id: listItems.id });
     if (!made[0]) throw new SaveProblem(409, "That could not be saved. Please try again.");
-    // An item under a suggestion's id is that suggestion, accepted. It stays so when the item is taken off again.
-    await tx.update(proposals).set({ status: "accepted" }).where(and(eq(proposals.id, itemId), eq(proposals.ownerId, ownerId)));
     if (input.found && list.asks) {
       const item = { id: itemId, thingId: input.thingId };
       await keepReaction(tx, ownerId, listId, item, input.found);
@@ -532,7 +557,7 @@ async function useNote(tx: DbOrTx, ownerId: string, noteId: string): Promise<str
 }
 
 /** Changes one thing on a list: its note, who suggested it, whether it is done, or its place in the order. */
-export async function changeItem(db: Db, ownerId: string, listId: string, itemId: string, change: z.output<typeof listItemChange>): Promise<void> {
+export async function changeItem(db: DbOrTx, ownerId: string, listId: string, itemId: string, change: z.output<typeof listItemChange>): Promise<void> {
   await db.transaction(async (tx) => {
     const list = await lockList(tx, ownerId, listId);
     const here = and(eq(listItems.id, itemId), eq(listItems.listId, listId));
@@ -596,7 +621,10 @@ export async function changeItem(db: Db, ownerId: string, listId: string, itemId
 /** Takes something off a list. It stays in the log. True as well when it was off already. */
 export async function removeItem(db: Db, ownerId: string, listId: string, itemId: string): Promise<void> {
   await db.transaction(async (tx) => {
+    const item = and(eq(listItems.id, itemId), eq(listItems.listId, listId));
+    const asking = await notesAsking(tx, ownerId, sql`${item}`);
     await lockList(tx, ownerId, listId);
-    await tx.delete(listItems).where(and(eq(listItems.id, itemId), eq(listItems.listId, listId)));
+    await tx.delete(listItems).where(item);
+    await settleNotes(tx, ownerId, asking, "dismiss");
   });
 }

@@ -48,21 +48,22 @@ export function openAiStyleAssistant(options: { url: string; model: string; apiK
       } catch (error) {
         throw new AssistantProblem("The server could not reach the assistant. Try again in a moment.", {
           detail: error instanceof Error ? error.message : String(error),
+          away: true,
         });
       }
       if (!response.ok) {
         const detail = `${response.status} ${(await response.text().catch(() => "")).slice(0, 500)}`;
         if (response.status === 401 || response.status === 403) {
-          throw new AssistantProblem("The assistant's key was turned down. It needs to be set again on the server.", { detail });
+          throw new AssistantProblem("The assistant's key was turned down. It needs to be set again on the server.", { detail, away: true });
         }
         if (response.status === 429) {
-          throw new AssistantProblem("The assistant is busy right now. Try again in a minute.", { detail });
+          throw new AssistantProblem("The assistant is busy right now. Try again in a minute.", { detail, away: true });
         }
         throw new AssistantProblem(
           response.status >= 500
             ? "The assistant had a problem on its side. Try again in a moment."
             : "The assistant could not take this request. The server log says why.",
-          { detail },
+          { detail, away: response.status >= 500 },
         );
       }
 

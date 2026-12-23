@@ -4,56 +4,26 @@ import {
   type DaySummaryDTO,
   type DayStatus,
   formatEntryDate,
-  type OpenDaysDTO,
 } from "@clio/schema";
-import { and, asc, eq, exists, gt, inArray, ne, or, sql } from "drizzle-orm";
-import { readSession } from "./assist/sessions.ts";
-import type { Db, DbOrTx } from "./db/client.ts";
-import { days, entries, entrySources, listItems, lists, media, notes } from "./db/schema.ts";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { openQuestions } from "./assist/clarify.ts";
+import type { Db } from "./db/client.ts";
+import { days, entries, entrySources, listItems, lists, notes, things } from "./db/schema.ts";
 import { rankOffers, tickOffers } from "./lists.ts";
 import { mediaForNotes, toNoteDTO } from "./notes.ts";
 import { hydrateEntries } from "./queries.ts";
 
 /** Every function here is scoped to one owner. Nothing reads or writes across accounts. */
 
-/**
- * The day's notes that have something the last review did not see: the note
- * itself, one of its files, or a recording's words got here after it. Compared
- * inside the database, where the times keep their full precision.
- */
-async function lateNoteIds(db: DbOrTx, ownerId: string, date: string): Promise<Set<string>> {
-  const rows = await db
-    .select({ id: notes.id })
-    .from(notes)
-    .innerJoin(days, and(eq(days.ownerId, notes.ownerId), eq(days.day, notes.day)))
-    .where(
-      and(
-        eq(notes.ownerId, ownerId),
-        eq(notes.day, date),
-        ne(notes.status, "dismissed"),
-        or(
-          gt(notes.createdAt, days.reviewedAt),
-          exists(
-            db
-              .select({ id: media.id })
-              .from(media)
-              .where(
-                and(
-                  eq(media.noteId, notes.id),
-                  or(gt(media.storedAt, days.reviewedAt), gt(media.transcribedAt, days.reviewedAt)),
-                ),
-              ),
-          ),
-        ),
-      ),
-    );
-  return new Set(rows.map((r) => r.id));
-}
+/** An entry goes where the first of its notes was written, and one without any where it was saved. */
+const inOrderOfNotes = sql`coalesce(
+  (select min(n.captured_at) from entry_sources as s join notes as n on n.id = s.note_id where s.entry_id = ${entries.id}),
+  ${entries.createdAt})`;
 
 /**
- * One day: its quick notes in the order they were captured, the entries dated
- * to it, what you wrote about it, and what the assistant last suggested.
- * `assistant` says whether this server has a model set up at all.
+ * One day: its entries in the order they were written down, what Clio was not
+ * sure about in them, and its notes, with what each became. `assistant` says
+ * whether this server has a model set up at all.
  */
 export async function getDay(db: Db, ownerId: string, date: string, assistant = false): Promise<DayDTO> {
   // Read the clock before the notes: whatever arrives after this moment is not on the page.
@@ -98,9 +68,10 @@ export async function getDay(db: Db, ownerId: string, date: string, assistant = 
   const wishedRows =
     noteIds.length > 0
       ? await db
-          .select({ noteId: listItems.noteId, id: listItems.id, title: lists.name })
+          .select({ noteId: listItems.noteId, item: listItems.id, id: lists.id, title: lists.name, thing: { id: things.id, kind: things.kind, name: things.name } })
           .from(listItems)
           .innerJoin(lists, eq(lists.id, listItems.listId))
+          .innerJoin(things, eq(things.id, listItems.thingId))
           .where(and(eq(lists.ownerId, ownerId), inArray(listItems.noteId, noteIds)))
           .orderBy(asc(listItems.createdAt), asc(listItems.id))
       : [];
@@ -109,10 +80,7 @@ export async function getDay(db: Db, ownerId: string, date: string, assistant = 
     .select()
     .from(entries)
     .where(and(eq(entries.ownerId, ownerId), eq(entries.day, date), eq(entries.datePrecision, "day")))
-    .orderBy(asc(entries.createdAt), asc(entries.id));
-
-  // Late means it got here after the day was last marked done. Only a reopened day has any.
-  const late = status === "reopened" ? await lateNoteIds(db, ownerId, date) : new Set<string>();
+    .orderBy(asc(inOrderOfNotes), asc(entries.createdAt), asc(entries.sourceId), asc(entries.id));
 
   return {
     date,
@@ -122,92 +90,33 @@ export async function getDay(db: Db, ownerId: string, date: string, assistant = 
     notes: noteRows.map((note) => {
       return {
         ...toNoteDTO(note, files.get(note.id) ?? []),
-        late: late.has(note.id),
+        late: false,
         usedIn: [
-          ...usedRows.map((used) => ({ ...used, date: formatEntryDate(used.day, used.precision) })),
-          ...wishedRows.map((used) => ({ ...used, date })),
-        ]
-          .filter((used) => used.noteId === note.id)
-          .map((used) => ({ id: used.id, title: used.title, date: used.date })),
+          ...usedRows.filter(({ noteId }) => noteId === note.id).map(({ id, title, day, precision }) => ({ id, title, date: formatEntryDate(day, precision) })),
+          ...wishedRows.filter(({ noteId }) => noteId === note.id).map(({ id, title, thing, item }) => ({ id, title, date, list: true as const, thing, item })),
+        ],
       };
     }),
     entries: await hydrateEntries(db, ownerId, entryRows),
+    asked: await openQuestions(db, ownerId, date),
     ticks: await tickOffers(db, ownerId, date),
     ranks: await rankOffers(db, ownerId, date),
     journal: row?.journal ?? null,
     assistant,
-    session: await readSession(db, ownerId, date),
+    session: null,
   };
 }
 
 /**
- * Marks a day reviewed or skipped, or opens it again. Entries are never touched
- * by this: it only records where you stand with the day.
- *
- * What you reviewed is what was on your screen. With `asOf`, the review counts
- * from the moment that page was read, so a note that reached the server while
- * you were looking at an older page brings the day straight back as reopened.
+ * Marks a day done, for an app from before days ended by themselves. Nothing
+ * else goes by it any more.
  */
 export async function setDayStatus(db: Db, ownerId: string, date: string, change: DayChange): Promise<void> {
-  await db.transaction(async (tx) => {
-    // The database's clock, like every arrival time this is later compared with. Never later than now.
-    const reviewedAt =
-      change.status === "open" ? null : change.asOf ? sql`least(${change.asOf}::timestamptz, now())` : sql`now()`;
-    await tx
-      .insert(days)
-      .values({ ownerId, day: date, status: change.status, reviewedAt })
-      .onConflictDoUpdate({
-        target: [days.ownerId, days.day],
-        set: { status: change.status, reviewedAt, updatedAt: sql`now()` },
-      });
-    if (change.status === "open") return;
-    const unseen = await lateNoteIds(tx, ownerId, date);
-    if (unseen.size > 0) {
-      await tx
-        .update(days)
-        .set({ status: "reopened" })
-        .where(and(eq(days.ownerId, ownerId), eq(days.day, date)));
-    }
-  });
-}
-
-/**
- * The days that still need looking at: every date from the first day the log
- * was used until today that is open, or was reopened by something arriving
- * late. Newest first. `today` is the date where the person is, which the
- * server cannot know by itself; it is not believed past tomorrow.
- *
- * The log's first day is when it was first used: the first quick note, the
- * first day looked at, or the first entry written in the app. Entries brought
- * in from elsewhere do not count, or a backfill reaching back years would make
- * every day since then a missed one.
- */
-export async function openDays(db: Db, ownerId: string, today: string): Promise<OpenDaysDTO> {
-  const result = await db.execute<{ since: string | null; days: string[] | null }>(sql`
-    with bounds as (
-      select
-        least(
-          (select min(day) from notes where owner_id = ${ownerId}),
-          (select min(created_at)::date from days where owner_id = ${ownerId}),
-          (select min(created_at)::date from entries where owner_id = ${ownerId} and source in ('manual', 'session'))
-        ) as since,
-        least(${today}::date, (now() at time zone 'utc')::date + 1) as until
-    )
-    select
-      to_char(bounds.since, 'YYYY-MM-DD') as "since",
-      (
-        select json_agg(to_char(d, 'YYYY-MM-DD') order by d desc)
-        from generate_series(greatest(bounds.since, bounds.until - 365), bounds.until, interval '1 day') as d
-        where not exists (
-          select 1 from days
-          where days.owner_id = ${ownerId} and days.day = d::date and days.status in ('reviewed', 'skipped')
-        )
-      ) as "days"
-    from bounds
-  `);
-  const row = result.rows[0];
-  const list = row?.since ? (row.days ?? []) : [];
-  return { since: row?.since ?? null, days: list, count: list.length };
+  const reviewedAt = change.status === "open" ? null : sql`now()`;
+  await db
+    .insert(days)
+    .values({ ownerId, day: date, status: change.status, reviewedAt })
+    .onConflictDoUpdate({ target: [days.ownerId, days.day], set: { status: change.status, reviewedAt, updatedAt: sql`now()` } });
 }
 
 /** Days that have anything to them: notes, entries, a narration, or a decision. Newest first. */

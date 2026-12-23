@@ -95,7 +95,7 @@ function Voice({ file, theme }: { file: NoteFile; theme: Theme }) {
   const length = clock((file.durationMs ?? 0) / 1000);
 
   if (!file.source) return <Text style={styles.chip}>Voice {length}</Text>;
-  // The player is only made when asked for, so a long inbox does not open a player per recording.
+  // The player is only made when asked for, so a long page does not open a player per recording.
   if (open) return <Player source={file.source} length={length} theme={theme} />;
   return (
     <Pressable onPress={() => setOpen(true)} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Play voice note, ${length}`}>

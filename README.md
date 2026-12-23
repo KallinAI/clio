@@ -1,6 +1,6 @@
 # Clio
 
-A personal life log that you host yourself. During the day you jot quick notes on your phone: a line of text, a photo, a voice note. Each evening you go through the day, and it becomes records of who you saw, where you went, what you ate, and what you watched and read.
+A personal life log that you host yourself. During the day you jot quick notes on your phone: a line of text, a photo, a voice note. Each one is in your log right away, and Clio works out the rest: who you saw, where you went, what you ate, and what you watched and read.
 
 It is meant to answer two questions at any time:
 
@@ -11,18 +11,28 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Progress
 
-Last updated 2026-12-22. Phases 0 to 4 are built and running on the server, and the owner started using it that day. Phase 5 is under way, with 5 of its 8 parts done. Everything so far was tested with made-up records, so the first real days, photos and notes are the next test. The first real import, a Goodreads library, showed that Clio had no way to say "read it, but I don't know when". Now it has one.
+Last updated 2026-12-22. Phases 0 to 4 are built and running on the server, and the owner started using it that day. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and the rest of that change comes before the last parts of phase 5.
 
 | Phase | Status | Still open |
 |---|---|---|
 | 0. Foundations: server, login, backups | Built | |
 | 1. Quick capture: notes, photos and voice from the phone | Built | Checked on an emulated phone, not yet on a real one |
-| 2. Nightly session: the assistant, photos, calendar | Built | **Next after the photos below:** a note is an entry right away, a run each night fills in the rest, and a review queue asks about what was not clear. A week of real days. Comparing the local model with cloud ones |
+| 2. From notes to entries: the assistant, photos, calendar | Built, being changed | The run each night, see below. A week of real days. Comparing the local model with cloud ones |
 | 3. Browse and search: pages, questions, covers | Built | Covers for films, which need a catalog |
-| 4. Lists and rankings | Built | Making a new list by saying so. Tags worked out from your notes, with details such as who a gift is from and for, and lists that fill themselves from a tag. Checking the newest screens on a phone |
-| 5. Bringing in old records | **In progress, 5 of 8** | The list below |
+| 4. Lists and rankings | Built, being extended | Tags worked out from your notes, making a list by saying so, and lists that fill themselves, see below. Checking the newest screens on a phone |
+| 5. Bringing in old records | **5 of 8** | The second list below |
 | 6. Sharing trips and albums | Not started | |
 | 7. Extras: iPhone, Jellyfin, Audiobookshelf and others | Not started | Optional, one at a time |
+
+What the first real day asked for, in this order:
+
+- [x] Clio reads a note better: whole paragraphs, your own words kept, no strangers from books and films, "4 stars" understood, fewer needless questions
+- [x] A note is an entry right away and gets filled in by itself. No inbox, no day to finish, and any earlier day can be added to
+- [x] What Clio is not sure about waits as questions on one page, from all days
+- [ ] A run each night: puts notes about one thing together, and takes who and where from photos and the calendar. **Next**
+- [ ] Tags worked out from your notes, with no # needed
+- [ ] Making a new list by saying so
+- [ ] Tags with details, and lists that fill themselves from a tag. Gifts will work this way
 
 Phase 5, part by part:
 
@@ -31,7 +41,7 @@ Phase 5, part by part:
 - [x] Lists pasted from old notes
 - [x] Dated notes, like "5/12/19 dinner with Sam", read by the assistant
 - [x] Export: the whole log as one file, which can be imported again
-- [ ] Years of photos from Immich. **Next**
+- [ ] Years of photos from Immich. Written, not checked yet
 - [ ] A queue of old photos to write about: group by group, a few words become an entry on the day they were taken
 - [ ] Google Timeline
 
@@ -51,15 +61,15 @@ During the day:
 
 - Quick capture on Android: a typed note, a photo or a voice note, from the app, a home screen widget, a quick-add notification, or the share button of another app
 - Voice notes turned into text on your own machine
-- An inbox of your notes in the browser and on the phone
+- Every note is an entry in your log at once, in your own words. A moment later Clio has filled in who, where, what and how you liked it, and says that it did. One tap says it is right, another goes back to just your words
 
-In the evening:
+Any day, whenever you like:
 
-- A page per day: its notes next to the entries you make from them, with who, where and what
-- Telling the day in your own words and getting entries suggested, with a few questions where something is unclear. Nothing joins the log until you accept it
-- The day's photos from your own [Immich](https://immich.app), grouped by where and when you took them. A place you saved is suggested the next time you are near it, people Immich recognizes are matched to your log once, and a suggested entry gets who was there and where it was from its photos
-- What was in your calendar that day, next to your notes. An event is only what was planned: it becomes part of the log when you make an entry of it. For something you told about, it fills in who and where if you left that out
-- A count of the days you have not looked at yet, a quick way through them, and an evening reminder on the phone
+- A page per day with one box to write in, for today and for any earlier day. There is nothing to finish, and nothing counts the days you did not look at
+- Questions about what was not clear, like "Which Sam?" or "Who was at dinner?", on the day and together on a page of their own. The entry is in the log either way, and any question can be skipped
+- The day's photos from your own [Immich](https://immich.app), grouped by where and when you took them, each group one tap from an entry. A place you saved is suggested the next time you are near it, and people Immich recognizes are matched to your log once
+- What was in your calendar that day, next to your entries. An event is only what was planned: it becomes part of the log when you make an entry of it
+- An evening reminder on the phone, if you want one
 
 Looking back:
 
@@ -72,7 +82,7 @@ Looking back:
 Lists:
 
 - Lists of anything: films to see, books to read, restaurants to try, favorites in order. Nothing on a list has to be in the log yet. When an entry says you watched the film, it offers to tick it off. A list can be searched and narrowed down, by city or by who suggested it
-- Saying "add Dune to my watch list" or "Sam says I should read Babel" while telling the day, or in a quick note, and getting it offered for that list
+- Saying "add Dune to my watch list" or "Sam says I should read Babel" in a note, and it is on that list
 - Favorites in order. Say how somewhere new was, answer "which was better?" up to three times, and it has its place. When you go back, it asks whether that still holds
 
 Old records:
@@ -108,11 +118,13 @@ Quick capture is built so that a note you saved is a note you keep:
 | `scripts` | Deploy, Android build and install, a throwaway server for emulator tests |
 | `fixtures` | A small sample in the import file format |
 
-The assistant is optional and off until you give the server a model. That can be a model on the server's own graphics card (`deploy/compose.model.yaml` runs one with [llama.cpp](https://github.com/ggml-org/llama.cpp)), an Anthropic API key for Claude, or the address of any other service with an OpenAI-style API. It gets one request per run with what you told about the day, that day's notes, and the names of your people and places. Its reply is checked against the record definitions and shown as suggestions. A name is matched to your log by fixed rules, not by the model: one clear match is proposed, several make a question, and none makes a new person or place only when you accept. A person or place the model names although your words never point to them is left out.
+The assistant is optional and off until you give the server a model. That can be a model on the server's own graphics card (`deploy/compose.model.yaml` runs one with [llama.cpp](https://github.com/ggml-org/llama.cpp)), an Anthropic API key for Claude, or the address of any other service with an OpenAI-style API. Without one, notes stay the way you wrote them.
 
-A question about the log works the other way round from a chatbot. The model never answers it: it only says what to look for, and the database finds that in your confirmed entries. The page shows how the question was understood, so a wrong reading is easy to spot. The model sees the question and the names in it, not the log.
+It reads one note at a time and fills in a small form: who, where, what. It never writes your log. The text of an entry is always your own words, and fixed rules hold every name against them, so a person or place you did not mention is left out. Rules also match the names to your log: one clear match is linked, several make a question, and a new one gets a page. An entry you changed is never written over.
 
-The local model runs entirely on the graphics card or not at all: when the card is full it waits its turn instead of falling back to the processor. The default, Google's Gemma 4 E4B, takes a bit over 5 GB of the card while in use, reads a day in about five seconds and a question in about one, and lets go of the card after five idle minutes.
+A question about the log works the other way round from a chatbot. The model never answers it: it only says what to look for, and the database finds that in your log. The page shows how the question was understood, so a wrong reading is easy to spot. The model sees the question and the names in it, not the log.
+
+The local model runs entirely on the graphics card or not at all: when the card is full it waits its turn instead of falling back to the processor. The default, Google's Gemma 4 E4B, takes a bit over 5 GB of the card while in use, reads a note in about a second and a half and a question in about one, and lets go of the card after five idle minutes.
 
 Photos stay in Immich. Clio reads a day's photos when you open the day, with a key that can only look, and an entry keeps a pointer to the ones it was made from. The key is stored encrypted with a secret that is not in the database.
 
@@ -153,11 +165,11 @@ pnpm --filter @clio/server model:try MODEL_URL=... MODEL_NAME=...    # score a m
 2. From your computer, `scripts/deploy.sh` copies the code over SSH and restarts the stack. It uses the SSH host `media-server` unless `CLIO_HOST` says otherwise.
 3. Make your account: `docker compose exec app node dist/cli/create-user.js you@example.com "Your name"`.
 4. `scripts/android-install.sh` builds the Android app and installs it on a connected phone.
-5. For suggestions, pick one:
+5. To have your notes filled in, pick one:
    - A model on the server's graphics card. Add `compose.model.yaml` to `COMPOSE_FILE` in `.env` and set `MODEL_URL=http://model:8080/v1` and `MODEL_NAME=gemma-4-e4b`, then `docker compose up -d`. The first start downloads 5 GB.
    - Claude. `python3 set-secret.py ANTHROPIC_API_KEY < file-with-the-key`, then `docker compose up -d app`. The key is read from the file, so it never shows in a command line.
 
-   `docker compose exec app node dist/cli/try-model.js --times 2` runs a set of made-up days through whichever model is set up and counts what it got right.
+   `docker compose exec app node dist/cli/try-model.js --times 2` runs a set of made-up days through whichever model is set up (`--long` takes made-up notes instead) and counts what it got right.
 
 The server publishes no port to the internet by itself. Put it behind something that gives it HTTPS: a tailnet (Tailscale Serve), a reverse proxy, or both. `deploy/compose.proxy.yaml` joins the server to a reverse proxy's Docker network.
 

@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { isDay } from "./dates.ts";
 
 /**
- * Quick notes: something jotted on the phone to be expanded on later.
+ * Notes: what you type, say or photograph. Each is an entry from the moment it
+ * arrives, and Clio fills in the rest.
  * The phone makes up the ids, so the same note or file can be sent again
  * after a failed sync without ever being stored twice.
  */
@@ -20,6 +22,14 @@ export const mediaKind = z.enum(MEDIA_KINDS);
  */
 export const TRANSCRIPT_STATES = ["none", "waiting", "done", "failed"] as const;
 export type TranscriptState = (typeof TRANSCRIPT_STATES)[number];
+
+/**
+ * Where a note stands on being filled in by Clio. waiting: not read yet. done:
+ * it was. failed: Clio could not make anything of it. off: you wanted just your
+ * own words, so it is left alone.
+ */
+export const READ_STATES = ["waiting", "done", "failed", "off"] as const;
+export type ReadState = (typeof READ_STATES)[number];
 
 /** Largest single file the server accepts. */
 export const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
@@ -55,6 +65,8 @@ export const noteUpload = z.strictObject({
   timezone: z.string().min(1).max(64),
   location: noteLocation.nullish(),
   text: z.string().max(20_000).nullish(),
+  /** The day it is about, when that is not the day it was written. */
+  day: z.string().refine(isDay, "Expected a date like 2026-12-21").optional(),
   attachments: z.array(attachmentDeclaration).max(20).default([]),
 });
 export type NoteUpload = z.input<typeof noteUpload>;
@@ -88,13 +100,14 @@ export interface NoteDTO {
   clientId: string;
   capturedAt: string;
   timezone: string;
-  /** The date it was where the note was captured, as YYYY-MM-DD. */
+  /** The day it is about, as YYYY-MM-DD: the date it was where it was captured, unless it was written for another. */
   day: string;
   location: NoteLocation | null;
   text: string | null;
   /** Words recognized in the note's recordings so far, in order. Null when there are none yet. */
   transcript: string | null;
   status: NoteStatus;
+  reading: ReadState;
   media: MediaDTO[];
 }
 

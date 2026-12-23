@@ -1,0 +1,271 @@
+import { type CheckedEntry, entrySave, type NoteDTO, type ReadLink } from "@clio/schema";
+import { and, eq, sql } from "drizzle-orm";
+import type { Db, DbOrTx } from "../db/client.ts";
+import { asked, notes } from "../db/schema.ts";
+import { saveEntry } from "../entries.ts";
+import { dropEntries, dropUnused, entriesOfNote, partOf, thingsIn, wordsOfNote } from "../placing.ts";
+import { SaveProblem } from "../things.ts";
+import { applyAnswers, askGaps, askMedium, askWhich, type Doubt, decisions, keepDoubts, oftenWith, placesAround, putOnList } from "./clarify.ts";
+import { BLANK } from "./fromPhotos.ts";
+import { knownThings, listsOf, namesInLog } from "./known.ts";
+import { type BuiltLink, buildLinks, freshId, nearlyCalled } from "./match.ts";
+import { type Assistant, AssistantProblem } from "./provider.ts";
+import { type NotePart, type NoteReading, readNote } from "./readNote.ts";
+import { withStarters } from "./wishDrafts.ts";
+
+/**
+ * Fills in the entries that notes are: who, where and what, from your words.
+ *
+ * The list of work is the notes table itself: a note whose `read_state` is
+ * "waiting". Nothing is queued anywhere else, so a note cannot be forgotten by
+ * a restart or a crash. What a model makes of it goes through the same save as
+ * an entry of yours, and never over one that you changed.
+ */
+
+type NoteRow = typeof notes.$inferSelect;
+
+/** A note nothing can be made of is left alone after this many tries. It stays an entry in your words. */
+export const MOST_TRIES = 3;
+/** A try that has not finished after this long is taken to have died, and the note is picked up again. */
+const CLAIM_MS = 8 * 60_000;
+
+/** A link the way the names in it are matched to the log. */
+const asChecked = ({ role, kind, name, medium, detail }: ReadLink): CheckedEntry["links"][number] => ({
+  ...BLANK,
+  role,
+  kind,
+  name,
+  workMedium: medium,
+  medium: detail.medium === "unknown" ? null : (detail.medium ?? null),
+  reaction: detail.reaction ?? null,
+  progress: detail.progress ?? null,
+  season: detail.season ?? null,
+  episodes: detail.episodes ?? null,
+});
+
+/** One part of a note as an entry to save, and what it leaves to ask about names. */
+function drafted(note: NoteRow, entryId: string, { title, body, tags }: NotePart, built: readonly BuiltLink[]) {
+  const doubts: Doubt[] = [];
+  const at = built.find(({ link }) => link.role === "at");
+  const placeId = at?.link.thing.id ?? null;
+  const isHeld = Boolean(at?.candidates);
+  const sure = built.filter(({ link, candidates }) => !candidates && !(isHeld && link.thing.kind === "dish"));
+  for (const { link, key, candidates, nearly } of built) {
+    if (!candidates) continue;
+    const { id, kind, name, fresh } = link.thing;
+    // What was eaten there waits for the place, since a dish belongs to one.
+    const dishes = id === placeId ? built.filter((one) => one.link.thing.kind === "dish").map((one) => ({ role: one.link.role, name: one.link.thing.name, detail: one.link.detail })) : [];
+    if (isHeld && kind === "dish") continue;
+    const detail = link.role === "with" && !link.detail.medium ? { ...link.detail, medium: "unknown" as const } : link.detail;
+    const about = { link: { role: link.role, kind, name, key, placeId: kind === "dish" ? placeId : null, data: fresh?.data ?? {}, detail } };
+    doubts.push(askWhich(entryId, { ...about, ...(nearly ? { nearly } : {}), ...(dishes.length > 0 ? { dishes } : {}) }, candidates));
+  }
+  const unsaid = sure.filter(({ link }) => link.role === "with" && !link.detail.medium);
+  if (unsaid.length > 0) doubts.push(askMedium(entryId, unsaid.map(({ link }) => link.thing)));
+
+  const newThings = new Map(
+    sure.flatMap(({ link: { thing } }) =>
+      thing.fresh ? [[thing.id, { id: thing.id, kind: thing.kind, name: thing.name, ...thing.fresh, ...(thing.kind === "dish" && placeId ? { placeId } : {}) }] as const] : [],
+    ),
+  );
+  const save = entrySave.parse({
+    date: note.day,
+    title,
+    body,
+    tags: tags.slice(0, 30),
+    links: sure.slice(0, 60).map(({ link: { role, detail, thing } }) => ({ role, thingId: thing.id, detail: role === "with" && !detail.medium ? { ...detail, medium: "unknown" } : detail })),
+    newThings: [...newThings.values()],
+    noteIds: [note.id],
+  });
+  return { save, doubts };
+}
+
+/** Makes entries of a note the way it was read, in place of the one in its own words. */
+async function apply(tx: DbOrTx, note: NoteRow, { parts, wishes }: NoteReading): Promise<void> {
+  const { ownerId, id: noteId } = note;
+  const its = await entriesOfNote(tx, noteId);
+  // You were quicker, or it is part of an entry with other notes: that stays as it is.
+  if (its.length === 0 || its.some((entry) => !entry.untouched || entry.noteIds.length > 1)) return;
+  const decided = await decisions(tx, ownerId, note.day);
+  const before = await thingsIn(tx, its.map(({ id }) => id));
+  await tx.delete(asked).where(and(eq(asked.noteId, noteId), eq(asked.state, "open")));
+
+  const first = its[0]?.id ?? null;
+  const doubts: Doubt[] = [];
+  let added = 0;
+  for (const wish of wishes) {
+    const put = await putOnList(tx, ownerId, noteId, wish, { decided, entryId: first, onlyList: parts.length === 0 });
+    doubts.push(...put.doubts);
+    if (put.added) added += 1;
+  }
+  if (parts.length === 0) {
+    // Nothing in it but what is on a list now. As long as something is not, it stays an entry.
+    if (added > 0 && added === wishes.length) await dropEntries(tx, its.map(({ id }) => id));
+    await keepDoubts(tx, ownerId, noteId, doubts);
+    return;
+  }
+
+  const mine = await knownThings(tx, ownerId);
+  const near = { often: await oftenWith(tx, ownerId, mine), places: await placesAround(tx, ownerId, note, mine) };
+  const gaps: Doubt[] = [];
+  const kept: string[] = [];
+  for (const [at, part] of parts.entries()) {
+    const entryId = its[at]?.id ?? freshId(noteId, `entry|${at + 1}`);
+    const entry: CheckedEntry = { title: part.title ?? "", body: part.body, tags: [], notes: [], photos: [], links: part.links.map(asChecked) };
+    const links = buildLinks(noteId, entry, mine, decided);
+    const placeId = links.find(({ link }) => link.role === "at")?.link.thing.id ?? null;
+    const built = links.map((one): BuiltLink => {
+      const { fresh, kind, name } = one.link.thing;
+      if (!fresh || fresh.allowSameName || one.candidates) return one;
+      const nearly = nearlyCalled(mine, { kind, name, placeId: kind === "dish" ? placeId : null });
+      return nearly.length > 0 ? { ...one, candidates: nearly, nearly: true } : one;
+    });
+    const { save, doubts: names } = drafted(note, entryId, part, built);
+    await saveEntry(tx, ownerId, entryId, save, { sourceId: partOf(noteId, at) });
+    kept.push(entryId);
+    doubts.push(...names);
+    gaps.push(...askGaps({ entryId, part, links: built }, near));
+  }
+  await dropEntries(tx, its.map(({ id }) => id).filter((id) => !kept.includes(id)));
+  await applyAnswers(tx, ownerId, noteId, kept);
+  await dropUnused(tx, ownerId, before);
+  await keepDoubts(tx, ownerId, noteId, [...doubts, ...gaps.slice(0, 1)]);
+}
+
+export type ReadOutcome =
+  /** No note is waiting right now. */
+  | "nothing"
+  | "done"
+  /** Nothing could be made of the answer. It will be tried again, up to the limit. */
+  | "unusable"
+  /** The model cannot be reached. Stop for now. */
+  | "away";
+
+/**
+ * Reads one waiting note, if there is one.
+ *
+ * This is the one place that looks across accounts: it takes the oldest waiting
+ * note whoever owns it. Everything after that names the owner.
+ */
+export async function readNext(db: Db, assistant: Assistant, now: Date = new Date()): Promise<ReadOutcome> {
+  // Claim it by pushing its next-try time out, so that two workers never get the same note.
+  // One with a recording waits for its words, but not for ever: the phone may never send it.
+  const claimed = await db.execute<{ id: string }>(sql`
+    update notes set read_next_at = ${new Date(now.getTime() + CLAIM_MS)}
+    where id = (
+      select n.id from notes as n
+      where n.read_state = 'waiting' and (n.read_next_at is null or n.read_next_at <= ${now})
+        and not exists (
+          select 1 from media as m
+          where m.note_id = n.id and m.kind = 'audio' and (m.stored_at is null or m.transcript_state = 'waiting') and n.created_at > ${now}::timestamptz - interval '1 day'
+        )
+      order by n.created_at, n.captured_at, n.id
+      limit 1
+      for update skip locked
+    )
+    returning id
+  `);
+  const id = claimed.rows[0]?.id;
+  if (!id) return "nothing";
+  const [note] = await db.select().from(notes).where(eq(notes.id, id));
+  if (!note) return "done";
+  const waiting = and(eq(notes.id, id), eq(notes.readState, "waiting"));
+  const finish = { readState: "done" as const, readAttempts: 0, readNextAt: null, readError: null };
+
+  try {
+    const words = await wordsOfNote(db, note);
+    // A photo says nothing to read.
+    if (words === "") {
+      await db.update(notes).set(finish).where(waiting);
+      return "done";
+    }
+    const [names, own] = [await namesInLog(db, note.ownerId), await listsOf(db, note.ownerId)];
+    const reading = await readNote(assistant, { date: note.day, text: words }, { ...names, lists: withStarters(own) });
+    await db.transaction(async (tx) => {
+      const [now] = await tx.select().from(notes).where(waiting).for("update");
+      // Its words changed meanwhile, or it was deleted. In the first case it is still waiting, and read again.
+      if (!now || (await wordsOfNote(tx, now)) !== words) return;
+      if (now.status !== "dismissed") await apply(tx, now, reading);
+      await tx.update(notes).set(finish).where(eq(notes.id, id));
+    });
+    return "done";
+  } catch (error) {
+    const message = error instanceof AssistantProblem ? (error.detail ?? error.message) : error instanceof Error ? error.message : String(error);
+    if (error instanceof AssistantProblem && error.away) {
+      await db.update(notes).set({ readNextAt: new Date(now.getTime() + 60_000), readError: message }).where(waiting);
+      return "away";
+    }
+    if (!(error instanceof AssistantProblem || error instanceof SaveProblem)) console.error("a note could not be filled in:", error);
+    const attempts = note.readAttempts + 1;
+    await db
+      .update(notes)
+      .set({ readState: attempts >= MOST_TRIES ? "failed" : "waiting", readAttempts: attempts, readNextAt: attempts >= MOST_TRIES ? null : new Date(now.getTime() + attempts * 60_000), readError: message })
+      .where(waiting);
+    return "unusable";
+  }
+}
+
+export interface NoteReader {
+  /** Call when a note has arrived or got its words, so it is not left until the next check. */
+  nudge(): void;
+  /** Resolves once nothing is being read. For tests, and for shutting down. */
+  idle(): Promise<void>;
+  stop(): Promise<void>;
+}
+
+/** Works through waiting notes one at a time (the graphics card is shared), checking again every so often for ones that became due. */
+export function startNoteReader(options: { db: Db; assistant: Assistant; everyMs?: number; log?: (line: string) => void }): NoteReader {
+  const { db, assistant, everyMs = 30_000, log = console.log } = options;
+  let running: Promise<void> | null = null;
+  let again = false;
+  let stopped = false;
+  let isAway = false;
+
+  async function drain() {
+    while (!stopped) {
+      const outcome = await readNext(db, assistant);
+      if (outcome === "nothing") return;
+      if (outcome === "away") {
+        // Say it once, not every half minute.
+        if (!isAway) log("Notes are waiting to be filled in: the model cannot be reached.");
+        isAway = true;
+        return;
+      }
+      if (isAway) log("Filling in notes again.");
+      isAway = false;
+    }
+  }
+
+  function kick() {
+    if (stopped) return;
+    if (running) {
+      again = true;
+      return;
+    }
+    running = drain()
+      .catch((error) => log(`Looking for notes to fill in failed: ${error instanceof Error ? error.message : String(error)}`))
+      .finally(() => {
+        running = null;
+        if (again) {
+          again = false;
+          kick();
+        }
+      });
+  }
+
+  const timer = setInterval(kick, everyMs);
+  timer.unref();
+  kick();
+
+  return {
+    nudge: kick,
+    async idle() {
+      while (running) await running;
+    },
+    async stop() {
+      stopped = true;
+      clearInterval(timer);
+      await running;
+    },
+  };
+}

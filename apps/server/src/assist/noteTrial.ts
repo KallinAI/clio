@@ -1,0 +1,145 @@
+import type { TrialOldNote } from "./oldNoteTrial.ts";
+
+/**
+ * Made-up quick notes the way someone writes them who likes to write: a whole
+ * paragraph about one thing, with authors, actors and people from the news in
+ * it. Each has what is right to read out of it, written down before a model saw
+ * it, in the same words as for old notes (see oldNoteTrial.ts).
+ */
+
+const note = (text: string, right: string[], entries: [number, number] = [1, 1]): TrialOldNote => ({ date: "2026-12-10", text, right, entries });
+
+export const TRIAL_LONG_NOTES: TrialOldNote[] = [
+  note(
+    "I finished The Overstory by Richard Powers this morning. It's so long, and the middle dragged for me, but I still came away thinking about trees differently. I'd give it 4 out of 5 stars. I liked it less than Bewilderment, which hit me harder as a parent. The part about Patricia Westerford, the scientist everyone laughed at, was easily the best. Not sure I'd recommend it to Priya, she hates slow books.",
+    ["read The Overstory :book finished liked", "?mentioned Bewilderment", "?mentioned Priya"],
+  ),
+  note(
+    "Watched Conclave tonight with the lights off. Ralph Fiennes is so good at looking tired and worried, and Isabella Rossellini steals every scene with about ten lines. The ending felt a bit forced to me, like they wanted a twist more than they needed one. Still, I was never bored and the whole thing looks gorgeous. Better than most of what I've seen this year.",
+    ["watched Conclave :movie *"],
+  ),
+  note(
+    "Three episodes of Severance in a row, which was a mistake on a work night. Season two is weirder than the first and I'm not sure they know where it's going, but Adam Scott is doing incredible work. The one with the goats made me laugh out loud. I need to stop starting shows at 10pm.",
+    ["watched Severance :tv *"],
+  ),
+  note(
+    "The water heater finally gave up. I woke up to a cold shower and a puddle in the basement that had already reached the boxes with the Christmas decorations. The plumber, a very nice guy named Walt, came around noon and said the tank had rusted through. A new one is $1,900 installed, which hurts, but he can do it tomorrow. I spent the afternoon moving boxes and drying the floor with every towel we own.",
+    ["?with Walt"],
+  ),
+  note(
+    "We finally got into Sakura House after trying for months. Dana had booked it back in October and refused to tell me until last week. The omakase was twelve courses and I loved every one of them, especially the toro, which just melted. The sake pairing was a bit much on top of everything. The chef, Kenji, talked to everyone at the counter like an old friend. It was expensive but I'd go back tomorrow if I could.",
+    ["with Dana", "at Sakura House :*", "ate omakase :loved", "?ate toro :*", "?drank sake :*"],
+  ),
+  note(
+    "Went to see Big Thief at the Riviera with Priya. We got there early enough to stand close to the front, and Adrianne Lenker was maybe ten feet away from us for most of it. They played Masterpiece and I completely lost it. Priya said it was the best show she's seen in years and I agree. My ears are still ringing and I have to be up at six. Worth it.",
+    ["with Priya", "at Riviera :*", "?listened Big Thief :*", "?watched Big Thief :*", "?mentioned Big Thief", "?listened Masterpiece :*"],
+  ),
+  note(
+    "Mom called while I was making dinner and we ended up talking for over an hour. Uncle Pete is going in for knee surgery next month and she's worried about who will take care of the dogs. She also told me that my cousin Hannah is engaged, to that guy Colin we met at the lake. I should call Hannah this weekend and congratulate her. I burned the onions while we talked.",
+    ["with Mom :call", "?mentioned Uncle Pete", "?mentioned Hannah", "?mentioned Colin"],
+  ),
+  note(
+    "Long day at work. The release got pushed again because the payment tests were failing, and nobody could say whose fault it was. I spent most of the afternoon in meetings about why we have so many meetings. On the bright side I finally got the budget approved for the new laptops, which I've been asking for since spring. Came home exhausted and went straight to bed.",
+    [],
+  ),
+  note(
+    "Got up early and hiked Eagle Creek with Sam Okafor before it got too hot. We did the whole loop, about nine miles, and saw a black bear from way too close near the second bridge. Sam froze and I dropped my water bottle. We ate our sandwiches at the falls with our feet in the water. My knees are going to hate me tomorrow but it was one of the best days this summer.",
+    ["with Sam Okafor", "at Eagle Creek :*", "?ate sandwiches"],
+  ),
+  note(
+    "Took the car in for the brakes this morning, $640, and they found a nail in the back tire while they were at it. While I waited I walked over to The Daily Grind and had a cortado and a slice of lemon cake, which was dry. Then in the evening Grandma called to ask how to get the photos off her phone, and we got it done in the end, after forty minutes.",
+    ["at The Daily Grind", "drank cortado", "ate lemon cake :disliked/fine", "with Grandma Jo :call"],
+    [2, 3],
+  ),
+  note(
+    "Leo turned five today! We had eleven kids in the backyard and a bouncy castle that took an hour to blow up. My sister Nora made the cake, a dinosaur that looked more like a dog, and Leo loved it. We gave him a bike, and he rode it up and down the street until it got dark. Grandma fell asleep in the garden chair with a paper crown on. I'm so tired and so happy.",
+    ["with Leo", "with Nora", "with Grandma Jo", "?ate cake :*"],
+  ),
+  note(
+    "Finally went to see Dr. Patel about my shoulder. She thinks it's a strained rotator cuff and not a tear, which is a relief. Six weeks of physical therapy and no lifting anything heavy, so no climbing until February at least. The receptionist lost my forms twice. I asked about the headaches too and she said to drink more water and come back if they get worse.",
+    ["with Dr. Patel"],
+  ),
+  note(
+    "Second day in Lisbon. We walked up to the castle before breakfast and had the whole place almost to ourselves, just us and the peacocks. Lunch was grilled sardines at a tiny place with no sign, and I could have eaten twenty. In the afternoon we took the tram to Belém, stood in line for the pastéis de nata, and yes, they are as good as everyone says. Dana got sunburned.",
+    ["with Dana", "?at Lisbon :*", "?at Belém :*", "ate grilled sardines :*", "ate pastéis de nata :*"],
+    [1, 3],
+  ),
+  note(
+    "Been thinking a lot about whether to take the job in Denver. The money is better and I'd be closer to the mountains, but I'd have to leave everyone I know here, and starting over at 38 sounds exhausting. Priya says I should at least fly out and look at the place. I made a list of pros and cons and it came out exactly even, which is no help at all.",
+    ["?mentioned Priya", "?mentioned Denver"],
+  ),
+  note(
+    "Game night at ours. Sam Reyes brought Wingspan and explained the rules for so long that Marcus fell asleep on the couch. Once we got going it was really fun, and of course I came in last. We also had the leftover chili, which is better on the second day. Everyone left around midnight and I found Marcus's scarf under the table.",
+    ["with Sam Reyes", "with Marcus", "played Wingspan :game *", "ate chili :*"],
+  ),
+  note(
+    "Ran the lakefront path this morning, seven miles, slowly, while listening to the new Radiolab about the moon trees. It made me tear up a little, which is embarrassing at mile five. Afterwards I tried the banana bread recipe from Smitten Kitchen and it came out perfect, the best I've ever made. Brought half of it to Mrs. Alvarez next door and she gave me tomatoes from her garden.",
+    ["listened Radiolab :podcast *", "ate banana bread :loved", "with Mrs. Alvarez", "?at lakefront path"],
+    [1, 3],
+  ),
+];
+
+/** Kept apart until the rules were done, to see how well those do on notes they were not made for. */
+export const UNSEEN_LONG_NOTES: TrialOldNote[] = [
+  note(
+    "Saw Megalopolis at the Music Box because Marcus insisted. I don't even know what to say. Adam Driver stops time, people recite Shakespeare, and at one point a man in the theater stood up and talked to the screen and it was part of the movie. I was bored and confused for over two hours. One star, and that's for the costumes. Marcus loved it, of course.",
+    ["watched Megalopolis :movie disliked", "with Marcus", "at Music Box"],
+  ),
+  note(
+    "I'm giving up on Infinite Jest, again. I made it to page 212 this time, which is further than last summer, but I just don't care about the tennis academy, and the footnotes make my wrists hurt. I know people swear that it pays off. Life's too short. I started Project Hail Mary instead and read eighty pages in one sitting.",
+    ["read Infinite Jest :book abandoned *", "read Project Hail Mary :book started *"],
+    [1, 2],
+  ),
+  note(
+    "The neighbors upstairs had a party until 3 am and I barely slept. I went up at one to ask them to turn it down, and the guy who opened the door was wearing a cape. He was very polite about it and did absolutely nothing. I wrote an email to the building manager this morning, Ms. Crawford, and she says it's the third complaint this month. Bought earplugs.",
+    ["?with Ms. Crawford :message"],
+    [1, 2],
+  ),
+  note(
+    "Took my parents to Osteria Bella for their anniversary and it was a letdown. We waited forty minutes even though I had a reservation, the carbonara was cold, and they brought Dad the wrong steak twice. The tiramisu was great, I'll give them that. Mom was a good sport about it and said the company was what mattered. I left a review, which I never do.",
+    ["with Mom", "with Dad", "at Osteria Bella :disliked", "ate carbonara :disliked/fine", "ate tiramisu :loved/liked", "?ate steak :*"],
+  ),
+  note(
+    "Watched the Bears lose to the Packers at Dana's place, which is basically a tradition now. It was close until the fourth quarter and then it just fell apart. Dana's brother Eric made wings that were so spicy I cried in front of everyone. I owe him twenty dollars. We agreed not to talk about football again until next season.",
+    ["with Dana", "with Eric", "ate wings :*", "?watched Bears :*", "?watched Packers :*"],
+  ),
+  note(
+    "Volunteered at the food pantry from nine to one. We packed 240 bags, and I got stuck on canned corn the whole time. There was an older man named Frank who told me he's been coming every Saturday since his wife died, first as a guest and now as a volunteer. That stayed with me all day. I signed up for two more shifts in January.",
+    ["with Frank", "?at food pantry"],
+  ),
+  note(
+    "Biscuit had her surgery today and everything went fine. The vet said she was the calmest cat she had seen all week, which I don't believe for a second. She's home now, wearing the cone and walking backwards into furniture. I have to give her a pill twice a day, hidden in cheese. The bill was $1,150. I've never been so happy to hear her complain.",
+    ["?with Biscuit"],
+  ),
+  note(
+    "Met Priya at the Art Institute to see the Hopper show before it closes. I'd never seen Nighthawks without a crowd in front of it, and we had it to ourselves for maybe a whole minute. Then lunch at Lou's, where she told me she's leaving her job in March to go back to school. I'm proud of her and also a bit jealous. We split a deep dish and I regret nothing.",
+    ["with Priya", "at Art Institute", "at Lou's", "ate deep dish :*", "?mentioned Hopper", "?mentioned Nighthawks", "?watched Hopper :*", "?watched Nighthawks :*"],
+    [1, 2],
+  ),
+  note(
+    "Weird dream last night: I was back in high school, but it was also an airport, and Mr. Donnelly was checking passports at the door of the gym. I couldn't find my shoes and everybody was very calm about it. I haven't thought of that man in twenty years. Woke up at four and couldn't fall asleep again.",
+    ["?mentioned Mr. Donnelly"],
+  ),
+  note(
+    "Had Sam Okafor and his girlfriend Ines over for dinner. I made the short ribs from the New York Times and they took four hours instead of three, so we ate at nine and were all a bit drunk by then. The ribs were incredible though, probably the best thing I've ever cooked. Ines is a carpenter and offered to fix our wobbly table. I like her a lot.",
+    ["with Sam Okafor", "with Ines", "ate short ribs :loved"],
+  ),
+  note(
+    "Listened to the new Waxahatchee album twice on the train. Tigers Blood is the one song I keep going back to, and the whole record sounds like driving with the windows down. It's not as raw as Saint Cloud but I think I like it more. Somebody next to me asked what I was listening to and I showed her, so that's my good deed for today.",
+    ["listened Tigers Blood :*", "?listened Waxahatchee :*", "?mentioned Waxahatchee", "?mentioned Saint Cloud"],
+  ),
+  note(
+    "My secret santa at work got me a little cast iron pan with a handwritten card, and I'm weirdly touched. No idea who it was, though I suspect Marcus, because he's the only one who knows I ruined mine. I gave Teresa from accounting a puzzle of the Golden Gate Bridge with 2,000 pieces and she hugged me. The cookies ran out before I got there.",
+    ["with Teresa", "?mentioned Marcus"],
+  ),
+  note(
+    "Stuck at O'Hare for six hours because of the ice. They moved our gate four times, and by the end people were cheering every time the screen changed. I finished my podcast queue, ate the worst burrito of my life, and played cards with two brothers from Omaha who were on their way to a funeral. Got to Boston at 2 am. The hotel gave my room away, so I slept in a room with a broken heater.",
+    ["at O'Hare :*", "ate burrito :disliked", "?at Boston", "?played cards :*"],
+    [1, 2],
+  ),
+  note(
+    "Dropped off the old couch at the donation center with Marcus's truck, and of course it started raining the second we got it out. On the way back we stopped at Superdawg for hot dogs and shakes, and I'd forgotten how good those are. In the evening I finally finished The Bear, season three. Honestly a bit of a mess compared to the first two, but that last episode got me.",
+    ["with Marcus", "at Superdawg :*", "ate hot dogs :*", "?drank shakes :*", "?ate shakes :*", "watched The Bear :tv finished *"],
+    [1, 3],
+  ),
+];

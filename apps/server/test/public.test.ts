@@ -99,8 +99,8 @@ describe("pages and files served to a browser", () => {
         });
         expect(note.status).toBe(201);
         expect((await plain.app.request(`/api/media/${clientId}`, { method: "PUT", headers, body: bytes })).status).toBe(200);
-        const inbox = (await (await plain.get("/api/notes?status=inbox", { cookie })).json()) as NoteDTO[];
-        const id = inbox.find((n) => n.clientId === noteId)?.media[0]?.id;
+        const notes = (await (await plain.get("/api/notes", { cookie })).json()) as NoteDTO[];
+        const id = notes.find((n) => n.clientId === noteId)?.media[0]?.id;
         return plain.get(`/api/media/${id}/file`, { cookie });
       };
 

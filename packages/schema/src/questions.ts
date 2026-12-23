@@ -1,0 +1,41 @@
+import { z } from "zod";
+import type { EntryDTO } from "./api.ts";
+
+/**
+ * What Clio was not sure about when it filled in an entry. The entry is in the
+ * log either way: a question can wait for as long as you like, or for good.
+ *
+ * which: a name that fits several people, places or things. medium: how you
+ * were with someone. who and where: what a meal or an outing leaves out. list:
+ * something you want on a list there is not. reaction: how something new was.
+ */
+export const ASKED_KINDS = ["which", "medium", "who", "where", "list", "reaction"] as const;
+export type AskedKind = (typeof ASKED_KINDS)[number];
+
+export const ASKED_STATES = ["open", "answered", "skipped"] as const;
+export type AskedState = (typeof ASKED_STATES)[number];
+
+export interface AskedDTO {
+  id: string;
+  kind: AskedKind;
+  text: string;
+  /** Answers to pick from. */
+  choices: { value: string; label: string }[];
+  /** It can be answered in your own words too, like "Dana and Sam". */
+  typed: boolean;
+  /** The day it is about. */
+  date: string;
+  /** Null when it is only about a list. */
+  entryId: string | null;
+  /** The note it comes from, in your own words. */
+  words: string;
+}
+
+/** Everything still open, the newest day first, with the entries it is about. */
+export interface QuestionQueueDTO {
+  questions: AskedDTO[];
+  entries: EntryDTO[];
+}
+
+export const askedAnswer = z.union([z.strictObject({ answer: z.string().trim().min(1).max(500) }), z.strictObject({ skip: z.literal(true) })]);
+export type AskedAnswer = z.infer<typeof askedAnswer>;

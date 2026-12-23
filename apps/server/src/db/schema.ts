@@ -1,4 +1,6 @@
 import {
+  ASKED_KINDS,
+  ASKED_STATES,
   CONNECTORS,
   DATE_PRECISIONS,
   ENTRY_PRECISIONS,
@@ -10,16 +12,20 @@ import {
   PHOTO_KINDS,
   PROPOSAL_STATUSES,
   REACTIONS,
+  READ_STATES,
   SESSION_STATUSES,
   THING_KINDS,
   TRANSCRIPT_STATES,
   type CheckedReply,
+  type CheckedWish,
   type EventRef,
   type ImportCounts,
   type LinkDetail,
+  type LinkRole,
   type ListSuggests,
   type PhotoRef,
   type QuestionKind,
+  type ThingKind,
 } from "@clio/schema";
 import { type SQL, sql } from "drizzle-orm";
 import {
@@ -261,6 +267,11 @@ export const entries = pgTable(
     body: text("body"),
     /** Only confirmed entries are part of the log. Proposed ones are suggestions. */
     status: text("status", { enum: ENTRY_STATUSES }).notNull().default("confirmed"),
+    /**
+     * When Clio last filled it in from a note. As long as nobody changed it since,
+     * that is also its `updated_at`. Empty for what you wrote, changed or said is right.
+     */
+    clioAt: timestamp("clio_at", { withTimezone: true }),
     ...provenance(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -448,6 +459,13 @@ export const notes = pgTable(
     accuracyM: doublePrecision("accuracy_m"),
     text: text("text"),
     status: text("status", { enum: NOTE_STATUSES }).notNull().default("inbox"),
+    /** Being filled in: the notes that are waiting are the list of work. */
+    readState: text("read_state", { enum: READ_STATES }).notNull().default("off"),
+    /** Tries that got an answer nothing could be made of. */
+    readAttempts: integer("read_attempts").notNull().default(0),
+    /** Not before this time. Also how a try that died mid-way gets picked up again. */
+    readNextAt: timestamp("read_next_at", { withTimezone: true }),
+    readError: text("read_error"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -456,7 +474,9 @@ export const notes = pgTable(
     index("notes_owner_status_idx").on(t.ownerId, t.status, t.capturedAt),
     index("notes_owner_day_idx").on(t.ownerId, t.day),
     index("notes_words_idx").using("gin", logWords(t.text)).with(SORTED_AT_ONCE),
+    index("notes_waiting_idx").on(t.readNextAt).where(sql`${t.readState} = 'waiting'`),
     check("notes_status_check", sql`${t.status} in (${inList(NOTE_STATUSES)})`),
+    check("notes_read_state_check", sql`${t.readState} in (${inList(READ_STATES)})`),
     check("notes_location_check", sql`(${t.lat} is null) = (${t.lng} is null)`),
   ],
 );
@@ -605,6 +625,58 @@ export const entryEvents = pgTable(
     startsAt: timestamp("starts_at", { withTimezone: true }),
   },
   (t) => [primaryKey({ columns: [t.entryId, t.eventId] }), index("entry_events_event_idx").on(t.eventId)],
+);
+
+/** What a question is about: enough to act on the answer, and to act on it again when the note is read anew. */
+export interface AskedAbout {
+  /** A name that was not settled, as the link it will be. `key` is what an answer to it is kept under. */
+  link?: { role: LinkRole; kind: ThingKind; name: string; key: string; placeId: string | null; data: Record<string, unknown>; detail: LinkDetail };
+  /** The people of a "how were you with them", or what a "how was it" is about. */
+  thingIds?: string[];
+  /** The name is only nearly that of the one it may be, so a yes teaches the log that spelling. */
+  nearly?: true;
+  /** What was eaten or drunk at a place that is not settled yet: a dish belongs to its place. */
+  dishes?: { role: LinkRole; name: string; detail: LinkDetail }[];
+  /** Something wanted on a list, and whether the note says nothing else. */
+  wish?: CheckedWish;
+  onlyList?: true;
+  /** What is on a list already, where the name is of who suggested it. */
+  item?: { listId: string; itemId: string };
+}
+
+/** What Clio was not sure about in an entry it filled in. */
+export const asked = pgTable(
+  "asked",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    noteId: uuid("note_id")
+      .notNull()
+      .references(() => notes.id, { onDelete: "cascade" }),
+    /** Null when it is only about a list. */
+    entryId: uuid("entry_id").references(() => entries.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ASKED_KINDS }).notNull(),
+    text: text("text").notNull(),
+    choices: jsonb("choices").$type<{ value: string; label: string }[]>().notNull().default([]),
+    about: jsonb("about").$type<AskedAbout>().notNull().default({}),
+    /** The order they are asked in. */
+    position: integer("position").notNull().default(0),
+    state: text("state", { enum: ASKED_STATES }).notNull().default("open"),
+    answer: text("answer"),
+    /** The links the answer came to. */
+    made: jsonb("made").$type<{ role: LinkRole; thingId: string; detail: LinkDetail }[]>().notNull().default([]),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("asked_open_idx").on(t.ownerId).where(sql`${t.state} = 'open'`),
+    index("asked_note_idx").on(t.noteId),
+    index("asked_entry_idx").on(t.entryId),
+    check("asked_kind_check", sql`${t.kind} in (${inList(ASKED_KINDS)})`),
+    check("asked_state_check", sql`${t.state} in (${inList(ASKED_STATES)})`),
+  ],
 );
 
 // ---------------------------------------------------------------------------

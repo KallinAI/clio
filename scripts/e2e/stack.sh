@@ -22,7 +22,7 @@ export UPLOADS_DIR="$WORK/uploads"
 export NODE_ENV=production
 # Voice notes are "transcribed" by a stand-in that answers with a fixed sentence.
 export TRANSCRIBE_URL=http://127.0.0.1:8794/v1
-# Suggestions come from a stand-in that answers a few fixed words with fixed entries (see fake-model.mjs).
+# Notes are filled in by a stand-in that knows a few fixed words (see fake-model.mjs).
 export MODEL_URL=http://127.0.0.1:8795/v1
 export MODEL_NAME=stand-in
 # Photos come from a stand-in Immich with a few made-up ones from today. Connect it with the key "stand-in-key".

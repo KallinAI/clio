@@ -3,6 +3,7 @@ import { AssistantProblem, createAssistant } from "../assist/provider.ts";
 import { readQuestion } from "../assist/question.ts";
 import { LIBRARY_LISTS, LIBRARY_QUESTIONS, TRIAL_LIBRARY, UNSEEN_WITH_LIBRARY } from "../assist/libraryTrial.ts";
 import { TRIAL_LOG, TRIAL_QUESTIONS, TRIAL_TODAY, UNSEEN_ABOUT_LISTS, UNSEEN_QUESTIONS, wrongIn } from "../assist/questionTrial.ts";
+import { TRIAL_LONG_NOTES, UNSEEN_LONG_NOTES } from "../assist/noteTrial.ts";
 import { readOldNote } from "../assist/oldNote.ts";
 import { TRIAL_NAMES, TRIAL_OLD_NOTES, UNSEEN_OLD_NOTES, wrongInOldNote } from "../assist/oldNoteTrial.ts";
 import { readDay } from "../assist/read.ts";
@@ -24,7 +25,8 @@ import { loadModelSettings } from "../env.ts";
  *   --questions   questions about the log instead of days
  *   --lists       sentences that may ask for something on a list instead of days
  *   --notes       parts of old notes instead of days
- *   --unseen      with one of those three: the ones kept apart
+ *   --long        notes of a whole paragraph instead of days
+ *   --unseen      with one of those four: the ones kept apart
  *   --library     the questions with a whole library in the log and questions about it, or the sentences with the lists that come with one
  */
 
@@ -32,7 +34,8 @@ const args = process.argv.slice(2);
 const overrides: Record<string, string> = {};
 const numbers = { "--times": 1, "--at-once": 1 };
 let show = false;
-let instead: "questions" | "lists" | "notes" | null = null;
+type Other = "questions" | "lists" | "notes" | "long";
+let instead: Other | null = null;
 let unseen = false;
 let library = false;
 let only = "";
@@ -41,13 +44,13 @@ for (let index = 0; index < args.length; index++) {
   const setting = /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(arg);
   if (setting) overrides[setting[1] as string] = setting[2] as string;
   else if (arg === "--show") show = true;
-  else if (arg === "--questions" || arg === "--lists" || arg === "--notes") instead = arg.slice(2) as "questions" | "lists" | "notes";
+  else if (arg === "--questions" || arg === "--lists" || arg === "--notes" || arg === "--long") instead = arg.slice(2) as Other;
   else if (arg === "--unseen") unseen = true;
   else if (arg === "--library") library = true;
   else if (arg === "--only" && args[index + 1]) only = (args[++index] as string).toLowerCase();
   else if ((arg === "--times" || arg === "--at-once") && Number(args[index + 1]) >= 1) numbers[arg] = Math.floor(Number(args[++index]));
   else {
-    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--notes] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
+    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--notes|--long] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
     process.exit(2);
   }
 }
@@ -58,9 +61,10 @@ if (!assistant) {
   process.exit(2);
 }
 
-if (instead === "notes") {
+if (instead === "notes" || instead === "long") {
   let [facts, right] = [0, 0];
-  await tryEach(unseen ? UNSEEN_OLD_NOTES : TRIAL_OLD_NOTES, "parts of old notes", (each) => each.text.replaceAll("\n", " / "), async (each) => {
+  const about = instead === "long" ? (unseen ? UNSEEN_LONG_NOTES : TRIAL_LONG_NOTES) : unseen ? UNSEEN_OLD_NOTES : TRIAL_OLD_NOTES;
+  await tryEach(about, instead === "long" ? "long notes" : "parts of old notes", (each) => each.text.replaceAll("\n", " / "), async (each) => {
     const got = await readOldNote(assistant!, { date: each.date, text: each.text }, TRIAL_NAMES);
     const result = wrongInOldNote(got, each);
     [facts, right] = [facts + result.facts, right + result.right];

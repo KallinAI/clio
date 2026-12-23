@@ -1,0 +1,586 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import type { AskedDTO, DayDTO, EntryDTO, ExtractedNote, ExtractedWish, ListPageDTO, ListDTO, NewThing, NoteDTO, NoteUploadResult, QuestionQueueDTO, ThingDTO } from "@clio/schema";
+import { eq, sql } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { MOST_TRIES, readNext } from "../src/assist/fill.ts";
+import { type Assistant, AssistantProblem } from "../src/assist/provider.ts";
+import { days, entries, notes } from "../src/db/schema.ts";
+import { placeTold } from "../src/notes.ts";
+import { placeWaiting } from "../src/placing.ts";
+import { transcribeNext } from "../src/transcribe.ts";
+import { createUser, findUserByEmail } from "../src/users.ts";
+import { BASE_URL, createTestContext, type TestContext } from "./helpers.ts";
+
+/** A note is an entry from the moment it arrives. Clio fills in the rest, and asks about what it is not sure of. */
+
+type Form = ExtractedNote["entries"][number];
+const form = (title: string, some: Partial<Form> = {}): Form => ({ title, people: [], how: null, place: null, ate: [], drank: [], works: [], ...some });
+const plain = (...names: string[]) => names.map((name) => ({ name, reaction: null }));
+const at = (name: string) => ({ name, reaction: null });
+const work = (name: string, what: Form["works"][number]["what"], some: Partial<Form["works"][number]> = {}) => ({ name, what, progress: null, reaction: null, ...some });
+
+/** A stand-in model with an answer lined up for each note, by how its text begins. */
+const lined = { notes: new Map<string, Form[] | AssistantProblem>(), lists: new Map<string, Partial<ExtractedWish>[]>() };
+const read: string[] = [];
+let gate: Promise<void> | null = null;
+const assistant: Assistant = {
+  provider: "test",
+  model: "stand-in",
+  extract: async ({ shape, text }) => {
+    await gate;
+    if (shape === "lists") {
+      const lines = /<lines>\n([\s\S]*?)\n<\/lines>/.exec(text)?.[1] ?? "";
+      const items = [...lined.lists].find(([start]) => lines.includes(start))?.[1] ?? [];
+      return { value: { items: items.map((item) => ({ line: 1, name: "", list: null, kind: "work", workMedium: null, suggestedBy: null, ...item })) }, model: null, usage: null };
+    }
+    const told = text.replace(/<\/?note>/g, "").trim();
+    read.push(told);
+    const answer = [...lined.notes].find(([start]) => told.startsWith(start))?.[1] ?? [form(told.slice(0, 40))];
+    if (answer instanceof AssistantProblem) throw answer;
+    return { value: { entries: answer }, model: null, usage: null };
+  },
+};
+
+let ctx: TestContext;
+let cookie: string;
+let other: string;
+let ownerId: string;
+let known: Record<string, string> = {};
+
+beforeAll(async () => {
+  ctx = await createTestContext({}, { assistant });
+  for (const email of ["owner@example.com", "other@example.com"]) await createUser(ctx.db, { email, name: "Someone" });
+  cookie = await ctx.login("owner@example.com");
+  other = await ctx.login("other@example.com");
+  ownerId = (await findUserByEmail(ctx.db, "owner@example.com"))?.id ?? "";
+  // Who and what the log knows before the first note.
+  const things: NewThing[] = [
+    { id: randomUUID(), kind: "person", name: "Dana Whitfield" },
+    { id: randomUUID(), kind: "person", name: "Sam Okafor" },
+    { id: randomUUID(), kind: "person", name: "Sam Reyes" },
+    { id: randomUUID(), kind: "place", name: "Joe's Diner", data: { category: "restaurant", latitude: 41.88, longitude: -87.63 } },
+  ];
+  known = Object.fromEntries(things.map(({ name, id }) => [name, id]));
+  const links = things.map(({ id, kind }) => (kind === "place" ? { thingId: id, role: "at" } : { thingId: id, role: "with", detail: { medium: "in_person" } }));
+  await send("PUT", `/api/entries/${randomUUID()}`, { date: "2019-05-12", title: "Before all this", newThings: things, links }, 201);
+});
+afterAll(() => ctx.cleanup());
+beforeEach(() => {
+  lined.notes.clear();
+  lined.lists.clear();
+  read.length = 0;
+  gate = null;
+});
+
+async function send<T>(method: string, path: string, body?: unknown, status = 200, as = cookie): Promise<T> {
+  const res = await ctx.app.request(path, { method, headers: { "content-type": "application/json", origin: BASE_URL, cookie: as }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const text = await res.text();
+  expect(res.status, text).toBe(status);
+  return JSON.parse(text) as T;
+}
+const get = <T>(path: string) => send<T>("GET", path);
+const day = (date: string) => get<DayDTO>(`/api/days/${date}`);
+
+let clock = 0;
+/** Writes a note and waits until it was read. */
+async function write(date: string, text: string | null, more: object = {}): Promise<NoteDTO> {
+  clock += 1;
+  const { note } = await send<NoteUploadResult>("PUT", `/api/notes/${randomUUID()}`, { capturedAt: new Date(Date.parse(`${date}T15:00:00Z`) + clock * 1000).toISOString(), timezone: "America/Chicago", text, ...more }, 201);
+  await ctx.settled();
+  return note;
+}
+const answer = async (question: AskedDTO | undefined, said: string) => {
+  await send("POST", `/api/questions/${question?.id}`, { answer: said });
+  await ctx.settled();
+};
+const said = (entry: EntryDTO | undefined) => entry?.links.map(({ role, thing, detail }) => [role, thing.name, ...Object.values(detail)].join(" ")) ?? [];
+const names = async () => (await get<ThingDTO[]>("/api/things")).map(({ name }) => name);
+const listsNow = () => get<ListDTO[]>("/api/lists");
+const labels = (question: AskedDTO | undefined) => question?.choices.map(({ label }) => label);
+const valueOf = (question: AskedDTO | undefined, label: string) => question?.choices.find((choice) => choice.label.startsWith(label))?.value ?? "";
+
+describe("a note", () => {
+  it("is an entry in your words at once, and Clio fills in who, where and what", async () => {
+    const date = "2026-01-02";
+    lined.notes.set("Dinner with Dana", [form("Dinner at Joe's with Dana", { people: ["Dana"], how: "in_person", place: at("Joe's"), ate: plain("short rib") })]);
+    let open: () => void = () => undefined;
+    gate = new Promise((done) => (open = done));
+    const { note } = await send<NoteUploadResult>("PUT", `/api/notes/${randomUUID()}`, { capturedAt: `${date}T18:00:00Z`, timezone: "America/Chicago", text: "Dinner with Dana at Joe's, short rib was amazing #family" }, 201);
+    expect(note).toMatchObject({ status: "used", reading: "waiting" });
+    const before = await day(date);
+    expect(before.entries).toMatchObject([{ title: "Dinner with Dana at Joe's, short rib was amazing #family", body: null, links: [], filledIn: false }]);
+
+    open();
+    await ctx.settled();
+    const after = await day(date);
+    expect(after.entries).toHaveLength(1);
+    const [entry] = after.entries;
+    // Still your words, and still the same entry.
+    expect(entry).toMatchObject({ id: before.entries[0]?.id, title: "Dinner with Dana at Joe's, short rib was amazing #family", body: null, tags: ["family"], filledIn: true });
+    expect(said(entry)).toEqual(["with Dana Whitfield in_person", "at Joe's Diner", "ate Short rib loved"]);
+    expect(after.notes).toMatchObject([{ reading: "done", usedIn: [{ id: entry?.id }] }]);
+    expect(after.asked).toEqual([]);
+    // It counts like any other: search and "last time" go by it.
+    expect((await get<{ last: { date: string } }>(`/api/things/${known["Dana Whitfield"]}`)).last.date).toBe(date);
+  });
+
+  it("gets a title when it is long, and keeps every word of it", async () => {
+    const text = "Went to see Dana this afternoon.\nWe talked for hours about her new job, and whether the move is worth it. She thinks so.";
+    lined.notes.set("Went to see Dana", [form("Afternoon with Dana", { people: ["Dana"], how: "in_person" })]);
+    await write("2026-01-03", text);
+    expect((await day("2026-01-03")).entries).toMatchObject([{ title: "Afternoon with Dana", body: text, filledIn: true }]);
+  });
+
+  it("is several entries when it tells of several things", async () => {
+    const date = "2026-01-04";
+    const text = "Coffee with Dana at Joe's.\nWatched Heat, loved it.";
+    lined.notes.set("Coffee with Dana", [
+      form("Coffee with Dana", { people: ["Dana"], how: "in_person", place: at("Joe's"), drank: plain("coffee") }),
+      form("Watched Heat", { works: [work("Heat", "movie", { reaction: "loved" })] }),
+    ]);
+    const note = await write(date, text);
+    const view = await day(date);
+    expect(view.entries.map(({ title }) => title)).toEqual(["Coffee with Dana at Joe's", "Watched Heat, loved it"]);
+    expect(view.entries.map(said)).toEqual([["with Dana Whitfield in_person", "at Joe's Diner", "drank Coffee"], ["watched Heat loved"]]);
+    expect(view.entries.every(({ sources }) => sources.notes[0]?.id === note.id)).toBe(true);
+    expect(view.notes[0]?.usedIn).toHaveLength(2);
+
+    // Read again, it is the same two.
+    await send("POST", `/api/notes/${note.id}/read`);
+    await ctx.settled();
+    expect((await day(date)).entries.map(({ id }) => id)).toEqual(view.entries.map(({ id }) => id));
+  });
+
+  it("is read again when you change its words, unless the entry is yours by now", async () => {
+    const date = "2026-01-05";
+    lined.notes.set("Lunch with Dana", [form("Lunch with Dana", { people: ["Dana"], how: "in_person", place: at("Blue Fern") })]);
+    lined.notes.set("Lunch with Priya", [form("Lunch with Priya", { people: ["Priya"], how: "in_person", place: at("Blue Fern") })]);
+    const note = await write(date, "Lunch with Priya at Blue Fern");
+    expect(await names()).toEqual(expect.arrayContaining(["Priya", "Blue Fern"]));
+    await send("PATCH", `/api/notes/${note.id}`, { text: "Lunch with Dana at Blue Fern" });
+    await ctx.settled();
+    const [entry] = (await day(date)).entries;
+    expect(said(entry)).toEqual(["with Dana Whitfield in_person", "at Blue Fern"]);
+    // Whom Clio had made for the words before is not left behind.
+    expect(await names()).not.toContain("Priya");
+
+    await send("POST", `/api/entries/${entry?.id}/right`);
+    expect((await day(date)).entries).toMatchObject([{ filledIn: false }]);
+    await send("PATCH", `/api/notes/${note.id}`, { text: "Lunch with Priya at Blue Fern" });
+    await ctx.settled();
+    expect(said((await day(date)).entries[0])).toEqual(["with Dana Whitfield in_person", "at Blue Fern"]);
+    expect(await send("POST", `/api/notes/${note.id}/read`, undefined, 409)).toMatchObject({ error: expect.stringContaining("yourself") });
+    await send("POST", `/api/entries/${entry?.id}/right`, undefined, 404, other);
+  });
+
+  it("goes back to just your words, and stays that way until you ask", async () => {
+    const date = "2026-01-06";
+    lined.notes.set("Drinks", [form("Drinks", { people: ["Omar"], how: "in_person", place: at("The Violet Hour"), drank: plain("Negroni") }), form("Call", { people: ["Dana"], how: "call" })]);
+    const note = await write(date, "Drinks with Omar at The Violet Hour, a Negroni.\nThen called Dana.");
+    expect((await day(date)).entries).toHaveLength(2);
+    expect(await names()).toEqual(expect.arrayContaining(["Omar", "The Violet Hour", "Negroni"]));
+
+    await send("POST", `/api/notes/${note.id}/own-words`, undefined, 404, other);
+    await send("POST", `/api/notes/${note.id}/own-words`);
+    await ctx.settled();
+    const view = await day(date);
+    expect(view.entries).toMatchObject([{ title: null, body: "Drinks with Omar at The Violet Hour, a Negroni.\nThen called Dana.", links: [], filledIn: false }]);
+    expect(view.notes).toMatchObject([{ reading: "off" }]);
+    expect(view.asked).toEqual([]);
+    const left = await names();
+    for (const name of ["Omar", "The Violet Hour", "Negroni"]) expect(left).not.toContain(name);
+
+    await send("POST", `/api/notes/${note.id}/read`);
+    await ctx.settled();
+    expect((await day(date)).entries).toHaveLength(2);
+  });
+
+  it("goes with its entry, and can be put back", async () => {
+    const date = "2026-01-07";
+    lined.notes.set("Saw Quentin", [form("Quentin", { people: ["Quentin"], how: "in_person" })]);
+    const note = await write(date, "Saw Quentin at the gym");
+    const [entry] = (await day(date)).entries;
+    await send("DELETE", `/api/entries/${entry?.id}`);
+    expect(await day(date)).toMatchObject({ entries: [], notes: [{ status: "dismissed" }] });
+    expect(await names()).not.toContain("Quentin");
+    await send("PATCH", `/api/notes/${note.id}`, { status: "inbox" });
+    await ctx.settled();
+    const back = await day(date);
+    expect(back.notes).toMatchObject([{ status: "used", reading: "done" }]);
+    expect(said(back.entries[0])).toEqual(["with Quentin in_person"]);
+
+    // Taking the note out does the same as deleting its entry.
+    await send("PATCH", `/api/notes/${note.id}`, { status: "dismissed" });
+    expect(await day(date)).toMatchObject({ entries: [], notes: [{ status: "dismissed" }] });
+  });
+
+  it("can go into another entry by hand, and is not told twice then", async () => {
+    const date = "2026-01-08";
+    lined.notes.set("At the cinema", [form("Cinema", { people: ["Dana"], how: "in_person", works: [work("Ran", "movie", { reaction: "loved" })] })]);
+    lined.notes.set("Popcorn", [form("Popcorn", { ate: plain("Popcorn") })]);
+    const first = await write(date, "At the cinema with Dana, saw Ran. Loved it");
+    const second = await write(date, "Popcorn was awful");
+    const [cinema, popcorn] = (await day(date)).entries;
+    expect(said(popcorn)).toEqual(["ate Popcorn disliked"]);
+    const whole = { date, title: "Ran with Dana", links: cinema?.links.map(({ role, thing, detail }) => ({ role, detail, thingId: thing.id })) };
+    await send("PUT", `/api/entries/${cinema?.id}`, { ...whole, noteIds: [first.id, second.id] });
+    await ctx.settled();
+    expect((await day(date)).entries).toMatchObject([{ id: cinema?.id, title: "Ran with Dana", filledIn: false, sources: { notes: [{ id: first.id }, { id: second.id }] } }]);
+    expect(await names()).not.toContain("Popcorn");
+
+    // Taken out again, it is an entry of its own, and read once more.
+    await send("PUT", `/api/entries/${cinema?.id}`, { ...whole, noteIds: [first.id] });
+    await ctx.settled();
+    expect((await day(date)).entries.map(({ title }) => title)).toEqual(["Ran with Dana", "Popcorn was awful"]);
+    expect(await names()).toContain("Popcorn");
+  });
+
+  it("has nothing to read when it is only a photo", async () => {
+    const date = "2026-01-09";
+    await write(date, null, { attachments: [{ clientId: randomUUID(), kind: "photo", mimeType: "image/jpeg", byteSize: 10 }] });
+    expect(read).toEqual([]);
+    expect(await day(date)).toMatchObject({ entries: [{ title: null, body: null, links: [], filledIn: false }], notes: [{ reading: "done" }] });
+  });
+
+  it("waits for the words of a recording, and reads those", async () => {
+    const date = "2026-01-10";
+    const clientId = randomUUID();
+    const bytes = randomBytes(64);
+    lined.notes.set("Lunch with Dana", [form("Lunch with Dana", { people: ["Dana"], how: "in_person" })]);
+    await write(date, null, { attachments: [{ clientId, kind: "audio", mimeType: "audio/mp4", byteSize: bytes.length }] });
+    expect(await day(date)).toMatchObject({ entries: [{ title: null }], notes: [{ reading: "waiting" }] });
+    await ctx.app.request(`/api/media/${clientId}`, { method: "PUT", headers: { origin: BASE_URL, cookie }, body: bytes });
+    await ctx.settled();
+    expect(read).toEqual([]);
+    expect(await transcribeNext(ctx.db, ctx.env.UPLOADS_DIR, { model: "test", transcribe: async () => "Lunch with Dana, just now" })).toBe("done");
+    await ctx.settled();
+    expect(read).toEqual(["Lunch with Dana, just now"]);
+    const view = await day(date);
+    expect(view.entries).toMatchObject([{ title: "Lunch with Dana, just now", filledIn: true }]);
+    expect(said(view.entries[0])).toEqual(["with Dana Whitfield in_person"]);
+  });
+});
+
+describe("when the model is not there or makes no sense", () => {
+  const setBack = () => ctx.db.update(notes).set({ readNextAt: null });
+
+  it("keeps the note in your words and reads it later", async () => {
+    const date = "2026-02-01";
+    lined.notes.set("Lunch", new AssistantProblem("Not now.", { away: true }));
+    await write(date, "Lunch with Dana");
+    expect(await day(date)).toMatchObject({ entries: [{ title: "Lunch with Dana", links: [] }], notes: [{ reading: "waiting" }] });
+    lined.notes.set("Lunch", [form("Lunch", { people: ["Dana"], how: "in_person" })]);
+    await setBack();
+    await ctx.settled();
+    expect(said((await day(date)).entries[0])).toEqual(["with Dana Whitfield in_person"]);
+  });
+
+  it("gives up on one it cannot make anything of, until you ask again", async () => {
+    const date = "2026-02-02";
+    lined.notes.set("Gibberish", new AssistantProblem("No.", { invalid: true, detail: "nonsense" }));
+    const note = await write(date, "Gibberish with Dana");
+    for (let tries = 1; tries < MOST_TRIES; tries += 1) {
+      expect((await day(date)).notes).toMatchObject([{ reading: "waiting" }]);
+      await setBack();
+      expect(await readNext(ctx.db, assistant)).toBe("unusable");
+    }
+    expect((await day(date)).notes).toMatchObject([{ reading: "failed" }]);
+    expect(await readNext(ctx.db, assistant)).toBe("nothing");
+    // One that cannot be read does not hold up the next.
+    lined.notes.set("Gibberish", [form("Dana", { people: ["Dana"], how: "in_person" })]);
+    await send("POST", `/api/notes/${note.id}/read`);
+    await ctx.settled();
+    expect((await day(date)).notes).toMatchObject([{ reading: "done" }]);
+  });
+
+  it("does not write over what changed while it was reading", async () => {
+    const date = "2026-02-03";
+    lined.notes.set("Walk", [form("Walk", { people: ["Dana"], how: "in_person" })]);
+    let open: () => void = () => undefined;
+    gate = new Promise((done) => (open = done));
+    const { note } = await send<NoteUploadResult>("PUT", `/api/notes/${randomUUID()}`, { capturedAt: `${date}T18:00:00Z`, timezone: "UTC", text: "Walk with Dana" }, 201);
+    const [entry] = (await day(date)).entries;
+    // You were quicker.
+    await send("PUT", `/api/entries/${entry?.id}`, { date, title: "A long walk", noteIds: [note.id] });
+    open();
+    await ctx.settled();
+    expect((await day(date)).entries).toMatchObject([{ title: "A long walk", links: [], filledIn: false }]);
+  });
+
+  it("leaves nothing waiting when two look at the same time", async () => {
+    gate = Promise.resolve();
+    const date = "2026-02-04";
+    await Promise.all(Array.from({ length: 6 }, (_, at) => send("PUT", `/api/notes/${randomUUID()}`, { capturedAt: `${date}T18:00:0${at}Z`, timezone: "UTC", text: `Note ${at} with Dana` }, 201)));
+    await Promise.all([ctx.settled(), readNext(ctx.db, assistant), readNext(ctx.db, assistant)]);
+    await ctx.settled();
+    expect(read.filter((text) => text.startsWith("Note ")).sort()).toEqual(Array.from({ length: 6 }, (_, at) => `Note ${at} with Dana`));
+    expect((await day(date)).notes.every(({ reading }) => reading === "done")).toBe(true);
+  });
+});
+
+describe("a question", () => {
+  it("is asked about a name that fits two, and the answer goes on the entry", async () => {
+    const date = "2026-03-01";
+    const sam = (title: string) => [form(title, { people: ["Sam"], how: "in_person" })];
+    lined.notes.set("Lunch with Sam", sam("Lunch with Sam"));
+    lined.notes.set("Sam came along", sam("Sam"));
+    await write(date, "Lunch with Sam");
+    await write(date, "Sam came along to the park too");
+    const { entries: its, asked } = await day(date);
+    expect(its.map(said)).toEqual([[], []]);
+    expect(asked).toMatchObject([{ kind: "which", text: "Which Sam do you mean?", typed: false, date, entryId: its[0]?.id, words: "Lunch with Sam" }, { text: "Which Sam do you mean?" }]);
+    expect(labels(asked[0])).toEqual(["Sam Okafor", "Sam Reyes", "Someone new"]);
+    // Both are in the queue, the newest day first, with the entries they are about.
+    const queue = await get<QuestionQueueDTO>("/api/questions");
+    expect(queue.questions.slice(0, 2)).toEqual(asked);
+    expect(queue.entries.map(({ id }) => id)).toEqual(expect.arrayContaining(its.map(({ id }) => id)));
+    expect((await send<QuestionQueueDTO>("GET", "/api/questions", undefined, 200, other)).questions).toEqual([]);
+
+    await send("POST", `/api/questions/${asked[0]?.id}`, { answer: known["Sam Okafor"] }, 404, other);
+    await send("POST", `/api/questions/${asked[0]?.id}`, { answer: "somebody" }, 400);
+    await answer(asked[0], known["Sam Okafor"] ?? "");
+    const after = await day(date);
+    // The same name in another note of that day is the same Sam.
+    expect(after.entries.map(said)).toEqual([["with Sam Okafor in_person"], ["with Sam Okafor in_person"]]);
+    expect(after.asked).toEqual([]);
+    // It is still Clio's, so it can still be put right.
+    expect(after.entries[0]?.filledIn).toBe(true);
+    // Sent once more, because the answer to it got lost.
+    await answer(asked[0], known["Sam Okafor"] ?? "");
+    expect((await day(date)).entries.map(said)).toEqual([["with Sam Okafor in_person"], ["with Sam Okafor in_person"]]);
+
+    // Later that day it is not asked again, and nor is it after two answers that were the same.
+    await write(date, "Sam came along for dinner as well");
+    expect((await day(date)).asked).toEqual([]);
+    await write("2026-03-02", "Lunch with Sam");
+    expect((await day("2026-03-02")).asked).toEqual([]);
+    expect(said((await day("2026-03-02")).entries[0])).toEqual(["with Sam Okafor in_person"]);
+  });
+
+  it("can be about somebody new of the same name, who is the one from then on that day", async () => {
+    const date = "2026-03-03";
+    const things = [{ id: randomUUID(), kind: "person", name: "Priya Nair" }, { id: randomUUID(), kind: "person", name: "Priya Shah" }];
+    await send("PUT", `/api/entries/${randomUUID()}`, { date: "2020-01-01", title: "Two of them", newThings: things, links: things.map(({ id }) => ({ thingId: id, role: "mentioned" })) }, 201);
+    lined.notes.set("Tea with Priya", [form("Tea with Priya", { people: ["Priya"], how: "in_person" })]);
+    await write(date, "Tea with Priya");
+    await answer((await day(date)).asked[0], "new");
+    expect(said((await day(date)).entries[0])).toEqual(["with Priya in_person"]);
+    await write(date, "Tea with Priya, again");
+    const view = await day(date);
+    expect(view.asked).toEqual([]);
+    expect(view.entries.map((entry) => entry.links[0]?.thing.id)).toEqual([view.entries[0]?.links[0]?.thing.id, view.entries[0]?.links[0]?.thing.id]);
+  });
+
+  it("is asked about a name that is nearly one in the log, which is known from then on", async () => {
+    const date = "2026-03-04";
+    lined.notes.set("Lunch with Danna", [form("Lunch with Danna", { people: ["Danna"], how: "in_person" })]);
+    await write(date, "Lunch with Danna");
+    const [question] = (await day(date)).asked;
+    expect(question).toMatchObject({ text: 'Is "Danna" Dana Whitfield?' });
+    expect(labels(question)).toEqual(["Yes, Dana Whitfield", "Someone new"]);
+    expect(await names()).not.toContain("Danna");
+    await answer(question, known["Dana Whitfield"] ?? "");
+    expect(said((await day(date)).entries[0])).toEqual(["with Dana Whitfield in_person"]);
+    await write("2026-03-05", "Lunch with Danna");
+    expect(await day("2026-03-05")).toMatchObject({ asked: [], entries: [{ links: [{ thing: { name: "Dana Whitfield" } }] }] });
+  });
+
+  it("is asked about how you were with someone, and may turn out to be talk", async () => {
+    const date = "2026-03-06";
+    lined.notes.set("An hour with Dana", [form("An hour with Dana", { people: ["Dana"] })]);
+    await write(date, "An hour with Dana about the new job");
+    const { entries: its, asked } = await day(date);
+    expect(said(its[0])).toEqual(["with Dana Whitfield unknown"]);
+    expect(asked).toMatchObject([{ kind: "medium", text: "How were you with Dana Whitfield?" }]);
+    await answer(asked[0], "mentioned");
+    expect(said((await day(date)).entries[0])).toEqual(["mentioned Dana Whitfield"]);
+  });
+
+  it("is asked about who was there when a meal only says we, and takes names you type", async () => {
+    const date = "2026-03-07";
+    lined.notes.set("We had dinner", [form("Dinner at Joe's", { place: at("Joe's") })]);
+    await write(date, "We had dinner at Joe's");
+    const [question] = (await day(date)).asked;
+    expect(question).toMatchObject({ kind: "who", text: "Who were you with at Joe's Diner?", typed: true });
+    expect(labels(question)?.at(-1)).toBe("Nobody to name");
+    await answer(question, "Dana, Sam and Teodor");
+    const after = await day(date);
+    expect(said(after.entries[0])).toEqual(["at Joe's Diner", "with Dana Whitfield in_person", "with Teodor in_person"]);
+    // One of them fits two again.
+    expect(after.asked).toMatchObject([{ kind: "which", text: "Which Sam do you mean?" }]);
+    await answer(after.asked[0], known["Sam Reyes"] ?? "");
+    expect(said((await day(date)).entries[0])).toContain("with Sam Reyes in_person");
+  });
+
+  it("is asked about where a meal was, and what was eaten there belongs to that place", async () => {
+    const date = "2026-03-08";
+    lined.notes.set("Went out", [form("Dinner with Dana", { people: ["Dana"], how: "in_person", ate: plain("Gnocchi") })]);
+    // It may have been at home, so that is not asked.
+    lined.notes.set("Dinner with Dana", [form("Dinner with Dana", { people: ["Dana"], how: "in_person" })]);
+    await write(date, "Dinner with Dana");
+    expect((await day(date)).asked).toEqual([]);
+    await write(date, "Went out for dinner with Dana, gnocchi", { location: { lat: 41.8801, lng: -87.63 } });
+    const [question] = (await day(date)).asked;
+    expect(question).toMatchObject({ kind: "where", text: "Where was the dinner?", typed: true });
+    // The one you know right there is offered.
+    expect(labels(question)?.[0]).toContain("Joe's Diner");
+    await answer(question, "at Osteria Lucia");
+    expect(said((await day(date)).entries[1])).toEqual(["at Osteria Lucia", "with Dana Whitfield in_person", "ate Gnocchi"]);
+    const gnocchi = (await get<ThingDTO[]>("/api/things?kind=dish")).filter(({ name }) => name === "Gnocchi");
+    expect(gnocchi).toMatchObject([{ place: { name: "Osteria Lucia" } }]);
+  });
+
+  it("is asked about how something new was, and can be skipped for good", async () => {
+    const date = "2026-03-09";
+    lined.notes.set("Watched Severance", [form("Severance", { works: [work("Severance", "tv")] })]);
+    lined.notes.set("Watched Andor", [form("Andor", { works: [work("Andor", "tv")] })]);
+    const note = await write(date, "Watched Severance");
+    const [question] = (await day(date)).asked;
+    expect(question).toMatchObject({ kind: "reaction", text: "How was Severance?" });
+    await answer(question, "loved");
+    expect(said((await day(date)).entries[0])).toEqual(["watched Severance loved"]);
+    // Read again, the answer still stands and is not asked for.
+    await send("POST", `/api/notes/${note.id}/read`);
+    await ctx.settled();
+    expect(await day(date)).toMatchObject({ asked: [], entries: [{ links: [{ detail: { reaction: "loved" } }] }] });
+    // Nor is it asked about something you know.
+    await write("2026-03-10", "Watched Severance");
+    expect((await day("2026-03-10")).asked).toEqual([]);
+
+    const skipped = await write(date, "Watched Andor");
+    await send("POST", `/api/questions/${(await day(date)).asked[0]?.id}`, { skip: true });
+    expect((await day(date)).asked).toEqual([]);
+    await send("POST", `/api/notes/${skipped.id}/read`);
+    await ctx.settled();
+    expect((await day(date)).asked).toEqual([]);
+  });
+
+  it("goes when its entry does", async () => {
+    const date = "2026-03-11";
+    lined.notes.set("Lunch", [form("Lunch", { people: ["Danah"], how: "in_person" })]);
+    await write(date, "Lunch with Danah");
+    const view = await day(date);
+    expect(view.asked).toHaveLength(1);
+    await send("DELETE", `/api/entries/${view.entries[0]?.id}`);
+    expect((await day(date)).asked).toEqual([]);
+    expect(await send("POST", `/api/questions/${view.asked[0]?.id}`, { answer: "new" }, 404)).toMatchObject({ error: expect.any(String) });
+  });
+});
+
+describe("a note that wants something on a list", () => {
+  const dune = [{ name: "Dune", list: "To read", workMedium: "book" as const }];
+
+  it("puts it there, and is no entry when it says nothing else", async () => {
+    const date = "2026-04-01";
+    lined.lists.set("Add Dune", [{ ...dune[0], suggestedBy: "Dana" }]);
+    const note = await write(date, "Add Dune to my reading list, Dana says it's great");
+    const view = await day(date);
+    expect(view.entries).toEqual([]);
+    expect(view.notes).toMatchObject([{ status: "used", reading: "done", usedIn: [{ title: "To read", list: true, thing: { name: "Dune" } }] }]);
+    const list = (await listsNow()).find(({ name }) => name === "To read");
+    expect((await get<ListPageDTO>(`/api/lists/${list?.id}`)).items).toMatchObject([{ thing: { name: "Dune" }, suggestedBy: { name: "Dana Whitfield" } }]);
+    expect(read).toEqual([]);
+
+    // Not what you meant: it is an entry in your words, and off the list.
+    await send("POST", `/api/notes/${note.id}/own-words`);
+    expect((await day(date)).entries).toMatchObject([{ body: null, title: "Add Dune to my reading list, Dana says it's great" }]);
+    expect((await get<ListPageDTO>(`/api/lists/${list?.id}`)).items).toEqual([]);
+    expect(await names()).not.toContain("Dune");
+  });
+
+  it("is an entry too when something happened", async () => {
+    const date = "2026-04-02";
+    lined.lists.set("Dune", dune);
+    lined.notes.set("Coffee", [form("Coffee with Dana", { people: ["Dana"], how: "in_person", drank: plain("coffee") })]);
+    await write(date, "Coffee with Dana this morning. Add Dune to my reading list.");
+    const view = await day(date);
+    // The model is not told about the list, and your words are all there.
+    expect(read).toEqual(["Coffee with Dana this morning."]);
+    expect(view.entries).toMatchObject([{ title: "Coffee with Dana this morning. Add Dune to my reading list" }]);
+    expect(said(view.entries[0])).toEqual(["with Dana Whitfield in_person", "drank Coffee"]);
+    expect(view.notes[0]?.usedIn).toMatchObject([{ id: view.entries[0]?.id }, { list: true, thing: { name: "Dune" } }]);
+  });
+
+  it("asks which list when there is none by that name", async () => {
+    const date = "2026-04-03";
+    lined.lists.set("Kasama", [{ name: "Kasama", list: "Date night", kind: "place" }]);
+    await write(date, "Put Kasama on the date night list");
+    const view = await day(date);
+    expect(view.entries).toMatchObject([{ title: "Put Kasama on the date night list" }]);
+    expect(view.asked).toMatchObject([{ kind: "list", text: 'Which list does "Kasama" go on?', entryId: view.entries[0]?.id }]);
+    expect(labels(view.asked[0])).toEqual(["To read", "Not on a list"]);
+    await answer(view.asked[0], "none");
+    expect((await day(date)).entries).toHaveLength(1);
+
+    await write("2026-04-04", "Put Kasama on the date night list");
+    const [again] = (await day("2026-04-04")).asked;
+    await answer(again, valueOf(again, "To read"));
+    // It is on a list now and says nothing else, so it is no entry.
+    expect(await day("2026-04-04")).toMatchObject({ entries: [], asked: [], notes: [{ status: "used", usedIn: [{ title: "To read" }] }] });
+  });
+
+  it("goes with what it asked for once that is off the list, and can be put back", async () => {
+    const date = "2026-04-05";
+    lined.lists.set("Piranesi", [{ name: "Piranesi", list: "To read", workMedium: "book" }]);
+    lined.notes.set("Tea", [form("Tea with Dana", { people: ["Dana"], how: "in_person" })]);
+    const only = await write(date, "Add Piranesi to my reading list");
+    const [use] = (await day(date)).notes[0]?.usedIn ?? [];
+    expect(use).toMatchObject({ list: true, item: expect.any(String) });
+    await send("DELETE", `/api/lists/${use?.id}/items/${use?.item}`);
+    expect((await day(date)).notes).toMatchObject([{ id: only.id, status: "dismissed", usedIn: [] }]);
+    await send("PATCH", `/api/notes/${only.id}`, { status: "inbox" });
+    await ctx.settled();
+    expect((await day(date)).notes).toMatchObject([{ id: only.id, status: "used", usedIn: [{ list: true }] }]);
+
+    // One that also says what happened keeps its entry.
+    const both = await write(date, "Tea with Dana. Add Piranesi to my reading list.");
+    const list = await send<ListPageDTO>("PUT", `/api/lists/${randomUUID()}`, { name: "Winter reading", description: null, ranked: false, ticksOff: true, suggests: null });
+    lined.lists.set("Piranesi", [{ name: "Piranesi", list: "Winter reading", workMedium: "book" }]);
+    await send("PATCH", `/api/notes/${both.id}`, { text: "Tea with Dana. Add Piranesi to my winter reading list." });
+    await ctx.settled();
+    expect((await get<ListPageDTO>(`/api/lists/${list.id}`)).items).toHaveLength(1);
+    await send("DELETE", `/api/lists/${list.id}`);
+    expect((await day(date)).notes.find(({ id }) => id === both.id)).toMatchObject({ status: "used", usedIn: [{ title: expect.stringContaining("Tea with Dana") }] });
+  });
+});
+
+describe("from before notes were entries", () => {
+  it("every note that was waiting is one now", async () => {
+    const date = "2026-05-01";
+    const [old] = await ctx.db.insert(notes).values({ ownerId, clientId: randomUUID(), capturedAt: new Date(`${date}T18:00:00Z`), timezone: "UTC", day: date, text: "An old note" }).returning({ id: notes.id });
+    expect((await day(date)).entries).toEqual([]);
+    expect(await ctx.db.transaction(placeWaiting)).toBe(1);
+    expect(await ctx.db.transaction(placeWaiting)).toBe(0);
+    expect(await day(date)).toMatchObject({ entries: [{ title: "An old note" }], notes: [{ id: old?.id, status: "used" }] });
+  });
+
+  it("a day that was told in one go is a note, unless entries were made of it already", async () => {
+    await ctx.db.insert(days).values([{ ownerId, day: "2026-05-02", journal: "Dinner with Dana.\nLate night." }, { ownerId, day: "2026-05-03", journal: "A day with an entry" }]);
+    await send("PUT", `/api/entries/${randomUUID()}`, { date: "2026-05-03", title: "By hand" }, 201);
+    await placeTold(ctx.db);
+    await placeTold(ctx.db);
+    await ctx.settled();
+    expect(await day("2026-05-02")).toMatchObject({ journal: null, entries: [{ body: "Dinner with Dana.\nLate night." }], notes: [{ day: "2026-05-02" }] });
+    expect(await day("2026-05-03")).toMatchObject({ journal: "A day with an entry", entries: [{ title: "By hand" }], notes: [] });
+  });
+
+  it("an app that asks for suggestions gets the day as entries, once", async () => {
+    const date = "2026-05-04";
+    lined.notes.set("Lunch with Dana", [form("Lunch with Dana", { people: ["Dana"], how: "in_person" })]);
+    await send("PUT", `/api/days/${date}/journal`, { text: "Lunch with Dana" });
+    const first = await send<DayDTO>("POST", `/api/days/${date}/suggest`, { journal: "Lunch with Dana" }, 202);
+    expect(first).toMatchObject({ session: null, journal: null, entries: [{ title: "Lunch with Dana" }] });
+    await send("POST", `/api/days/${date}/suggest`, { journal: "Lunch with Dana", compact: true }, 202);
+    await ctx.settled();
+    expect((await day(date)).entries.map(said)).toEqual([["with Dana Whitfield in_person"]]);
+    expect(await get("/api/days/open?today=2026-05-04")).toEqual({ since: null, days: [], count: 0 });
+    expect(await send("PUT", `/api/proposals/${randomUUID()}`, { status: "rejected" }, 409)).toMatchObject({ error: expect.stringContaining("Update the app") });
+    expect(await send("POST", `/api/sessions/${randomUUID()}/answers`, { enough: true }, 409)).toMatchObject({ error: expect.stringContaining("Update the app") });
+  });
+});
+
+it("keeps the time of an entry Clio wrote equal to when it was last changed, and only then", async () => {
+  const rows = await ctx.db.select({ clio: entries.clioAt, same: sql<boolean>`${entries.clioAt} = ${entries.updatedAt}` }).from(entries).where(eq(entries.ownerId, ownerId));
+  expect(rows.filter(({ clio }) => clio !== null).every(({ same }) => same)).toBe(true);
+  expect(rows.some(({ clio }) => clio === null)).toBe(true);
+});

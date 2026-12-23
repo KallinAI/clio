@@ -2,8 +2,9 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { MediaUploadResult, NoteDTO, NoteUploadResult } from "@clio/schema";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { media, notes } from "../src/db/schema.ts";
+import { entries, media, notes } from "../src/db/schema.ts";
 import { createUser } from "../src/users.ts";
 import { BASE_URL, createTestContext, type TestContext } from "./helpers.ts";
 
@@ -44,21 +45,22 @@ function putMedia(clientId: string, bytes: Uint8Array, as = cookie) {
   });
 }
 
-async function inbox(as = cookie): Promise<NoteDTO[]> {
-  const res = await ctx.get("/api/notes?status=inbox", { cookie: as });
+/** The notes that are in the log. */
+async function kept(as = cookie): Promise<NoteDTO[]> {
+  const res = await ctx.get("/api/notes?status=used", { cookie: as });
   expect(res.status).toBe(200);
   return (await res.json()) as NoteDTO[];
 }
 
 /** Every regular file under the uploads folder, as paths relative to it. */
 async function storedFiles(): Promise<string[]> {
-  const entries = await readdir(ctx.env.UPLOADS_DIR, { recursive: true, withFileTypes: true });
-  return entries.filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name));
+  const found = await readdir(ctx.env.UPLOADS_DIR, { recursive: true, withFileTypes: true });
+  return found.filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name));
 }
 
 const base = { capturedAt: "2026-12-21T18:04:11.000-06:00", timezone: "America/Chicago" };
 
-describe("quick notes", () => {
+describe("notes", () => {
   it("needs a login", async () => {
     const res = await ctx.app.request(`/api/notes/${randomUUID()}`, {
       method: "PUT",
@@ -84,7 +86,9 @@ describe("quick notes", () => {
       timezone: "America/Chicago",
       location: { lat: 41.88, lng: -87.63, accuracyM: 12 },
       text: "Dinner at Joe's with Grandma, had the short rib",
-      status: "inbox",
+      // It is an entry already.
+      status: "used",
+      reading: "waiting",
       media: [],
     });
   });
@@ -103,7 +107,7 @@ describe("quick notes", () => {
     expect(first.status).toBe(201);
     expect(second.status).toBe(200);
     expect(((await second.json()) as NoteUploadResult).created).toBe(false);
-    expect((await inbox()).filter((n) => n.clientId === id)).toHaveLength(1);
+    expect((await kept()).filter((n) => n.clientId === id)).toHaveLength(1);
   });
 
   it("stores ten simultaneous copies of a note once", async () => {
@@ -111,10 +115,12 @@ describe("quick notes", () => {
     const responses = await Promise.all(Array.from({ length: 10 }, () => putNote(id, { ...base, text: "Racing" })));
     expect(responses.filter((r) => r.status === 201)).toHaveLength(1);
     expect(responses.filter((r) => r.status === 200)).toHaveLength(9);
-    expect((await inbox()).filter((n) => n.clientId === id)).toHaveLength(1);
+    expect((await kept()).filter((n) => n.clientId === id)).toHaveLength(1);
+    // And it is one entry.
+    expect(await ctx.db.select().from(entries).where(eq(entries.title, "Racing"))).toHaveLength(1);
   });
 
-  it("takes edited text from a repeat while the note is in the inbox", async () => {
+  it("takes edited text from a repeat", async () => {
     const id = randomUUID();
     await putNote(id, { ...base, text: "Frist draft" });
     const res = await putNote(id, { ...base, text: "First draft" });
@@ -130,14 +136,14 @@ describe("quick notes", () => {
   it("keeps each account's notes apart", async () => {
     const id = randomUUID();
     await putNote(id, { ...base, text: "Mine" });
-    expect((await inbox(otherCookie)).some((n) => n.clientId === id)).toBe(false);
+    expect((await kept(otherCookie)).some((n) => n.clientId === id)).toBe(false);
     // The other account may use the same id for its own note without touching mine.
     const theirs = await putNote(id, { ...base, text: "Theirs" }, otherCookie);
     expect(theirs.status).toBe(201);
-    expect((await inbox()).find((n) => n.clientId === id)?.text).toBe("Mine");
+    expect((await kept()).find((n) => n.clientId === id)?.text).toBe("Mine");
   });
 
-  it("dismisses a note out of the inbox and can bring it back", async () => {
+  it("takes a note out of the log and can put it back", async () => {
     const id = randomUUID();
     const { note } = (await (await putNote(id, { ...base, text: "Never mind" })).json()) as NoteUploadResult;
     const patch = (body: unknown, as = cookie) =>
@@ -148,12 +154,12 @@ describe("quick notes", () => {
       });
     expect((await patch({ status: "dismissed" }, otherCookie)).status).toBe(404);
     expect((await patch({ status: "dismissed" })).status).toBe(200);
-    expect((await inbox()).some((n) => n.clientId === id)).toBe(false);
-    // A late repeat from the phone must not undo the dismissal or change the text.
+    expect((await kept()).some((n) => n.clientId === id)).toBe(false);
+    // A late repeat from the phone must not undo that or change the text.
     const repeat = (await (await putNote(id, { ...base, text: "Changed later" })).json()) as NoteUploadResult;
     expect(repeat.note).toMatchObject({ status: "dismissed", text: "Never mind" });
     expect((await patch({ status: "inbox" })).status).toBe(200);
-    expect((await inbox()).some((n) => n.clientId === id)).toBe(true);
+    expect((await kept()).some((n) => n.clientId === id)).toBe(true);
   });
 });
 
@@ -194,7 +200,7 @@ describe("uploaded files", () => {
       sha256: sha256(photo),
     });
 
-    const listed = (await inbox()).find((n) => n.clientId === noteId)?.media.find((m) => m.clientId === photoId);
+    const listed = (await kept()).find((n) => n.clientId === noteId)?.media.find((m) => m.clientId === photoId);
     expect(listed).toMatchObject({ stored: true, sha256: sha256(photo) });
 
     const file = await ctx.get(`/api/media/${listed?.id}/file`, { cookie });
@@ -206,7 +212,7 @@ describe("uploaded files", () => {
   it("serves part of a file when a player asks for part, so a recording can be skipped through", async () => {
     const { noteId, voiceId } = await noteWithFiles();
     expect((await putMedia(voiceId, voice)).status).toBe(200);
-    const id = (await inbox()).find((n) => n.clientId === noteId)?.media.find((m) => m.clientId === voiceId)?.id;
+    const id = (await kept()).find((n) => n.clientId === noteId)?.media.find((m) => m.clientId === voiceId)?.id;
     const part = async (range: string) => {
       const res = await ctx.get(`/api/media/${id}/file`, { cookie, range });
       return { res, bytes: Buffer.from(await res.arrayBuffer()) };
@@ -290,7 +296,7 @@ describe("uploaded files", () => {
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: string }).error).toContain("incomplete");
     expect(await storedFiles()).toEqual(before);
-    expect((await inbox()).find((n) => n.clientId === noteId)?.media[0]?.stored).toBe(false);
+    expect((await kept()).find((n) => n.clientId === noteId)?.media[0]?.stored).toBe(false);
     // The phone still has its copy, so the full file goes through afterwards.
     expect((await putMedia(photoId, photo)).status).toBe(200);
   });

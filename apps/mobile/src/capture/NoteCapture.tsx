@@ -1,19 +1,21 @@
+import * as Crypto from "expo-crypto";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useState } from "react";
 import { KeyboardAvoidingView, StyleSheet, Text, TextInput, View } from "react-native";
 import { space, useTheme } from "@/lib/theme";
-import { useLocationForCapture } from "./hooks";
+import { useWhereAndWhen } from "./hooks";
 import { queue } from "./queue";
 import { BigButton, errorMessage, Problem } from "./ui";
 
 /** Type, tap Save. From the widget that is two taps. */
-export function NoteCapture({ onDone }: { onDone: () => void }) {
+export function NoteCapture({ day, onDone }: { day?: string | undefined; onDone: () => void }) {
   const theme = useTheme();
+  const [id] = useState(() => Crypto.randomUUID());
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const location = useLocationForCapture();
+  const whereAndWhen = useWhereAndWhen(day);
   const headerHeight = useHeaderHeight();
 
   async function save() {
@@ -21,7 +23,7 @@ export function NoteCapture({ onDone }: { onDone: () => void }) {
     setBusy(true);
     setProblem(null);
     try {
-      await queue.save({ text, location: await location() });
+      await queue.save({ id, text, ...(await whereAndWhen()) });
       setSaved(true);
       setTimeout(onDone, 500);
     } catch (error) {

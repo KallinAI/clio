@@ -1,8 +1,8 @@
 import type {
   AnswerDTO,
+  AskedAnswer,
   AskRequest,
   ConnectionsDTO,
-  DayChange,
   DayDTO,
   DayEventsDTO,
   DayPhotosDTO,
@@ -29,12 +29,10 @@ import type {
   NoteUpload,
   NoteUploadResult,
   OldNote,
-  OpenDaysDTO,
   PhotoPersonChange,
-  QuestionAnswer,
+  QuestionQueueDTO,
   ReadNote,
   SameNameProblem,
-  SuggestStart,
   ThingChange,
   ThingDTO,
   ThingPageDTO,
@@ -60,20 +58,17 @@ export const UNREACHABLE = "Could not reach the server. Check your connection an
 /** The longest an ordinary request may take. */
 const ANSWER_WITHIN_MS = 30_000;
 
-/** A question may have to wait for a day the assistant is still reading. */
+/** A question may have to wait for a note Clio is still reading. */
 const QUESTION_WITHIN_MS = 60_000;
 
 /** A public catalog can be slow, and may be asked twice. */
 const LOOKUP_WITHIN_MS = 45_000;
 
-/** The first one waits until the model is loaded, and all of them for a day the assistant is still reading. */
+/** The first one waits until the model is loaded, and all of them for a note Clio is still reading. */
 const OLD_NOTE_WITHIN_MS = 90_000;
 
 /** A file of old records can be large, and takes its time to send. */
 const IMPORT_WITHIN_MS = 180_000;
-
-/** Browsers finish a request for a closed page only up to 64 KB. This many letters stay under that in any script. */
-const OUTLIVES_THE_PAGE = 15_000;
 
 /**
  * Runs one request with a time limit. When the time is up the request is cancelled and
@@ -103,11 +98,7 @@ export function withTimeLimit<T>(
   });
 }
 
-/**
- * `outlive` lets the browser finish sending after the page is closed or left. Browsers allow
- * that only for small requests, so it is for the last words typed, not for files.
- */
-function request<T>(method: string, path: string, body?: unknown, { outlive = false, within = ANSWER_WITHIN_MS } = {}): Promise<T> {
+function request<T>(method: string, path: string, body?: unknown, { within = ANSWER_WITHIN_MS } = {}): Promise<T> {
   return withTimeLimit(within, async (signal) => {
     let response: Response;
     try {
@@ -121,7 +112,6 @@ function request<T>(method: string, path: string, body?: unknown, { outlive = fa
         body: body !== undefined ? JSON.stringify(body) : undefined,
         // The browser sends its cookie itself; the phone sends the stored one as a header.
         credentials: Platform.OS === "web" ? "include" : "omit",
-        ...(outlive ? { keepalive: true } : {}),
         signal,
       });
     } catch {
@@ -179,22 +169,11 @@ export const api = {
   deleteEntry: (id: string) => request<{ ok: true }>("DELETE", `/api/entries/${id}`),
   days: () => request<DaySummaryDTO[]>("GET", "/api/days?limit=30"),
   day: (date: string) => request<DayDTO>("GET", `/api/days/${date}`),
-  /** `asOf` is the day's own `asOf` as it was on screen: what you reviewed is what you saw. */
-  setDay: (date: string, status: DayChange["status"], asOf?: string) =>
-    request<DayDTO>("PUT", `/api/days/${date}`, { status, ...(asOf ? { asOf } : {}) }),
-  /** The days from the log's first day until `today` that still need looking at, newest first. */
-  openDays: (today: string) => request<OpenDaysDTO>("GET", `/api/days/open?today=${today}`),
-  /**
-   * What you wrote or said about the day, kept exactly as it is. A browser tab closed right
-   * after typing still gets it there, unless the text is longer than a browser will carry that way.
-   */
-  saveJournal: (date: string, text: string) =>
-    request<{ ok: true }>("PUT", `/api/days/${date}/journal`, { text }, { outlive: text.length <= OUTLIVES_THE_PAGE }),
-  /** Starts the assistant on a day. Answers at once: the day shows the run until it is done. */
-  suggest: (date: string, start: SuggestStart) => request<DayDTO>("POST", `/api/days/${date}/suggest`, start),
-  answerQuestion: (sessionId: string, answer: QuestionAnswer) => request<DayDTO>("POST", `/api/sessions/${sessionId}/answers`, answer),
-  /** Turns a suggestion down, or puts it back. Accepting one is saving its entry. */
-  setProposal: (id: string, status: "open" | "rejected") => request<DayDTO>("PUT", `/api/proposals/${id}`, { status }),
+  /** What Clio was not sure about, from all days. */
+  questions: () => request<QuestionQueueDTO>("GET", "/api/questions"),
+  answerQuestion: (id: string, answer: AskedAnswer) => request<{ ok: true }>("POST", `/api/questions/${id}`, answer),
+  /** What Clio filled in is right, so it counts as yours from now on. */
+  entryIsRight: (id: string) => request<{ ok: true }>("POST", `/api/entries/${id}/right`),
   /** The day's photos from Immich, grouped into stops. Apart from the day itself, because Immich may be slow or away. */
   dayPhotos: (date: string) => request<DayPhotosDTO>("GET", `/api/days/${date}/photos`),
   photoUrl: (id: string, size: "small" | "large") => `${API_URL}/api/photos/${id}/image?size=${size}`,
@@ -220,10 +199,13 @@ export const api = {
   /** Has the assistant read one of them. Nothing is saved. */
   readOldNote: (note: OldNote) => request<ReadNote>("POST", "/api/imports/notes/read", note, { within: OLD_NOTE_WITHIN_MS }),
   undoImport: (id: string) => request<ImportUndoneDTO>("DELETE", `/api/imports/${id}`, undefined, { within: IMPORT_WITHIN_MS }),
-  inbox: () => request<NoteDTO[]>("GET", "/api/notes?status=inbox&limit=100"),
   /** Safe to repeat: the server stores a note with the same id once. */
   putNote: (clientId: string, note: NoteUpload) => request<NoteUploadResult>("PUT", `/api/notes/${clientId}`, note),
   changeNote: (id: string, change: NoteChange) => request<NoteDTO>("PATCH", `/api/notes/${id}`, change),
+  /** Undoes what Clio made of a note, and has it leave the note alone. */
+  justMyWords: (id: string) => request<{ ok: true }>("POST", `/api/notes/${id}/own-words`),
+  /** Has Clio go over a note again. */
+  readNoteAgain: (id: string) => request<{ ok: true }>("POST", `/api/notes/${id}/read`),
   mediaUploadUrl: (clientId: string) => `${API_URL}/api/media/${clientId}`,
   /** Everything in the log as one file, named after the day it is where you are. */
   exportUrl: (today: string) => `${API_URL}/api/export?today=${today}`,

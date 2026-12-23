@@ -70,7 +70,13 @@ export function sameNameThings<T extends NamedThing>(
  * own. The save is held back and the matches are sent back, so the app can ask
  * which was meant.
  */
-export async function addThings(tx: DbOrTx, ownerId: string, newThings: readonly z.output<typeof newThing>[]): Promise<Map<string, NamedThing>> {
+export async function addThings(
+  tx: DbOrTx,
+  ownerId: string,
+  newThings: readonly z.output<typeof newThing>[],
+  /** Who makes them: you, or Clio out of a note. */
+  source: "manual" | "note" = "manual",
+): Promise<Map<string, NamedThing>> {
   const mine: NamedThing[] = await tx
     .select({ id: things.id, kind: things.kind, name: things.name, aliases: things.aliases, placeId: things.placeId })
     .from(things)
@@ -119,7 +125,7 @@ export async function addThings(tx: DbOrTx, ownerId: string, newThings: readonly
 
     const made = await tx
       .insert(things)
-      .values({ id: thing.id, ownerId, kind: thing.kind, name: thing.name, data: thing.data ?? {}, placeId })
+      .values({ id: thing.id, ownerId, kind: thing.kind, name: thing.name, data: thing.data ?? {}, placeId, source })
       .onConflictDoNothing({ target: things.id })
       .returning({ id: things.id });
     if (!made[0]) throw new SaveProblem(409, "That could not be saved. Please try again.");

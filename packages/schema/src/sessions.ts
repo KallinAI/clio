@@ -1,16 +1,7 @@
 import { z } from "zod";
-import type { EventRef, PhotoRef } from "./connections.ts";
 import type { ListSave } from "./lists.ts";
 import { type LinkDetail, type LinkRole, linkRole, PROGRESS, REACTIONS } from "./links.ts";
 import { type ThingKind, thingKind, WORK_MEDIA } from "./things.ts";
-
-/**
- * The assisted session: you tell the day in your own words, a model proposes
- * entries from it, and a few questions fill the gaps. Nothing a model proposes
- * is part of the log until you accept it.
- */
-
-const id = z.uuid().toLowerCase();
 
 /** The most a narration can hold. Far more than anyone types about one day. */
 export const MAX_JOURNAL_LENGTH = 100_000;
@@ -118,24 +109,14 @@ export interface CheckedReply {
 
 export const journalSave = z.strictObject({ text: z.string().max(MAX_JOURNAL_LENGTH) });
 
+/** An app from before notes were entries sends off a whole day that was told in one go. */
 export const suggestStart = z.strictObject({
-  /** What is in the narration box right now, saved in the same step. */
+  /** What is in its box right now. */
   journal: z.string().max(MAX_JOURNAL_LENGTH).optional(),
   /** Catching up on an older day: fewer questions. */
   compact: z.boolean().optional(),
 });
 export type SuggestStart = z.infer<typeof suggestStart>;
-
-export const questionAnswer = z.union([
-  z.strictObject({ questionId: id, answer: z.string().trim().min(1).max(5000) }),
-  z.strictObject({ questionId: id, skip: z.literal(true) }),
-  /** "That's enough": no more questions about this day. */
-  z.strictObject({ enough: z.literal(true) }),
-]);
-export type QuestionAnswer = z.infer<typeof questionAnswer>;
-
-/** Turning a suggestion down, or putting it back. Accepting is saving the entry. */
-export const proposalChange = z.strictObject({ status: z.enum(["open", "rejected"]) });
 
 // ---------------------------------------------------------------------------
 // What the app reads
@@ -176,24 +157,6 @@ export interface ProposalLinkDTO {
   fromCalendar?: true;
 }
 
-/** An entry a model proposes. Its id becomes the entry's id when you accept it. */
-export interface ProposalDTO {
-  id: string;
-  status: ProposalStatus;
-  title: string | null;
-  body: string | null;
-  tags: string[];
-  /** The quick notes it draws on. */
-  noteIds: string[];
-  /** The photos it draws on. */
-  photos: PhotoRef[];
-  /** The calendar event it is about. */
-  events: EventRef[];
-  links: ProposalLinkDTO[];
-  /** Open questions that should be answered before this can be saved correctly. */
-  waitingOn: string[];
-}
-
 /** A thing on a wish. With `choices` the name may mean one of those in the log, so it is asked which, or whether it is new. */
 export interface WishThing extends ProposalThing {
   /** Each with what tells it apart: "Dune (book, 1965)". Empty when it is clear. */
@@ -214,43 +177,4 @@ export interface WishDTO {
   suggestedBy: WishThing | null;
   /** The quick note that asks for it. */
   noteId: string | null;
-}
-
-export interface QuestionDTO {
-  id: string;
-  kind: QuestionKind;
-  text: string;
-  /** The suggestion it is about, when it is about one. */
-  proposalId: string | null;
-  /** Answers to pick from. Empty when the answer is typed. */
-  choices: { value: string; label: string }[];
-  state: "open" | "answered" | "skipped";
-  /** The choice picked or the words typed. */
-  answer: string | null;
-  /** True when the answer only shows in the suggestions after they are worked out again. */
-  needsUpdate: boolean;
-}
-
-export interface SessionDTO {
-  id: string;
-  status: SessionStatus;
-  /** Why it failed, in plain words. */
-  error: string | null;
-  startedAt: string;
-  /** The narration the suggestions were made from. */
-  journal: string;
-  proposals: ProposalDTO[];
-  /** What you said you want on a list. */
-  wishes: WishDTO[];
-  /** Only the questions that still apply. */
-  questions: QuestionDTO[];
-}
-
-/** The days that still need looking at. */
-export interface OpenDaysDTO {
-  /** The first day the log was used. Null when it has not been used yet. */
-  since: string | null;
-  /** Days from then until today that are open or reopened, newest first. */
-  days: string[];
-  count: number;
 }

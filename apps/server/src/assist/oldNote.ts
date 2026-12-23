@@ -86,6 +86,8 @@ function linkOf(link: ExtractedLink, told: string, log: LogNames): ReadLink | nu
   if (link.role === "with" && link.medium) detail.medium = link.medium;
   if (link.role !== "with" && link.reaction) detail.reaction = link.reaction;
   if (kind === "work" && link.progress) detail.progress = link.progress;
+  if (kind === "work" && link.season) detail.season = link.season;
+  if (kind === "work" && link.episodes) detail.episodes = link.episodes;
   return { role: link.role, kind, name: mine.length === 1 && mine[0] ? mine[0].name : link.name.trim().slice(0, 200), medium: kind === "work" ? (link.workMedium ?? "other") : null, detail };
 }
 
@@ -115,19 +117,53 @@ function shareOut(text: string, entries: readonly Pick<ExtractedEntry, "title" |
   return bodies;
 }
 
+/** One thing a note tells of, with its share of the note's own words. */
+export interface ReadPart {
+  title: string;
+  words: string;
+  /** The words say more than the title and the names do. */
+  adds: boolean;
+  links: ReadLink[];
+  /** What a meal out left open: "Where was the dinner?" */
+  where: string | null;
+}
+
+/**
+ * Reads a note into the things it tells of. None, when there is nothing in it
+ * to link; its title still says what the words are about. `told` is what a
+ * model is given of it, when that is not all. Fails with an AssistantProblem.
+ */
+export async function readParts(
+  assistant: Assistant,
+  { date, text }: OldNote,
+  log: LogNames,
+  { told = toldIn(text), transcript = [] }: { told?: string; transcript?: StoredExchange[] } = {},
+): Promise<{ title: string | null; parts: ReadPart[] }> {
+  const { reply } = await asker(assistant, transcript).ask(requestFor(told), extractedNote);
+  const { people, places, tags } = log;
+  const material: DayMaterial = { date, journal: told, notes: [], photos: [], events: [], saved: [], turnedDown: [], asked: [], people, places, tags, lists: [] };
+  const { entries, questions } = tidyReply({ outline: [], entries: entriesOf(reply, told, log), questions: [] }, material);
+  const shares = shareOut(text, entries);
+  return {
+    title: reply.entries[0]?.title.trim().slice(0, 300) || null,
+    parts: entries.map((entry, at) => ({
+      title: entry.title,
+      words: shares[at] ?? "",
+      adds: addsTo(shares[at] ?? "", entry.title, entry.links),
+      links: entry.links.flatMap((link) => linkOf(link, told, log) ?? []),
+      where: questions.find((question) => question.entry === at + 1)?.text ?? null,
+    })),
+  };
+}
+
 /** Reads one part of an old note. Fails with an AssistantProblem. */
 export async function readOldNote(assistant: Assistant, note: OldNote, log: LogNames, transcript: StoredExchange[] = []): Promise<ReadNote> {
-  const told = toldIn(note.text);
-  if (told === "") return { entries: [asWritten(note.text)] };
-  const { reply } = await asker(assistant, transcript).ask(requestFor(told), extractedNote);
-  const material: DayMaterial = { date: note.date, journal: told, notes: [], photos: [], events: [], saved: [], turnedDown: [], asked: [], ...log, lists: [] };
-  const { entries } = tidyReply({ outline: [], entries: entriesOf(reply, told, log), questions: [] }, material);
-  if (entries.length === 0) return { entries: [asWritten(note.text)] };
-  const bodies = shareOut(note.text, entries);
-  return {
-    entries: entries.map((entry, at): ReadEntry => {
-      const body = bodies[at] ?? "";
-      return { title: entry.title || null, body: body !== "" && addsTo(body, entry.title, entry.links) ? body : null, links: entry.links.flatMap((link) => linkOf(link, told, log) ?? []) };
-    }),
-  };
+  if (toldIn(note.text) === "") return { entries: [asWritten(note.text)] };
+  const { title, parts } = await readParts(assistant, note, log, { transcript });
+  if (parts.length === 0) {
+    // "Long day at work": nothing to link, but a title says what the words are about.
+    const plain = asWritten(note.text);
+    return { entries: [{ ...plain, title: plain.title ?? title }] };
+  }
+  return { entries: parts.map((part): ReadEntry => ({ title: part.title || null, body: part.words !== "" && part.adds ? part.words : null, links: part.links })) };
 }

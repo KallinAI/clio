@@ -4,7 +4,7 @@ import { Directory, File, Paths, UploadType } from "expo-file-system";
 import * as SQLite from "expo-sqlite";
 import { ApiError, api, UNREACHABLE, withTimeLimit } from "@/lib/api";
 import { sessionHeaders } from "@/lib/auth";
-import { thisTimezone } from "@/lib/format";
+import { dateOf, thisTimezone } from "@/lib/format";
 import type { AttachmentState, CaptureInput, CaptureQueue, LocalAttachment, LocalNote, SyncOutcome } from "./types";
 
 /**
@@ -34,6 +34,8 @@ interface NoteRow {
   lng: number | null;
   accuracy_m: number | null;
   text: string | null;
+  /** The day it is about, when that is not the day it was written. */
+  day: string | null;
   created_ms: number;
   revision: number;
   dirty: number;
@@ -97,6 +99,9 @@ function database(): Promise<SQLite.SQLiteDatabase> {
     // Lives in the app's documents folder, so clearing the cache does not touch it.
     const db = await SQLite.openDatabaseAsync("capture.db");
     await db.execAsync(SCHEMA);
+    // A phone that had the app before notes could be about another day.
+    const columns = await db.getAllAsync<{ name: string }>("select name from pragma_table_info('notes')");
+    if (!columns.some(({ name }) => name === "day")) await db.execAsync("alter table notes add column day text");
     return db;
   })().catch((error) => {
     opening = null;
@@ -183,6 +188,7 @@ function toLocalNote(note: NoteRow, files: AttachmentRow[]): LocalNote {
     clientId: note.client_id,
     capturedAt: note.captured_at,
     timezone: note.timezone,
+    day: note.day ?? dateOf(note.captured_at),
     location:
       note.lat !== null && note.lng !== null
         ? { lat: note.lat, lng: note.lng, ...(note.accuracy_m !== null ? { accuracyM: note.accuracy_m } : {}) }
@@ -211,7 +217,7 @@ async function attachmentsOf(db: SQLite.SQLiteDatabase, noteClientId: string): P
 
 async function save(input: CaptureInput): Promise<LocalNote> {
   const db = await database();
-  const noteId = Crypto.randomUUID();
+  const noteId = input.id ?? Crypto.randomUUID();
   const now = new Date();
   const timezone = thisTimezone();
   const text = input.text?.trim() ? input.text : null;
@@ -224,7 +230,7 @@ async function save(input: CaptureInput): Promise<LocalNote> {
   // 1. Write down what is being kept, including where each file currently is.
   await db.withExclusiveTransactionAsync(async (tx) => {
     await tx.runAsync(
-      "insert into notes (client_id, captured_at, timezone, lat, lng, accuracy_m, text, created_ms) values (?, ?, ?, ?, ?, ?, ?, ?)",
+      "insert into notes (client_id, captured_at, timezone, lat, lng, accuracy_m, text, day, created_ms) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
       noteId,
       now.toISOString(),
       timezone,
@@ -232,6 +238,7 @@ async function save(input: CaptureInput): Promise<LocalNote> {
       input.location?.lng ?? null,
       input.location?.accuracyM ?? null,
       text,
+      input.day ?? null,
       now.getTime(),
     );
     for (const file of files) {
@@ -347,6 +354,7 @@ async function sendNote(db: SQLite.SQLiteDatabase, note: NoteRow): Promise<void>
         ? { lat: note.lat, lng: note.lng, ...(note.accuracy_m !== null ? { accuracyM: note.accuracy_m } : {}) }
         : null,
     text: note.text,
+    ...(note.day ? { day: note.day } : {}),
     attachments: files
       .filter((file) => file.state !== "staging")
       .map((file) => ({

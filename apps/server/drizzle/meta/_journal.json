@@ -120,6 +120,13 @@
       "when": 1797977957358,
       "tag": "0016_day_ids",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797985865788,
+      "tag": "0017_notes_are_entries",
+      "breakpoints": true
     }
   ]
 }

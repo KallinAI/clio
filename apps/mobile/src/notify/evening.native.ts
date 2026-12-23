@@ -10,9 +10,9 @@ import { DEFAULT_EVENING_HOUR, EVENING_HOURS, eveningBody, eveningNights } from 
 export { DEFAULT_EVENING_HOUR, EVENING_HOURS, hourLabel } from "./eveningText";
 
 /**
- * A reminder each evening to look back on the day, saying how many earlier
- * days are still open. It is scheduled on the phone itself, a week of nights
- * ahead, so it comes whether or not the server can be reached that evening.
+ * A reminder each evening to add to the day, saying how many questions Clio
+ * has. It is scheduled on the phone itself, a week of nights ahead, so it comes
+ * whether or not the server can be reached that evening.
  */
 export const eveningAvailable = Platform.OS === "android";
 
@@ -47,51 +47,42 @@ function due(date: string, hour: number): Date {
 
 /**
  * Works out the coming nights' reminders again. Called when the app opens, when
- * a day is finished, and when waiting notes are sent in the background. Pass
- * the open days when they are already known; otherwise the server is asked, and
- * if it cannot be reached the reminders already scheduled stay as they are.
+ * a question was answered, and when waiting notes are sent in the background.
+ * Pass how many questions there are when that is known. Otherwise the server is
+ * asked, and if it cannot be reached the reminders in place stay as they are.
  */
-export async function refreshEvening(openDays?: string[] | null): Promise<void> {
+export async function refreshEvening(questions?: number): Promise<void> {
   if (!eveningAvailable) return;
   try {
     const setting = await eveningSetting();
     if (!setting.on) return;
     if (!(await Notifications.getPermissionsAsync()).granted) return;
     const now = today();
-    let open = openDays;
-    if (open === undefined) {
+    let count = questions;
+    if (count === undefined) {
       try {
-        open = (await api.openDays(now)).days;
+        count = (await api.questions()).questions.length;
       } catch {
         const waiting = await Notifications.getAllScheduledNotificationsAsync();
-        // Offline with reminders in place: leave them. With none (a fresh install, a cleared phone), schedule blind.
+        // Offline with reminders in place: leave them. With none (a fresh install, a cleared phone), schedule without a count.
         if (waiting.some((request) => request.identifier.startsWith(PREFIX))) return;
-        open = null;
+        count = 0;
       }
     }
 
     await Notifications.setNotificationChannelAsync(CHANNEL, {
       name: "Evening reminder",
-      description: "Reminds you in the evening to look back on the day.",
+      description: "Reminds you in the evening to add to the day.",
       importance: Notifications.AndroidImportance.DEFAULT,
       showBadge: false,
     });
     await clear();
-    const nights = eveningNights({
-      today: now,
-      openDays: open,
-      tonightPassed: Date.now() >= due(now, setting.hour).getTime(),
-      nights: NIGHTS_AHEAD,
-    });
-    for (const night of nights) {
+    const nights = eveningNights({ today: now, tonightPassed: Date.now() >= due(now, setting.hour).getTime(), nights: NIGHTS_AHEAD });
+    for (const date of nights) {
       await Notifications.scheduleNotificationAsync({
-        identifier: `${PREFIX}${night.date}`,
-        content: {
-          title: "Clio",
-          body: eveningBody(night.earlier),
-          data: { evening: true, date: night.date },
-        },
-        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: due(night.date, setting.hour), channelId: CHANNEL },
+        identifier: `${PREFIX}${date}`,
+        content: { title: "Clio", body: eveningBody(count), data: { evening: true, date } },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: due(date, setting.hour), channelId: CHANNEL },
       });
     }
   } catch {

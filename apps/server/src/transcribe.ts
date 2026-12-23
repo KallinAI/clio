@@ -4,7 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
 import { media } from "./db/schema.ts";
 import type { Env } from "./env.ts";
-import { materialArrived } from "./notes.ts";
+import { wordsChanged } from "./placing.ts";
 
 /**
  * Turns voice notes into words.
@@ -151,9 +151,9 @@ export async function transcribeNext(
         })
         .where(mine)
         .returning({ noteId: media.noteId });
-      // Words that show up after the day was reviewed bring the day back.
+      // They are the text of its entry from now on, for Clio to go over.
       const noteId = saved[0]?.noteId;
-      if (noteId) await materialArrived(tx, row.owner_id, noteId);
+      if (noteId && text !== "") await wordsChanged(tx, row.owner_id, noteId);
     });
     return "done";
   } catch (error) {
@@ -205,10 +205,12 @@ export function startTranscriptionWorker(options: {
   db: Db;
   uploadsDir: string;
   transcriber: Transcriber;
+  /** Called when a recording was dealt with, so that its note can be read. */
+  onDone?: () => void;
   everyMs?: number;
   log?: (line: string) => void;
 }): TranscriptionWorker {
-  const { db, uploadsDir, transcriber, everyMs = 30_000, log = console.log } = options;
+  const { db, uploadsDir, transcriber, onDone, everyMs = 30_000, log = console.log } = options;
   let running: Promise<void> | null = null;
   let again = false;
   let stopped = false;
@@ -233,6 +235,7 @@ export function startTranscriptionWorker(options: {
       }
       if (lastTrouble) log("Transcribing voice notes again.");
       lastTrouble = "";
+      onDone?.();
     }
   }
 

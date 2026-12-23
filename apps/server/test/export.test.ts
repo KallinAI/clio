@@ -222,7 +222,9 @@ describe("an export", () => {
       events: [{ id: "a".repeat(32), title: "Dinner with Sam", startsAt: "2026-12-21T01:00:00.000Z" }],
       fromNotes: [noteId],
     });
-    expect(all.filter(({ type }) => type === "entry").map(({ date }) => date)).toEqual(["2014", "2019-05", "2026-12-12", "2026-12-18", "2026-12-19", "2026-12-19", "2026-12-20", "unknown", "unknown"]);
+    expect(all.filter(({ type }) => type === "entry").map(({ date }) => date)).toEqual(["2014", "2019-05", "2026-12-12", "2026-12-18", "2026-12-19", "2026-12-19", "2026-12-20", "2026-12-21", "unknown", "unknown"]);
+    // The other note is an entry in its own words.
+    expect(all.find(({ date }) => date === "2026-12-21")).toMatchObject({ title: "Someone told me to read Babel", fromNotes: [expect.any(String)] });
     expect(all.filter(({ type }) => type === "day")).toEqual([
       { type: "day", id: "2026-12-17", status: "skipped" },
       { type: "day", id: "2026-12-19", status: "open", told: "Two coffees" },
@@ -269,7 +271,7 @@ describe("an export", () => {
     expect(await textInZip(zip, "log.jsonl")).toBe(text);
     expect(await textInZip(zip, "2026-12-20 19.04.11.jpg")).toBe(new TextDecoder().decode(picture));
     const about = (await textInZip(zip, "READ ME.txt")) ?? "";
-    for (const line of ["  9 entries", "  9 people, places, dishes and titles", "  3 lists", "  3 days you told about or finished", "  2 quick notes", "  1 photo or recording from your quick notes", "1 file is not in here"]) expect(about).toContain(line);
+    for (const line of ["  10 entries", "  9 people, places, dishes and titles", "  3 lists", "  3 days you told about or finished", "  2 quick notes", "  1 photo or recording from your quick notes", "1 file is not in here"]) expect(about).toContain(line);
   });
 
   it("needs a login", async () => {
@@ -291,7 +293,7 @@ describe("an export", () => {
 describe("an export that is imported", () => {
   it("adds nothing to the log it is from", async () => {
     const report = await me.look(text);
-    expect(report).toMatchObject({ ok: true, errors: [], candidates: [], conflicts: [], notes: 0, inserted: { things: 0, entries: 0, lists: 0, items: 0, days: 0 }, skipped: { things: 9, entries: 9, lists: 3, items: 7, days: 3 } });
+    expect(report).toMatchObject({ ok: true, errors: [], candidates: [], conflicts: [], notes: 0, inserted: { things: 0, entries: 0, lists: 0, items: 0, days: 0 }, skipped: { things: 9, entries: 10, lists: 3, items: 7, days: 3 } });
     const batch = randomUUID();
     await me.bring(text, batch);
     expect(await me.exported()).toBe(text);
@@ -303,7 +305,7 @@ describe("an export that is imported", () => {
     const again = await person(there, "me@example.com");
     const empty = await again.exported();
     const look = await again.look(text);
-    expect(look).toMatchObject({ ok: true, candidates: [], conflicts: [], notes: 2, inserted: { things: 9, entries: 9, lists: 3, items: 7, days: 3 } });
+    expect(look).toMatchObject({ ok: true, candidates: [], conflicts: [], notes: 2, inserted: { things: 9, entries: 10, lists: 3, items: 7, days: 3 } });
     const batch = randomUUID();
     const report = await again.bring(text, batch);
     expect(report).toMatchObject({ ok: true, inserted: look.inserted });
@@ -336,7 +338,7 @@ describe("an export that is imported", () => {
     await again.send("PUT", "/api/days/2026-12-19/journal", { text: "Two coffees, and cake" });
     await again.entry({ date: "2026-12-22", title: "Lunch at Joe's", links: [{ thingId: joes, role: "at" }] });
     const { removed, kept } = await again.undo(batch);
-    expect(removed).toMatchObject({ entries: 9, days: 2, things: 8 });
+    expect(removed).toMatchObject({ entries: 10, days: 2, things: 8 });
     expect(kept).toEqual([
       { type: "day", id: expect.any(String), name: "2026-12-19" },
       { type: "thing", id: joes, name: "Joe's" },
@@ -387,7 +389,7 @@ describe("an export that is imported", () => {
     const before = await me.exported();
     const batch = randomUUID();
     const report = await other.bring(text, batch);
-    expect(report).toMatchObject({ ok: true, notes: 2, inserted: { things: 9, entries: 9, lists: 3, items: 7, days: 3 } });
+    expect(report).toMatchObject({ ok: true, notes: 2, inserted: { things: 9, entries: 10, lists: 3, items: 7, days: 3 } });
     expect(await me.exported()).toBe(before);
     const its = await other.exported();
     expect(its).not.toContain(dune);
@@ -409,13 +411,24 @@ describe("an export that is imported", () => {
     await me.send("DELETE", `/api/lists/${toRead}/items/${list.items.find(({ thing }) => thing.name === "Babel")?.id}`);
     await me.send("DELETE", `/api/entries/${dinner}`);
     const statusOf = async () => (await here.db.select({ status: notes.status }).from(notes).where(eq(notes.id, noteId)))[0]?.status;
-    expect(await statusOf()).toBe("inbox");
+    expect(await statusOf()).toBe("dismissed");
     const batch = randomUUID();
     expect(await me.bring(whole, batch)).toMatchObject({ inserted: { things: 0, entries: 1, items: 1 } });
     expect(await statusOf()).toBe("used");
     expect(records(await me.exported()).find(({ id }) => id === dinner)).toMatchObject({ fromNotes: [noteId] });
     await me.undo(batch);
-    expect(await statusOf()).toBe("inbox");
+    expect(await statusOf()).toBe("dismissed");
+  });
+
+  it("leaves out the entry of a note that is only a photo, since photos are not brought in", async () => {
+    const mine = await person(there, "photo@example.com");
+    const shot = randomUUID();
+    await mine.send("PUT", `/api/notes/${randomUUID()}`, { capturedAt: "2026-12-20T19:04:11.000-06:00", timezone: "America/Chicago", attachments: [{ clientId: shot, kind: "photo", mimeType: "image/jpeg", byteSize: picture.length }] });
+    const its = await mine.exported();
+    expect(records(its).filter(({ type }) => type === "entry")).toHaveLength(1);
+    // It is known again where it is from, and says nothing anywhere else.
+    expect(await mine.look(its)).toMatchObject({ ok: true, inserted: { entries: 0 }, skipped: { entries: 1 } });
+    expect(await other.look(its)).toMatchObject({ ok: true, notes: 1, inserted: { entries: 0 }, skipped: { entries: 0 } });
   });
 
   it("puts a day where one was that says nothing", async () => {

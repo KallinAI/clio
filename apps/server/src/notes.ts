@@ -15,10 +15,12 @@ import {
   localDay,
   noteUpload,
 } from "@clio/schema";
-import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
+import { freshId } from "./assist/match.ts";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { days, media, notes } from "./db/schema.ts";
+import { days, entries, media, notes } from "./db/schema.ts";
+import { dismissNote, placeNote, wordsChanged } from "./placing.ts";
 
 /** Every function here is scoped to one owner. Nothing reads or writes across accounts. */
 
@@ -67,6 +69,7 @@ export function toNoteDTO(row: NoteRow, files: MediaRow[]): NoteDTO {
         .filter((words) => words !== null)
         .join("\n\n") || null,
     status: row.status,
+    reading: row.readState,
     media: files.map(toMediaDTO),
   };
 }
@@ -89,34 +92,8 @@ export async function mediaForNotes(db: DbOrTx, ownerId: string, noteIds: string
 }
 
 /**
- * Something new arrived for a note: the note itself, one of its files, or the
- * words of a recording. If its day was already reviewed (or skipped), the day is
- * reopened so the new material gets looked at. Nothing else about the day
- * changes: its entries stay exactly as they are. A dismissed note reopens nothing.
- */
-export async function materialArrived(db: DbOrTx, ownerId: string, noteId: string): Promise<void> {
-  await db
-    .update(days)
-    .set({ status: "reopened" })
-    .where(
-      and(
-        eq(days.ownerId, ownerId),
-        inArray(days.status, ["reviewed", "skipped"]),
-        inArray(
-          days.day,
-          db
-            .select({ day: notes.day })
-            .from(notes)
-            .where(and(eq(notes.ownerId, ownerId), eq(notes.id, noteId), ne(notes.status, "dismissed"))),
-        ),
-      ),
-    );
-}
-
-/**
- * Stores a note sent by the phone. Safe to repeat: the same client id never
- * makes a second note. A repeat may carry edited text, which is taken while the
- * note is still in the inbox.
+ * Stores a note and makes it an entry. Safe to repeat: the same client id never
+ * makes a second note. A repeat may carry edited text.
  */
 export async function saveNote(
   db: Db,
@@ -129,7 +106,7 @@ export async function saveNote(
     const fields = {
       capturedAt,
       timezone: input.timezone,
-      day: localDay(capturedAt, input.timezone),
+      day: input.day ?? localDay(capturedAt, input.timezone),
       lat: input.location?.lat ?? null,
       lng: input.location?.lng ?? null,
       accuracyM: input.location?.accuracyM ?? null,
@@ -152,9 +129,9 @@ export async function saveNote(
         .for("update");
       note = existing[0];
       if (!note) throw new Error("note vanished between insert and read");
-      if (note.status === "inbox") {
-        const updated = await tx.update(notes).set(fields).where(eq(notes.id, note.id)).returning();
-        note = updated[0] ?? note;
+      if (note.status !== "dismissed" && note.text !== fields.text) {
+        await tx.update(notes).set({ text: fields.text }).where(eq(notes.id, note.id));
+        await wordsChanged(tx, ownerId, note.id);
       }
     }
 
@@ -177,15 +154,53 @@ export async function saveNote(
         .onConflictDoNothing({ target: [media.ownerId, media.clientId] });
     }
 
-    if (created) await materialArrived(tx, ownerId, note.id);
+    if (created) await placeNote(tx, ownerId, note.id);
+    const [now] = await tx.select().from(notes).where(eq(notes.id, note.id));
 
     const files = await tx
       .select()
       .from(media)
       .where(and(eq(media.ownerId, ownerId), eq(media.noteId, note.id)))
       .orderBy(asc(media.position), asc(media.createdAt), asc(media.id));
-    return { note: toNoteDTO(note, files), created };
+    return { note: toNoteDTO(now ?? note, files), created };
   });
+}
+
+/**
+ * What was told about a whole day is a note for that day like any other. An app
+ * from before still asks for a day to be told in one go. Told twice in the same
+ * words, it is one note.
+ */
+export async function tellDay(db: DbOrTx, ownerId: string, date: string, text: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [last] = await tx.select({ timezone: notes.timezone }).from(notes).where(eq(notes.ownerId, ownerId)).orderBy(desc(notes.capturedAt)).limit(1);
+    const [note] = await tx
+      .insert(notes)
+      .values({ ownerId, clientId: freshId(ownerId, `told|${date}|${text.trim()}`), capturedAt: new Date(), timezone: last?.timezone ?? "UTC", day: date, text })
+      .onConflictDoNothing({ target: [notes.ownerId, notes.clientId] })
+      .returning({ id: notes.id });
+    if (note) await placeNote(tx, ownerId, note.id);
+    await tx.update(days).set({ journal: null }).where(and(eq(days.ownerId, ownerId), eq(days.day, date)));
+  });
+}
+
+/** Days that were told before that made a note, and that nothing came of yet. Done once, when the server starts. */
+export async function placeTold(db: Db): Promise<number> {
+  const told = await db
+    .select({ ownerId: days.ownerId, day: days.day, journal: days.journal })
+    .from(days)
+    .where(and(isNotNull(days.journal), sql`not exists (select 1 from ${entries} where ${entries.ownerId} = ${days.ownerId} and ${entries.day} = ${days.day} and ${entries.source} <> 'note')`));
+  for (const { ownerId, day, journal } of told) if (journal?.trim()) await tellDay(db, ownerId, day, journal);
+  return told.length;
+}
+
+/** Keeps what was written about a day as a whole. An empty text clears it. */
+export async function saveJournal(db: DbOrTx, ownerId: string, date: string, text: string): Promise<void> {
+  const journal = text.trim() === "" ? null : text;
+  await db
+    .insert(days)
+    .values({ ownerId, day: date, status: "open", journal })
+    .onConflictDoUpdate({ target: [days.ownerId, days.day], set: { journal, updatedAt: sql`now()` } });
 }
 
 export async function listNotes(
@@ -207,19 +222,22 @@ export async function listNotes(
   return rows.map((row) => toNoteDTO(row, files.get(row.id) ?? []));
 }
 
+/** Changes the words of a note, takes it out of the log, or puts it back in as an entry of its own. */
 export async function changeNote(db: Db, ownerId: string, noteId: string, change: NoteChange): Promise<NoteDTO | null> {
-  const updated = await db
-    .update(notes)
-    .set({
-      ...(change.status !== undefined ? { status: change.status } : {}),
-      ...(change.text !== undefined ? { text: change.text?.trim() ? change.text : null } : {}),
-    })
-    .where(and(eq(notes.ownerId, ownerId), eq(notes.id, noteId)))
-    .returning();
-  const row = updated[0];
-  if (!row) return null;
-  const files = await mediaForNotes(db, ownerId, [row.id]);
-  return toNoteDTO(row, files.get(row.id) ?? []);
+  return db.transaction(async (tx) => {
+    const mine = and(eq(notes.ownerId, ownerId), eq(notes.id, noteId));
+    const [before] = await tx.select().from(notes).where(mine).for("update");
+    if (!before) return null;
+    if (change.text !== undefined) {
+      await tx.update(notes).set({ text: change.text?.trim() ? change.text : null }).where(mine);
+      await wordsChanged(tx, ownerId, noteId);
+    }
+    if (change.status === "dismissed" && before.status !== "dismissed") await dismissNote(tx, ownerId, noteId);
+    if (change.status === "inbox" && before.status === "dismissed") await placeNote(tx, ownerId, noteId);
+    const [row] = await tx.select().from(notes).where(mine);
+    const files = await mediaForNotes(tx, ownerId, [noteId]);
+    return row ? toNoteDTO(row, files.get(noteId) ?? []) : null;
+  });
 }
 
 const EXTENSIONS: Record<string, string> = {
@@ -313,23 +331,17 @@ export async function storeMedia(
     await mkdir(dirname(final), { recursive: true });
     await rename(incoming, final);
 
-    const claimed = await db.transaction(async (tx) => {
-      const updated = await tx
-        .update(media)
-        .set({
-          sha256,
-          path: relative,
-          // The database's clock, so it can be compared with when a day was reviewed.
-          storedAt: sql`now()`,
-          // A recording is now in line to be turned into words.
-          ...(row.kind === "audio" ? { transcriptState: "waiting" as const } : {}),
-        })
-        .where(and(eq(media.id, row.id), isNull(media.storedAt)))
-        .returning();
-      // A file that lands after its day was reviewed brings the day back.
-      if (updated[0] && row.noteId) await materialArrived(tx, ownerId, row.noteId);
-      return updated;
-    });
+    const claimed = await db
+      .update(media)
+      .set({
+        sha256,
+        path: relative,
+        storedAt: sql`now()`,
+        // A recording is now in line to be turned into words.
+        ...(row.kind === "audio" ? { transcriptState: "waiting" as const } : {}),
+      })
+      .where(and(eq(media.id, row.id), isNull(media.storedAt)))
+      .returning();
     if (claimed[0]) {
       if (row.kind === "audio") onRecordingStored?.();
       return { stored: true, byteSize: row.byteSize, sha256 };

@@ -5,7 +5,9 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { useColorScheme } from "react-native";
 import { useSyncTriggers } from "@/capture/hooks";
+import { queue } from "@/capture/queue";
 import { authClient } from "@/lib/auth";
+import { refreshLog } from "@/lib/refresh";
 import { refreshEvening, useEveningTaps } from "@/notify/evening";
 import { restoreQuickAdd, useQuickAddTaps } from "@/notify/quickAdd";
 import { useTheme } from "@/lib/theme";
@@ -40,10 +42,13 @@ export default function RootLayout() {
     void restoreQuickAdd();
   }, []);
 
-  // The evening reminder says how many days are open, so it is worked out again whenever the app opens.
+  // The evening reminder says how many questions there are, so it is worked out again whenever the app opens.
   useEffect(() => {
     if (loggedIn) void refreshEvening();
   }, [loggedIn]);
+
+  // A note is an entry as soon as it is sent, so whatever is on screen may have to show it.
+  useEffect(() => queue.subscribe(() => void refreshLog(queryClient)), []);
 
   // Records belong to whoever is logged in, so drop them when that changes.
   useEffect(() => {
@@ -68,6 +73,7 @@ export default function RootLayout() {
             <Stack.Screen name="index" options={{ title: "Clio" }} />
             <Stack.Screen name="log" options={{ title: "Your log" }} />
             <Stack.Screen name="day/[date]" options={{ title: "Day" }} />
+            <Stack.Screen name="questions" options={{ title: "Questions" }} />
             <Stack.Screen name="thing/[id]" options={{ title: "" }} />
             <Stack.Screen name="entry/[id]" options={{ title: "Entry" }} />
             <Stack.Screen name="lists" options={{ title: "Your lists" }} />

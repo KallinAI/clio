@@ -15,6 +15,6 @@ export async function turnEveningOff(): Promise<void> {}
 
 export async function pauseEvening(): Promise<void> {}
 
-export async function refreshEvening(_openDays?: string[] | null): Promise<void> {}
+export async function refreshEvening(_questions?: number): Promise<void> {}
 
 export function useEveningTaps(): void {}

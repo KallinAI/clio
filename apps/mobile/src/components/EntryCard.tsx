@@ -1,5 +1,6 @@
 import type { EntryDTO, MediaDTO } from "@clio/schema";
 import { Link } from "expo-router";
+import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { describeLink, formatDate } from "@/lib/format";
 import { serverFiles } from "@/lib/noteFiles";
@@ -14,21 +15,27 @@ import { TextLink } from "./ui";
  * pages; its date opens that day.
  *
  * In a list (the default) it shows its date and only the start of a long text.
- * On its own day, pass `onDay`: the date is left out and the text is shown whole.
+ * On its own day, pass `onDay`: the date gives way to the `time` it was written,
+ * and the text is shown whole.
  * Edit opens the entry by itself, except on its day, which has its own place to
  * change it (`onEdit`). A tag opens the log with only that tag, unless
  * the page has its own idea of it (`onTag`), as the log itself does.
+ * What Clio still wants to know about it goes below, as children.
  */
 export function EntryCard({
   entry,
   onEdit,
   onTag,
   onDay = false,
+  time = null,
+  children,
 }: {
   entry: EntryDTO;
   onEdit?: () => void;
   onTag?: (tag: string) => void;
   onDay?: boolean;
+  time?: string | null;
+  children?: ReactNode;
 }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
@@ -43,37 +50,48 @@ export function EntryCard({
       </Pressable>
     </Link>
   );
+  const date = onDay ? (
+    time
+  ) : entry.precision === "day" ? (
+    <Link href={{ pathname: "/day/[date]", params: { date: entry.date } }} asChild>
+      <Pressable hitSlop={6} accessibilityRole="link" accessibilityLabel={`Open ${formatDate(entry.date)}`}>
+        <Text style={[styles.date, styles.dateLink]}>{formatDate(entry.date)}</Text>
+      </Pressable>
+    </Link>
+  ) : (
+    formatDate(entry.date)
+  );
+  // The first of these has Edit beside it. A note that is only its own words has no title, and an entry made by hand no time.
+  const [first, ...others] = [
+    typeof date === "string" ? (
+      <Text key="date" style={styles.date}>
+        {date}
+      </Text>
+    ) : (
+      date
+    ),
+    entry.title ? (
+      <Text key="title" style={styles.title}>
+        {entry.title}
+      </Text>
+    ) : null,
+    entry.body ? (
+      <Text key="body" style={styles.body} numberOfLines={onDay ? undefined : 6}>
+        {entry.body}
+      </Text>
+    ) : null,
+  ].filter((line) => line !== null);
 
   return (
     <View style={styles.card}>
-      {onDay ? null : (
+      {first || edit ? (
         <View style={styles.row}>
-          {entry.precision === "day" ? (
-            <Link href={{ pathname: "/day/[date]", params: { date: entry.date } }} asChild>
-              <Pressable hitSlop={6} accessibilityRole="link" accessibilityLabel={`Open ${formatDate(entry.date)}`}>
-                <Text style={[styles.date, styles.dateLink]}>{formatDate(entry.date)}</Text>
-              </Pressable>
-            </Link>
-          ) : (
-            <Text style={styles.date}>{formatDate(entry.date)}</Text>
-          )}
+          <View style={styles.grow}>{first}</View>
           {edit}
         </View>
-      )}
+      ) : null}
       {entry.status === "proposed" ? <Text style={styles.suggested}>A suggestion. Not part of your log until you save it.</Text> : null}
-      {onDay ? (
-        <View style={styles.row}>
-          <Text style={[styles.title, styles.grow]}>{entry.title ?? ""}</Text>
-          {edit}
-        </View>
-      ) : entry.title ? (
-        <Text style={styles.title}>{entry.title}</Text>
-      ) : null}
-      {entry.body ? (
-        <Text style={styles.body} numberOfLines={onDay ? undefined : 6}>
-          {entry.body}
-        </Text>
-      ) : null}
+      {others}
       {entry.links.length > 0 || entry.tags.length > 0 ? (
         <View style={styles.chips}>
           {entry.links.map((link, index) => (
@@ -100,6 +118,8 @@ export function EntryCard({
       ) : null}
       {media.length > 0 ? <SourceFiles media={media} /> : null}
       {entry.sources.photos.length > 0 ? <Photos photos={entry.sources.photos} atFirst={onDay ? 8 : 4} /> : null}
+      {entry.filledIn ? <Text style={styles.small}>Filled in by Clio.</Text> : null}
+      {children}
     </View>
   );
 }
@@ -126,7 +146,8 @@ function makeStyles(theme: Theme) {
     edit: { color: theme.accent, fontSize: 13, fontWeight: "600" },
     suggested: { color: theme.muted, fontSize: 13, fontStyle: "italic" },
     title: { color: theme.text, fontSize: 17, fontWeight: "600" },
-    grow: { flex: 1 },
+    grow: { flex: 1, alignItems: "flex-start" },
+    small: { color: theme.muted, fontSize: 13, lineHeight: 18, marginTop: space.xs },
     body: { color: theme.text, fontSize: 15, lineHeight: 22 },
     chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.sm },
     chip: {

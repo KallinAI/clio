@@ -1,111 +1,108 @@
 import { addDays, type DaySummaryDTO } from "@clio/schema";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "expo-router";
-import { useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useRouter } from "expo-router";
+import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { queue } from "@/capture/queue";
 import { api, UNREACHABLE } from "@/lib/api";
-import { formatDay, plural, today } from "@/lib/format";
+import { formatDay, plural, readDay, today } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
-import { refreshEvening } from "@/notify/evening";
+import { Field, TextLink } from "./ui";
 
-/** How many past days the start screen lists, and from how far back. Older ones are found in the log. */
+/** How many past days the start screen lists, and from how far back. Any other is reached by its date, or from the log. */
 const SHOWN = 6;
 const RECENT_DAYS = 30;
 
-const STATUS_WORDS: Record<DaySummaryDTO["status"], string | null> = {
-  open: null,
-  reviewed: "Reviewed",
-  skipped: "Nothing notable",
-  reopened: "Something new",
-};
-
-function describe(day: DaySummaryDTO): string {
-  const parts = [
-    day.waiting > 0 ? `${plural(day.waiting, "note", "notes")} waiting` : null,
-    day.entries > 0 ? plural(day.entries, "entry", "entries") : null,
-  ].filter(Boolean);
-  if (parts.length > 0) return parts.join(" · ");
-  return day.told ? "Written about, no entries yet" : "Nothing yet";
+function describe(day: DaySummaryDTO | undefined): string {
+  if (day && day.entries > 0) return plural(day.entries, "entry", "entries");
+  // "Add Dune to my watch list" is on the list, and no entry.
+  return day && day.notes > 0 ? plural(day.notes, "note", "notes") : "Nothing yet";
 }
 
-/** Today and the recent days that have something, each opening its day to review. */
+/** Today and the recent days that have something, and a way to any other. */
 export function Days() {
   const theme = useTheme();
   const styles = makeStyles(theme);
-  const client = useQueryClient();
   const days = useQuery({ queryKey: ["days"], queryFn: api.days });
-
-  // When the phone finishes sending something, a day has more in it, and may have been reopened.
-  useEffect(
-    () =>
-      queue.subscribe(() => {
-        void client.invalidateQueries({ queryKey: ["days"] });
-        void client.invalidateQueries({ queryKey: ["day"] });
-      }),
-    [client],
-  );
   const now = today();
-  // The days that still need looking at, counted from the first day the log was used.
-  const open = useQuery({ queryKey: ["days", "open", now], queryFn: () => api.openDays(now) });
-  const openDays = open.data?.days;
-  // The evening reminder says how many days are open, so it follows this list.
-  useEffect(() => {
-    if (openDays) void refreshEvening(openDays);
-  }, [openDays]);
-  const earlier = (openDays ?? []).filter((day) => day < now);
-  // Catching up starts with the most recent missed day and walks back from there.
-  const catchUpFrom = earlier[0];
   // With no connection the start screen already says so once. An empty list of days would only mislead.
   if (days.error && !days.data && days.error.message === UNREACHABLE) return null;
   const listed = days.data ?? [];
-  const todays: DaySummaryDTO = listed.find((day) => day.date === now) ?? { date: now, status: "open", notes: 0, waiting: 0, entries: 0, told: false };
   const since = addDays(now, -RECENT_DAYS);
-  // An older day is listed only while a note of it still waits.
-  const rows = [todays, ...listed.filter((day) => day.date !== now && (day.date >= since || day.waiting > 0)).slice(0, SHOWN)];
+  const rows = [now, ...listed.map(({ date }) => date).filter((date) => date !== now && date >= since).slice(0, SHOWN)];
 
   return (
     <View style={styles.section}>
       <Text style={styles.heading}>Days</Text>
       {days.error ? <Text style={styles.muted}>{days.error.message}</Text> : null}
-      {catchUpFrom ? (
-        <Link href={{ pathname: "/day/[date]", params: { date: catchUpFrom } }} asChild>
-          <Pressable
-            style={styles.openRow}
-            accessibilityRole="link"
-            accessibilityLabel={`${plural(earlier.length, "earlier day is", "earlier days are")} open. Catch up, starting with ${formatDay(catchUpFrom)}`}
-          >
-            <Text style={styles.openText}>{plural(earlier.length, "earlier day is", "earlier days are")} open</Text>
-            <Text style={styles.openLink}>Catch up ›</Text>
-          </Pressable>
-        </Link>
-      ) : null}
       <View style={styles.card}>
-        {rows.map((day, index) => {
-          const status = STATUS_WORDS[day.status];
+        {rows.map((date, index) => {
+          const about = describe(listed.find((day) => day.date === date));
           return (
-            <Link key={day.date} href={{ pathname: "/day/[date]", params: { date: day.date } }} asChild>
+            <Link key={date} href={{ pathname: "/day/[date]", params: { date } }} asChild>
               <Pressable
                 // One style, not a list: a link passes its child's style on in a way that breaks a list in the browser.
                 style={index > 0 ? styles.rowDivided : styles.row}
                 accessibilityRole="link"
-                accessibilityLabel={`${day.date === now ? "Today" : formatDay(day.date)}. ${describe(day)}${status ? `. ${status}` : ""}`}
+                accessibilityLabel={`${date === now ? "Today" : formatDay(date)}. ${about}`}
               >
-                <View style={styles.grow}>
-                  <Text style={styles.date}>{day.date === now ? `Today · ${formatDay(day.date, "short")}` : formatDay(day.date, "short")}</Text>
-                  <Text style={styles.muted}>{describe(day)}</Text>
-                </View>
-                {status ? <Text style={[styles.status, day.status === "reopened" && styles.statusNew]}>{status}</Text> : null}
+                <Text style={styles.date}>{date === now ? `Today · ${formatDay(date, "short")}` : formatDay(date, "short")}</Text>
+                <Text style={styles.muted}>{about}</Text>
               </Pressable>
             </Link>
           );
         })}
+        <AnotherDay styles={styles} />
+      </View>
+    </View>
+  );
+}
+
+/** Opens any day by its date, to look at it or to add to it. */
+function AnotherDay({ styles }: { styles: ReturnType<typeof makeStyles> }) {
+  const router = useRouter();
+  const [text, setText] = useState<string | null>(null);
+  const [missed, setMissed] = useState(false);
+  if (text === null) {
+    return (
+      <View style={styles.rowDivided}>
+        <TextLink label="Another day ›" onPress={() => setText("")} accessibilityLabel="Open another day" />
+      </View>
+    );
+  }
+  function open() {
+    const date = readDay(text ?? "");
+    setMissed(!date);
+    if (!date) return;
+    setText(null);
+    router.push({ pathname: "/day/[date]", params: { date } });
+  }
+  return (
+    <View style={styles.another}>
+      <Field
+        label="Which day?"
+        value={text}
+        onChangeText={(words) => {
+          setMissed(false);
+          setText(words);
+        }}
+        onSubmitEditing={open}
+        placeholder="Dec 12, or 5/14/2019"
+        autoFocus
+        autoCorrect={false}
+        returnKeyType="go"
+        maxLength={40}
+      />
+      {missed ? <Text style={styles.muted}>Write a day up to today, like Dec 12, Dec 12, 2025 or 12/12/2025.</Text> : null}
+      <View style={styles.actions}>
+        <TextLink label="Open" onPress={open} disabled={text.trim() === ""} accessibilityLabel="Open that day" />
+        <TextLink label="Never mind" onPress={() => setText(null)} />
       </View>
     </View>
   );
 }
 
 function makeStyles(theme: Theme) {
+  const row = { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md, paddingVertical: space.md } as const;
   return StyleSheet.create({
     section: { gap: space.sm },
     heading: { color: theme.text, fontSize: 20, fontWeight: "700", marginTop: space.sm },
@@ -117,40 +114,11 @@ function makeStyles(theme: Theme) {
       paddingHorizontal: space.lg,
       paddingVertical: space.xs,
     },
-    row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md, paddingVertical: space.md },
-    rowDivided: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: space.md,
-      paddingVertical: space.md,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.border,
-    },
-    grow: { flex: 1, gap: 2 },
-    date: { color: theme.text, fontSize: 16, fontWeight: "600" },
+    row,
+    rowDivided: { ...row, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },
+    another: { gap: space.sm, paddingVertical: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },
+    actions: { flexDirection: "row", gap: space.xl },
+    date: { color: theme.text, fontSize: 16, fontWeight: "600", flexShrink: 1 },
     muted: { color: theme.muted, fontSize: 14, lineHeight: 20 },
-    status: {
-      backgroundColor: theme.chip,
-      color: theme.muted,
-      fontSize: 13,
-      paddingHorizontal: space.md,
-      paddingVertical: space.xs,
-      borderRadius: 999,
-      overflow: "hidden",
-    },
-    statusNew: { backgroundColor: theme.accent, color: theme.onAccent, fontWeight: "600" },
-    openRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: space.md,
-      backgroundColor: theme.chip,
-      borderRadius: 14,
-      paddingHorizontal: space.lg,
-      paddingVertical: space.md,
-    },
-    openText: { color: theme.text, fontSize: 15, fontWeight: "600", flexShrink: 1 },
-    openLink: { color: theme.accent, fontSize: 15, fontWeight: "600" },
   });
 }

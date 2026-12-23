@@ -42,7 +42,7 @@ import {
   things,
   user,
 } from "../db/schema.ts";
-import { refreshNoteStatuses } from "../entries.ts";
+import { settleNotes } from "../placing.ts";
 import { recordsNow } from "../export/log.ts";
 import { hintOf, KIND_WORDS, type NamedThing, sameNameThings, tagTargets } from "../things.ts";
 import { readGoodreads } from "./goodreads.ts";
@@ -118,7 +118,7 @@ export async function importRecordsOf(db: Db, ownerId: string, parsed: ParsedImp
     await insertAll(tx, listItems, rows.items);
     await insertAll(tx, comparisons, rows.comparisons);
     await insertDays(tx, rows.days.map((row) => ({ ...row, ownerId })));
-    await refreshNoteStatuses(tx, ownerId, [...new Set([...rows.sources, ...rows.items].flatMap(({ noteId }) => noteId ?? []))]);
+    await settleNotes(tx, ownerId, [...new Set([...rows.sources, ...rows.items].flatMap(({ noteId }) => noteId ?? []))], "place");
     await tagTargets(tx, ownerId, "thing", rows.thingTags);
     await tagTargets(tx, ownerId, "entry", rows.entryTags);
     const records = rows.records.map((row) => ({ ...row, batchId, ownerId, source }));
@@ -535,6 +535,9 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     const when = parseEntryDate(record.date);
     if (!when) throw new Error(`Line ${line}: the date passed the check but could not be read`);
     const [title, body] = [record.title ?? null, record.body ?? null];
+    const isFromHere = (record.fromNotes ?? []).some((id) => exported?.notes.has(id)) || (record.fromFiles ?? []).some((id) => exported?.files.has(id));
+    // A note that is only a photo stays where it was exported, and there is nothing else to its entry.
+    if (exported && !title && !body && links.length === 0 && !record.photos?.length && !record.events?.length && !isFromHere) continue;
     const its = links.map(({ role, thingId }) => `${role} ${thingId}`);
     const hasIts = (entry: { links: string[] }) => its.length > 0 && its.every((link) => entry.links.includes(link));
     // The same thing done on the same day was written down by hand already. Without a date, having done it at all is enough.

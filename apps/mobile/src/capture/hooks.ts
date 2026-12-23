@@ -49,15 +49,17 @@ export function useLocalNotes(): LocalNote[] {
 }
 
 /**
- * Starts looking up the location as soon as a capture screen opens, so it is
- * usually known by the time something is saved. Saving never waits long for it.
+ * What goes with something captured: where you are, or the day it is about when
+ * that is an earlier one, which where you are now says nothing about. The
+ * location is looked up as soon as a capture screen opens, so it is usually
+ * known by the time something is saved. Saving never waits long for it.
  */
-export function useLocationForCapture(): () => Promise<Awaited<ReturnType<typeof currentLocation>>> {
+export function useWhereAndWhen(day: string | undefined): () => Promise<{ day: string } | { location: Awaited<ReturnType<typeof currentLocation>> }> {
   const lookup = useRef<ReturnType<typeof currentLocation> | null>(null);
-  if (!lookup.current) lookup.current = currentLocation();
-  return () =>
-    Promise.race([
-      lookup.current ?? Promise.resolve(null),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 400)),
-    ]);
+  if (!lookup.current && !day) lookup.current = currentLocation();
+  return async () => {
+    if (day) return { day };
+    const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), 400));
+    return { location: await Promise.race([lookup.current ?? Promise.resolve(null), late]) };
+  };
 }

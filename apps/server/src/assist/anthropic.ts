@@ -76,21 +76,19 @@ export function anthropicAssistant(options: { apiKey: string; model: string; bas
 
 function problemFrom(error: unknown): AssistantProblem {
   if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
-    return new AssistantProblem("The assistant's key was turned down. It needs to be set again on the server.", {
-      detail: error.message,
-    });
+    return new AssistantProblem("The assistant's key was turned down. It needs to be set again on the server.", { detail: error.message, away: true });
   }
   if (error instanceof Anthropic.RateLimitError) {
-    return new AssistantProblem("The assistant is busy right now. Try again in a minute.", { detail: error.message });
+    return new AssistantProblem("The assistant is busy right now. Try again in a minute.", { detail: error.message, away: true });
   }
   if (error instanceof Anthropic.BadRequestError || error instanceof Anthropic.NotFoundError) {
     return new AssistantProblem("The assistant could not take this request. The server log says why.", { detail: error.message });
   }
   if (error instanceof Anthropic.APIConnectionError) {
-    return new AssistantProblem("The server could not reach the assistant. Try again in a moment.", { detail: error.message });
+    return new AssistantProblem("The server could not reach the assistant. Try again in a moment.", { detail: error.message, away: true });
   }
   if (error instanceof Anthropic.APIError) {
-    return new AssistantProblem("The assistant had a problem on its side. Try again in a moment.", { detail: error.message });
+    return new AssistantProblem("The assistant had a problem on its side. Try again in a moment.", { detail: error.message, away: true });
   }
   return new AssistantProblem("Something went wrong while asking the assistant. Please try again.", {
     detail: error instanceof Error ? error.message : String(error),

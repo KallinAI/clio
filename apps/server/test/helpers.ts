@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pg from "pg";
 import { createApp } from "../src/app.ts";
+import { startNoteReader } from "../src/assist/fill.ts";
 import type { Assistant } from "../src/assist/provider.ts";
-import { createSessionRunner } from "../src/assist/sessions.ts";
 import { createAuth } from "../src/auth.ts";
 import { createConnect } from "../src/connect/connections.ts";
 import { createDb, runMigrations } from "../src/db/client.ts";
@@ -18,7 +18,8 @@ export const BASE_URL = "https://clio.test";
 
 /**
  * A throwaway database with the real migrations applied, plus the app wired to it.
- * With `assistant`, days and questions go to that stand-in model; without, the assistant is off.
+ * With `assistant`, notes and questions go to that stand-in model; without, the assistant is off.
+ * `settled` waits until every note that can be read has been.
  */
 export async function createTestContext(settings: Record<string, string> = {}, options: { assistant?: Assistant } = {}) {
   const name = `lml_test_${randomBytes(6).toString("hex")}`;
@@ -44,8 +45,12 @@ export async function createTestContext(settings: Record<string, string> = {}, o
   const auth = createAuth({ db, env, mailer });
   const connect = createConnect(env);
   const assistant = options.assistant ?? null;
-  const sessions = createSessionRunner({ db, assistant, connect });
-  const app = createApp({ db, auth, env, connect, lookup: createLookup(env), sessions, assistant });
+  const reader = assistant ? startNoteReader({ db, assistant, log: () => undefined }) : null;
+  const app = createApp({ db, auth, env, connect, lookup: createLookup(env), assistant, onNoteWaiting: reader?.nudge });
+  const settled = async () => {
+    reader?.nudge();
+    await reader?.idle();
+  };
 
   const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
     app.request(path, {
@@ -72,7 +77,7 @@ export async function createTestContext(settings: Record<string, string> = {}, o
   };
 
   const cleanup = async () => {
-    await sessions.idle();
+    await reader?.stop();
     await pool.end();
     await rm(uploadsDir, { recursive: true, force: true });
     const c = new pg.Client({ connectionString: ADMIN_URL });
@@ -81,7 +86,7 @@ export async function createTestContext(settings: Record<string, string> = {}, o
     await c.end();
   };
 
-  return { env, db, pool, mailer, auth, app, sessions, post, get, login, cleanup };
+  return { env, db, pool, mailer, auth, app, settled, post, get, login, cleanup };
 }
 
 export type TestContext = Awaited<ReturnType<typeof createTestContext>>;
