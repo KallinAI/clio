@@ -187,11 +187,14 @@ function listPhrase(sentence: string, lists: readonly KnownList[]): string | nul
   return lists.find(isIn)?.name ?? null;
 }
 
-/** What they call a list there is none of: "the shopping list" is "Shopping list", and "my date night list" is "Date night". */
+/** Words that say what sort of list it is, and not what it is about. */
+const SORT_OF_LIST = /\b(?:shopping|packing|grocery|to[- ]?do|wish|guest|bucket|reading|watch|chore|check|price|waiting|invite)$/i;
+
+/** What they call a list there is none of: "the shopping list" is "Shopping list", "my camping shopping list" is "Camping shopping list", and "my date night list" is "Date night". */
 function calledBy(phrase: string): string | null {
   const its = phrase.replace(/^(?:new|whole|little)\s+/i, "").replace(/\s+/g, " ").trim();
   if (words(its).every((word) => NO_TOPIC.has(word))) return null;
-  return capital(its.includes(" ") ? its : `${its} list`).slice(0, 100);
+  return capital(its.includes(" ") && !SORT_OF_LIST.test(its) ? its : `${its} list`).slice(0, 100);
 }
 
 /** What someone wants to do with a work, which says what it is when the model does not. */

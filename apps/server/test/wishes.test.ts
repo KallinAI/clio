@@ -71,6 +71,7 @@ describe("what a model picked out of them", () => {
   it("says what they call a list there is not", () => {
     expect(kept("Add Catan to my board games list.", wish("Catan", { workMedium: "game" }))).toMatchObject([{ name: "Catan", list: null, called: "Board games", kind: "work", workMedium: "game" }]);
     expect(kept("Add milk to the shopping list.", wish("Milk", { kind: "dish" }))).toMatchObject([{ name: "Milk", list: null, called: "Shopping list", kind: "other" }]);
+    expect(kept("Add matches to the camping shopping list.", wish("Matches", { kind: "other" }))).toMatchObject([{ name: "Matches", list: null, called: "Camping shopping list", kind: "other" }]);
     // Nobody keeps these in here.
     expect(kept("Put my name on the waiting list at the daycare.", wish("My name", { kind: "other" }))).toEqual([]);
     expect(kept("Put the turkey in the oven.", wish("Turkey", { kind: "other" }))).toEqual([]);
