@@ -71,11 +71,17 @@ export const entryDate = z.string().refine((s) => parseEntryDate(s) !== null, { 
 
 export const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 export const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] as const;
+/** "11" is November. */
+export const monthName = (month: string | undefined) => MONTH_NAMES[Number(month) - 1] ?? "";
+export const weekdayOf = (day: string) => WEEKDAY_NAMES[new Date(`${day}T00:00:00Z`).getUTCDay()] ?? "";
 
 /** True for a full date such as "2026-12-21" that exists on the calendar. */
 export function isDay(input: string): boolean {
   return parsePartialDate(input)?.precision === "day";
 }
+
+/** A full date, and nothing less. */
+export const fullDate = z.string().refine(isDay, "Expected YYYY-MM-DD");
 
 /**
  * The calendar date at a moment, in a timezone, as YYYY-MM-DD. This is the day
@@ -111,4 +117,40 @@ export const dayIsOver = (day: string, timezone: string, now: Date): boolean => 
 export function addDays(day: string, count: number): string {
   const [year, month, date] = day.split("-").map(Number);
   return new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, (date ?? 1) + count)).toISOString().slice(0, 10);
+}
+
+/** Some days, by the first and the last of them. */
+export interface Span {
+  from: string;
+  to: string;
+}
+
+/** The last day of a month, "2018-11". */
+export const lastOfMonth = (month: string): string => addDays(`${addDays(`${month}-28`, 4).slice(0, 7)}-01`, -1);
+
+/** From the first to the last of some dates, only as exactly as every one of them is known: "November 3 to 14, 2018". Null when none is. */
+export function spanInWords(dates: readonly string[]): string | null {
+  const known = dates.filter((date) => date !== UNKNOWN_DATE).map((date) => date.split("-"));
+  if (known.length === 0) return null;
+  const exact = Math.min(...known.map((parts) => parts.length));
+  const cut = known.map((parts) => parts.slice(0, exact).join("-")).sort();
+  const [first = "", last = ""] = [cut[0], cut.at(-1)];
+  const [year, month, dayOfMonth] = first.split("-");
+  const [lastYear, lastMonth, lastDay] = last.split("-");
+  if (exact === 1) return first === last ? first : `${first} to ${last}`;
+  if (exact === 2) {
+    if (first === last) return `${monthName(month)} ${year}`;
+    return year === lastYear ? `${monthName(month)} to ${monthName(lastMonth)} ${year}` : `${monthName(month)} ${year} to ${monthName(lastMonth)} ${lastYear}`;
+  }
+  if (first === last) return `${weekdayOf(first)}, ${monthName(month)} ${Number(dayOfMonth)}, ${year}`;
+  if (year !== lastYear) return `${monthName(month)} ${Number(dayOfMonth)}, ${year} to ${monthName(lastMonth)} ${Number(lastDay)}, ${lastYear}`;
+  return `${monthName(month)} ${Number(dayOfMonth)} to ${month === lastMonth ? "" : `${monthName(lastMonth)} `}${Number(lastDay)}, ${year}`;
+}
+
+/** The same for all the days between two. Whole months and years are called that: "November 2018". */
+export function daysInWords({ from, to }: Span): string {
+  const months = from.endsWith("-01") && to === lastOfMonth(to.slice(0, 7));
+  const years = months && from.endsWith("-01-01") && to.endsWith("-12-31");
+  const exact = years ? 4 : months ? 7 : 10;
+  return spanInWords([from.slice(0, exact), to.slice(0, exact)]) ?? "";
 }

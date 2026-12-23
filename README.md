@@ -11,7 +11,7 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Progress
 
-Last updated 2026-12-23. Phases 0 to 5 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. Sharing is under way. Its first part is built and waits for the owner to say yes to a public address.
+Last updated 2026-12-23. Phases 0 to 5 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. Sharing is under way: the entries of a trip can be picked in the log and shared as a page with a link. The pages wait for the owner to say yes to a public address.
 
 | Phase | Status | Still open |
 |---|---|---|
@@ -21,7 +21,7 @@ Last updated 2026-12-23. Phases 0 to 5 are built and running on the server, and 
 | 3. Browse and search: pages, questions, covers | Built | Covers for films, which need a catalog |
 | 4. Lists and rankings | Built | |
 | 5. Bringing in old records | Built | The owner's own old notes, photos and Timeline |
-| 6. Sharing trips and albums | **Under way** | Picking several entries at once, trips Clio finds by itself, more photos of those days |
+| 6. Sharing trips and albums | **Under way** | Trips Clio finds by itself, more photos of those days |
 | 7. Extras: iPhone, Jellyfin, Audiobookshelf and others | Not started | Optional, one at a time |
 
 What the first real day asked for, in this order:
@@ -54,7 +54,7 @@ Phase 5, part by part:
 Phase 6, part by part:
 
 - [x] A page with a link of its own, made of a tag, a day or a memory, for people without a login. You choose the photos and the words, and it can be taken down. Switched off on the server until the owner says yes to its public address
-- [ ] Picking several entries in the log, to put a tag on all of them or to share them. This is how a trip or an album is made
+- [x] Picking several entries in the log, to put a tag on all of them or to share them. This is how a trip or an album is made
 - [ ] Trips that Clio finds by itself, from the days away from home
 - [ ] More photos of those days from Immich, besides the ones the entries have
 
@@ -96,7 +96,8 @@ Any day, whenever you like:
 Looking back:
 
 - A page per person, place, dish, book and film, with the last time and everything logged about it
-- The whole log by month, narrowed down by kind, year and tag, and searched by any word in it. Typing a name shows when you last saw them, were there or had it, and how you liked it
+- The whole log by month, narrowed down by kind, by tag and by days, written like "Nov 3 to 14, 2018", and searched by any word in it. Typing a name shows when you last saw them, were there or had it, and how you liked it
+- Picking several entries, a whole month or everything a search finds, and putting one tag on all of them. That is how a trip or an album is made. One tap takes it back
 - Questions in plain language: "When did I last see Grandma?", "What did I eat at Joe's?", "What's on my reading list that Sam recommended?" The answer always comes from your log and your lists, with what it rests on
 - Questions about what a tag says more about: "What did I give Mom last year?", "Who gave me the teapot?", "How much was the last oil change?" This works for tags and details of your own too
 - What happened on this day in earlier years
@@ -123,7 +124,7 @@ Old records:
 
 Sharing, once the server has an address for it:
 
-- A page out of everything with a tag, like a trip, out of one day, or out of what happened on this day years ago. It has a link to send, and whoever gets it needs no login and no app
+- A page out of everything with a tag, like a trip, out of some days, out of entries you picked, or out of what happened on this day years ago. It has a link to send, and whoever gets it needs no login and no app
 - It starts with dates, towns and photos, and nothing you wrote. Your own words come along where you say so, and it tells you whom the page names before anybody else sees it
 - What you see before sharing is the page itself. It stays that way until you share it again, whatever happens to your log
 - Taking it down deletes the page and its photos at once, or it does so by itself after a week, a month or a year. The copies of photos do not say where they were taken

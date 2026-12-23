@@ -318,10 +318,31 @@ describe("old photos to write about", () => {
     expect(group.logged).toEqual([]);
     const towns = async () => (await names()).filter((name) => name === "Chicago");
     expect(await towns()).toHaveLength(1);
-    await tell(group, "The day the boat broke down", { people: [SAM.id] });
+    // By then it may be part of a trip.
+    await send("POST", "/api/tags/Lake%20trip/entries", { entries: (await its("2018-08-11")).map(({ id }) => id), on: true });
+    const { id, tags, sources } = await tell(group, "The day the boat broke down", { people: [SAM.id], tags: ["Chicago, 2018"] });
+    expect(tags).toEqual(["Chicago, 2018", "Lake trip"]);
     // Whom you take off was not there after all.
     expect((await its("2018-08-11")).map(said)).toEqual([["with Sam Okafor in_person", "at Joe's Diner", "at Chicago"]]);
+    // It stays part of that when the words change, under the name it has by then.
+    await send("PUT", "/api/tags/lake%20trip", { name: "Lake Michigan" });
+    await send("PATCH", `/api/notes/${sources.notes[0]?.id}`, { text: "The day the boat broke down again" });
+    await ctx.settled();
+    expect(await its("2018-08-11")).toMatchObject([{ id, title: "The day the boat broke down again", tags: ["Chicago, 2018", "Lake Michigan"] }]);
+    await send("DELETE", "/api/tags/lake%20michigan");
+    await send("POST", `/api/notes/${sources.notes[0]?.id}/read`);
+    await ctx.settled();
+    expect(await its("2018-08-11")).toMatchObject([{ id, tags: ["Chicago, 2018"] }]);
     expect(await towns()).toHaveLength(1);
+
+    // One with a tag that says more about it is an answer already, and stays the way it is.
+    const [told] = await its("2018-08-12");
+    await ctx.pool.query("insert into tags (owner_id, name) values ($1, 'boat')", [ownerId]);
+    await ctx.pool.query("insert into tag_details (tag_id, name, kind, position) select id, 'Which one', 'words', 0 from tags where name = 'boat'");
+    await ctx.pool.query("insert into taggings (tag_id, target_type, target_id) select id, 'entry', $1 from tags where name = 'boat'", [told?.id]);
+    await ctx.pool.query("insert into tagging_values (tag_id, target_type, target_id, detail_id, position, words) select tag_id, 'entry', $1, id, 0, 'the red one' from tag_details where name = 'Which one'", [told?.id]);
+    await tell(await first("2018-08-12"), "Still on the boat");
+    expect((await its("2018-08-12")).map(({ title, tagValues }) => [title, tagValues.map(({ words }) => words)])).toEqual([[null, ["the red one"]], ["Still on the boat", []]]);
 
     // One that says more than these photos do keeps that.
     const [entry] = await its("2019-03-02");

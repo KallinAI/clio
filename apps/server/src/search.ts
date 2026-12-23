@@ -1,11 +1,11 @@
-import type { EntryDTO, LogDTO, LogFiltersDTO, LogQuery, TextHit } from "@clio/schema";
-import { and, desc, eq, exists, isNotNull, ne, notInArray, or, type SQL, sql } from "drizzle-orm";
+import { type EntryDTO, formatEntryDate, type LogAllDTO, type LogDTO, type LogFiltersDTO, type LogQuery, MOST_PICKED, type TextHit } from "@clio/schema";
+import { and, desc, eq, exists, gte, isNotNull, lte, ne, notInArray, or, type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import { words } from "./assist/match.ts";
 import type { Db } from "./db/client.ts";
 import { days, entries, entryLinks, entryWords, listItems, lists, logWords, media, notes, taggings, taggingValues, tags, things } from "./db/schema.ts";
 import { listLists } from "./lists.ts";
-import { dishPlace, hydrateEntries, newestFirst, thingHits } from "./queries.ts";
+import { dishPlace, hydrateEntries, isWithin, newestFirst, thingHits } from "./queries.ts";
 
 /**
  * Looking through the log. Words are looked for in everything an entry says:
@@ -74,32 +74,38 @@ export function entriesSaying(db: Db, ownerId: string, look: Look): SQL {
 /** Entries with a tag. */
 export const entriesTagged = (ownerId: string, tag: string): SQL => sql`${entries.id} in (${taggedWith(sql`${tags.ownerId} = ${ownerId} and lower(${tags.name}) = lower(${tag})`)})`;
 
-const inYear = (day: typeof entries.day | typeof notes.day | typeof days.day, year: number | undefined) =>
-  year === undefined ? undefined : sql`extract(year from ${day}) = ${year}`;
+type When = Pick<LogQuery, "year" | "from" | "to">;
+
+/** A whole day in the time asked for. */
+const isDayOf = (day: typeof entries.day | typeof notes.day | typeof days.day, { year, from, to }: When) =>
+  and(year === undefined ? undefined : sql`extract(year from ${day}) = ${year}`, from ? gte(day, from) : undefined, to ? lte(day, to) : undefined);
+
+/** Your entries that are what is asked for. */
+const fitting = (db: Db, ownerId: string, query: LogQuery, look: Look | null) =>
+  and(
+    eq(entries.ownerId, ownerId),
+    eq(entries.status, "confirmed"),
+    isDayOf(entries.day, { year: query.year }),
+    isWithin(query),
+    // Being talked about is not being there, and a film that came up was not watched.
+    query.kind
+      ? exists(
+          db
+            .select({ id: entryLinks.id })
+            .from(entryLinks)
+            .innerJoin(things, eq(things.id, entryLinks.thingId))
+            .where(and(eq(entryLinks.entryId, entries.id), eq(things.kind, query.kind), ne(entryLinks.role, "mentioned"))),
+        )
+      : undefined,
+    query.tag ? entriesTagged(ownerId, query.tag) : undefined,
+    look ? entriesSaying(db, ownerId, look) : undefined,
+  );
 
 async function findEntries(db: Db, ownerId: string, query: LogQuery, look: Look | null): Promise<Pick<LogDTO, "entries" | "more">> {
   const rows = await db
     .select()
     .from(entries)
-    .where(
-      and(
-        eq(entries.ownerId, ownerId),
-        eq(entries.status, "confirmed"),
-        inYear(entries.day, query.year),
-        // Being talked about is not being there, and a film that came up was not watched.
-        query.kind
-          ? exists(
-              db
-                .select({ id: entryLinks.id })
-                .from(entryLinks)
-                .innerJoin(things, eq(things.id, entryLinks.thingId))
-                .where(and(eq(entryLinks.entryId, entries.id), eq(things.kind, query.kind), ne(entryLinks.role, "mentioned"))),
-            )
-          : undefined,
-        query.tag ? entriesTagged(ownerId, query.tag) : undefined,
-        look ? entriesSaying(db, ownerId, look) : undefined,
-      ),
-    )
+    .where(fitting(db, ownerId, query, look))
     .orderBy(...newestFirst)
     .limit(PAGE + 1)
     .offset(query.offset ?? 0);
@@ -141,7 +147,7 @@ function toParts(marked: string): TextHit["parts"] {
  * counts as its text. A day that has an entry saying the same is left out: the
  * entry is already in the list, and it opens that day.
  */
-async function findTexts(db: Db, ownerId: string, look: Look, year: number | undefined): Promise<TextHit[]> {
+async function findTexts(db: Db, ownerId: string, look: Look, when: When): Promise<TextHit[]> {
   const written = alias(notes, "written");
   const word = (wanted: SQL) => sql`${notes.id} in (
     ${db.select({ id: written.id }).from(written).where(and(eq(written.ownerId, ownerId), sql`${logWords(written.text)} @@ ${wanted}`))}
@@ -166,14 +172,14 @@ async function findTexts(db: Db, ownerId: string, look: Look, year: number | und
     .select({ date: notes.day, text: sql<string>`concat_ws(' ', ${notes.text}, ${said.words})`.as("text") })
     .from(notes)
     .leftJoinLateral(said, sql`true`)
-    .where(and(eq(notes.ownerId, ownerId), ne(notes.status, "dismissed"), inYear(notes.day, year), ...look.map(word), noEntrySaysSo(notes.day)))
+    .where(and(eq(notes.ownerId, ownerId), ne(notes.status, "dismissed"), isDayOf(notes.day, when), ...look.map(word), noEntrySaysSo(notes.day)))
     .orderBy(desc(notes.day), desc(notes.capturedAt))
     .limit(TEXTS)
     .as("in_notes");
   const inDays = db
     .select({ date: days.day, text: sql<string>`${days.journal}`.as("text") })
     .from(days)
-    .where(and(eq(days.ownerId, ownerId), inYear(days.day, year), says(days.journal, look), noEntrySaysSo(days.day)))
+    .where(and(eq(days.ownerId, ownerId), isDayOf(days.day, when), says(days.journal, look), noEntrySaysSo(days.day)))
     .orderBy(desc(days.day))
     .limit(TEXTS)
     .as("in_days");
@@ -195,15 +201,28 @@ export async function searchLog(db: Db, ownerId: string, query: LogQuery): Promi
   // Something was typed, but nothing in it can be looked for.
   if (query.q && !look) return { things: [], lists: [], entries: [], texts: [], more: false };
   const firstPage = !query.offset;
-  // A name has no tag and no year of its own.
-  const wantsNames = firstPage && (look !== null || query.kind !== undefined) && query.tag === undefined && query.year === undefined;
+  // A name has no tag and no time of its own.
+  const wantsNames = firstPage && (look !== null || query.kind !== undefined) && [query.tag, query.year, query.from, query.to].every((one) => one === undefined);
   const [found, names, named, texts] = await Promise.all([
     findEntries(db, ownerId, query, look),
     wantsNames ? findNames(db, ownerId, query, look) : [],
     wantsNames && look && !query.kind ? findLists(db, ownerId, look) : [],
-    firstPage && look && !query.kind && !query.tag ? findTexts(db, ownerId, look, query.year) : [],
+    firstPage && look && !query.kind && !query.tag ? findTexts(db, ownerId, look, query) : [],
   ]);
   return { ...found, things: names, lists: named, texts };
+}
+
+/** Every entry that fits, the newest first, by nothing but its id and its date. */
+export async function allThatFit(db: Db, ownerId: string, query: LogQuery): Promise<LogAllDTO> {
+  const look = lookFor(query.q, { typing: true });
+  if (query.q && !look) return { entries: [], more: false };
+  const rows = await db
+    .select({ id: entries.id, day: entries.day, precision: entries.datePrecision })
+    .from(entries)
+    .where(fitting(db, ownerId, query, look))
+    .orderBy(...newestFirst)
+    .limit(MOST_PICKED + 1);
+  return { entries: rows.slice(0, MOST_PICKED).map(({ id, day, precision }) => ({ id, date: formatEntryDate(day, precision) })), more: rows.length > MOST_PICKED };
 }
 
 /** What the log can be narrowed down by. Only tags and years that confirmed entries have. */

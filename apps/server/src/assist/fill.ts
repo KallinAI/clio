@@ -94,7 +94,7 @@ function drafted(note: NoteRow, entryId: string, { title, body, tags, details }:
     date: note.day,
     title,
     body,
-    tags: tags.filter((tag) => !note.tagsOff.some((off) => norm(off) === norm(tag))).slice(0, 30),
+    tags: [...note.tagsOn, ...tags.filter((tag) => !note.tagsOff.some((off) => norm(off) === norm(tag)))].slice(0, 30),
     links: sure.slice(0, 60).map(({ link: { role, detail, thing } }) => ({ role, thingId: thing.id, detail: role === "with" && !detail.medium ? { ...detail, medium: "unknown" } : detail })),
     newThings: [...newThings.values()],
     noteIds: [note.id],

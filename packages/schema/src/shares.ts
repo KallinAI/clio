@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { literally } from "./clean.ts";
-import { isDay, MONTH_NAMES, UNKNOWN_DATE, WEEKDAY_NAMES } from "./dates.ts";
+import { fullDate, monthName, spanInWords, UNKNOWN_DATE, weekdayOf } from "./dates.ts";
 
 /**
  * Pages to share: a finished copy of some entries and their photos, with a link
@@ -13,7 +13,6 @@ import { isDay, MONTH_NAMES, UNKNOWN_DATE, WEEKDAY_NAMES } from "./dates.ts";
  */
 
 const id = z.uuid().toLowerCase();
-const day = z.string().refine(isDay, "Expected YYYY-MM-DD");
 
 /** What fits on one page. */
 export const MOST_SHARED_ENTRIES = 200;
@@ -22,7 +21,7 @@ export const MOST_SHARED_PHOTOS = 300;
 /** What a page is made of: everything with a tag, some days, or entries you picked. */
 export const shareOf = z.union([
   z.strictObject({ tag: z.string().trim().min(1).max(60) }),
-  z.strictObject({ from: day, to: day }),
+  z.strictObject({ from: fullDate, to: fullDate }),
   z.strictObject({ entries: z.array(id).min(1).max(MOST_SHARED_ENTRIES) }),
 ]);
 export type ShareOf = z.infer<typeof shareOf>;
@@ -207,9 +206,6 @@ export function pageOf(choices: ShareChoices, entries: readonly ShareableEntry[]
 
 const listed = (names: readonly string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
-const monthName = (month: string | undefined) => MONTH_NAMES[Number(month) - 1] ?? "";
-const weekdayOf = (date: string) => WEEKDAY_NAMES[new Date(`${date}T00:00:00Z`).getUTCDay()] ?? "";
-
 /** What is above the entries of a day, a month or a year on the page. */
 function headingOf(date: string, withYear: boolean): string {
   if (date === UNKNOWN_DATE) return "No date";
@@ -217,25 +213,6 @@ function headingOf(date: string, withYear: boolean): string {
   if (!month) return date;
   if (!dayOfMonth) return `${monthName(month)} ${year}`;
   return `${weekdayOf(date)}, ${monthName(month)} ${Number(dayOfMonth)}${withYear ? `, ${year}` : ""}`;
-}
-
-/** From the first to the last of some dates, only as exactly as every one of them is known: "November 3 to 14, 2018". Null when none is. */
-export function spanInWords(dates: readonly string[]): string | null {
-  const known = dates.filter((date) => date !== UNKNOWN_DATE).map((date) => date.split("-"));
-  if (known.length === 0) return null;
-  const exact = Math.min(...known.map((parts) => parts.length));
-  const cut = known.map((parts) => parts.slice(0, exact).join("-")).sort();
-  const [first = "", last = ""] = [cut[0], cut.at(-1)];
-  const [year, month, dayOfMonth] = first.split("-");
-  const [lastYear, lastMonth, lastDay] = last.split("-");
-  if (exact === 1) return first === last ? first : `${first} to ${last}`;
-  if (exact === 2) {
-    if (first === last) return `${monthName(month)} ${year}`;
-    return year === lastYear ? `${monthName(month)} to ${monthName(lastMonth)} ${year}` : `${monthName(month)} ${year} to ${monthName(lastMonth)} ${lastYear}`;
-  }
-  if (first === last) return `${weekdayOf(first)}, ${monthName(month)} ${Number(dayOfMonth)}, ${year}`;
-  if (year !== lastYear) return `${monthName(month)} ${Number(dayOfMonth)}, ${year} to ${monthName(lastMonth)} ${Number(lastDay)}, ${lastYear}`;
-  return `${monthName(month)} ${Number(dayOfMonth)} to ${month === lastMonth ? "" : `${monthName(lastMonth)} `}${Number(lastDay)}, ${year}`;
 }
 
 /** Whom a page names: whoever it says was there, and whoever your own words name. */

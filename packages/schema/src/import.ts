@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { ThingSummary } from "./api.ts";
 import { eventRef, photoRef } from "./connections.ts";
-import { entryDate, isDay, partialDate } from "./dates.ts";
+import { entryDate, fullDate, partialDate } from "./dates.ts";
 import { DAY_STATUSES } from "./days.ts";
 import { linkDetail, linkDetailProblems, linkRole, REACTIONS } from "./links.ts";
 import { listLine, listSuggests } from "./lists.ts";
@@ -27,7 +27,6 @@ export const EXPORT_FILE = "log.jsonl";
 
 const recordId = z.string().min(1).max(200);
 const moment = z.iso.datetime({ offset: true });
-const aDay = z.string().refine(isDay, { message: "Expected YYYY-MM-DD" });
 
 export const importHeader = z.strictObject({
   type: z.literal("header"),
@@ -158,7 +157,7 @@ export const importItem = z.preprocess(
       done: partialDate.optional(),
       reaction: z.enum(REACTIONS).optional(),
       /** The day it was put on the list. */
-      added: aDay.optional(),
+      added: fullDate.optional(),
       /** Export: the entry that did it, and the ones that did not, as you said when asked. */
       doneBy: recordId.optional(),
       notBy: z.array(recordId).optional(),
@@ -207,7 +206,7 @@ export const importList = z
 /** Export: what you told about a day, and whether you are done with it. */
 export const importDay = z.strictObject({
   type: z.literal("day"),
-  id: aDay,
+  id: fullDate,
   status: z.enum(DAY_STATUSES),
   /** Exactly as you left it. */
   told: z.string().min(1).optional(),
@@ -220,7 +219,7 @@ export const importNote = z.strictObject({
   captured: moment,
   timezone: z.string().min(1),
   /** The date it was there at that moment. */
-  day: aDay,
+  day: fullDate,
   status: noteStatus,
   text: z.string().min(1).optional(),
   location: noteLocation.optional(),

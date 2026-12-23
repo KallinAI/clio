@@ -19,7 +19,7 @@ import {
   type ThingPageDTO,
   type WorkMedium,
 } from "@clio/schema";
-import { and, asc, count, desc, eq, exists, inArray, isNotNull, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, gte, inArray, isNotNull, or, type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { Db, DbOrTx } from "./db/client.ts";
 import { entries, entryEvents, entryLinks, entryPhotos, entrySources, listItems, lists, media, notes, photoGroups, tagDetails, taggings, taggingValues, tags, things } from "./db/schema.ts";
@@ -90,6 +90,13 @@ export const newestFirst = [
 
 /** One of these ids, sent as a single list, so that it does not matter how many there are. */
 export const isOneOf = (id: AnyPgColumn, ids: readonly string[]) => sql`${id} = any(${sql.param(ids)}::uuid[])`;
+
+/** Entries of these days, the first and the last included. One known only by its month or its year counts when all of that is among them. */
+export const isWithin = ({ from, to }: { from?: string; to?: string }): SQL | undefined =>
+  and(
+    from ? gte(entries.day, from) : undefined,
+    to ? sql`${entries.day} + case ${entries.datePrecision} when 'year' then interval '1 year' when 'month' then interval '1 month' else interval '1 day' end <= ${to}::date + interval '1 day'` : undefined,
+  );
 
 /** An entry that is linked to this thing, optionally only in the ways that match `how`. */
 function linkedTo(db: DbOrTx, thingId: string, how?: SQL): SQL {
@@ -283,15 +290,17 @@ export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow
   // Who, where and which tags you said yourself, next to old photos you wrote about.
   const groupRows = noteIds.length > 0 && photoRows.length > 0 ? await db.select({ noteId: photoGroups.noteId, shown: photoGroups.shown }).from(photoGroups).where(and(eq(photoGroups.ownerId, ownerId), inArray(photoGroups.noteId, noteIds))) : [];
   const shownWith = new Map(groupRows.map(({ noteId, shown }) => [noteId, shown]));
+  const putOn = new Map(noteRows.map(({ id, tagsOn }) => [id, tagsOn]));
   /** Whether anything in it is Clio's. In your own words alone nothing is: a short note is its title, a long one its text, and its tags have a #. */
   const isFilledIn = ({ id, clioAt, title, body }: EntryRow): boolean => {
     if (clioAt === null) return false;
     const yours = (sourceNotes.get(id) ?? []).flatMap((noteId) => shownWith.get(noteId) ?? []);
+    const yourTags = [...yours.flatMap(({ tags: put }) => put), ...(sourceNotes.get(id) ?? []).flatMap((noteId) => putOn.get(noteId) ?? [])].map((name) => name.toLowerCase());
     const said = `${title}\n${body}`.toLowerCase();
     return (
       (title !== null && body !== null) ||
       (linksByEntry.get(id) ?? []).some(({ thing }) => !yours.some(({ links }) => links.some(({ thingId }) => thingId === thing.id))) ||
-      (tagsByEntry.get(id) ?? []).some((tag) => !said.includes(`#${tag.toLowerCase()}`) && !yours.some(({ tags: put }) => put.some((name) => name.toLowerCase() === tag.toLowerCase())))
+      (tagsByEntry.get(id) ?? []).some((tag) => !said.includes(`#${tag.toLowerCase()}`) && !yourTags.includes(tag.toLowerCase()))
     );
   };
 

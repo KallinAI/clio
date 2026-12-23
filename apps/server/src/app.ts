@@ -23,6 +23,7 @@ import {
   lookupQuery,
   MAX_UPLOAD_BYTES,
   type MeDTO,
+  MOST_PICKED,
   noteChange,
   noteStatus,
   noteUpload,
@@ -34,6 +35,7 @@ import {
   shareOf,
   shareSave,
   suggestStart,
+  tagMany,
   tagOff,
   tagSave,
   thingChange,
@@ -46,7 +48,6 @@ import { createMiddleware } from "hono/factory";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import { answerAsked as answerFromLog } from "./answer.ts";
-import { takeTagOff } from "./assist/change.ts";
 import { answerAsked, openQuestions } from "./assist/clarify.ts";
 import { namesInLog, tagsInUse } from "./assist/known.ts";
 import { readOldNote } from "./assist/oldNote.ts";
@@ -82,9 +83,9 @@ import { hasCover, identifyWork, lookUp } from "./lookup/works.ts";
 import { changeNote, listNotes, openMedia, saveJournal, saveNote, storeMedia, tellDay, UploadProblem } from "./notes.ts";
 import { justOwnWords, readAgain, takeApart } from "./placing.ts";
 import { entriesById, getEntry, getThingPage, listEntries, listThings } from "./queries.ts";
-import { logFilters, onThisDay, searchLog } from "./search.ts";
+import { allThatFit, logFilters, onThisDay, searchLog } from "./search.ts";
 import type { Shares } from "./share/shares.ts";
-import { changeTag, deleteTag, getTag, listTags } from "./tags.ts";
+import { changeTag, deleteTag, getTag, listTags, tagEntries } from "./tags.ts";
 import { changeThing, SaveProblem } from "./things.ts";
 import { retryTranscript } from "./transcribe.ts";
 
@@ -267,6 +268,12 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       if (!query.success || hasNul(sent)) return c.json({ error: "That cannot be looked for." }, 400);
       return c.json(await searchLog(db, c.get("user").id, query.data));
     })
+    .get("/log/all", async (c) => {
+      const sent = c.req.query();
+      const query = logQuery.safeParse(sent);
+      if (!query.success || hasNul(sent)) return c.json({ error: "That cannot be looked for." }, 400);
+      return c.json(await allThatFit(db, c.get("user").id, query.data));
+    })
     .get("/log/filters", async (c) => c.json(await logFilters(db, c.get("user").id, Boolean(assistant))))
     // A question in plain language. A model says what to look for and the database answers. Nothing about it is kept.
     .post("/log/ask", async (c) => {
@@ -420,12 +427,24 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       onNoteWaiting?.();
       return c.json({ ok: true });
     })
+    // One tag on many entries at once, or off them again.
+    .post("/tags/:name/entries", async (c) => {
+      const name = z.string().trim().min(1).max(60).safeParse(c.req.param("name"));
+      const body = tagMany.safeParse(await c.req.json().catch(() => null));
+      if (!name.success || hasNul(name.data) || !body.success) return c.json({ error: `Pick between 1 and ${MOST_PICKED} entries, and a tag for them.` }, 400);
+      try {
+        const done = await tagEntries(db, c.get("user").id, name.data, body.data);
+        return done ? c.json(done) : c.json({ error: "None of these entries are in your log any more." }, 404);
+      } catch (error) {
+        return refused(c, error);
+      }
+    })
     // A tag that does not belong there. Clio leaves it off from then on.
     .post("/entries/:id/tags/off", async (c) => {
       const id = anId.safeParse(c.req.param("id"));
       const body = tagOff.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json({ error: "Say which tag." }, 400);
-      const done = id.success && (await takeTagOff(db, c.get("user").id, id.data, body.data.tag));
+      const done = id.success && (await tagEntries(db, c.get("user").id, body.data.tag, { entries: [id.data], on: false }));
       return done ? c.json({ ok: true }) : c.json({ error: "No such entry." }, 404);
     })
     // What Clio was not sure about: everything still open from days that are over, with the entries it is about.

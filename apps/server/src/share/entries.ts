@@ -1,8 +1,8 @@
-import { type EntryDTO, MOST_SHARED_ENTRIES, namedIn, type PlaceData, type ShareableEntry, type ShareLookDTO, type ShareOf, type SharePhoto, spanInWords } from "@clio/schema";
-import { and, between, desc, eq, exists, or, type SQL, sql } from "drizzle-orm";
+import { daysInWords, type EntryDTO, MOST_SHARED_ENTRIES, namedIn, type PlaceData, type ShareableEntry, type ShareLookDTO, type ShareOf, type SharePhoto, spanInWords } from "@clio/schema";
+import { and, desc, eq, exists, or, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { entries, taggings, tags, things } from "../db/schema.ts";
-import { hydrateEntries, isOneOf } from "../queries.ts";
+import { hydrateEntries, isOneOf, isWithin } from "../queries.ts";
 
 /**
  * What there is to put on a page: some entries, in the order they come on it,
@@ -31,7 +31,7 @@ const entriesFor = (db: Db, ownerId: string, of: ShareOf, also: readonly string[
 
 function entriesOf(db: Db, ownerId: string, of: ShareOf): SQL | undefined {
   if ("entries" in of) return isOneOf(entries.id, of.entries);
-  if ("from" in of) return and(eq(entries.datePrecision, "day"), between(entries.day, of.from, of.to));
+  if ("from" in of) return isWithin(of);
   return exists(
     db
       .select({ id: taggings.tagId })
@@ -57,7 +57,7 @@ export async function lookAt(db: Db, ownerId: string, of: ShareOf, also: readonl
   const all = await hydrateEntries(db, ownerId, rows.slice(0, MOST_SHARED_ENTRIES).reverse());
   return {
     of,
-    title: titleOf("tag" in of ? (tag?.name ?? of.tag) : (spanInWords("from" in of ? [of.from, of.to] : all.map(({ date }) => date)) ?? "")),
+    title: titleOf("tag" in of ? (tag?.name ?? of.tag) : "from" in of ? daysInWords(of) : (spanInWords(all.map(({ date }) => date)) ?? "")),
     entries: all.map((entry) => shareable(entry, places, names)),
     more: rows.length > MOST_SHARED_ENTRIES,
     names,

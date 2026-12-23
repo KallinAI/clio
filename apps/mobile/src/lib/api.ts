@@ -21,6 +21,7 @@ import type {
   ListItemChange,
   ListPageDTO,
   ListSave,
+  LogAllDTO,
   LogDTO,
   LogFiltersDTO,
   LogQuery,
@@ -44,6 +45,8 @@ import type {
   ShareSave,
   SharesDTO,
   TagDTO,
+  TagMany,
+  TagManyDTO,
   TagPageDTO,
   TagSave,
   ThingChange,
@@ -139,6 +142,9 @@ function request<T>(method: string, path: string, body?: unknown, { within = ANS
   });
 }
 
+/** What is asked for, as it stands in an address. What is left out or empty asks for nothing. */
+const asParams = (query: LogQuery) => new URLSearchParams(Object.entries(query).flatMap(([name, value]) => (value === undefined || value === "" ? [] : [[name, String(value)]])));
+
 export const api = {
   things: () => request<ThingDTO[]>("GET", "/api/things"),
   /** One person, place, dish or work, with its history. */
@@ -151,6 +157,8 @@ export const api = {
   tag: (name: string) => request<TagPageDTO>("GET", `/api/tags/${encodeURIComponent(name)}`),
   /** Says what a tag is called, what it is for, who puts it on and what its details are. What is left out stays, and there is a new one when there was none. */
   saveTag: (name: string, tag: TagSave) => request<TagPageDTO>("PUT", `/api/tags/${encodeURIComponent(name)}`, tag),
+  /** Puts a tag on many entries, or takes it off. It is made when there is none by that name. */
+  tagEntries: (name: string, many: TagMany) => request<TagManyDTO>("POST", `/api/tags/${encodeURIComponent(name)}/entries`, many),
   /** Takes a tag off everything and forgets it. A list that fills itself from it goes too. */
   deleteTag: (name: string) => request<{ ok: true }>("DELETE", `/api/tags/${encodeURIComponent(name)}`),
   lists: () => request<ListDTO[]>("GET", "/api/lists"),
@@ -176,10 +184,9 @@ export const api = {
   recent: () => request<EntryDTO[]>("GET", "/api/entries?limit=5"),
   entry: (id: string) => request<EntryDTO>("GET", `/api/entries/${id}`),
   /** Looking through the log, a page of entries at a time. */
-  log: (query: LogQuery) => {
-    const asked = Object.entries(query).filter(([, value]) => value !== undefined && value !== "");
-    return request<LogDTO>("GET", `/api/log?${new URLSearchParams(asked.map(([name, value]) => [name, String(value)]))}`);
-  },
+  log: (query: LogQuery) => request<LogDTO>("GET", `/api/log?${asParams(query)}`),
+  /** Every entry that fits, to pick all of them at once. */
+  logAll: (query: LogQuery) => request<LogAllDTO>("GET", `/api/log/all?${asParams(query)}`),
   /** What there is to narrow the log down by. */
   logFilters: () => request<LogFiltersDTO>("GET", "/api/log/filters"),
   /** Asks the log something in plain language. */

@@ -143,6 +143,17 @@ describe("what there is to put on a page", () => {
     expect([picked.title, picked.entries.map(({ title }) => title)]).toEqual(["November 3 to 5, 2018", ["Drove up with Dana", "Fish fry"]]);
   });
 
+  it("of a whole month has what is known only by its month too", async () => {
+    const at = { body: null, newThings: [], links: [], tags: [], noteIds: [], mediaIds: [] };
+    for (const [date, title] of [["2016-02", "Learned to skate"], ["2016-02-20", "Fell through the ice"], ["2016", "Moved twice"]] as const) await me.entry({ ...at, date, title });
+    const titles = async (from: string, to: string) => (await look({ from, to })).entries.map(({ title }) => title);
+    expect(await titles("2016-02-01", "2016-02-29")).toEqual(["Learned to skate", "Fell through the ice"]);
+    // It may have been on the one day that is missing here.
+    expect(await titles("2016-02-01", "2016-02-28")).toEqual(["Fell through the ice"]);
+    expect((await look({ from: "2016-01-01", to: "2016-12-31" })).title).toBe("2016");
+    expect(await titles("2016-01-01", "2016-12-31")).toContain("Moved twice");
+  });
+
   it("leaves out a suggestion from before, and a photo that has not arrived", async () => {
     const at = { body: null, newThings: [], links: [], tags: [], noteIds: [], mediaIds: [], date: "2017-07-07" };
     const kept = await me.entry({ ...at, title: "Swam" });

@@ -1071,7 +1071,7 @@ Google Timeline, built 2026-12-23. What was settled while building it:
 In this order, each part live once it is done:
 
 1. A page made of a tag, a day or a memory, with a link of its own. Built 2026-12-23.
-2. Picking several entries in the log, by dates and one by one, to put a tag on all of them or to share them. This is how a trip or an album is made.
+2. Picking several entries in the log, by dates and one by one, to put a tag on all of them or to share them. This is how a trip or an album is made. Built 2026-12-23.
 3. Trips that Clio finds by itself: days away from home, offered as a tag with a name.
 4. More photos of those days from Immich, besides the ones your entries have.
 
@@ -1094,6 +1094,17 @@ A page to share, built 2026-12-23. What was settled while building it:
 - Without a public address for it (`SHARE_URL`) there is no sharing, and the app does not speak of it.
 - All of it was broken on purpose in 47 places, one at a time, and the tests notice each.
 - Not built: pages for a whole list, such as your favorite restaurants. An export does not have the shared pages in it, nor what you wrote only for one.
+
+Picking several entries, built 2026-12-23. What was settled while building it:
+
+- "Pick several" in the log turns its entries into lines to tick. A month is one tap, and so is everything a search finds, also what is not on the page yet, up to 1,000. What is picked stays picked while you look for more.
+- The log can be narrowed down to days, written the way you would write them: "Nov 3 to 14, 2018", "Dec 28 to Jan 4, 2019", "Nov 2018". Without a year they are the last ones there were. What is known only by its month counts when the whole month is asked for.
+- What is picked gets one tag, with one tap to take that back, or becomes a page to share. Taking a tag off many entries is not offered, because what they say for its details would be gone too.
+- The page of a tag leads to the same thing, for that tag.
+- A tag put on by hand says nothing about the rest of an entry. One that Clio filled in stays Clio's, is read again when Clio gets better at it, and is joined with others at night. Its note remembers the tag, so it is there however often that happens, until you take it off.
+- When one note has become several entries and only some of them got the tag, those are yours from then on. After another reading nobody could tell which of them it belongs to.
+- An entry from an import that got a tag stays when the import is undone. One from the photo import passes its tag on to the words you write about those photos later.
+- The server's part was broken on purpose in 47 places, one at a time. At first the tests missed 12 of them, among those a tag that was lost when an entry was taken apart. Now they notice each.
 
 ### Phase 7: optional releases
 

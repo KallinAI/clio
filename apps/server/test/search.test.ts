@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { EntryDTO, EntrySave, LogDTO, LogFiltersDTO, ThingPageDTO } from "@clio/schema";
+import { type EntryDTO, type EntrySave, type LogAllDTO, type LogDTO, type LogFiltersDTO, MOST_PICKED, type ThingPageDTO } from "@clio/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { days, media, notes } from "../src/db/schema.ts";
@@ -220,6 +220,40 @@ describe("narrowing down", () => {
     expect(await search({ year: "2019", q: "grandma" })).toMatchObject({ things: [], entries: [{ title: "Dinner at Joe's" }] });
   });
 
+  it("by days, where a month counts when all of it is asked for", async () => {
+    const at = ["2017-06-30", "2017-07-01", "2017-07-14", "2017-07", "2017", "unknown"];
+    const made = await Promise.all(at.map((date) => save({ date, title: `Sailing ${date}` }, strangerCookie)));
+    const between = async (from?: string, to?: string) => titles(await search({ q: "sailing", ...(from ? { from } : {}), ...(to ? { to } : {}) }, strangerCookie)).map((title) => title?.replace("Sailing ", ""));
+    expect(await between("2017-07-01", "2017-07-14")).toEqual(["2017-07-14", "2017-07-01"]);
+    expect(await between("2017-07-01", "2017-07-31")).toEqual(["2017-07-14", "2017-07-01", "2017-07"]);
+    expect(await between("2017-06-30", "2017-08-02")).toEqual(["2017-07-14", "2017-07-01", "2017-07", "2017-06-30"]);
+    expect(await between("2017-01-01", "2017-12-31")).toEqual(["2017-07-14", "2017-07-01", "2017-07", "2017-06-30", "2017"]);
+    expect(await between("2017-07-14", "2017-07-14")).toEqual(["2017-07-14"]);
+    expect(await between("2017-07-02")).toEqual(["2017-07-14"]);
+    expect(await between(undefined, "2017-07-13")).toEqual(["2017-07-01", "2017-06-30"]);
+    for (const { id } of made) await ctx.app.request(`/api/entries/${id}`, { method: "DELETE", headers: { cookie: strangerCookie } });
+    for (const from of ["2017-07", "2017-02-30", "x"]) expect((await ctx.get(`/api/log?from=${from}`, { cookie })).status, from).toBe(400);
+    // Someone has no day of their own.
+    expect(await search({ q: "grandma", from: "2026-12-01", to: "2026-12-01" })).toMatchObject({ things: [], lists: [], entries: [{ title: "Called Grandma" }] });
+  });
+
+  it("says everything that fits, also what is not on the first page", async () => {
+    const all = async (query: Record<string, string>, as = strangerCookie) => (await (await ctx.get(`/api/log/all?${new URLSearchParams(query)}`, { cookie: as })).json()) as LogAllDTO;
+    await ctx.pool.query("insert into entries (owner_id, day, date_precision, title) select owner_id, '2013-03-01'::date + n % 40, 'day', 'Rowing ' || n from entries, generate_series(1, 45) as n where title = 'Someone else''s Grandma'");
+    const { entries, more } = await all({ q: "rowing" });
+    expect([entries.length, more]).toEqual([45, false]);
+    const pages = [await search({ q: "rowing" }, strangerCookie), await search({ q: "rowing", offset: "30" }, strangerCookie)];
+    expect(entries).toEqual(pages.flatMap((page) => page.entries).map(({ id, date }) => ({ id, date })));
+    expect((await all({ q: "rowing", from: "2013-03-01", to: "2013-03-03" })).entries.map(({ date }) => date)).toEqual(["2013-03-03", "2013-03-03", "2013-03-02", "2013-03-02", "2013-03-01"]);
+    expect(await all({ q: "rowing" }, cookie)).toEqual({ entries: [], more: false });
+    expect(await all({ q: "?!" })).toEqual({ entries: [], more: false });
+    expect((await ctx.get("/api/log/all?from=x", { cookie })).status).toBe(400);
+    await ctx.pool.query(`insert into entries (owner_id, day, date_precision, title) select owner_id, '2014-03-01', 'day', 'Rowing' from entries, generate_series(1, ${MOST_PICKED}) where title = 'Someone else''s Grandma'`);
+    const many = await all({ q: "rowing" });
+    expect([many.entries.length, many.more]).toEqual([MOST_PICKED, true]);
+    await ctx.pool.query("delete from entries where title like 'Rowing%'");
+  });
+
   it("says what there is to narrow down by", async () => {
     const filters = (await (await ctx.get("/api/log/filters", { cookie })).json()) as LogFiltersDTO;
     expect(filters).toEqual({
@@ -267,6 +301,7 @@ describe("notes and what was told about a day", () => {
 
   it("follows the year, and stays out of the way when only a kind or a tag is wanted", async () => {
     expect((await search({ q: "dumplings", year: "2025" })).texts).toEqual([]);
+    expect((await search({ q: "dumplings", from: "2026-11-01", to: "2026-11-02" })).texts.map(({ date }) => date)).toEqual(["2026-11-02"]);
     expect((await search({ q: "dumplings", kind: "person" })).texts).toEqual([]);
     expect((await search({ q: "dumplings", offset: "30" })).texts).toEqual([]);
     expect((await search({ q: "dumplings" }, strangerCookie)).texts).toEqual([]);

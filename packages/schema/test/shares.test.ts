@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstChoices, MOST_SHARED_PHOTOS, namedIn, namesOn, pageOf, type ShareableEntry, shareChoices, type ShareChoices, type ShareLookDTO, spanInWords, wordsOf } from "../src/shares.ts";
+import { firstChoices, MOST_SHARED_PHOTOS, namedIn, namesOn, pageOf, type ShareableEntry, shareChoices, type ShareChoices, type ShareLookDTO, wordsOf } from "../src/shares.ts";
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -109,20 +109,6 @@ describe("what you choose", () => {
 });
 
 describe("dates on a page", () => {
-  it("says from when to when, only as exactly as all of it is known", () => {
-    expect(spanInWords(["2018-11-03"])).toBe("Saturday, November 3, 2018");
-    expect(spanInWords(["2018-11-14", "2018-11-03"])).toBe("November 3 to 14, 2018");
-    expect(spanInWords(["2018-11-28", "2018-12-04"])).toBe("November 28 to December 4, 2018");
-    expect(spanInWords(["2018-12-28", "2019-01-03"])).toBe("December 28, 2018 to January 3, 2019");
-    expect(spanInWords(["2018-11", "2018-11-20"])).toBe("November 2018");
-    expect(spanInWords(["2018-11", "2018-12-20"])).toBe("November to December 2018");
-    expect(spanInWords(["2018-11", "2019-02"])).toBe("November 2018 to February 2019");
-    expect(spanInWords(["2018", "2018-11-20"])).toBe("2018");
-    expect(spanInWords(["2018", "2021-01-01", "unknown"])).toBe("2018 to 2021");
-    expect(spanInWords(["unknown"])).toBeNull();
-    expect(spanInWords([])).toBeNull();
-  });
-
   it("names the year over a day only when there are several", () => {
     const headings = (...dates: string[]) => pageWith(dates.map((date, at) => entry(at, { date, where: `Place ${at}`, whereUnnamed: `Place ${at}` }))).days.map(({ heading }) => heading);
     expect(headings("2018-12-30", "2018-12-31")).toEqual(["Sunday, December 30", "Monday, December 31"]);

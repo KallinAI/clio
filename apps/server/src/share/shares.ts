@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { pageOf, type ShareDTO, type SharedPage, type ShareLookDTO, type ShareOf, type SharePageDTO, type SharePhoto, type ShareSave, type SharesDTO } from "@clio/schema";

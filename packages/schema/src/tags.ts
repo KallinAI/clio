@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { ThingSummary } from "./api.ts";
 import type { EntryPrecision } from "./dates.ts";
-import type { ThingHit } from "./log.ts";
+import { MOST_PICKED, type ThingHit } from "./log.ts";
 import { THING_KINDS } from "./things.ts";
 
 /** What a detail of a tag holds: words, or someone or something from the log. */
@@ -72,6 +72,17 @@ export interface TagDetailDTO {
   id: string;
   name: string;
   kind: DetailKind;
+}
+
+/** Entries to put a tag on, or to take it off. */
+export const tagMany = z.strictObject({ entries: z.array(id).min(1).max(MOST_PICKED), on: z.boolean() });
+export type TagMany = z.input<typeof tagMany>;
+
+export interface TagManyDTO {
+  /** What it is called, which can be in other capitals than it was typed. */
+  name: string;
+  /** The entries that did not have it, or that did when it came off. The same the other way round takes it back. */
+  changed: string[];
 }
 
 /** What a tag is called. A comma parts tags where several are typed. */

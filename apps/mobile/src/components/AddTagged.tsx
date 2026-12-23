@@ -1,5 +1,6 @@
 import type { TagPageDTO } from "@clio/schema";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
@@ -11,7 +12,7 @@ import type { MakeRoom } from "@/lib/useBringUp";
 import { type Draft, EntryEditor, newDraft } from "./EntryEditor";
 import { TextLink } from "./ui";
 
-/** Writes an entry that has a tag, on the page of the tag or the list that fills itself from it. That is what puts something there. */
+/** Writes an entry that has a tag, on the page of the tag or the list that fills itself from it, or picks some that are there already. That is what puts something there. */
 export function AddTagged({ tag, userId, onGrow }: { tag: TagPageDTO; userId: string; onGrow: MakeRoom }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
@@ -27,7 +28,16 @@ export function AddTagged({ tag, userId, onGrow }: { tag: TagPageDTO; userId: st
   };
   const close = () => change(null);
 
-  if (!draft) return <BigButton label="Add something" onPress={() => change({ ...newDraft(today()), tags: tag.name })} quiet={tag.entries > 0} />;
+  if (!draft) {
+    return (
+      <View style={styles.ways}>
+        <BigButton label="Add something" onPress={() => change({ ...newDraft(today()), tags: tag.name })} quiet={tag.entries > 0} />
+        <Link href={{ pathname: "/log", params: { for: tag.name } }} style={styles.link} accessibilityLabel={`Pick entries from your log for the tag ${tag.name}`}>
+          Pick some from your log ›
+        </Link>
+      </View>
+    );
+  }
   if (things.data) return <EntryEditor draft={draft} onChange={change} things={things.data} onSaved={close} onCancel={close} onDeleted={close} onGrow={onGrow} detailsFirst />;
   if (!things.error) return <ActivityIndicator color={theme.muted} />;
   return (
@@ -40,6 +50,8 @@ export function AddTagged({ tag, userId, onGrow }: { tag: TagPageDTO; userId: st
 
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
+    ways: { gap: space.xs },
+    link: { color: theme.accent, fontSize: 15, fontWeight: "600", alignSelf: "center" },
     section: { gap: space.sm },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
   });

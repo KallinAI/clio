@@ -1,9 +1,10 @@
-import { type DetailKind, formatEntryDate, type TagDetailDTO, type TagDTO, type TagPageDTO, type tagSave, type tagValueSave } from "@clio/schema";
-import { and, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
+import { type DetailKind, formatEntryDate, type TagDetailDTO, type TagDTO, type tagMany, type TagManyDTO, tagName, type TagPageDTO, type tagSave, type tagValueSave } from "@clio/schema";
+import { and, eq, inArray, isNotNull, ne, notInArray, type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { entries, lists, notes, shares, tagDetails, taggings, taggingValues, tags, things } from "./db/schema.ts";
-import { newestFirst, thingHits, valuesOf } from "./queries.ts";
+import { entries, entrySources, lists, notes, photoGroups, shares, tagDetails, taggings, taggingValues, tags, things } from "./db/schema.ts";
+import { dropUnused, isUntouched, thingsIn } from "./placing.ts";
+import { isOneOf, newestFirst, thingHits, valuesOf } from "./queries.ts";
 import { KIND_WORDS, makeTags, type NamedThing, SaveProblem } from "./things.ts";
 
 /**
@@ -90,15 +91,24 @@ export async function changeTag(db: Db, ownerId: string, called: string, { name 
   });
 }
 
+/** The tags you put on next to old photos you wrote about. */
+const shownTags = sql`array(select jsonb_array_elements_text(${photoGroups.shown} -> 'tags'))`;
+/** Some tags by name, but this one. */
+const without = (all: SQL, name: string) => sql`coalesce((select array_agg(one) from unnest(${all}) as one where lower(one) <> lower(${name})), '{}')`;
+
 /** Everything that knows a tag by its name follows. */
 async function renameTag(tx: DbOrTx, ownerId: string, tag: { id: string; name: string }, name: string): Promise<void> {
   const [other] = await tx.select({ name: tags.name }).from(tags).where(and(eq(tags.ownerId, ownerId), sameName(name), ne(tags.id, tag.id)));
   if (other) throw new SaveProblem(409, `You have a tag #${other.name} already.`);
   await tx.update(tags).set({ name }).where(eq(tags.id, tag.id));
   // Not a change to the note, the list or the page, so when those were last changed stays.
+  const called = (all: SQL) => sql`coalesce((select array_agg(case when lower(one) = lower(${tag.name}) then ${name} else one end) from unnest(${all}) as one), '{}')`;
   await tx.execute(sql`
-    update ${notes} set tags_off = (select array_agg(case when lower(off) = lower(${tag.name}) then ${name} else off end) from unnest(tags_off) as off)
-    where ${notes.ownerId} = ${ownerId} and exists (select 1 from unnest(tags_off) as off where lower(off) = lower(${tag.name}))`);
+    update ${notes} set tags_off = ${called(sql`tags_off`)}, tags_on = ${called(sql`tags_on`)}
+    where ${notes.ownerId} = ${ownerId} and exists (select 1 from unnest(tags_off || tags_on) as one where lower(one) = lower(${tag.name}))`);
+  await tx.execute(sql`
+    update ${photoGroups} set shown = jsonb_set(shown, '{tags}', to_jsonb(${called(shownTags)}))
+    where ${photoGroups.ownerId} = ${ownerId} and exists (select 1 from unnest(${shownTags}) as one where lower(one) = lower(${tag.name}))`);
   await tx.execute(sql`
     update ${lists} set suggests = jsonb_set(suggests, '{tag}', to_jsonb(${name}::text))
     where ${lists.ownerId} = ${ownerId} and lower(suggests ->> 'tag') = lower(${tag.name})`);
@@ -109,10 +119,74 @@ async function renameTag(tx: DbOrTx, ownerId: string, tag: { id: string; name: s
 }
 
 /** Takes a tag off everything, and forgets it. A list that fills itself from it goes too. */
-export async function deleteTag(db: Db, ownerId: string, name: string): Promise<boolean> {
-  const gone = await db.delete(tags).where(and(eq(tags.ownerId, ownerId), sameName(name))).returning({ id: tags.id });
-  return gone.length > 0;
-}
+export const deleteTag = (db: Db, ownerId: string, name: string): Promise<boolean> =>
+  db.transaction(async (tx) => {
+    const gone = await tx.delete(tags).where(and(eq(tags.ownerId, ownerId), sameName(name))).returning({ id: tags.id });
+    if (gone.length === 0) return false;
+    // Or it would be back with the next note that is read again.
+    await tx.execute(sql`
+      update ${notes} set tags_on = ${without(sql`tags_on`, name)}
+      where ${notes.ownerId} = ${ownerId} and exists (select 1 from unnest(tags_on) as one where lower(one) = lower(${name}))`);
+    await tx.execute(sql`
+      update ${photoGroups} set shown = jsonb_set(shown, '{tags}', to_jsonb(${without(shownTags, name)}))
+      where ${photoGroups.ownerId} = ${ownerId} and exists (select 1 from unnest(${shownTags}) as one where lower(one) = lower(${name}))`);
+    return true;
+  });
+
+/**
+ * Puts a tag on entries, or takes it off them. Null when none of them is there.
+ *
+ * That says nothing about the rest of an entry, so one that is Clio's stays so.
+ * Its notes remember it instead: the tag is on, or off, however often Clio reads
+ * them. Only when a note has other entries without the tag, there is no telling
+ * them apart once it is read again, and then the ones you tagged are yours.
+ */
+export const tagEntries = (db: Db, ownerId: string, called: string, { entries: ids, on }: z.output<typeof tagMany>): Promise<TagManyDTO | null> =>
+  db.transaction(async (tx) => {
+    const notesOf = (entryIds: readonly string[]) => tx.select({ id: entrySources.noteId }).from(entrySources).where(and(isOneOf(entrySources.entryId, entryIds), isNotNull(entrySources.noteId)));
+    // The notes first, like everything else that changes their entries.
+    await tx.select({ id: notes.id }).from(notes).where(and(eq(notes.ownerId, ownerId), inArray(notes.id, notesOf(ids)))).orderBy(notes.id).for("update");
+    const found = await tx.select({ id: entries.id }).from(entries).where(and(eq(entries.ownerId, ownerId), eq(entries.status, "confirmed"), isOneOf(entries.id, ids))).orderBy(entries.id).for("update");
+    const mine = found.map(({ id }) => id);
+    if (mine.length === 0) return null;
+    const [there] = await tx.select({ id: tags.id, name: tags.name }).from(tags).where(and(eq(tags.ownerId, ownerId), sameName(called)));
+    const now = sql`now()`;
+    const changes = (changed: readonly string[], stays: SQL) =>
+      tx.update(entries).set({ updatedAt: now, clioAt: sql`case when ${isUntouched} and ${stays} then ${now} else ${entries.clioAt} end` }).where(isOneOf(entries.id, changed));
+
+    if (!on) {
+      const before = await thingsIn(tx, mine);
+      const off = there ? await tx.delete(taggings).where(and(eq(taggings.tagId, there.id), eq(taggings.targetType, "entry"), isOneOf(taggings.targetId, mine))).returning({ id: taggings.targetId }) : [];
+      const changed = off.map(({ id }) => id);
+      const name = there?.name ?? called;
+      await tx
+        .update(notes)
+        .set({ tagsOff: sql`array_append(${without(sql`${notes.tagsOff}`, name)}, ${name})`, tagsOn: without(sql`${notes.tagsOn}`, name), updatedAt: sql`${notes.updatedAt}` })
+        .where(and(eq(notes.ownerId, ownerId), inArray(notes.id, notesOf(mine))));
+      await changes(changed, sql`true`);
+      // Someone Clio made for a detail of it goes along.
+      await dropUnused(tx, ownerId, before);
+      return { name, changed };
+    }
+
+    if (!there && !tagName.safeParse(called).success) throw new SaveProblem(400, "A tag has no comma in it, and no # in front.");
+    const tag = there ?? (await tagNamed(tx, ownerId, called));
+    const put = await tx
+      .insert(taggings)
+      .values(mine.map((targetId) => ({ tagId: tag.id, targetType: "entry" as const, targetId })))
+      .onConflictDoNothing()
+      .returning({ id: taggings.targetId });
+    const changed = put.map(({ id }) => id);
+    const hasNone = sql`not exists (select 1 from ${taggings} where ${taggings.tagId} = ${tag.id} and ${taggings.targetType} = 'entry' and ${taggings.targetId} = its.entry_id)`;
+    const remembered = await tx
+      .update(notes)
+      .set({ tagsOn: sql`array_append(${without(sql`${notes.tagsOn}`, tag.name)}, ${tag.name})`, tagsOff: without(sql`${notes.tagsOff}`, tag.name), updatedAt: sql`${notes.updatedAt}` })
+      .where(and(eq(notes.ownerId, ownerId), inArray(notes.id, notesOf(changed)), sql`not exists (select 1 from ${entrySources} as its where its.note_id = ${notes.id} and ${hasNone})`))
+      .returning({ id: notes.id });
+    const ofThese = sql`its.note_id = any(${sql.param(remembered.map(({ id }) => id))}::uuid[])`;
+    await changes(changed, sql`not exists (select 1 from ${entrySources} as its where its.entry_id = ${entries.id} and its.note_id is not null and not ${ofThese})`);
+    return { name: tag.name, changed };
+  });
 
 async function changeDetails(tx: DbOrTx, tagId: string, details: NonNullable<z.output<typeof tagSave>["details"]>): Promise<void> {
   const before = await tx.select().from(tagDetails).where(eq(tagDetails.tagId, tagId)).for("update");

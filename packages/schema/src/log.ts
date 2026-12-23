@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { EntryDTO, ThingSummary } from "./api.ts";
+import { fullDate } from "./dates.ts";
 import type { Progress, Reaction } from "./links.ts";
 import type { ListDTO } from "./lists.ts";
 import { THING_KINDS, type ThingKind, type WorkMedium } from "./things.ts";
@@ -12,6 +13,9 @@ export const logQuery = z.object({
   kind: z.enum(THING_KINDS).optional(),
   tag: z.string().trim().min(1).max(60).optional(),
   year: z.coerce.number().int().min(1).max(9999).optional(),
+  /** Only what was on these days or between them. What is known only by its month or year counts when all of that is. */
+  from: fullDate.optional(),
+  to: fullDate.optional(),
   /** How many entries to skip, for the next page. */
   offset: z.coerce.number().int().min(0).max(100_000).optional(),
 });
@@ -53,6 +57,16 @@ export interface LogDTO {
   /** Only when there are words to look for. */
   texts: TextHit[];
   /** There are more entries after these. */
+  more: boolean;
+}
+
+/** How many entries can be picked, to put a tag on all of them or to share them. */
+export const MOST_PICKED = 1000;
+
+/** Every entry that fits, to pick all of them: also those the page has not loaded yet. */
+export interface LogAllDTO {
+  entries: Pick<EntryDTO, "id" | "date">[];
+  /** There are more than can be picked. */
   more: boolean;
 }
 

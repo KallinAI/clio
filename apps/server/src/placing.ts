@@ -4,6 +4,7 @@ import { madeFor } from "./assist/wishDrafts.ts";
 import type { DbOrTx } from "./db/client.ts";
 import { asked, entries, entryLinks, entrySources, listItems, lists, media, notes, taggings, taggingValues } from "./db/schema.ts";
 import { putShown } from "./shown.ts";
+import { tagTarget } from "./things.ts";
 
 /**
  * A note is an entry from the moment it arrives, in its own words, and Clio
@@ -110,6 +111,12 @@ export async function dropUnused(tx: DbOrTx, ownerId: string, thingIds: readonly
   }
 }
 
+/** What you said about a note besides its words: what its photos show, and tags. It is on its entry however often that is made. */
+async function putYours(tx: DbOrTx, ownerId: string, note: Pick<typeof notes.$inferSelect, "id" | "tagsOn">, entryId: string): Promise<void> {
+  await putShown(tx, ownerId, note.id, entryId);
+  await tagTarget(tx, ownerId, "entry", entryId, note.tagsOn);
+}
+
 /** Gives a note an entry of its own, in its own words. With `reading` off, Clio leaves it at that. */
 export async function placeNote(tx: DbOrTx, ownerId: string, noteId: string, reading: "waiting" | "off" = "waiting"): Promise<void> {
   const note = await lockNote(tx, ownerId, noteId);
@@ -125,7 +132,7 @@ export async function placeNote(tx: DbOrTx, ownerId: string, noteId: string, rea
     .returning({ id: entries.id });
   if (!entry) throw new Error("a note could not be made an entry");
   await tx.insert(entrySources).values({ entryId: entry.id, noteId: note.id });
-  await putShown(tx, ownerId, note.id, entry.id);
+  await putYours(tx, ownerId, note, entry.id);
   await tx.update(notes).set({ status: "used", readState: reading, readAttempts: 0, readNextAt: null, readError: null }).where(eq(notes.id, note.id));
 }
 
@@ -167,7 +174,7 @@ export async function wordsChanged(tx: DbOrTx, ownerId: string, noteId: string):
   const before = await thingsIn(tx, its.map(({ id }) => id));
   await dropEntries(tx, others.map(({ id }) => id));
   await reduceTo(tx, first.id, words);
-  await putShown(tx, ownerId, note.id, first.id);
+  await putYours(tx, ownerId, note, first.id);
   await tx.delete(asked).where(and(eq(asked.noteId, note.id), eq(asked.state, "open")));
   await dropUnused(tx, ownerId, before);
   await tx.update(notes).set({ readState: "waiting", readVersion: 0, readAttempts: 0, readNextAt: null, readError: null }).where(eq(notes.id, note.id));
@@ -199,8 +206,11 @@ export async function justOwnWords(tx: DbOrTx, ownerId: string, noteId: string):
     const isMine = its.some(({ byClio }) => !byClio);
     if (isMine) {
       // Part of it is an entry of yours by now, so the rest keeps the words it has.
-      for (const entry of its.filter(({ byClio }) => byClio)) await reduceTo(tx, entry.id, entry.body ?? entry.title ?? "");
-      await tx.update(notes).set({ readState: "off" }).where(eq(notes.id, id));
+      const [note] = await tx.update(notes).set({ readState: "off" }).where(eq(notes.id, id)).returning({ tagsOn: notes.tagsOn });
+      for (const entry of its.filter(({ byClio }) => byClio)) {
+        await reduceTo(tx, entry.id, entry.body ?? entry.title ?? "");
+        await tagTarget(tx, ownerId, "entry", entry.id, note?.tagsOn ?? []);
+      }
     } else {
       await dropEntries(tx, its.map((entry) => entry.id));
       await placeNote(tx, ownerId, id, "off");
@@ -259,7 +269,9 @@ export async function takeApart(tx: DbOrTx, ownerId: string, entryId: string, { 
           .insert(entries)
           .values({ ownerId, day: note.day, datePrecision: "day", ...inOwnWords(own), source: "note", sourceId: free ?? null, clioAt: sql`now()` })
           .returning({ id: entries.id });
-        if (entry) await tx.insert(entrySources).values({ entryId: entry.id, noteId: note.id });
+        if (!entry) continue;
+        await tx.insert(entrySources).values({ entryId: entry.id, noteId: note.id });
+        await tagTarget(tx, ownerId, "entry", entry.id, note.tagsOn);
       }
     }
   }

@@ -1,16 +1,23 @@
-import type { EntryDTO, LogQuery, TextHit, ThingKind } from "@clio/schema";
+import { daysInWords, isDay, type LogQuery, type Span, type TextHit, type ThingKind } from "@clio/schema";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useLocalSearchParams, useRouter } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Keyboard, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Answer } from "@/components/Answer";
+import { DatesAndTags } from "@/components/DatesAndTags";
 import { EntryCard } from "@/components/EntryCard";
 import { ListRows } from "@/components/ListRows";
+import { PickedBar } from "@/components/PickedBar";
+import { PickEntries } from "@/components/PickEntries";
+import { ShareLink } from "@/components/ShareLink";
 import { ThingRows } from "@/components/ThingRow";
 import { Chip, TextLink } from "@/components/ui";
 import { looksLikeQuestion } from "@/lib/answerText";
 import { api } from "@/lib/api";
-import { formatDay, formatMonth, KIND_HEADINGS, KIND_ORDER, plural } from "@/lib/format";
+import { norm } from "@/lib/draftThing";
+import { formatDay, formatMonth, KIND_HEADINGS, KIND_ORDER } from "@/lib/format";
+import { byMonth, useBackEnds } from "@/lib/picking";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useHasBack } from "@/lib/useHasBack";
 
@@ -25,25 +32,23 @@ const noRing = Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : nu
 
 const one = (value: string | string[] | undefined) => (typeof value === "string" && value !== "" ? value : undefined);
 
-/** Entries under the month they are from. One known only by its year stands under the year. */
-function byMonth(entries: EntryDTO[]): { month: string; entries: EntryDTO[] }[] {
-  const groups: { month: string; entries: EntryDTO[] }[] = [];
-  for (const entry of entries) {
-    const month = entry.date.slice(0, 7);
-    const last = groups.at(-1);
-    if (last?.month === month) last.entries.push(entry);
-    else groups.push({ month, entries: [entry] });
-  }
-  return groups;
+/** The days in the address. It can be opened from anywhere, so they may be none. */
+function daysOf({ from = "", to = "" }: { from?: string; to?: string }): Span | null {
+  return isDay(from) && isDay(to) && from <= to ? { from, to } : null;
 }
 
-/** The whole log: search it by words, ask it something, or look through it by kind, year and tag. */
+/**
+ * The whole log: search it by words, ask it something, or look through it by
+ * kind, days and tag. Several entries can be picked, for a tag on all of them
+ * or a page to share. `for` is a tag they are to be picked for.
+ */
 export default function LogScreen() {
-  const params = useLocalSearchParams<{ q?: string; ask?: string; kind?: string; tag?: string; year?: string; focus?: string }>();
+  const params = useLocalSearchParams<{ q?: string; ask?: string; kind?: string; tag?: string; from?: string; to?: string; focus?: string; for?: string }>();
   const theme = useTheme();
   const styles = makeStyles(theme);
   const router = useRouter();
   const hasBack = useHasBack();
+  const headerHeight = useHeaderHeight();
 
   const [typed, setTyped] = useState(one(params.ask) ?? one(params.q) ?? "");
   const [q, setQ] = useState(one(params.q)?.trim() ?? "");
@@ -53,7 +58,10 @@ export default function LogScreen() {
   const [narrowing, setNarrowing] = useState(false);
   const kind = KIND_ORDER.find((known) => known === one(params.kind));
   const tag = one(params.tag);
-  const year = one(params.year);
+  const days = daysOf(params);
+  const forTag = one(params.for);
+  /** The entries that are picked, by their ids. They stay so whatever is searched for next. Null while nothing is to be picked. */
+  const [picks, setPicks] = useState<ReadonlySet<string> | null>(() => (forTag === undefined ? null : new Set()));
 
   // Search once typing stops, and keep the words in the address, so a reload or a bookmark comes back to them.
   useEffect(() => {
@@ -66,7 +74,7 @@ export default function LogScreen() {
     return () => clearTimeout(timer);
   }, [typed, q, asked, router]);
 
-  const query: LogQuery = { q: q || undefined, kind, tag, year: year ? Number(year) : undefined };
+  const query: LogQuery = { q: q || undefined, kind, tag, ...days };
   const filters = useQuery({ queryKey: ["log", "filters"], queryFn: api.logFilters });
   const log = useInfiniteQuery({
     queryKey: ["log", "search", query],
@@ -77,14 +85,19 @@ export default function LogScreen() {
     placeholderData: keepPreviousData,
   });
 
+  const picking = picks !== null && asked === null;
+  const all = useQuery({ queryKey: ["log", "all", query], queryFn: () => api.logAll(query), enabled: picking });
+
   const first = log.data?.pages[0];
   const things = first?.things ?? [];
   const lists = first?.lists ?? [];
   const texts = first?.texts ?? [];
   // An entry saved between two pages moves the rest down by one, and would show up twice.
   const entries = [...new Map(log.data?.pages.flatMap((page) => page.entries).map((entry) => [entry.id, entry])).values()];
-  const nothing = first !== undefined && things.length === 0 && lists.length === 0 && texts.length === 0 && entries.length === 0;
-  const narrowed = Boolean(q || kind || tag || year);
+  const nothing = first !== undefined && entries.length === 0 && (picking || (things.length === 0 && lists.length === 0 && texts.length === 0));
+  const filtered = Boolean(kind || tag || days);
+
+  const hasFilters = filters.data !== undefined && filters.data.years.length + filters.data.tags.length > 0;
 
   const words = typed.trim();
   // What reads as a question can be asked, and so can words that nothing was found for.
@@ -102,137 +115,148 @@ export default function LogScreen() {
     router.setParams({ ask: words, q: undefined });
   };
 
-  const pick = (change: { kind?: ThingKind; tag?: string; year?: string }) => router.setParams(change);
-  const pickTag = (name: string) => pick({ tag: tag?.toLowerCase() === name.toLowerCase() ? undefined : name });
+  const narrow = (change: { kind?: ThingKind; tag?: string; from?: string; to?: string }) => router.setParams(change);
+  const narrowToDays = (its: Span | null) => narrow({ from: its?.from, to: its?.to });
+  const narrowToTag = (name: string) => narrow({ tag: norm(tag ?? "") === norm(name) ? undefined : name });
+
+  const pick = (ids: readonly string[], on: boolean) =>
+    setPicks((now) => {
+      const next = new Set(now);
+      for (const id of ids) {
+        if (on) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  function stopPicking() {
+    setPicks(null);
+    router.setParams({ for: undefined });
+  }
+  useBackEnds(picking, stopPicking);
+  const shown = all.data && !all.data.more ? new Set(all.data.entries.map(({ id }) => id)) : null;
+  const elsewhere = shown && picks ? [...picks].filter((id) => !shown.has(id)).length : 0;
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
-      refreshControl={
-        <RefreshControl refreshing={log.isRefetching && !log.isPlaceholderData && !log.isFetchingNextPage} onRefresh={() => void log.refetch()} tintColor={theme.muted} />
-      }
-    >
-      {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}
+    // On a phone the keyboard would otherwise cover what can be done with what is picked.
+    <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        refreshControl={
+          <RefreshControl refreshing={log.isRefetching && !log.isPlaceholderData && !log.isFetchingNextPage} onRefresh={() => void log.refetch()} tintColor={theme.muted} />
+        }
+      >
+        {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}
 
-      <View style={typing ? styles.searchBoxTyping : styles.searchBox}>
-        <TextInput
-          value={typed}
-          onChangeText={type}
-          onSubmitEditing={ask}
-          onFocus={() => setTyping(true)}
-          onBlur={() => setTyping(false)}
-          autoFocus={one(params.focus) !== undefined}
-          placeholder={filters.data?.asks ? "Search, or ask a question…" : "Search names, food, words…"}
-          placeholderTextColor={theme.muted}
-          accessibilityLabel="Search your log"
-          autoCorrect={false}
-          returnKeyType="search"
-          maxLength={200}
-          style={styles.searchInput}
-        />
-        {typed ? <TextLink label="Clear" onPress={() => type("")} accessibilityLabel="Clear the search" /> : null}
-      </View>
+        <View style={typing ? styles.searchBoxTyping : styles.searchBox}>
+          <TextInput
+            value={typed}
+            onChangeText={type}
+            onSubmitEditing={ask}
+            onFocus={() => setTyping(true)}
+            onBlur={() => setTyping(false)}
+            autoFocus={one(params.focus) !== undefined}
+            placeholder={filters.data?.asks ? "Search, or ask a question…" : "Search names, food, words…"}
+            placeholderTextColor={theme.muted}
+            accessibilityLabel="Search your log"
+            autoCorrect={false}
+            returnKeyType="search"
+            maxLength={200}
+            style={styles.searchInput}
+          />
+          {typed ? <TextLink label="Clear" onPress={() => type("")} accessibilityLabel="Clear the search" /> : null}
+        </View>
 
-      {canAsk && asked === null ? (
-        <Pressable onPress={ask} accessibilityRole="button" accessibilityLabel={`Ask your log: ${words}`} style={({ pressed }) => [styles.ask, pressed ? styles.pressed : null]}>
-          <Text style={styles.askLabel}>Ask your log</Text>
-        </Pressable>
-      ) : null}
+        {canAsk && asked === null ? (
+          <Pressable onPress={ask} accessibilityRole="button" accessibilityLabel={`Ask your log: ${words}`} style={({ pressed }) => [styles.ask, pressed ? styles.pressed : null]}>
+            <Text style={styles.askLabel}>Ask your log</Text>
+          </Pressable>
+        ) : null}
 
-      {asked !== null ? (
-        <Answer question={asked} />
-      ) : (
-        <>
-          <View style={styles.chips}>
-            <Chip label="Everything" selected={!kind} onPress={() => pick({ kind: undefined })} />
-            {KIND_ORDER.map((each) => (
-              <Chip key={each} label={KIND_HEADINGS[each]} selected={kind === each} onPress={() => pick({ kind: kind === each ? undefined : each })} />
-            ))}
-          </View>
-
-          <View style={styles.chips}>
-            {year ? <Chip label={`${year} ×`} selected onPress={() => pick({ year: undefined })} accessibilityLabel={`Any year, not only ${year}`} /> : null}
-            {tag ? <Chip label={`#${tag} ×`} selected onPress={() => pick({ tag: undefined })} accessibilityLabel={`Any tag, not only ${tag}`} /> : null}
-            {tag ? (
-              <Link href={{ pathname: "/tag/[name]", params: { name: tag } }} style={styles.link}>
-                All about #{tag} ›
-              </Link>
-            ) : null}
-            {filters.data && (filters.data.years.length > 0 || filters.data.tags.length > 0) ? (
-              <TextLink label={narrowing ? "Hide years and tags" : "Years and tags"} onPress={() => setNarrowing(!narrowing)} />
-            ) : null}
-          </View>
-          {narrowing && filters.data ? (
+        {asked !== null ? (
+          <Answer question={asked} />
+        ) : (
+          <>
             <View style={styles.chips}>
-              {filters.data.years.map(String).map((each) => (
-                <Chip key={each} label={each} selected={year === each} onPress={() => pick({ year: year === each ? undefined : each })} />
-              ))}
-              {filters.data.tags.map(({ name, count }) => (
-                <Chip
-                  key={name}
-                  label={`#${name} ${count}`}
-                  selected={tag?.toLowerCase() === name.toLowerCase()}
-                  onPress={() => pickTag(name)}
-                  accessibilityLabel={`Only the tag ${name}, ${plural(count, "entry", "entries")}`}
-                />
+              <Chip label="Everything" selected={!kind} onPress={() => narrow({ kind: undefined })} />
+              {KIND_ORDER.map((each) => (
+                <Chip key={each} label={KIND_HEADINGS[each]} selected={kind === each} onPress={() => narrow({ kind: kind === each ? undefined : each })} />
               ))}
             </View>
-          ) : null}
 
-          {log.isPending ? <ActivityIndicator color={theme.muted} style={styles.spinner} /> : null}
-          {log.error ? (
-            <View style={styles.card}>
-              <Text style={styles.problem}>{log.error.message}</Text>
-              <TextLink label="Try again" onPress={() => void log.refetch()} />
+            <View style={styles.ways}>
+              {days ? <Chip label={`${daysInWords(days)} ×`} selected onPress={() => narrowToDays(null)} accessibilityLabel={`Any day, not only ${daysInWords(days)}`} /> : null}
+              {tag ? <Chip label={`#${tag} ×`} selected onPress={() => narrow({ tag: undefined })} accessibilityLabel={`Any tag, not only ${tag}`} /> : null}
+              {tag ? (
+                <Link href={{ pathname: "/tag/[name]", params: { name: tag } }} style={styles.link}>
+                  All about #{tag} ›
+                </Link>
+              ) : null}
+              {days && !q && !kind && !tag && !picking && entries.length > 0 ? <ShareLink of={days} label="Share these days" /> : null}
+              {hasFilters ? <TextLink label={narrowing ? "Hide dates and tags" : "Dates and tags"} onPress={() => setNarrowing(!narrowing)} /> : null}
+              {entries.length > 0 && !picking ? <TextLink label="Pick several" onPress={() => setPicks(new Set())} accessibilityLabel="Pick several entries" /> : null}
             </View>
-          ) : null}
-          {nothing && !canAsk ? (
-            <Text style={styles.muted}>
-              {q ? `Nothing found for “${q}”.${kind || tag || year ? " Try it without the filters." : ""}` : narrowed ? "Nothing in your log fits this." : "Nothing logged yet."}
-            </Text>
-          ) : null}
+            {narrowing && filters.data ? <DatesAndTags filters={filters.data} days={days} tag={tag} onDays={narrowToDays} onTag={narrowToTag} /> : null}
 
-          {/* What is on the page belongs to the search before this one until the answer is in. */}
-          <View style={log.isPlaceholderData ? styles.stale : styles.results}>
-            {things.length > 0 ? (
-              <FirstFew key={`names-${q}-${kind}`} heading={kind ? KIND_HEADINGS[kind] : "Names"} count={things.length} atFirst={FIRST_NAMES} theme={theme}>
-                {(shown) => <ThingRows things={things.slice(0, shown)} />}
-              </FirstFew>
-            ) : null}
-
-            {lists.length > 0 ? (
-              <View style={styles.section}>
-                <Text style={styles.heading}>Lists</Text>
-                <ListRows lists={lists} />
+            {log.isPending ? <ActivityIndicator color={theme.muted} style={styles.spinner} /> : null}
+            {log.error ? (
+              <View style={styles.card}>
+                <Text style={styles.problem}>{log.error.message}</Text>
+                <TextLink label="Try again" onPress={() => void log.refetch()} />
               </View>
             ) : null}
-
-            {texts.length > 0 ? (
-              <FirstFew key={`texts-${q}`} heading="In your notes, not in an entry" count={texts.length} atFirst={FIRST_TEXTS} theme={theme}>
-                {(shown) => <TextHits hits={texts.slice(0, shown)} theme={theme} />}
-              </FirstFew>
+            {nothing && !canAsk ? (
+              <Text style={styles.muted}>
+                {q ? `Nothing found for “${q}”.${filtered ? " Try it without the filters." : ""}` : filtered ? "Nothing in your log fits this." : "Nothing logged yet."}
+              </Text>
             ) : null}
 
-            {byMonth(entries).map((group) => (
-              <View key={group.month} style={styles.section}>
-                <Text style={styles.heading}>{formatMonth(group.month)}</Text>
-                {group.entries.map((entry) => (
-                  <EntryCard key={entry.id} entry={entry} onTag={pickTag} />
-                ))}
-              </View>
-            ))}
-            {log.hasNextPage ? (
-              <View style={styles.more}>
-                <TextLink label={log.isFetchingNextPage ? "Loading…" : "Show more"} disabled={log.isFetchingNextPage} onPress={() => void log.fetchNextPage()} />
-              </View>
-            ) : null}
-          </View>
-        </>
-      )}
-    </ScrollView>
+            {/* What is on the page belongs to the search before this one until the answer is in. */}
+            <View style={log.isPlaceholderData ? styles.stale : styles.results}>
+              {things.length > 0 && !picking ? (
+                <FirstFew key={`names-${q}-${kind}`} heading={kind ? KIND_HEADINGS[kind] : "Names"} count={things.length} atFirst={FIRST_NAMES} theme={theme}>
+                  {(shown) => <ThingRows things={things.slice(0, shown)} />}
+                </FirstFew>
+              ) : null}
+
+              {lists.length > 0 && !picking ? (
+                <View style={styles.section}>
+                  <Text style={styles.heading}>Lists</Text>
+                  <ListRows lists={lists} />
+                </View>
+              ) : null}
+
+              {texts.length > 0 && !picking ? (
+                <FirstFew key={`texts-${q}`} heading="In your notes, not in an entry" count={texts.length} atFirst={FIRST_TEXTS} theme={theme}>
+                  {(shown) => <TextHits hits={texts.slice(0, shown)} theme={theme} />}
+                </FirstFew>
+              ) : null}
+
+              {picking ? (
+                <PickEntries entries={entries} all={all.data} picks={picks} onPick={pick} />
+              ) : (
+                byMonth(entries).map((group) => (
+                  <View key={group.month} style={styles.section}>
+                    <Text style={styles.heading}>{formatMonth(group.month)}</Text>
+                    {group.entries.map((entry) => (
+                      <EntryCard key={entry.id} entry={entry} onTag={narrowToTag} />
+                    ))}
+                  </View>
+                ))
+              )}
+              {log.hasNextPage ? (
+                <View style={styles.more}>
+                  <TextLink label={log.isFetchingNextPage ? "Loading…" : "Show more"} disabled={log.isFetchingNextPage} onPress={() => void log.fetchNextPage()} />
+                </View>
+              ) : null}
+            </View>
+          </>
+        )}
+      </ScrollView>
+      {picking ? <PickedBar picks={picks} elsewhere={elsewhere} forTag={forTag} onPick={pick} onDone={stopPicking} /> : null}
+    </KeyboardAvoidingView>
   );
 }
 
@@ -296,6 +320,7 @@ function makeStyles(theme: Theme) {
     askLabel: { color: theme.onAccent, fontSize: 16, fontWeight: "600" },
     pressed: { opacity: 0.8 },
     chips: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm },
+    ways: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", rowGap: space.sm, columnGap: space.md },
     spinner: { marginVertical: space.xl },
     results: { gap: space.lg },
     stale: { gap: space.lg, opacity: 0.5 },

@@ -98,7 +98,8 @@ export async function joinEntries(tx: DbOrTx, ownerId: string, entryIds: readonl
   const unique = (values: readonly string[]) => [...new Set(values)];
   const noteIds = unique(all.flatMap(({ sources }) => sources.notes.map(({ id }) => id)));
   // A tag you took off one of them does not come back with another, unless you put it there.
-  const off = (noteIds.length > 0 ? await tx.select({ tags: notes.tagsOff }).from(notes).where(inArray(notes.id, noteIds)) : []).flatMap(({ tags }) => tags.map(norm));
+  const byHand = noteIds.length > 0 ? await tx.select({ on: notes.tagsOn, off: notes.tagsOff }).from(notes).where(inArray(notes.id, noteIds)) : [];
+  const off = byHand.flatMap(({ off }) => off.map(norm)).filter((tag) => !byHand.some(({ on }) => on.map(norm).includes(tag)));
   // What was one gift in two notes is one still: whatever each of them says about it counts, and "wool blanket" is what "blanket" was.
   const said = all.flatMap(({ tagValues }) => tagValues.map(({ tag, name, thing, words }): TagValueSave => ({ tag, detail: name, ...(thing ? { thingId: thing.id } : { words: words ?? "" }) })));
   const isBest = ({ tag, detail, words }: TagValueSave) => words === undefined || fullest(said.flatMap((one) => (one.tag === tag && one.detail === detail ? (one.words ?? []) : []))).includes(words);

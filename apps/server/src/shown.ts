@@ -5,7 +5,7 @@ import { freshId } from "./assist/match.ts";
 import { knownFaces, setFace } from "./connect/connections.ts";
 import { placesAt } from "./connect/photos.ts";
 import type { DbOrTx } from "./db/client.ts";
-import { entries, entryEvents, entryLinks, entryPhotos, entrySources, importRecords, notes, photoGroups, type ShownInPhotos, taggings, things } from "./db/schema.ts";
+import { entries, entryEvents, entryLinks, entryPhotos, entrySources, importRecords, notes, photoGroups, type ShownInPhotos, taggings, taggingValues, tags, things } from "./db/schema.ts";
 import { addThings, tagTarget, townAmong } from "./things.ts";
 
 /**
@@ -51,15 +51,15 @@ export async function claimGroup(tx: DbOrTx, ownerId: string, noteId: string, ab
   const where = around.filter((id) => about.where.includes(placeKey(id)));
   if (group.town && about.where.includes(group.town.key)) where.push(town ?? (await addTown(tx, ownerId, group.town)));
 
+  const tagged = await replaceImported(tx, ownerId, group, new Set([...[...faces.values()].map(({ id }) => id), ...around, ...(town ? [town] : [])]));
   const shown: ShownInPhotos = {
     links: [
       ...new Map(there.flatMap(({ id }) => faces.get(id)?.id ?? []).map((thingId) => [thingId, { role: "with" as const, thingId, detail: { medium: "in_person" as const } }])).values(),
       ...where.map((thingId) => ({ role: "at" as const, thingId, detail: {} })),
     ],
-    tags: about.tags,
+    tags: [...about.tags, ...tagged],
     photos: group.photos,
   };
-  await replaceImported(tx, ownerId, group, new Set([...[...faces.values()].map(({ id }) => id), ...around, ...(town ? [town] : [])]));
   await tx.update(photoGroups).set({ state: "done", laterAt: null, noteId, shown }).where(eq(photoGroups.id, group.id));
   // It is about these photos, so it stays an entry by itself.
   await tx.update(notes).set({ alone: true }).where(eq(notes.id, noteId));
@@ -98,10 +98,11 @@ async function addTown(tx: DbOrTx, ownerId: string, town: Town): Promise<string>
 
 /**
  * An entry the photo import made of these photos has no words, only who and
- * where. The one you write takes its place. When it says something more than
- * these photos do, it keeps that, with the photos that are left.
+ * where. The one you write takes its place, and gets the tags you put on it,
+ * which are the answer. When it says something more than these photos do, it
+ * keeps that, with the photos that are left.
  */
-async function replaceImported(tx: DbOrTx, ownerId: string, { photoIds }: Group, said: ReadonlySet<string>): Promise<void> {
+async function replaceImported(tx: DbOrTx, ownerId: string, { photoIds }: Group, said: ReadonlySet<string>): Promise<string[]> {
   const isIn = and(eq(entryPhotos.entryId, entries.id), sql`${entryPhotos.immichId} = any(${sql.param(photoIds)}::uuid[])`);
   const its = await tx
     .select({ id: entries.id })
@@ -115,17 +116,22 @@ async function replaceImported(tx: DbOrTx, ownerId: string, { photoIds }: Group,
         exists(tx.select({ id: entryPhotos.immichId }).from(entryPhotos).where(isIn)),
         notExists(tx.select({ id: entrySources.id }).from(entrySources).where(eq(entrySources.entryId, entries.id))),
         notExists(tx.select({ id: entryEvents.eventId }).from(entryEvents).where(eq(entryEvents.entryId, entries.id))),
-        notExists(tx.select({ id: taggings.tagId }).from(taggings).where(and(eq(taggings.targetType, "entry"), eq(taggings.targetId, entries.id)))),
+        notExists(tx.select({ id: taggingValues.id }).from(taggingValues).where(and(eq(taggingValues.targetType, "entry"), eq(taggingValues.targetId, entries.id)))),
       ),
     )
     .for("update");
-  if (its.length === 0) return;
+  if (its.length === 0) return [];
   const ids = its.map(({ id }) => id);
+  const tagged = await tx.selectDistinct({ name: tags.name }).from(taggings).innerJoin(tags, eq(tags.id, taggings.tagId)).where(and(eq(taggings.targetType, "entry"), inArray(taggings.targetId, ids)));
   const links = await tx.select({ entryId: entryLinks.entryId, thingId: entryLinks.thingId }).from(entryLinks).where(inArray(entryLinks.entryId, ids));
   const more = new Set(links.filter(({ thingId }) => !said.has(thingId)).map(({ entryId }) => entryId));
   const gone = ids.filter((id) => !more.has(id));
-  if (gone.length > 0) await tx.delete(entries).where(inArray(entries.id, gone));
+  if (gone.length > 0) {
+    await tx.delete(taggings).where(and(eq(taggings.targetType, "entry"), inArray(taggings.targetId, gone)));
+    await tx.delete(entries).where(inArray(entries.id, gone));
+  }
   if (more.size > 0) await tx.delete(entryPhotos).where(and(inArray(entryPhotos.entryId, [...more]), sql`${entryPhotos.immichId} = any(${sql.param(photoIds)}::uuid[])`));
+  return tagged.map(({ name }) => name);
 }
 
 export interface Shown extends ShownInPhotos {

@@ -537,6 +537,8 @@ export const notes = pgTable(
     alone: boolean("alone").notNull().default(false),
     /** Tags you took off its entry. Clio does not put them there again. */
     tagsOff: text("tags_off").array().notNull().default(sql`'{}'`),
+    /** Tags you put on all of its entries. They are there however often Clio makes those anew. */
+    tagsOn: text("tags_on").array().notNull().default(sql`'{}'`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

@@ -1,4 +1,4 @@
-import { parsePartialDate } from "./dates.ts";
+import { isDay, lastOfMonth, parsePartialDate, type Span } from "./dates.ts";
 
 /**
  * Dates the way people write them in notes: "May 12, 2019", "5/12/19", "12 May",
@@ -190,4 +190,72 @@ export function monthFirst(text: string): string {
   const pairs = [...text.matchAll(days)].map(([, a, , b]) => [Number(a), Number(b)] as const);
   const turned = pairs.some(([a, b]) => a > 12 && a <= 31 && b >= 1 && b <= 12) && !pairs.some(([a, b]) => b > 12 && b <= 31 && a >= 1 && a <= 12);
   return turned ? text.replace(days, (all, a: string, by: string, b: string) => (Number(a) <= 31 && Number(b) >= 1 && Number(b) <= 12 ? `${b}${by}${a}` : all)) : text;
+}
+
+/** One end of some days, with what it leaves for the other end to say: "14" in "Nov 3 to 14, 2018". */
+interface End {
+  year: string | null;
+  month: string | null;
+  day: string | null;
+}
+
+const DAY_ALONE = new RegExp(`^(?:the\\s+)?${DAY}(?:,?\\s+${YEAR})?$`, "i");
+const ONLY_MONTH = new RegExp(`^${MONTH}$`, "i");
+
+function readEnd(text: string): End | null {
+  const bare = text.trim().replace(WEEKDAY_FIRST, "");
+  const [, day, itsYear] = DAY_ALONE.exec(bare) ?? [];
+  if (day) return { year: itsYear ? inFull(itsYear) : null, month: null, day: two(day) };
+  const [, month] = ONLY_MONTH.exec(bare) ?? [];
+  if (month) return { year: null, month: monthOf(month), day: null };
+  const read = takeDate(bare);
+  if (read?.rest !== "") return null;
+  const parts = read.date.split("-");
+  const [year = null, itsMonth = null, itsDay = null] = parts[0]?.length === 4 ? parts : [null, ...parts];
+  return { year, month: itsMonth, day: itsDay };
+}
+
+/** Whether one end is later in the year than the other. A month alone goes on until its last day. */
+const isLater = (one: End, other: End) => `${one.month ?? "00"}${one.day ?? "00"}` > `${other.month ?? "12"}${other.day ?? "99"}`;
+
+function spanOf(first: End, last: End, today: string): Span | null {
+  const start = { ...first, month: first.month ?? (first.day ? last.month : null) };
+  const end = { ...last, month: last.month ?? (last.day ? start.month : null) };
+  if ((start.day && !start.month) || (end.day && !end.month)) return null;
+  // "Dec 28 to Jan 4" ends in the year after the one it starts in. "Nov 14 to 3" does not.
+  const over = first.month && last.month && isLater(start, end) ? 1 : 0;
+  const inYears = (from: number, to: number): Span | null => {
+    const its = {
+      from: `${from}-${start.month ?? "01"}-${start.day ?? "01"}`,
+      to: end.day ? `${to}-${end.month}-${end.day}` : lastOfMonth(`${to}-${end.month ?? "12"}`),
+    };
+    return isDay(its.from) && isDay(its.to) && its.from <= its.to ? its : null;
+  };
+  if (start.year || end.year) return inYears(Number(start.year ?? Number(end.year) - over), Number(end.year ?? Number(start.year) + over));
+  // The last time they began. A February 29 can be some years ago.
+  for (let year = Number(today.slice(0, 4)), tries = 0; tries < 9; year--, tries++) {
+    const its = inYears(year, year + over);
+    if (its && its.from <= today) return its;
+  }
+  return null;
+}
+
+/** What can stand between the two ends. A dash can also be part of a date, so each is tried. */
+const BETWEEN = /\s*(?:\b(?:to|until|till|through|thru)\b|[-–—])\s*/gi;
+
+/**
+ * The days that were typed, by the first and the last of them: "Nov 3 to 14, 2018",
+ * "Dec 28 to Jan 4, 2019", one day, or all of "November 2018" or "2018". Without a
+ * year it is the last time they began. Null when it is anything else.
+ */
+export function readSpan(text: string, today: string): Span | null {
+  const between = /^\s*between\s+/i.test(text);
+  const typed = text.replace(/^\s*(?:from|between)\s+/i, "").replace(between ? /\s+and\s+/i : /$^/, " to ").trim();
+  const whole = readEnd(typed);
+  if (whole) return spanOf(whole, whole, today);
+  for (const { index, 0: { length } } of typed.matchAll(BETWEEN)) {
+    const [first, last] = [readEnd(typed.slice(0, index)), readEnd(typed.slice(index + length))];
+    if (first && last) return spanOf(first, last, today);
+  }
+  return null;
 }

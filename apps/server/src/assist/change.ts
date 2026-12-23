@@ -1,13 +1,13 @@
 import type { EntryDTO, entrySave, newThing, ThingKind } from "@clio/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
-import type { Db, DbOrTx } from "../db/client.ts";
-import { type AskedAbout, entries, entrySources, notes, things } from "../db/schema.ts";
+import type { DbOrTx } from "../db/client.ts";
+import { type AskedAbout, entries, things } from "../db/schema.ts";
 import { saveEntry } from "../entries.ts";
 import { isUntouched } from "../placing.ts";
 import { hydrateEntries } from "../queries.ts";
 import { sameNameThings, SaveProblem } from "../things.ts";
-import { freshId, type KnownThing, nameKey, norm, resolveName } from "./match.ts";
+import { freshId, type KnownThing, nameKey, resolveName } from "./match.ts";
 
 /**
  * Changes to an entry that is there already: the way an answer says, or when
@@ -56,30 +56,6 @@ export async function changeEntry(tx: DbOrTx, ownerId: string, entryId: string |
   await change(save);
   await saveEntry(tx, ownerId, entryId, save, state.untouched ? {} : undefined);
 }
-
-/**
- * Takes a tag off an entry. Its notes keep that in mind, so that Clio does not
- * put it there again however often it reads them. That is no change to anything
- * else in the entry: one that is Clio's stays so. False when there is no such entry.
- */
-export const takeTagOff = (db: Db, ownerId: string, entryId: string, tag: string): Promise<boolean> =>
-  db.transaction(async (tx) => {
-    const [entry] = await tx.select({ id: entries.id }).from(entries).where(and(eq(entries.id, entryId), eq(entries.ownerId, ownerId)));
-    if (!entry) return false;
-    const sources = await tx.select({ noteId: entrySources.noteId }).from(entrySources).where(eq(entrySources.entryId, entryId));
-    const noteIds = sources.flatMap(({ noteId }) => noteId ?? []).sort();
-    // The notes first, like everything else that changes their entries.
-    if (noteIds.length > 0) {
-      await tx
-        .update(notes)
-        .set({ tagsOff: sql`array_append(array_remove(${notes.tagsOff}, ${tag}), ${tag})`, updatedAt: sql`${notes.updatedAt}` })
-        .where(and(eq(notes.ownerId, ownerId), inArray(notes.id, noteIds)));
-    }
-    await changeEntry(tx, ownerId, entryId, (save) => {
-      save.tags = save.tags.filter((one) => norm(one) !== norm(tag));
-    });
-    return true;
-  });
 
 /** The new thing a name stands for. Its id is worked out from the note, so that it is made once however often this runs. */
 export const freshThing = (noteId: string, { kind, name, data = {}, placeId, sameNameOk = false }: { kind: ThingKind; name: string; data?: Record<string, unknown>; placeId: string | null; sameNameOk?: boolean }): NewThing => ({
