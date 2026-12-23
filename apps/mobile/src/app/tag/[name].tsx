@@ -13,11 +13,12 @@ import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { norm } from "@/lib/draftThing";
 import { plural } from "@/lib/format";
+import { whatFor } from "@/lib/tags";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { type MakeRoom, useBringUp } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 
-/** A tag: what it says more about, and everything that has it. */
+/** A tag: what it is for, what it says more about, and everything that has it. */
 export default function TagScreen() {
   const params = useLocalSearchParams<{ name?: string }>();
   const name = typeof params.name === "string" ? params.name : "";
@@ -51,29 +52,54 @@ export default function TagScreen() {
           </View>
         ) : null}
         {page.data && userId ? (
-          <Tag key={norm(name)} tag={page.data} userId={userId} theme={theme} onGrow={bringUp} onList={(id) => router.push({ pathname: "/list/[id]", params: { id } })} />
+          <Tag
+            key={norm(name)}
+            tag={page.data}
+            userId={userId}
+            theme={theme}
+            onGrow={bringUp}
+            onList={(id) => router.push({ pathname: "/list/[id]", params: { id } })}
+            onRenamed={(now) => router.setParams({ name: now })}
+            onDeleted={() => (hasBack ? router.back() : router.replace("/tags"))}
+          />
         ) : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
-function Tag({ tag, userId, theme, onGrow, onList }: { tag: TagPageDTO; userId: string; theme: Theme; onGrow: MakeRoom; onList: (id: string) => void }) {
+function Tag(props: { tag: TagPageDTO; userId: string; theme: Theme; onGrow: MakeRoom; onList: (id: string) => void; onRenamed: (name: string) => void; onDeleted: () => void }) {
+  const { tag, userId, theme, onGrow, onList } = props;
   const styles = makeStyles(theme);
-  const [doing, setDoing] = useState<"details" | "list" | null>(null);
+  const isRead = useQuery({ queryKey: ["log", "filters"], queryFn: api.logFilters }).data?.asks ?? false;
+  const [doing, setDoing] = useState<"change" | "list" | null>(null);
   const done = () => setDoing(null);
 
-  if (doing === "details") return <TagForm tag={tag} onDone={done} />;
+  if (doing === "change") {
+    return (
+      <TagForm
+        tag={tag}
+        onSaved={({ name }) => {
+          done();
+          if (name !== tag.name) props.onRenamed(name);
+        }}
+        onCancel={done}
+        onDeleted={props.onDeleted}
+      />
+    );
+  }
   return (
     <>
       <View style={styles.top}>
         <Text style={styles.name}>#{tag.name}</Text>
+        {whatFor(tag) ? <Text style={styles.body}>{whatFor(tag)}</Text> : null}
+        {isRead && (tag.byHand || !whatFor(tag)) ? <Text style={styles.muted}>{tag.byHand ? "Only you put it on. Clio leaves it to you." : "Clio goes by its name and by what has it already. Say what it is for, and it knows better."}</Text> : null}
         <Text style={styles.muted}>
           {plural(tag.entries, "entry", "entries")}
           {tag.details.length > 0 ? ` · Details: ${tag.details.map(({ name }) => name).join(", ")}` : ""}
         </Text>
         <View style={styles.links}>
-          <TextLink label={tag.details.length > 0 ? "Change the details" : "Give it details"} onPress={() => setDoing("details")} accessibilityLabel={`What the tag ${tag.name} says more about`} />
+          <TextLink label="Change" onPress={() => setDoing("change")} accessibilityLabel={`Change the tag ${tag.name}`} />
           {tag.lists.length === 0 && doing === null ? <TextLink label="Make it a list" onPress={() => setDoing("list")} accessibilityLabel={`Make a list that fills itself from the tag ${tag.name}`} /> : null}
           <Link href={{ pathname: "/log", params: { tag: tag.name } }} asChild>
             <Pressable hitSlop={8} accessibilityRole="link" accessibilityLabel={`The tag ${tag.name} in your log`}>
@@ -101,6 +127,7 @@ function makeStyles(theme: Theme) {
     section: { gap: space.sm },
     top: { gap: space.sm },
     name: { color: theme.text, fontSize: 28, fontWeight: "700" },
+    body: { color: theme.text, fontSize: 16, lineHeight: 23 },
     muted: { color: theme.muted, fontSize: 15, lineHeight: 21 },
     links: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.lg },
     link: { color: theme.accent, fontSize: 15, fontWeight: "600" },

@@ -322,6 +322,10 @@ export const tags = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    /** What it is for, in their own words, which notes are held against. Null when they never said. */
+    about: text("about"),
+    /** Only the owner puts it on. Clio never does by itself. */
+    byHand: boolean("by_hand").notNull().default(false),
   },
   // "Gift" and "gift" are the same tag. The first one written says how it is spelled.
   (t) => [uniqueIndex("tags_owner_name_idx").on(t.ownerId, sql`lower(${t.name})`)],

@@ -156,7 +156,7 @@ export default function HomeScreen() {
         </Section>
       ) : null}
 
-      {filters.data && KIND_ORDER.some((kind) => filters.data.kinds[kind] > 0) ? (
+      {filters.data && (filters.data.tags.length > 0 || KIND_ORDER.some((kind) => filters.data.kinds[kind] > 0)) ? (
         <Section title="In your log" theme={theme}>
           <View style={styles.card}>
             {KIND_ORDER.filter((kind) => filters.data.kinds[kind] > 0).map((kind, index) => (
@@ -172,6 +172,16 @@ export default function HomeScreen() {
                 </Pressable>
               </Link>
             ))}
+            <Link href="/tags" asChild>
+              <Pressable
+                style={KIND_ORDER.some((kind) => filters.data.kinds[kind] > 0) ? styles.kindRowDivided : styles.kindRow}
+                accessibilityRole="link"
+                accessibilityLabel={`Your tags, ${filters.data.tags.length}`}
+              >
+                <Text style={styles.kindName}>Tags</Text>
+                <Text style={styles.muted}>{filters.data.tags.length} ›</Text>
+              </Pressable>
+            </Link>
           </View>
         </Section>
       ) : null}

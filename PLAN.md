@@ -289,7 +289,9 @@ A tag is a word on an entry or a thing. It can also have details, which you choo
 
 - **One system for all of them:** nothing in the app is made for gifts, or for any other tag. A new tag with new details needs no change to Clio.
 - **What a detail holds:** someone or something from the log, or plain words. The day and the year come from the entry.
-- **A page for each tag:** everything that has it, a line each, with what it says for the details. They are named, ordered, added and taken out there.
+- **What it is for, in your own words:** "dreams I had at night". Clio goes by that when it tags a note, and by nothing else then, also for one of the tags it knows itself.
+- **A page for each tag:** everything that has it, a line each, with what it says for the details. They are named, ordered, added and taken out there. A tag gets another name there, or is deleted.
+- **A page with all of them,** each with what it is for. New ones are made there.
 - **A list that fills itself:** a list can show everything with a tag, with its details beside it. It can be narrowed by each detail and by year: gifts, to Mom, Christmas, 2025. What you log later is on it by itself. "Add a blanket for Mom to my gifts list" logs it for today.
 - **Worked out from your notes:** you write the way you talk, and Clio finds the tags. "Gave Mom a wool blanket for Christmas" is a gift, from you, to Mom, for Christmas. A # is never needed, and what the note does not say stays empty.
 - **What has not happened yet** goes on an ordinary list that ticks off, such as "Gift ideas".
@@ -833,7 +835,7 @@ How well it does, on made-up notes with their right tags written down before any
 
 - In a long note the model took what somebody else did, or a memory, for what the day was about. So a long note is held against its tags once more, the way it is done for people: "The writer cooked or baked something" was true today, earlier, later or never. Only then did long notes come out right.
 - The other way round, it reads past things in a long note. Words that nearly always mean one of the tags ("recital", "the mechanic", "Halloween") are asked about in the same second look.
-- A tag of your own is only known by what you used it for, and that misled it: "birthday" had been on a dinner at Joe's, so the next lunch at Joe's got it too. Now the model says what the tag is for and what the note tells of before it says whether they fit, for the six you use most. Of the ten in the table, nine are right since.
+- A tag of your own is known by what you used it for, until you say what it is for (see below), and that misled it: "birthday" had been on a dinner at Joe's, so the next lunch at Joe's got it too. Now the model says what the tag is for and what the note tells of before it says whether they fit, for the six you use most. Of the ten in the table, nine are right since.
 - When in doubt there is no tag. A missing one is less trouble than a wrong one.
 
 Not built yet:
@@ -883,9 +885,17 @@ What was missed in the ones kept apart is right since.
 
 Trying it turned up three mistakes with ordinary lists, all there since saying so began: "add milk to the grocery list and Dune to my watch list" put both on one list, "Packing for Austin: socks, hat" also left an entry in the log, and "a wine list for the wedding" was called "Wine list". All three are put right.
 
+Saying what a tag is for, built 2026-12-23:
+
+- A tag can say what it is for, in your own words, before anything has it. Clio then asks about it for every note, up to twelve tags at a time. What the words leave out never gets the tag: "presents I gave, not the ones I got".
+- That goes for the fifteen tags Clio knows as well. Once you say what "work" is to you, the usual rules for it no longer apply.
+- "Only me" leaves a tag to you, and Clio does not put it on any more. That is also how to be rid of one it knows and you do not want.
+- There is a page with all your tags. Making one, another name and deleting are there and on the page of the tag. Another name changes nothing else: what has the tag keeps it, a tag you took off a note stays off, and its list still fills itself. Deleting says first what it comes off, and which list goes with it.
+- On 20 made-up notes, 19 came out right, with all 15 tags found and one too many. Of 16 kept apart until it was built, 15 were right the first time, with all 10 tags found and one too many: "complaints", for what to bring up with the landlord, went on a rude waiter.
+- What was logged before is not looked at again. That is the point about older entries under "Not built yet" above.
+
 Still to build:
 
-- What a tag is for, in your own words, which Clio goes by when it tags a note.
 - Questions that do not speak of the list: "What did Sam give me for my birthday?" The answer comes from the entries, as always.
 - The import format and the export have the details too, so old gifts can come in from notes or a file. Until then an export has the tag of an entry and not what it says for its details.
 

@@ -35,6 +35,7 @@ What the first real day asked for, in this order:
 - [x] Tags with details, like who a gift is from and who it is for, and lists that fill themselves from a tag. Gifts work this way
 - [x] Clio filling in those details from your notes: "Got Mom a blanket for Christmas" is from you, to Mom, for Christmas, with nothing to fill in
 - [x] Starting such a list and adding to it by saying so: "make a list of all my gifts", "add a blanket for Mom to my gifts list"
+- [x] A page with all your tags. Say what one is for in your own words and Clio goes by that, give it another name, leave it to yourself, or delete it
 - [ ] Questions about them, like "What did I give Mom last year?". **Next**
 - [ ] The details in imports and exports
 
@@ -67,6 +68,7 @@ During the day:
 - Voice notes turned into text on your own machine
 - Every note is an entry in your log at once, in your own words. A moment later Clio has filled in who, where, what and how you liked it, and says that it did. One tap says it is right, another goes back to just your words
 - Tags come from what a note says: "Got Mom a blanket" is a gift and "Oil change, $60" is about the car, with no # to type. The ones you use yourself come first, a plain dinner gets none, and one tap takes a wrong one off for good
+- A tag of your own, by saying what it is for: "dreams I had at night", or "presents I gave, not the ones I got". Clio goes by that from then on. Any tag can also be left to you alone
 
 At night, when the day is over:
 

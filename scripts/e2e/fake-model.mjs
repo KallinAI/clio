@@ -26,7 +26,8 @@
 // short rib, and a film after "watched". Anything else becomes an entry with nobody in it.
 //
 // Asked what a note says for the details of its tag, it knows presents: "Gave Dana a teapot for her birthday",
-// "Dana gave me a scarf". Of other tags it says nothing.
+// "Dana gave me a scarf". Of other tags it says nothing. Asked whether tags of somebody's own fit, it looks for their
+// names in the note, and for the longer words of what they are for.
 //
 // Asked which notes of a day are about the same thing, it takes "dinner", "Joe's" and "short rib" for one dinner.
 //
@@ -174,8 +175,17 @@ function detailed(text) {
   return { details: what ? [say("What it is", what), say("From", from ?? "me"), say("To", to), say("Occasion", occasion)] : its ? [say("What it is", its), say("To", whom)] : [] };
 }
 
-/** A tag of one's own belongs on a note that has the word. */
-const fitting = (text) => ({ tags: section(text, "tags").split("\n").filter(Boolean).map((line, at) => ({ number: at + 1, for: line, tells: section(text, "note"), fits: section(text, "note").toLowerCase().includes((/^\d+\. ([^,]+)/.exec(line)?.[1] ?? line).toLowerCase()) })) });
+/** A tag of one's own belongs on a note that has the word, or a longer word of what the tag is for. */
+const fitting = (text) => {
+  const note = section(text, "note");
+  const has = (word) => note.toLowerCase().includes(word.toLowerCase());
+  return {
+    tags: section(text, "tags").split("\n").filter(Boolean).map((line, at) => {
+      const [, name = line, about = ""] = /^\d+\. ([^,]+)(?:, for (.*))?/.exec(line) ?? [];
+      return { number: at + 1, for: about || line, tells: note, fits: has(name) || about.split(/[^\p{L}]+/u).some((word) => word.length > 5 && has(word)) };
+    }),
+  };
+};
 
 const reading = (extra) => ({ want: "list", show: "entries", did: "anything", names: [], workMedium: null, reaction: null, progress: null, from: null, to: null, words: [], ...extra });
 const named = (kind, name) => ({ kind, name });

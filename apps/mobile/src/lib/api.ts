@@ -138,8 +138,10 @@ export const api = {
   tags: () => request<TagDTO[]>("GET", "/api/tags"),
   /** One tag with everything that has it. */
   tag: (name: string) => request<TagPageDTO>("GET", `/api/tags/${encodeURIComponent(name)}`),
-  /** Says what the details of a tag are. All of them are replaced. */
+  /** Says what a tag is called, what it is for, who puts it on and what its details are. What is left out stays, and there is a new one when there was none. */
   saveTag: (name: string, tag: TagSave) => request<TagPageDTO>("PUT", `/api/tags/${encodeURIComponent(name)}`, tag),
+  /** Takes a tag off everything and forgets it. A list that fills itself from it goes too. */
+  deleteTag: (name: string) => request<{ ok: true }>("DELETE", `/api/tags/${encodeURIComponent(name)}`),
   lists: () => request<ListDTO[]>("GET", "/api/lists"),
   list: (id: string) => request<ListPageDTO>("GET", `/api/lists/${id}`),
   /** Everything about lists is safe to repeat: the app makes up the ids. Each change answers with the list as it is then. */

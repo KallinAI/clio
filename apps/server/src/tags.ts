@@ -1,8 +1,8 @@
 import { type DetailKind, formatEntryDate, type TagDetailDTO, type TagDTO, type TagPageDTO, type tagSave, type tagValueSave } from "@clio/schema";
-import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { entries, lists, tagDetails, taggings, taggingValues, tags, things } from "./db/schema.ts";
+import { entries, lists, notes, tagDetails, taggings, taggingValues, tags, things } from "./db/schema.ts";
 import { newestFirst, thingHits, valuesOf } from "./queries.ts";
 import { KIND_WORDS, makeTags, type NamedThing, SaveProblem } from "./things.ts";
 
@@ -19,13 +19,16 @@ const MOST_THINGS = 200;
 
 const sameName = (name: string) => sql`lower(${tags.name}) = lower(${name})`;
 
-/** Your tags, the ones on most entries first, each with what it says more about. */
+/** Your tags, the ones on most entries first, each with what it is for and what it says more about. */
 export async function listTags(db: DbOrTx, ownerId: string, where = sql`true`): Promise<TagDTO[]> {
   const rows = await db
     .select({
       name: tags.name,
+      about: tags.about,
+      byHand: tags.byHand,
       details: sql<TagDetailDTO[]>`coalesce(json_agg(json_build_object('id', ${tagDetails.id}, 'name', ${tagDetails.name}, 'kind', ${tagDetails.kind}) order by ${tagDetails.position}, ${tagDetails.id}) filter (where ${tagDetails.id} is not null), '[]')`,
       entries: sql<number>`(select count(*)::int from ${taggings} join ${entries} on ${entries.id} = ${taggings.targetId} and ${entries.status} = 'confirmed' where ${taggings.tagId} = ${tags.id} and ${taggings.targetType} = 'entry')`.as("entries"),
+      others: sql<number>`(select count(*)::int from ${taggings} where ${taggings.tagId} = ${tags.id} and ${taggings.targetType} = 'thing')`,
     })
     .from(tags)
     .leftJoin(tagDetails, eq(tagDetails.tagId, tags.id))
@@ -68,28 +71,62 @@ export async function tagNamed(tx: DbOrTx, ownerId: string, name: string): Promi
   return tag;
 }
 
-/** Says what a tag has details for. What entries say for one that is left out goes with it. */
-export async function changeTag(db: Db, ownerId: string, name: string, { details }: z.output<typeof tagSave>): Promise<void> {
-  await db.transaction(async (tx) => {
-    const tag = await tagNamed(tx, ownerId, name);
-    const before = await tx.select().from(tagDetails).where(eq(tagDetails.tagId, tag.id)).for("update");
-    const ids = details.map(({ id }) => id);
-    await tx.delete(tagDetails).where(and(eq(tagDetails.tagId, tag.id), ids.length > 0 ? notInArray(tagDetails.id, ids) : undefined));
-    // Two that trade names would be in each other's way for a moment.
-    await tx.update(tagDetails).set({ name: sql`${tagDetails.id}::text` }).where(eq(tagDetails.tagId, tag.id));
-    for (const [position, { id, name, kind }] of details.entries()) {
-      const saved = await tx
-        .insert(tagDetails)
-        .values({ id, tagId: tag.id, name, kind, position })
-        .onConflictDoUpdate({ target: tagDetails.id, set: { name, kind, position }, setWhere: eq(tagDetails.tagId, tag.id) })
-        .returning({ id: tagDetails.id });
-      if (!saved[0]) throw new SaveProblem(400, `details.${position}: that is a detail of another tag`);
-      // Mom, where only a place or words can stand from now on, is still there as "Mom".
-      if (before.some((one) => one.id === id && one.kind !== kind)) {
-        await tx.execute(sql`update ${taggingValues} set thing_id = null, words = left(${things.name}, 300) from ${things} where ${things.id} = ${taggingValues.thingId} and ${taggingValues.detailId} = ${id} and ${things.kind} <> ${kind}`);
-      }
-    }
+/**
+ * Says what a tag is called, what it is for, who puts it on and what it has
+ * details for. What entries say for a detail that is not among them goes with
+ * it. The answer is what the tag is called now.
+ */
+export async function changeTag(db: Db, ownerId: string, called: string, { name = called, about, byHand, details }: z.output<typeof tagSave>): Promise<string> {
+  return db.transaction(async (tx) => {
+    // It has its new name already when only the answer to an earlier try was lost.
+    const [there] = await tx.select({ id: tags.id }).from(tags).where(and(eq(tags.ownerId, ownerId), sameName(called)));
+    const tag = await tagNamed(tx, ownerId, there ? called : name);
+    if (about !== undefined || byHand !== undefined) await tx.update(tags).set({ ...(about !== undefined ? { about: about || null } : {}), ...(byHand !== undefined ? { byHand } : {}) }).where(eq(tags.id, tag.id));
+    if (details) await changeDetails(tx, tag.id, details);
+    if (name === called || name === tag.name) return tag.name;
+    await renameTag(tx, ownerId, tag, name);
+    return name;
   });
+}
+
+/** Everything that knows a tag by its name follows. */
+async function renameTag(tx: DbOrTx, ownerId: string, tag: { id: string; name: string }, name: string): Promise<void> {
+  const [other] = await tx.select({ name: tags.name }).from(tags).where(and(eq(tags.ownerId, ownerId), sameName(name), ne(tags.id, tag.id)));
+  if (other) throw new SaveProblem(409, `You have a tag #${other.name} already.`);
+  await tx.update(tags).set({ name }).where(eq(tags.id, tag.id));
+  // Not a change to the note or to the list, so when those were last changed stays.
+  await tx.execute(sql`
+    update ${notes} set tags_off = (select array_agg(case when lower(off) = lower(${tag.name}) then ${name} else off end) from unnest(tags_off) as off)
+    where ${notes.ownerId} = ${ownerId} and exists (select 1 from unnest(tags_off) as off where lower(off) = lower(${tag.name}))`);
+  await tx.execute(sql`
+    update ${lists} set suggests = jsonb_set(suggests, '{tag}', to_jsonb(${name}::text))
+    where ${lists.ownerId} = ${ownerId} and lower(suggests ->> 'tag') = lower(${tag.name})`);
+}
+
+/** Takes a tag off everything, and forgets it. A list that fills itself from it goes too. */
+export async function deleteTag(db: Db, ownerId: string, name: string): Promise<boolean> {
+  const gone = await db.delete(tags).where(and(eq(tags.ownerId, ownerId), sameName(name))).returning({ id: tags.id });
+  return gone.length > 0;
+}
+
+async function changeDetails(tx: DbOrTx, tagId: string, details: NonNullable<z.output<typeof tagSave>["details"]>): Promise<void> {
+  const before = await tx.select().from(tagDetails).where(eq(tagDetails.tagId, tagId)).for("update");
+  const ids = details.map(({ id }) => id);
+  await tx.delete(tagDetails).where(and(eq(tagDetails.tagId, tagId), ids.length > 0 ? notInArray(tagDetails.id, ids) : undefined));
+  // Two that trade names would be in each other's way for a moment.
+  await tx.update(tagDetails).set({ name: sql`${tagDetails.id}::text` }).where(eq(tagDetails.tagId, tagId));
+  for (const [position, { id, name, kind }] of details.entries()) {
+    const saved = await tx
+      .insert(tagDetails)
+      .values({ id, tagId, name, kind, position })
+      .onConflictDoUpdate({ target: tagDetails.id, set: { name, kind, position }, setWhere: eq(tagDetails.tagId, tagId) })
+      .returning({ id: tagDetails.id });
+    if (!saved[0]) throw new SaveProblem(400, `details.${position}: that is a detail of another tag`);
+    // Mom, where only a place or words can stand from now on, is still there as "Mom".
+    if (before.some((one) => one.id === id && one.kind !== kind)) {
+      await tx.execute(sql`update ${taggingValues} set thing_id = null, words = left(${things.name}, 300) from ${things} where ${things.id} = ${taggingValues.thingId} and ${taggingValues.detailId} = ${id} and ${things.kind} <> ${kind}`);
+    }
+  }
 }
 
 /** A name in the details of an entry turned out to be someone or something: "Sam" is Sam Okafor. */

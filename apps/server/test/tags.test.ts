@@ -3,6 +3,7 @@ import type { EntryDTO, EntrySave, ListPageDTO, ListSave, LogDTO, NewThing, TagD
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { joinEntries } from "../src/assist/join.ts";
+import { tagsInUse } from "../src/assist/known.ts";
 import { entries, taggingValues, things, user } from "../src/db/schema.ts";
 import { createUser } from "../src/users.ts";
 import { BASE_URL, createTestContext, type TestContext } from "./helpers.ts";
@@ -269,6 +270,65 @@ describe("a list that fills itself", () => {
     await save({ date: "2026-12-20", title: "Around the lake", tags: ["walk"] });
     await ok(send("DELETE", `/api/lists/${hikes.id}`));
     expect((await tagPage("walk")).items).toHaveLength(1);
+  });
+});
+
+describe("a tag of your own", () => {
+  const put = (name: string, tag: TagSave, as = cookie) => send("PUT", `/api/tags/${encodeURIComponent(name)}`, tag, as);
+  const names = async (as = cookie) => (await ok<TagDTO[]>(send("GET", "/api/tags", undefined, as))).map(({ name }) => name);
+
+  it("can say what it is for before anything has it, and keeps that when only the details change", async () => {
+    expect(await ok<TagPageDTO>(put("dream", { about: " dreams I had at night " }))).toMatchObject({ name: "dream", about: "dreams I had at night", details: [], entries: 0, others: 0 });
+    const which = randomUUID();
+    // An app from before sends the details alone.
+    expect(await ok<TagPageDTO>(put("dream", { details: [{ id: which, name: "Who was in it", kind: "person" }] }))).toMatchObject({ about: "dreams I had at night", details: [{ id: which }] });
+    // And one of the usual ones comes with its details, whatever it is for.
+    expect((await ok<TagPageDTO>(put("concert", { about: "only ones I played at" }))).details.map(({ name }) => name)).toEqual(["Who played", "Seats"]);
+    expect(await ok<TagPageDTO>(put("dream", { about: "" }))).toMatchObject({ about: null, details: [{ id: which }] });
+    expect(await refusal(put("dream", { about: "x".repeat(201) }))).toMatchObject({ status: 400 });
+  });
+
+  it("can be left to you, and stays so until you say otherwise", async () => {
+    expect((await ok<TagPageDTO>(put("money", { about: "what I spend too much on" }))).byHand).toBe(false);
+    expect(await ok<TagPageDTO>(put("money", { byHand: true }))).toMatchObject({ byHand: true, about: "what I spend too much on" });
+    expect((await ok<TagPageDTO>(put("money", { about: "taxes" }))).byHand).toBe(true);
+    const known = async () => (await tagsInUse(ctx.db, ownerId)).find(({ name }) => name === "money");
+    expect(await known()).toMatchObject({ byHand: true });
+    await put("money", { byHand: false, about: null });
+    expect(await known()).toBeUndefined();
+    // Nothing has it and nothing is said about it, but that it is left to you still counts.
+    await put("money", { byHand: true });
+    expect(await known()).toMatchObject({ byHand: true, before: [] });
+  });
+
+  it("gets another name everywhere", async () => {
+    const list = randomUUID();
+    await ok(newList({ name: "Best noodles", ranked: true, suggests: { kind: "place", tag: "Noodles" } }, list));
+    await save({ date: "2026-12-18", title: "Hand-pulled ones at the counter", tags: ["noodles"] });
+    expect(await ok<TagPageDTO>(put("noodles", { name: "ramen & co" }))).toMatchObject({ name: "ramen & co", entries: 1 });
+    expect((await send("GET", "/api/tags/noodles")).status).toBe(404);
+    expect((await ok<ListPageDTO>(send("GET", `/api/lists/${list}`))).suggests).toMatchObject({ tag: "ramen & co" });
+    // Only the capitals of it.
+    expect((await ok<TagPageDTO>(put("ramen & co", { name: "Ramen & Co" }))).name).toBe("Ramen & Co");
+    expect(await refusal(put("Ramen & Co", { name: "GIFT" }))).toEqual({ status: 409, error: "You have a tag #gift already." });
+    for (const name of ["one, two", "#noodles", " "]) expect(await refusal(put("Ramen & Co", { name })), name).toMatchObject({ status: 400 });
+    expect((await names()).filter((name) => /ramen|noodles/i.test(name))).toEqual(["Ramen & Co"]);
+    // The answer to a first try was lost: it has that name already, and the rest of the change is made.
+    expect(await ok<TagPageDTO>(put("noodles", { name: "Ramen & Co", about: "soups" }))).toMatchObject({ name: "Ramen & Co", about: "soups", entries: 1 });
+    expect((await names()).filter((name) => /ramen|noodles/i.test(name))).toEqual(["Ramen & Co"]);
+  });
+
+  it("comes off everything when it is deleted, and takes the list along that fills itself from it", async () => {
+    const [entry, list] = [await save({ date: "2026-12-19", title: "Slow one along the river", tags: ["running", "river"] }), randomUUID()];
+    await ok(newList({ name: "Runs", tag: "running" }, list));
+    await put("running", { about: "runs", details: [{ id: randomUUID(), name: "How far", kind: "words" }] });
+    expect((await send("DELETE", "/api/tags/running", undefined, otherCookie)).status).toBe(404);
+    // The app reads an answer to everything it asks for.
+    expect(await ok(send("DELETE", "/api/tags/Running"))).toEqual({ ok: true });
+    expect((await send("DELETE", "/api/tags/running")).status).toBe(404);
+    expect(await names()).not.toContain("running");
+    expect((await send("GET", `/api/lists/${list}`)).status).toBe(404);
+    expect(await ok<EntryDTO>(send("GET", `/api/entries/${entry.id}`))).toMatchObject({ title: "Slow one along the river", tags: ["river"], tagValues: [] });
   });
 });
 

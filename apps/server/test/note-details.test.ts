@@ -105,7 +105,7 @@ describe("the details of a tag", () => {
 
   it("can be those of a tag of your own, before anything has it", async () => {
     await send("PUT", "/api/tags/hike", { details: [{ id: randomUUID(), name: "Where", kind: "place" }, { id: randomUUID(), name: "Miles", kind: "words" }, { id: randomUUID(), name: "With", kind: "person" }] });
-    expect((await tagsInUse(ctx.db, ownerId)).find(({ name }) => name === "hike")).toEqual({ name: "hike", before: [], details: [{ name: "Where", kind: "place" }, { name: "Miles", kind: "words" }, { name: "With", kind: "person" }] });
+    expect((await tagsInUse(ctx.db, ownerId)).find(({ name }) => name === "hike")).toEqual({ name: "hike", about: null, byHand: false, before: [], details: [{ name: "Where", kind: "place" }, { name: "Miles", kind: "words" }, { name: "With", kind: "person" }] });
     lined.tags.set("Around the lake", ["hike"]);
     lined.details.set("Around the lake", { Where: ["Joe's Diner"], Miles: ["six miles"], With: ["Dana", "Marcus"] });
     await write("2025-02-10", "Around the lake with Dana and Marcus, six miles, and pancakes at Joe's Diner after");

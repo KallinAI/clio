@@ -78,6 +78,7 @@ export default function RootLayout() {
             <Stack.Screen name="entry/[id]" options={{ title: "Entry" }} />
             <Stack.Screen name="lists" options={{ title: "Your lists" }} />
             <Stack.Screen name="list/[id]" options={{ title: "" }} />
+            <Stack.Screen name="tags" options={{ title: "Your tags" }} />
             <Stack.Screen name="tag/[name]" options={{ title: "" }} />
             <Stack.Screen name="connections" options={{ title: "Connections" }} />
             <Stack.Screen name="import" options={{ title: "Import and export" }} />

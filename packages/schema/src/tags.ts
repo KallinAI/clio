@@ -74,16 +74,25 @@ export interface TagDetailDTO {
   kind: DetailKind;
 }
 
+/** What a tag is called. A comma parts tags where several are typed. */
+const tagName = z.string().trim().min(1).max(60).regex(/^[^#,][^,]*$/, "A tag has no comma in it, and no # in front");
+
 /**
- * The details of a tag as they should be after saving, in their order. The app
- * makes up the id of a new one. One that is left out goes, and with it what
- * entries say there.
+ * A tag as it should be after saving. What is left out stays as it is. The
+ * details are all there will be, in their order. The app makes up the id of a
+ * new one, and one that is not among them goes, with what entries say there.
  */
 export const tagSave = z
   .strictObject({
-    details: z.array(z.strictObject({ id, name: z.string().trim().min(1).max(40), kind: z.enum(DETAIL_KINDS) })).max(12),
+    /** Another name for it. */
+    name: tagName.optional(),
+    /** What it is for, in your own words, which Clio goes by. Null for nothing. */
+    about: z.string().trim().max(200).nullable().optional(),
+    /** Whether Clio leaves it to you. Otherwise it puts the tag on what fits by itself. */
+    byHand: z.boolean().optional(),
+    details: z.array(z.strictObject({ id, name: z.string().trim().min(1).max(40), kind: z.enum(DETAIL_KINDS) })).max(12).optional(),
   })
-  .superRefine(({ details }, ctx) => {
+  .superRefine(({ details = [] }, ctx) => {
     details.forEach(({ id: its, name }, at) => {
       if (details.findIndex((one) => one.id === its) !== at) ctx.addIssue({ code: "custom", path: ["details", at, "id"], message: "Used twice" });
       if (details.findIndex((one) => one.name.toLowerCase() === name.toLowerCase()) !== at) ctx.addIssue({ code: "custom", path: ["details", at, "name"], message: `Two details are called "${name}"` });
@@ -120,9 +129,15 @@ export interface TagValueDTO {
 
 export interface TagDTO {
   name: string;
+  /** What it is for, in your own words. */
+  about: string | null;
+  /** Only you put it on. Clio never does by itself. */
+  byHand: boolean;
   details: TagDetailDTO[];
   /** How many entries have it. */
   entries: number;
+  /** How many people, places, dishes and works have it. */
+  others: number;
 }
 
 /** An entry in a list of all that have a tag. */

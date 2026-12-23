@@ -13,6 +13,8 @@ export interface TrialTags {
   text: string;
   right: string[];
   own?: Record<string, string>;
+  /** What some of their tags are for, in their own words. One of these need not have been used before. */
+  about?: Record<string, string>;
 }
 
 /** What somebody tagged that way before. */
@@ -199,6 +201,75 @@ export const UNSEEN_TAGS: TrialTags[] = [
   note("Two nights at the state park, and a raccoon ate our bread", ["camping", "?travel"], own("camping", "kids")),
   note("Slept in the car while Dana drove", ["?travel"], own("camping", "date night")),
   note("Dinner at Joe's with Grandma, she told me about her first job", [], own("birthday", "date night")),
+];
+
+/** What somebody says their tags are for. */
+const FOR = {
+  dream: "dreams I had at night",
+  running: "runs and races, and getting ready for them",
+  neighbors: "anything with the people in our building",
+  thanks: "something nice that somebody did for me",
+  kids: "what Leo and Mia say and do",
+  "small wins": "something that finally worked out",
+  "recipes to keep": "what we cooked at home and want to make again",
+  "apartment hunt": "places we looked at, brokers and leases",
+  migraine: "headaches, and what I had before one",
+  gift: "presents I gave to somebody, not the ones I got",
+  work: "my freelance jobs, not the day job",
+  sourdough: "loaves I baked and how they turned out",
+  "book club": "our monthly book club, the books and the evenings",
+  birds: "birds I saw, and where",
+  sports: "only the Cubs",
+  "mom's health": "Mom's doctors and how she is feeling",
+  firsts: "things I did for the first time in my life",
+  complaints: "what I want to bring up with the landlord",
+  "date night": "evenings out with Dana, just the two of us",
+};
+const meant = (...names: (keyof typeof FOR)[]) => Object.fromEntries(names.map((name) => [name, FOR[name]]));
+const told = (text: string, right: string[], about: Record<string, string>, own?: Record<string, string>): TrialTags => ({ text, right, about, ...(own ? { own } : {}) });
+
+/** Tags that somebody says the purpose of, some of them never used so far, and some of the usual ones meant in a way of their own. */
+export const TRIAL_MEANT_TAGS: TrialTags[] = [
+  told("Dreamt that the office was underwater and nobody minded", ["dream"], meant("dream", "small wins")),
+  told("Woke up at four from the one where I can't find the exit, heart pounding", ["dream", "?health"], meant("dream", "running"), own("dream", "running")),
+  told("Signed up for the half marathon in May", ["running", "?exercise"], meant("running", "thanks")),
+  told("New shoes for the race, the old pair had 500 miles on them", ["running", "?exercise"], meant("running", "kids"), own("running", "kids")),
+  told("The guy upstairs was drilling at seven in the morning again", ["neighbors", "?home"], meant("neighbors", "dream")),
+  told("Mrs. Kowalski from 3B brought us soup when she heard we were sick", ["neighbors", "thanks", "?health", "?gift"], meant("neighbors", "thanks", "running")),
+  told("Omar covered my shift so that I could make the train", ["thanks", "?work", "?travel"], meant("thanks", "neighbors"), own("thanks")),
+  told("Lunch at Joe's with Omar, short rib again", [], meant("thanks", "neighbors", "dream"), own("thanks")),
+  told("Leo asked whether worms have birthdays", ["kids"], meant("kids", "small wins")),
+  told("Finally got the drawer to close after two years", ["small wins", "?home"], meant("small wins", "running")),
+  told("Dinner at Joe's with Priya", [], meant("small wins", "neighbors")),
+  told("The mushroom risotto turned out great, making that one again", ["recipes to keep", "?cooking"], meant("recipes to keep", "dream")),
+  told("Mushroom risotto at Luna Rossa, so creamy", [], meant("recipes to keep", "kids")),
+  told("Saw a two bedroom on Fullerton, nice light but the kitchen is a closet", ["apartment hunt", "?home"], meant("apartment hunt", "neighbors")),
+  told("Headache all afternoon. Two glasses of red last night.", ["migraine", "?health"], meant("migraine", "recipes to keep")),
+  told("Dana got me the new Ottolenghi book! Totally unexpected.", [], meant("gift")),
+  told("Got Dana a teapot for her birthday", ["gift", "?party"], meant("gift")),
+  told("Three meetings before lunch at the office", [], meant("work")),
+  told("Sent the second draft of the logo to the bakery", ["work"], meant("work", "small wins")),
+  told("Nothing much today, read on the couch and went to bed early", [], meant("dream", "running", "neighbors", "thanks", "kids", "small wins", "apartment hunt")),
+];
+
+/** Kept apart until it was built. */
+export const UNSEEN_MEANT_TAGS: TrialTags[] = [
+  told("Loaf number nine, and finally an open crumb", ["sourdough", "?cooking", "?small wins"], meant("sourdough", "birds")),
+  told("Picked up a baguette on the way home, still warm", [], meant("sourdough", "firsts")),
+  told("Priya's pick for March is Stoner", ["book club"], meant("book club", "date night"), own("book club")),
+  told("Finished Stoner on the train, loved every page", ["?book club"], meant("book club", "birds"), own("book club")),
+  told("The couple across the hall is moving out, they left us their grill", ["neighbors", "?gift", "?home", "?thanks"], meant("neighbors", "thanks")),
+  told("A heron in the lagoon at Lincoln Park, just standing there", ["birds"], meant("birds", "firsts")),
+  told("Chicken wings at Joe's with Theo", [], meant("birds", "recipes to keep")),
+  told("Cubs won in extra innings, we stayed to the end", ["sports"], meant("sports")),
+  told("Went to the Bulls game with Omar, terrible seats", [], meant("sports")),
+  told("Mom's new pills make her dizzy, the doctor wants to see her on Thursday", ["mom's health", "?health"], meant("mom's health", "complaints")),
+  told("Dentist at nine, no cavities", ["health"], meant("mom's health", "complaints")),
+  told("Drove a stick shift today, stalled only twice. I'd never done that before.", ["firsts", "?car", "?small wins"], meant("firsts", "small wins")),
+  told("The radiator in the bedroom is banging again", ["complaints", "?home"], meant("complaints", "date night")),
+  told("Lunch was cold and the waiter was rude", [], meant("complaints", "thanks")),
+  told("Dana and I finally tried Kasama and stayed until they closed", ["date night", "?firsts"], meant("date night", "neighbors"), own("date night")),
+  told("Dinner with Dana and her parents at Joe's", [], meant("date night", "firsts"), own("date night")),
 ];
 
 /** The notes of a whole paragraph that are there already, each with its right tags. */

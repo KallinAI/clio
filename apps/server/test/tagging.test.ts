@@ -103,6 +103,43 @@ describe("what a note is tagged with", () => {
     expect((await tags("Got Dana a lamp", [{ words: "Got Dana a lamp", tag: "gift" }], [{ name: "gift", before: ["A kite for Leo"] }])).asked.map(({ shape }) => shape)).toEqual(["tags"]);
   });
 
+  it("goes by what you say a tag is for, and by nothing else then", async () => {
+    const own = [{ name: "dream", about: "dreams I had at night", before: [] }, { name: "garden", before: ["The tomatoes are in the ground"] }];
+    const { asked, got } = await tags("The office was underwater", [], own, {}, ["dream"]);
+    expect(got).toEqual(["dream"]);
+    expect(asked[0]?.instructions).toContain("- dream: dreams I had at night");
+    expect(asked[1]?.text).toContain("1. dream, for dreams I had at night\n2. garden, on the note");
+    expect(asked[1]?.instructions).toContain("Where they say what a tag is for, that alone counts");
+    // One of the usual ones that means something of their own is no usual one any more: no rule here knows better.
+    const gift = [{ name: "gift", about: "presents I gave, not the ones I got", before: [] }];
+    const present = await tags("Dana got me a kite for my birthday", [{ words: "Dana got me a kite", tag: "gift" }], gift, {}, []);
+    expect(present.got).toEqual([]);
+    expect(present.asked[0]?.instructions).toContain("- gift: presents I gave, not the ones I got");
+    expect(present.asked[0]?.instructions).not.toContain("- gift: a present that was given");
+    expect((await tags("Got Dana a kite for her birthday", [], gift, {}, ["gift"])).got).toEqual(["gift"]);
+    // A year in the name does not mean that it is over, once they say what it is for.
+    expect((await tags("Found us a flat near the river", [], [{ name: "Lisbon 2027", about: "planning our trip to Lisbon", before: [] }], {}, ["Lisbon 2027"])).got).toEqual(["Lisbon 2027"]);
+  });
+
+  it("leaves a tag to you that you want to put on yourself, also one of the usual ones", async () => {
+    const own = [{ name: "Money", byHand: true, before: ["Paid the rent"] }, { name: "gift", byHand: true, before: [] }, { name: "secret", byHand: true, about: "what nobody else knows", before: [] }, { name: "garden", before: ["The tomatoes are in the ground"] }];
+    const said = [{ words: "Got Dana a kite for her birthday", tag: "gift" }, { words: "after the taxes", tag: "money" }, { words: "Got Dana a kite", tag: "secret" }];
+    const { asked, got } = await tags("Got Dana a kite for her birthday, after the taxes", said, own, { money: "today", gift: "today" }, ["secret"]);
+    expect(got).toEqual([]);
+    expect(asked.map(({ shape }) => shape)).toEqual(["tags", "fits"]);
+    for (const name of ["money", "gift", "secret"]) expect(asked[0]?.instructions, name).not.toMatch(new RegExp(`^- ${name}`, "im"));
+    expect(asked[1]?.text).toContain("1. garden");
+    expect(asked[1]?.text).not.toContain("2.");
+  });
+
+  it("asks about all the tags with a purpose, however seldom they are used, and twelve at most", async () => {
+    const used = Array.from({ length: 8 }, (_, at) => ({ name: `used ${at}`, before: ["Something"] }));
+    const meant = Array.from({ length: 8 }, (_, at) => ({ name: `meant ${at}`, about: "something", before: [] }));
+    const { asked } = await tags("A quiet day", [], [...used, ...meant]);
+    const names = [...(asked[1]?.text.matchAll(/^\d+\. ([^,\n]+)/gm) ?? [])].map(([, name]) => name);
+    expect(names).toEqual([...used.slice(0, 4), ...meant].map(({ name }) => name));
+  });
+
   it("asks about a word the first look read past, and leaves the tag off unless the answer is yes", async () => {
     const text = "Went to the Halloween thing at Omar's as a traffic cone";
     const { asked, got } = await tags(text, [], [{ name: "Holiday", before: [] }], { holiday: "today" });

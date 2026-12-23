@@ -63,6 +63,21 @@ describe("taking a tag off", () => {
     expect((await day("2025-01-09")).entries[0]?.tags).toEqual(["home"]);
   });
 
+  it("holds when the tag gets another name", async () => {
+    const date = "2025-01-12";
+    lined.tags.set("Swept the hall", ["home", "chores"]);
+    await send("PUT", "/api/tags/chores", { about: "what has to be done around the house" });
+    const note = await write(date, "Swept the hall");
+    const [entry] = (await day(date)).entries;
+    expect(entry?.tags).toEqual(["chores", "home"]);
+    await off(entry, "chores");
+    await send("PUT", "/api/tags/chores", { name: "housework" });
+    lined.tags.set("Swept the hall", ["home", "housework"]);
+    await send("POST", `/api/notes/${note.id}/read`);
+    await ctx.settled();
+    expect((await day(date)).entries[0]?.tags).toEqual(["home"]);
+  });
+
   it("holds when the entry becomes part of another at night", async () => {
     const date = "2025-01-10";
     lined.notes.set("Bowling with Dana", [form("Bowling with Dana", { people: ["Dana"], how: "in_person" })]);
