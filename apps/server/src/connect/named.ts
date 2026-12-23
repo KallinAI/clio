@@ -5,20 +5,26 @@ import type { NamedThing } from "../things.ts";
 /**
  * Which people and places in the log a calendar event names. A wrong name is
  * worse than a missing one, since it could end up as "last saw": a first name
- * only counts after "with", and one that fits two people counts for neither.
+ * only counts after "with" or in a title of few words ("Lunch Dana"), and one
+ * that fits two people counts for neither.
  */
 export type Named = NamedThing & { data: Record<string, unknown> };
 
 const MAX_PLACES = 4;
 
 /** The names after "with" in a title, known or not: "Lunch with Sam at Joe's" has "Sam". */
-export const WITH = /(?:\bwith\s|\bw\/)\s*(.+?)(?=\s+(?:at|on|to|for|from|in|about|re)\s|\s*[@([|:–—]|\s-\s|$)/i;
+export const WITH = /(?:\bwith\s|\bw\/|\bw\s)\s*(.+?)(?=\s+(?:at|on|to|for|from|in|about|re)\s|\s*[@([|:–—]|\s-\s|$)/i;
 
 /** What stands on its own behind a colon or a dash: "Dinner: Sam & Dana". */
-const BEHIND = /(?::|\s[-–—])\s+(.+?)(?=\s*[@(|]|\s+(?:at|w\/|with)\s|$)/i;
+const BEHIND = /(?::|\s[-–—])\s+(.+?)(?=\s*[@(|]|\s+(?:at|w\/?|with)\s|$)/i;
 const eachOf = (names: string | undefined) => (names ?? "").split(/,|&|\+|\/|\band\b/i).map((name) => name.trim()).filter(Boolean);
 
-const AT = /(?:\bat\s|@)\s*(.+?)(?=\s+(?:with|w\/|for|on|in)\s|\s+w\/|\s*[([|:–—]|\s-\s|$)/i;
+/** What may stand next to names in a title of few words: "Lunch Dana", "Dana + Omar dinner", "Omar call re: lease". */
+const DONE_WITH = new Set("breakfast brunch lunch dinner supper coffee tea drinks beers happy hour date night call phone zoom facetime video chat catch up catchup sync walk run hike gym workout tennis golf squash yoga movie game on".split(" "));
+/** Where such a title goes on about something else. */
+const GOES_ON = /\s*(?:\bre\b|\babout\b|\bfor\b|\bat\b|[@(|:–—]|\s-\s)(?!\d).*$/i;
+
+const AT = /(?:\bat\s|@)\s*(.+?)(?=\s+(?:with|w\/?|for|on|in)\s|\s+w\/|\s*[([|:–—]|\s-\s|$)/i;
 
 const summary = ({ id, kind, name }: NamedThing): ThingSummary => ({ id, kind, name });
 const isCity = (thing: Named) => thing.data.category === "city";
@@ -32,6 +38,15 @@ function meant(mine: readonly Named[], kind: ThingKind, name: string): Named | n
   // "Sam R." is the one Sam whose last name begins that way.
   const [only, another] = mine.filter((thing) => thing.kind === kind && isShortFor(name, thing.name));
   return only && !another ? only : null;
+}
+
+/** Everyone in a title that is nothing but names and what is done together. Nobody when there is anything else in it, like "Omar out of office". */
+function inFewWords(title: string, persons: readonly Named[]): Named[] {
+  const said = title.replace(GOES_ON, "");
+  if (/['’]s\b/i.test(said)) return [];
+  const names = eachOf(said).map((part) => part.split(/\s+/).filter((word) => !DONE_WITH.has(word.toLowerCase()) && !/^[\d:.]+(?:am|pm)?$/i.test(word)).join(" ")).filter(Boolean);
+  const found = names.map((name) => meant(persons, "person", name));
+  return found.every((person) => person !== null) ? found : [];
 }
 
 /** Things whose whole name is in the words, the longest names first: in "Sam Okafor" there is no other Sam. */
@@ -75,6 +90,7 @@ export function namedIn(
   const people = present([
     ...eachOf(WITH.exec(event.title)?.[1]).map((name) => meant(mine, "person", name)),
     ...(behind.includes(null) ? [] : behind),
+    ...inFewWords(event.title, persons),
     ...spelledOut(event.title, persons),
     // The full name only. The calendar has these down for everyone who was sent the invitation.
     ...event.others.flatMap((name) => spelledOut(name, persons.filter((person) => norm(person.name) === norm(name)))),

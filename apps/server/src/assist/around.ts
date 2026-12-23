@@ -105,6 +105,7 @@ async function facesIn(tx: DbOrTx, ownerId: string, stops: readonly Stop[], pers
 function momentOf({ photos, center }: Stop, day: string, places: readonly Place[], faces: ReadonlyMap<string, Face>): Moment {
   const near = center ? placesAt(center, places) : [];
   const isRoutine = (id: string | undefined) => places.find((place) => place.id === id)?.data.routine === true;
+  const nearest = places.find(({ id }) => id === near[0]?.id);
   const people = peopleIn({ photos, center }).flatMap(({ id, name }) => {
     const face = faces.get(id);
     if (!face) return [];
@@ -116,7 +117,8 @@ function momentOf({ photos, center }: Stop, day: string, places: readonly Place[
     spot: center,
     town: mostCommon(photos.map(({ town }) => town?.name ?? null)),
     places: isRoutine(near[0]?.id) ? [] : near.filter(({ id }) => !isRoutine(id)).map(({ id, name }) => ({ id, name })),
-    isRoutine: isRoutine(near[0]?.id),
+    isRoutine: isRoutine(nearest?.id),
+    isHome: isRoutine(nearest?.id) && (nearest?.data.category === "home" || (nearest?.data.category === undefined && /\bhome\b/i.test(nearest?.name ?? ""))),
     people,
     count: photos.length,
   };
@@ -127,7 +129,7 @@ const planOf = (event: EventDTO, day: string, log: ReadonlyMap<string, Place>): 
   title: event.title,
   from: event.from === null ? null : hoursInto(day, event.from),
   to: event.to === null ? null : hoursInto(day, event.to),
-  places: event.places.flatMap(({ id }) => log.get(id) ?? []).map(({ id, name, data }) => ({ id, name, spot: spotOf(data) })),
+  places: event.places.flatMap(({ id }) => log.get(id) ?? []).map(({ id, name, data }) => ({ id, name, spot: spotOf(data), isRoutine: data.routine === true })),
   people: event.people.flatMap(({ id }) => log.get(id) ?? []).map(({ id, name }) => ({ id, name })),
   newPlace: event.newPlace,
 });

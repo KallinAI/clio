@@ -242,6 +242,20 @@ describe("photos of a day", () => {
     expect(await only(date)).toMatchObject({ filledIn: false, sources: { photos: [] } });
   });
 
+  it("of home say who was there, and never that it was at home", async () => {
+    const date = "2026-02-25";
+    const spot: [number, number] = [41.5, -87.5];
+    const homes = [{ name: "The flat", category: "home" }, { name: "The office", category: "work" }].map(({ name, category }, at) => ({ id: randomUUID(), kind: "place", name, data: { category, routine: true, latitude: spot[0] - at, longitude: spot[1] } }));
+    await send("PUT", `/api/entries/${randomUUID()}`, { date: "2019-05-15", title: "Moved in", newThings: homes, links: homes.map(({ id }) => ({ thingId: id, role: "at" })) }, 201);
+    // Pancakes a moment ago were eaten by the ones in the photos from home. A bagel at work says nothing about who had one.
+    await say(date, "09:30", "Pancakes, and too much syrup", { ate: plain("pancakes") });
+    await say(date, "14:30", "A bagel, and too much salt", { ate: plain("a bagel") });
+    taken(date, "09:10", spot, DANA);
+    taken(date, "14:20", [spot[0] - 1, spot[1]], DANA);
+    await look(date);
+    expect((await entriesOn(date)).map(said)).toEqual([["with Dana Whitfield photos in_person", "ate Pancakes"], ["ate Bagel"]]);
+  });
+
   it("show where a place is, when it was written there", async () => {
     const [date, another] = ["2026-02-11", "2026-02-12"];
     const spot: [number, number] = [41.7, -87.7];
@@ -595,6 +609,15 @@ describe("plans of a day", () => {
     await send("PATCH", `/api/notes/${note.id}`, { text: "Fixed the door" });
     await ctx.settled();
     expect(await only(date)).toMatchObject({ title: "Fixed the door", links: [], filledIn: false, sources: { events: [] } });
+    planned();
+  });
+
+  it("say who was there and not that it was at work", async () => {
+    const date = "2026-04-04";
+    planned(plan("review", date, "1500", "1600", "Budget review with Dana", "The office"));
+    await say(date, "16:40", "The budget review went fine");
+    await look(date);
+    expect(said(await only(date))).toEqual(["with Dana Whitfield calendar in_person"]);
     planned();
   });
 

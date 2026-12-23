@@ -664,9 +664,9 @@ After each round its mistakes led to better rules, so the first line is what to 
 Who and where from photos and the calendar, built 2026-12-23. What was settled while building it:
 
 - After going over a day, Clio holds its photos and its events against its entries. An entry gets the photos that are of it, whoever is in them, and the place of yours where they were taken. From the calendar it gets who was to be there and where. Nothing you wrote changes, and an entry of yours is left alone.
-- Fixed rules decide, and no model. They go by the time in your words ("lunch", "this morning") and when you wrote them, by who and where you named, and by what kind of thing it is. People take photos of a dinner, a game or a day at the zoo, not of a book or an oil change. A note that tells of several things in a row is taken apart for this, so the photos of the zoo are not those of the dinner.
-- A photo shows what was, and a plan only what was meant to be. So an event counts when something else says that it took place: you write about that very thing ("the concert was loud"), name the same person or place, or were there when you wrote it.
-- Where it could be and need not be, Clio asks: "Was this "Lunch with Sam" from your calendar?", or "Are your photos from 7:05 to 8:10 PM from this? They show Grandma and Dana at Joe's Diner.", with the photos next to the question. At most three such questions wait for one day, none about a day more than two weeks ago, and what got a no is not asked again.
+- Fixed rules decide, and no model. They go by the time in your words ("lunch", "this morning") and when you wrote them, by who and where you named, and by what kind of thing it is. Short forms and slips are understood ("luch w omar"). "Great dinner, we should go again" is about the dinner, "I was going to go to yoga" is about nothing you did, and what somebody told you on the phone is not about your own day. People take photos of a dinner, a game or a day at the zoo, not of a book or an oil change. A note that tells of several things in a row is taken apart for this, so the photos of the zoo are not those of the dinner.
+- A photo shows what was, and a plan only what was meant to be. So an event counts when something else says that it took place: you write about that very thing ("the concert was loud", or "no cavities" after the dentist), name the same person or place, or were there when you wrote it. Whoever stayed away is left out. "Lunch Dana" is a lunch with Dana.
+- Where it could be and need not be, Clio asks: "Was this "Lunch with Sam" from your calendar?", or "Are your photos from 7:05 to 8:10 PM from this? They show Grandma and Dana at Joe's Diner.", with the photos next to the question. It asks about a photo from 2:50 PM when you had lunch, too, and about a dinner in the calendar when all you say is that the evening was lovely. At most three such questions wait for one day, none about a day more than two weeks ago, and what got a no is not asked again.
 - Somebody Immich knows and the log does not becomes a person in it, once they are in the photos of an entry. When the name could be somebody in the log, such as "Sam O" and Sam Okafor, Clio asks once for all photos.
 - The entry says what it has from where: "From your photos: Dana and Joe's Diner." "Just my words" takes all of it off, for good.
 - It is worked out anew each time, since a photo may arrive days later and somebody in it may get a name only then. So Clio looks at the last two weeks again and again, first every hour and then less often, and at all days after a new connection. When Immich or the calendar does not answer, an entry keeps what it has.
@@ -679,9 +679,13 @@ How good the rules are, on made-up days with the right answers written down firs
 |---|---|---|---|
 | 114 entries kept apart, tried once, in two rounds | 87 | 6 | 21 |
 | 112 notes by somebody who had not seen the rules, tried once | 70 | 4 | 38 |
-| All 265 days written with the rules at hand | 265 | 0 | 0 |
+| 68 notes by somebody else again, tried once, with what the 112 showed worked in | 51 | 3 | 14 |
+| Those 180 with the rules as they are now | 166 | 1 | 13 |
+| All 455 days written with the rules at hand | 455 | 0 | 0 |
 
-The second line is what to expect of real days. The four were a photo from 5:15 PM taken for the dinner, a movie at home or at the theater, whoever else was in the photos on an evening with a "good talk with Lena", and a photo with Priya on a line about her. What is less is often how people write: "we should go again" after a dinner made Clio think of another day.
+The third line is what to expect of real days, or somewhat better, since what it showed is worked in too. Its three were photos taken for a meal at the edge of its time, like one from 10:50 AM for "breakfast out", and Clio asks about those now. What was less in the first round was often how people write: "we should go again" after a dinner made Clio think of another day.
+
+Of the 14 that are still read differently than their authors had in mind, eleven only leave out something: that it was at home or at work, an event that lasts all day, or which of two places next door to each other it was. The 90 days by others are among the tests, with those 14 marked.
 
 The review queue, asked for the same day, "to handle ambiguity and provide clarification after Clio goes over the whole day":
 
