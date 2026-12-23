@@ -26,7 +26,7 @@ Last updated 2026-12-22. Phases 0 to 4 are built and running on the server, and 
 
 What the first real day asked for, in this order:
 
-- [x] Clio reads a note better: whole paragraphs, your own words kept, no strangers from books and films, "4 stars" understood, fewer needless questions
+- [x] Clio reads a note better: whole paragraphs, your own words kept, no strangers from books and films, nobody "seen" who only came up in a plan or a memory, "4 stars" understood, fewer needless questions
 - [x] A note is an entry right away and gets filled in by itself. No inbox, no day to finish, and any earlier day can be added to
 - [x] What Clio is not sure about waits as questions on one page, from all days
 - [ ] A run each night: puts notes about one thing together, and takes who and where from photos and the calendar. **Next**

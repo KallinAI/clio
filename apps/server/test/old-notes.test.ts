@@ -5,7 +5,7 @@ import { type LogNames, readOldNote } from "../src/assist/oldNote.ts";
 import { partSaid } from "../src/assist/oldNoteRules.ts";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/assist/provider.ts";
 import { createUser } from "../src/users.ts";
-import { createTestContext, type TestContext } from "./helpers.ts";
+import { allThatDay, createTestContext, type TestContext } from "./helpers.ts";
 
 type Form = ExtractedNote["entries"][number];
 const form = (title: string, some: Partial<Form> = {}): Form => ({ title, people: [], how: null, place: null, ate: [], drank: [], works: [], ...some });
@@ -18,6 +18,7 @@ function standIn(answers: Record<string, Form[] | AssistantProblem>) {
     provider: "test",
     model: "stand-in",
     extract: async (request) => {
+      if (request.shape === "when") return { value: allThatDay(request.text), model: "stand-in", usage: null };
       asked.push(request);
       const told = request.text.replace(/<\/?note>/g, "").trim();
       const answer = Object.entries(answers).find(([start]) => told.startsWith(start))?.[1];

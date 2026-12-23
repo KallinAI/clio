@@ -24,6 +24,8 @@ export interface NotePart {
   words: string;
   /** What a meal out left open: "Where was the dinner?" */
   where: string | null;
+  /** Who comes up in it, but from another day as it seems. */
+  setAside: string[];
 }
 
 export interface NoteReading {
@@ -62,9 +64,9 @@ export async function readNote(
     }
   }
 
-  const whatIs = (words: string, title: string | null, links: ReadLink[] = [], where: string | null = null): NotePart => {
+  const whatIs = (words: string, title: string | null, { links = [], where = null, setAside = [] }: Partial<Pick<NotePart, "links" | "where" | "setAside">> = {}): NotePart => {
     const own = inOwnWords(words);
-    return { title: own.title ?? (title || null), body: own.body, tags: tagsIn(words, log.tags), links, words, where };
+    return { title: own.title ?? (title || null), body: own.body, tags: tagsIn(words, log.tags), links, words, where, setAside };
   };
   const told = toldIn(rest);
   if (told === "") return { parts: [whatIs(text, null)], wishes };
@@ -73,7 +75,7 @@ export async function readNote(
   // "Lunch with Dana, then a film with Sam" is one sentence for two entries. Then each needs a title that is only about itself.
   const isShared = parts.length > 1 && parts.some(({ words }) => words === "");
   return {
-    parts: parts.map(({ title: its, words, links, where }) => (isShared ? { title: its, body: words || null, tags: tagsIn(words, log.tags), links, words, where } : whatIs(words, its, links, where))),
+    parts: parts.map(({ title: its, words, ...rest }) => (isShared ? { title: its, body: words || null, tags: tagsIn(words, log.tags), words, links: rest.links, where: rest.where, setAside: rest.setAside } : whatIs(words, its, rest))),
     wishes,
   };
 }

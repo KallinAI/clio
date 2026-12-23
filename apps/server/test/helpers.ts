@@ -16,6 +16,9 @@ import { MemoryMailer } from "../src/mail.ts";
 const ADMIN_URL = process.env.TEST_DATABASE_ADMIN_URL ?? "postgres://lml:lml@127.0.0.1:54329/postgres";
 export const BASE_URL = "https://clio.test";
 
+/** The answer of a stand-in model that finds nothing of another day in a note. */
+export const allThatDay = (text: string) => ({ statements: [...text.matchAll(/^(\d+)\. The writer/gm)].map(([, number]) => ({ number: Number(number), words: "", when: "today" })) });
+
 /**
  * A throwaway database with the real migrations applied, plus the app wired to it.
  * With `assistant`, notes and questions go to that stand-in model; without, the assistant is off.

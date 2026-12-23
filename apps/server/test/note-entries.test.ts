@@ -9,7 +9,7 @@ import { placeTold } from "../src/notes.ts";
 import { placeWaiting } from "../src/placing.ts";
 import { transcribeNext } from "../src/transcribe.ts";
 import { createUser, findUserByEmail } from "../src/users.ts";
-import { BASE_URL, createTestContext, type TestContext } from "./helpers.ts";
+import { allThatDay, BASE_URL, createTestContext, type TestContext } from "./helpers.ts";
 
 /** A note is an entry from the moment it arrives. Clio fills in the rest, and asks about what it is not sure of. */
 
@@ -21,6 +21,8 @@ const work = (name: string, what: Form["works"][number]["what"], some: Partial<F
 
 /** A stand-in model with an answer lined up for each note, by how its text begins. */
 const lined = { notes: new Map<string, Form[] | AssistantProblem>(), lists: new Map<string, Partial<ExtractedWish>[]>() };
+/** Whoever is named here only comes up in a note, as part of another day. */
+const elsewhen = new Set<string>();
 const read: string[] = [];
 let gate: Promise<void> | null = null;
 const assistant: Assistant = {
@@ -32,6 +34,11 @@ const assistant: Assistant = {
       const lines = /<lines>\n([\s\S]*?)\n<\/lines>/.exec(text)?.[1] ?? "";
       const items = [...lined.lists].find(([start]) => lines.includes(start))?.[1] ?? [];
       return { value: { items: items.map((item) => ({ line: 1, name: "", list: null, kind: "work", workMedium: null, suggestedBy: null, ...item })) }, model: null, usage: null };
+    }
+    if (shape === "when") {
+      const lines = /<statements>\n([\s\S]*?)\n<\/statements>/.exec(text)?.[1]?.split("\n") ?? [];
+      const { statements } = allThatDay(text);
+      return { value: { statements: statements.map((one, at) => ([...elsewhen].some((name) => lines[at]?.includes(name)) ? { ...one, when: "before" } : one)) }, model: null, usage: null };
     }
     const told = text.replace(/<\/?note>/g, "").trim();
     read.push(told);
@@ -68,6 +75,7 @@ afterAll(() => ctx.cleanup());
 beforeEach(() => {
   lined.notes.clear();
   lined.lists.clear();
+  elsewhen.clear();
   read.length = 0;
   gate = null;
 });
@@ -410,6 +418,17 @@ describe("a question", () => {
     expect(after.asked).toMatchObject([{ kind: "which", text: "Which Sam do you mean?" }]);
     await answer(after.asked[0], known["Sam Reyes"] ?? "");
     expect(said((await day(date)).entries[0])).toContain("with Sam Reyes in_person");
+  });
+
+  it("offers whoever only came up from another day first, when it was we", async () => {
+    elsewhen.add("Dana");
+    const text = "We finally got into Joe's Diner. Dana had booked it back in October.";
+    lined.notes.set("We finally got into Joe's Diner. Dana", [form("Dinner at Joe's Diner", { people: ["Dana"], how: "in_person", place: at("Joe's Diner") })]);
+    await write("2026-10-09", text);
+    const { entries: made, asked } = await day("2026-10-09");
+    expect(made.map(said)).toEqual([["at Joe's Diner"]]);
+    expect(asked).toMatchObject([{ kind: "who", text: "Who were you with at Joe's Diner?" }]);
+    expect(labels(asked[0])?.[0]).toBe("Dana Whitfield");
   });
 
   it("is asked about where a meal was, and what was eaten there belongs to that place", async () => {

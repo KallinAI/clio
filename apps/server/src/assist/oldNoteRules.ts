@@ -40,8 +40,9 @@ const PLAYED = /\b(?:play(?:ed|ing)|rules|rounds?|won|lost|winn(?:er|ing)|losing
 /** Whether the note says that you did something with it, and not only that it came up. */
 function isDone(name: string, told: string, people: readonly string[], what: WorkMedium): boolean {
   const all = standsIn(told, name);
-  if (all.length === 0) return true;
   const capitals = (told.match(/(?<=[\p{L},]\s)\p{Lu}\p{Ll}/gu) ?? []).length > 0;
+  // "Dune: Part Two" for "Dune 2" is a title put right. "Cabin rental" for a cabin someone rented is made up.
+  if (all.length === 0) return !capitals || words(name).some((word) => !SMALL.has(word) && standsIn(told, word).some(({ its }) => /[\p{Lu}\d]/u.test(its)));
   return all.some(({ before, its, after, next }) => {
     // "Brought her lilies": where names have capitals, a title without any is none.
     if (!/[\p{Lu}\d]/u.test(its) && !/["'“‘]\s*$/.test(before) && (capitals || /\b(?:an?|some|the most)\s+(?:\p{Ll}+\s+)?$/u.test(before))) return false;
@@ -62,7 +63,7 @@ function isDone(name: string, told: string, people: readonly string[], what: Wor
 const CROWD = new Set("family friends friend cousins cousin everyone everybody people guys gang crew team coworkers colleagues group kids siblings parents relatives neighbors neighbours roommates others classmates strangers someone".split(" "));
 /** Words for somewhere, without its name: "that new Thai place downtown". */
 const SOMEWHERE = new Set(
-  "place spot restaurant bar cafe pub diner joint bistro bakery home house kitchen garden living dining room backyard yard balcony car train bus work office downtown uptown park beach store shop market supermarket street town city cinema theater theatre club venue gym school church lake airport hotel mall new little tiny small old fancy local nearby same usual night late quiet indie jazz thai italian chinese japanese korean indian mexican french greek vietnamese spanish burger burrito pizza pizzeria sushi taco ramen noodle coffee tapas condo apartment apt flat building basement attic garage lobby hallway porch deck patio couch bedroom bathroom stairs elevator parking lot hospital clinic pharmacy bank doctor dentist library pool center centre station museum hall path trail pantry field court rink stadium salon bakery no sign name own ours my parents neighbors neighbours next door corner block neighborhood neighbourhood".split(" "),
+  "place spot restaurant bar cafe pub diner joint bistro bakery home house kitchen garden living dining room backyard yard balcony car train bus work office downtown uptown park beach store shop market supermarket street town city cinema theater theatre club venue gym school church lake airport hotel mall new little tiny small old fancy local nearby same usual night late quiet indie jazz thai italian chinese japanese korean indian mexican french greek vietnamese spanish burger burrito pizza pizzeria sushi taco ramen noodle coffee tapas condo apartment apt flat building basement attic garage lobby hallway porch deck patio couch bedroom bathroom stairs elevator parking lot hospital clinic pharmacy bank doctor dentist library pool center centre station museum hall path trail pantry field court rink stadium salon bakery no sign name own ours my parents neighbors neighbours next door corner block neighborhood neighbourhood river riverside lakefront waterfront boardwalk creek bridge woods forest mountain mountains hill hills campus farm farmers".split(" "),
 );
 const all = (name: string, set: ReadonlySet<string>) => words(name).every((word) => set.has(word) || SMALL.has(word));
 export const isCrowd = (name: string) => all(name, CROWD);
@@ -74,7 +75,7 @@ export function isSomewhere(name: string, told: string): boolean {
   return !isTitle || /\b(?:local|new|nearby|usual|same)\b/i.test(its) || /^\s*,?\s*(?:down|up|around|round|near|off|by|across|next to|on)\b/i.test(after);
 }
 
-const NOT_THERE_BEFORE = /\b(?:(?:talk(?:ed|ing)?|gossip(?:ed)?|chat(?:ted)?|heard|news|worried|thinking|dream(?:ed|t|ing)?) (?:about|of)|remind(?:s|ed)? me of|suspect(?:ed)?|guess(?:ed)?|(?:gift|present|card)s? for|miss(?:ed|ing)?|recommended by|without|instead of|from)\s+(?:\p{L}+,? (?:and|&) )?$/iu;
+const NOT_THERE_BEFORE = /\b(?:(?:talk(?:ed|ing)?|gossip(?:ed)?|chat(?:ted)?|heard|news|worried|thinking|dream(?:ed|t|ing)?) (?:about|of)|remind(?:s|ed)? me of|suspect(?:ed)?|guess(?:ed)?|(?:found out|heard|learned|turns out|apparently)(?: that)?|(?:gift|present|card)s? for|miss(?:ed|ing)?|recommended by|without|instead of|from)\s+(?:\p{L}+,? (?:and|&) )?$/iu;
 const NOT_THERE_AFTER = /^\s*(?:(?:\w+ly |also )?(?:recommend(?:ed|s)|suggest(?:ed|s))|wasn['’]t|isn['’]t|couldn['’]t|didn['’]t (?:come|make|show)|cancel+ed|bailed|not there|(?:always |also |still |really )?(?:says|thinks|swears))\b/i;
 const FROM_THEM = /\b(?:call|visit|text|message|email|letter)\s+from\s+$/i;
 
@@ -142,7 +143,7 @@ const PARENT = /(?<![\p{L}])(?:Mom|Mum|Dad|Mama|Papa)(?![\p{L}'’])/gu;
 const TURNED = /(?<![\p{L}'’])(\p{Lu}\p{Ll}+) turn(?:ed|s) (?:one|two|three|four|five|six|seven|eight|nine|ten|\p{Ll}+teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty(?:-\p{Ll}+)?|\d{1,3})\b(?!\s*(?:°|degrees|o['’]clock|pages))/gu;
 /** "Little Timmy tried", "Mrs. Henderson dropped off": in capitals within a sentence, and doing something there. */
 const DOING =
-  /(?:(?<=\p{Ll},?\s)|(?=(?:Mrs?|Ms|Miss|Dr)\.?\s)|(?=\p{Lu}\p{Ll}+ (?:and|&) ))((?:(?:Mrs?|Ms|Miss|Dr)\.?\s+)?\p{Lu}\p{Ll}+)(?: (?:and|&) (\p{Lu}\p{Ll}+))? (?:made|brought|cooked|baked|grilled|came|hosted|joined|stopped by|dropped (?:by|off)|showed up|insisted|kept|tried|watched|hugged|laughed|cried|slept|fell|tripped|won|lost)\b/gu;
+  /(?:(?<=\p{Ll},?\s)|(?=(?:Mrs?|Ms|Miss|Dr)\.?\s)|(?=\p{Lu}\p{Ll}+ (?:and|&) ))((?:(?:Mrs?|Ms|Miss|Dr)\.?\s+)?\p{Lu}\p{Ll}+)(?: (?:and|&) (\p{Lu}\p{Ll}+))? (?:made|brought|cooked|baked|grilled|came|hosted|joined|stopped by|dropped (?:by|off)|showed up|insisted|kept|tried|watched|hugged|laughed|cried|slept|fell|tripped|won|lost|told (?:us|(?:the|his|her|that|a|one of (?:his|her)) (?:\p{Ll}+ )?(?:story|stories|joke|jokes)))\b/gu;
 
 // ---------------------------------------------------------------------------
 // How something was

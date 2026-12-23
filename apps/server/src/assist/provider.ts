@@ -1,10 +1,10 @@
-import { askedReading, extractedNote, extraction, wishExtraction } from "@clio/schema";
+import { askedReading, extractedNote, extraction, saidWhen, wishExtraction } from "@clio/schema";
 import type { ModelSettings } from "../env.ts";
 import { anthropicAssistant } from "./anthropic.ts";
 import { openAiStyleAssistant } from "./openai.ts";
 
-/** What a model is asked to do: read a day into entries, pick out of it what goes on a list, read a question into what to look for, and read a part of an old note. */
-export const SHAPES = { day: extraction, lists: wishExtraction, question: askedReading, note: extractedNote } as const;
+/** What a model is asked to do: read a day into entries, pick out of it what goes on a list, read a question into what to look for, read a note, and say which of the things in it were that day. */
+export const SHAPES = { day: extraction, lists: wishExtraction, question: askedReading, note: extractedNote, when: saidWhen } as const;
 
 /** What a model is asked, already written out as text. */
 export interface AssistantRequest {
@@ -23,14 +23,17 @@ const DAY_SORRY = {
   tooMuch: "There was too much in this day for the assistant to answer in one go. Try with a shorter text.",
 };
 
+const NOTE_SORRY = {
+  declined: "The assistant would not read this note.",
+  tooMuch: "There was too much in this note for the assistant to answer in one go.",
+};
+
 /** What to say when the model declines, or runs out of room. */
 export const SORRY: Record<AssistantRequest["shape"], { declined: string; tooMuch: string }> = {
   day: DAY_SORRY,
   lists: DAY_SORRY,
-  note: {
-    declined: "The assistant would not read this note.",
-    tooMuch: "There was too much in this note for the assistant to answer in one go.",
-  },
+  note: NOTE_SORRY,
+  when: NOTE_SORRY,
   question: {
     declined: "The assistant would not take this question. Searching for a name or a word still works.",
     tooMuch: "The assistant got lost in this question. Try it shorter, or search for a name.",

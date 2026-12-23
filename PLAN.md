@@ -594,11 +594,13 @@ What the first real notes showed on 2026-12-22:
 - An author, an actor and someone from a book were suggested as people in the log. A new name that only comes up along with a book or a film is not someone the owner knows, and a show that is only compared with was not watched.
 - "4 stars" was not understood as how a book was, so the app asked about something that had been said.
 - It asked how home was, and who else was in a crowd. Where someone lives is asked once and then known, and a question has to be about something worth keeping.
+- A plan and a memory counted as that day: whoever came up in them was down as "with you, in person". Then "when did I last see them" gets a wrong answer, the worst mistake there is here.
 
 All of it was put right the same day. Right answers for 30 made-up notes of that sort, some of them whole paragraphs, were written down first:
 
 - On the 16 the changes were made with, all are right now (29 of 29 facts). The 14 kept apart were tried once at that point, and 7 were right, with 23 of 29 facts. After looking at those mistakes too, 13 are, with 28 facts. The parts of old notes went from 143 to 145 of 150. A note takes a second and a half.
 - What helped was how it is asked, not a bigger model: a long note is read in parts, with the small form that was made for old notes. Gemma 4 12B was tried on the same notes. It found a few more facts (26 of 29 on the ones kept apart), made about as many mistakes, took almost twice as long, and needs 8 GB of the card where the small one needs 5.5. The two do not fit side by side. It gets another look once joining notes and finding tags can be measured.
+- A note that speaks of another day too, a plan or a memory, is gone over once more. Each thing found in it is held against the note, and the model has to copy the words it goes by before it says when that was. Rules settle what those words make plain. Of 16 made-up notes about this, 6 were right before and all are now. Of 10 kept apart, tried once, 8 were. The other notes keep their scores (311 of 313 facts in the parts of old notes). When a meal says "we" and the only person named seems to be from another day, Clio asks who was there and offers that person first.
 
 Built 2026-12-22, all but the run each night. What was settled while building it:
 

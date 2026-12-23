@@ -57,6 +57,10 @@ export const extractedNote = z.object({
 });
 export type ExtractedNote = z.infer<typeof extractedNote>;
 
+/** When each thing that was found in a note was, by its number, with the words of the note that say so. A note speaks of other days too. */
+export const saidWhen = z.object({ statements: z.array(z.object({ number: z.number().int(), words: z.string(), when: z.enum(["today", "before", "later", "never"]) })) });
+export type SaidWhen = z.infer<typeof saidWhen>["statements"][number];
+
 /** Who, where or what an entry is about, by name. */
 export interface ReadLink {
   role: LinkRole;

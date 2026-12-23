@@ -8,7 +8,7 @@ import { SaveProblem } from "../things.ts";
 import { applyAnswers, askGaps, askMedium, askWhich, type Doubt, decisions, keepDoubts, oftenWith, placesAround, putOnList } from "./clarify.ts";
 import { BLANK } from "./fromPhotos.ts";
 import { knownThings, listsOf, namesInLog } from "./known.ts";
-import { type BuiltLink, buildLinks, freshId, nearlyCalled } from "./match.ts";
+import { type BuiltLink, buildLinks, freshId, nearlyCalled, resolveName } from "./match.ts";
 import { type Assistant, AssistantProblem } from "./provider.ts";
 import { type NotePart, type NoteReading, readNote } from "./readNote.ts";
 import { withStarters } from "./wishDrafts.ts";
@@ -124,7 +124,12 @@ async function apply(tx: DbOrTx, note: NoteRow, { parts, wishes }: NoteReading):
     await saveEntry(tx, ownerId, entryId, save, { sourceId: partOf(noteId, at) });
     kept.push(entryId);
     doubts.push(...names);
-    gaps.push(...askGaps({ entryId, part, links: built }, near));
+    // Whoever comes up in it as if from another day is the first guess at who "we" are.
+    const setAside = part.setAside.flatMap((name) => {
+      const found = resolveName(mine, { kind: "person", name, placeId: null }, undefined);
+      return found.type === "known" ? [found.thing] : found.type === "unsure" ? found.candidates : [];
+    });
+    gaps.push(...askGaps({ entryId, part, links: built }, { ...near, often: [...new Set([...setAside, ...near.often])].slice(0, 4) }));
   }
   await dropEntries(tx, its.map(({ id }) => id).filter((id) => !kept.includes(id)));
   await applyAnswers(tx, ownerId, noteId, kept);

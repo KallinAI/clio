@@ -143,3 +143,119 @@ export const UNSEEN_LONG_NOTES: TrialOldNote[] = [
     [1, 3],
   ),
 ];
+
+/**
+ * Notes that speak of another day as well: a plan, a ticket, a memory, what
+ * someone else told. Whoever is only in that part was not there today, and
+ * "When did I last see Dana?" is wrong as soon as one of them counts.
+ */
+export const TRIAL_OTHER_DAYS: TrialOldNote[] = [
+  note(
+    "Bought the plane tickets to Portugal today, finally. Dana has wanted to go since college, and I've been putting it off for two years because of the money. $640 each, which is less than I feared. We fly on April 12.",
+    ["?mentioned Dana", "?mentioned Portugal"],
+  ),
+  note(
+    "Found a shoebox of old pictures while I was cleaning out the closet. There was one of me and Marcus at Lake Geneva, the summer we both worked at the marina. We had terrible haircuts and no money, and we ate hot dogs for about three months straight. I should send him a copy.",
+    ["?mentioned Marcus", "?mentioned Lake Geneva"],
+  ),
+  note(
+    "Sam Okafor called this morning to ask if I can drive him to the airport on Friday. Of course I said yes. Last year he drove me there at four in the morning and didn't complain once.",
+    ["with Sam Okafor :call"],
+  ),
+  note(
+    "Walked past the old Rialto on my way home and it's a gym now. When I was ten my grandpa took me there to see Jurassic Park, and I spent half of it under the seat. We got ice cream afterwards at a place that is now a bank. Felt old all evening.",
+    ["?mentioned Rialto", "?at Rialto", "?mentioned Jurassic Park", "?mentioned Grandpa"],
+  ),
+  note(
+    "Dinner at Joe's with Priya. We talked about the road trip in 2016 for most of it, the one where Dana locked the keys in the car in the middle of Nebraska and we had to wait four hours for a guy named Earl. I laughed so hard I couldn't finish my fries.",
+    ["with Priya", "at Joe's Diner", "ate fries :*", "?mentioned Dana", "?mentioned Earl", "?mentioned Nebraska"],
+  ),
+  note(
+    "The wedding invitation from Hannah and Colin came in the mail. It's in June, in Vermont, and there is a whole page about what to wear. I haven't seen Hannah since her graduation party, when she told everyone she was never getting married. I'm really happy for her.",
+    ["?mentioned Hannah", "?mentioned Colin", "?mentioned Vermont"],
+  ),
+  note(
+    "Signed us up for the pasta class at Eataly next month, me and Nora. She's been talking about it ever since she came back from Bologna. It's on a Sunday and they give you wine, so it can't go too wrong.",
+    ["?mentioned Nora", "?mentioned Eataly", "?mentioned Bologna"],
+  ),
+  note(
+    "Went for a run along the river before work, five miles. It was where I used to run with Eric before he moved to Seattle, and I always think of him when I get to the second bridge. My time was terrible but the sun came up right when I turned around.",
+    ["?mentioned Eric", "?mentioned Seattle"],
+  ),
+  note(
+    "We're going to Grandma's for Christmas Eve, it's decided. My aunt wanted everyone at hers but nobody has the space. I'm supposed to bring a dessert, so I'm thinking about the lemon tart I made for Thanksgiving two years ago. Made a shopping list tonight and ordered the tart pan.",
+    ["?mentioned Grandma Jo", "?mentioned lemon tart"],
+  ),
+  note(
+    "Tessa texted me a picture of the two of us in Rome, from 2014. I'd completely forgotten about that night. We got lost after dinner and ended up at a concert in a church, and some old lady shared her blanket with us. I wrote back that we should do it again, and she sent about forty hearts.",
+    ["with Tessa :message", "?mentioned Rome"],
+  ),
+  note(
+    "Coffee with Omar this afternoon. He's moving to Berlin in March, which I still can't believe. I met him on my very first day at the old job, when he showed me where they hid the good snacks. We've had lunch together nearly every week since then. I'm going to miss him so much.",
+    ["with Omar", "drank coffee", "?mentioned Berlin"],
+  ),
+  note(
+    "Nothing much today. It's raining and I keep thinking about last summer, when we rented the cabin in Door County with the Millers and swam every single day. Ben caught a fish and cried because he didn't want to kill it. Booked the same cabin for August just now, so at least there's that.",
+    ["?mentioned Ben", "?mentioned Door County", "?mentioned Millers"],
+  ),
+  note(
+    "Bought a ticket for the Big Thief show in February. Priya can't come because she's in London that week, and Marcus says he hates standing, so I'm going alone, which is fine. I went alone to see Wilco in 2019 and it was one of the best nights of that year.",
+    ["?mentioned Priya", "?mentioned Marcus", "?mentioned Big Thief", "?mentioned Wilco", "?mentioned London"],
+  ),
+  note(
+    "Ran into my old neighbor Lou at the hardware store. He told me that the house on the corner sold for almost a million, and that Mrs. Petrov, who lived there for fifty years, moved in with her daughter in Tampa. She used to give us cookies when we mowed her lawn. I bought the wrong screws, of course.",
+    ["with Lou", "?at hardware store", "?mentioned Mrs. Petrov", "?mentioned Tampa"],
+  ),
+  note(
+    "Had the whole family over tonight. Mom made her lasagna, and Dad told the story about how they met, at a bus stop in Cleveland in 1978, with all the voices. I've heard it a hundred times. Aunt Carol fell asleep on the couch around ten and nobody wanted to wake her.",
+    ["with Mom", "with Dad", "with Aunt Carol", "ate lasagna :*", "?mentioned Cleveland"],
+  ),
+  note(
+    "Got the tickets for the game on Saturday! Section 112, so pretty close. My brother Nick has never been to a game at Wrigley and he's flying in just for it. I promised him a hot dog and at least one bad song. Can't wait.",
+    ["?mentioned Nick", "?mentioned Wrigley"],
+  ),
+];
+
+/** Kept apart until the rules were done. */
+export const UNSEEN_OTHER_DAYS: TrialOldNote[] = [
+  note(
+    "Put down the deposit for the beach house today. It's the same one where Dana broke her toe on the stairs in 2021, so I've already asked them about the railing. Six of us this time, and Omar is bringing his new girlfriend. $1,200 for the week, split six ways.",
+    ["?mentioned Dana", "?mentioned Omar"],
+  ),
+  note(
+    "I was at the dentist this morning, and in the waiting room they had the same fish tank as the one at Dr. Moore's when I was little. My mother used to bribe me with a milkshake from Zephyr's afterwards. No cavities. I bought myself a milkshake on the way home anyway, for old times' sake.",
+    ["?drank milkshake :*", "?ate milkshake :*", "?mentioned Dr. Moore", "?mentioned Zephyr's", "?mentioned Mom"],
+  ),
+  note(
+    "Priya came over to help me pack. We found the menu from Luna Rossa, where we had my thirtieth birthday, and the napkin that Sam Reyes drew on. We got nothing done for an hour after that. The kitchen is all in boxes now, so it's takeout until Friday.",
+    ["with Priya", "?mentioned Sam Reyes", "?mentioned Luna Rossa"],
+  ),
+  note(
+    "Phoned Grandpa for his birthday. He told me about the winter of 1962 again, when he and his brother Walt walked across the frozen lake to see a movie. He can't remember what he had for breakfast, but he remembers the movie. It was The Music Man. I'm going to visit him in January.",
+    ["with Grandpa :call", "?mentioned Walt", "?mentioned The Music Man"],
+  ),
+  note(
+    "Booked a table at Alinea for our anniversary, which took three alarms and two browsers. The last time we went somewhere that fancy was on our honeymoon, and we stopped for pizza on the way home. Not telling Dana until the day itself.",
+    ["?mentioned Dana", "?mentioned Alinea"],
+  ),
+  note(
+    "The kids from next door rang the bell to sell cookies for their school trip. I bought six boxes because I remember how I had to do that, and only Mr. Kowalski on the second floor ever bought anything. The mint ones are already gone.",
+    ["?ate cookies :*", "?ate mint cookies :*", "?mentioned Mr. Kowalski"],
+  ),
+  note(
+    "Lunch with Nora at the museum café. She's planning a surprise party for Mom's sixtieth in May and wants to fly Uncle Pete in from Phoenix. I have to keep my mouth shut for five months. The soup was fine.",
+    ["with Nora", "?at museum café", "ate soup :fine", "?mentioned Mom", "?mentioned Uncle Pete", "?mentioned Phoenix"],
+  ),
+  note(
+    "Somebody at work brought in pączki, and all I could think about was Babcia's kitchen, with the radio on and flour everywhere. She let me do the jam. I haven't had one that good since she died. Ate two anyway.",
+    ["ate pączki :*", "?mentioned Babcia"],
+  ),
+  note(
+    "Exhausting day, four meetings back to back. In the last one we found out that Karen is leaving in the spring, and that Theo will take over the team. I worked for Theo in 2018 and it was fine, he just writes very long emails. Ordered Thai and fell asleep before it came.",
+    ["?ate Thai :*", "?mentioned Karen", "?mentioned Theo"],
+  ),
+  note(
+    "Went by the old apartment with Marcus to pick up the mail. The new people have painted the door yellow. We lived there for six years, and it's where I met Dana, at the party where the sink came off the wall. Marcus wants to put up a plaque. Got a burger on the way back.",
+    ["with Marcus", "?at old apartment", "ate burger :*", "?mentioned Dana"],
+  ),
+];

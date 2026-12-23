@@ -1,0 +1,121 @@
+import type { ExtractedNote } from "@clio/schema";
+import { describe, expect, it } from "vitest";
+import { type LogNames, readParts } from "../src/assist/oldNote.ts";
+import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/assist/provider.ts";
+import { isElsewhen, mayBeElsewhen } from "../src/assist/thatDay.ts";
+
+/** A note speaks of other days too. Whoever only comes up in a plan or a memory was not there that day. */
+
+type Form = ExtractedNote["entries"][number];
+const form = (title: string, some: Partial<Form> = {}): Form => ({ title, people: [], how: null, place: null, ate: [], drank: [], works: [], ...some });
+const LOG: LogNames = { people: [{ name: "Dana Whitfield", aliases: [] }, { name: "Priya Nair", aliases: [] }], places: [], tags: [] };
+
+type Answer = { words: string; when: string }[] | AssistantProblem;
+/** Reads a note with a stand-in model, with what it finds and what it says about when that was. */
+async function read(text: string, entries: Form[], answer: Answer = []) {
+  const asked: AssistantRequest[] = [];
+  const assistant: Assistant = {
+    provider: "test",
+    model: "stand-in",
+    extract: async (request) => {
+      asked.push(request);
+      if (request.shape === "note") return { value: { entries }, model: null, usage: null };
+      if (answer instanceof AssistantProblem) throw answer;
+      return { value: { statements: answer.map((one, at) => ({ number: at + 1, ...one })) }, model: null, usage: null };
+    },
+  };
+  const { parts } = await readParts(assistant, { date: "2026-12-10", text }, LOG);
+  return { asked, parts, links: parts.flatMap(({ links }) => links.map(({ role, name }) => `${role} ${name}`)) };
+}
+
+describe("what in a note was not that day", () => {
+  it("asks once more about a note that may speak of another day, and about no other", async () => {
+    const plain = await read("Dinner with Dana. Good soup.", [form("Dinner with Dana", { people: ["Dana"], how: "in_person", ate: [{ name: "Soup", reaction: "liked" }] })]);
+    expect(plain.asked.map(({ shape }) => shape)).toEqual(["note"]);
+    expect(plain.links).toEqual(["with Dana Whitfield", "ate Soup"]);
+
+    const text = "Dinner with Dana. We should do that every week.";
+    const other = await read(text, [form("Dinner with Dana", { people: ["Dana"], how: "in_person" })], [{ words: "Dinner with Dana", when: "today" }]);
+    expect(other.asked.map(({ shape }) => shape)).toEqual(["note", "when"]);
+    expect(other.asked[1]?.text).toBe(`<note>\n${text}\n</note>\n<statements>\n1. The writer was with Dana.\n</statements>`);
+    expect(other.links).toEqual(["with Dana Whitfield"]);
+  });
+
+  it("does not ask when there was nothing to find", async () => {
+    expect((await read("Long day, I should sleep more.", [form("Long day")])).asked).toHaveLength(1);
+  });
+
+  it("leaves out who only comes up in a plan or a memory, and keeps every word", async () => {
+    const text = "Coffee with Priya. Dana locked the keys in the car back in 2016, we still laugh about it. We fly to Lisbon in April.";
+    const { parts, links } = await read(
+      text,
+      [form("Coffee with Priya and Dana", { people: ["Priya", "Dana"], how: "in_person", place: { name: "Lisbon", reaction: null }, drank: [{ name: "Coffee", reaction: null }] })],
+      [
+        { words: "Coffee with Priya", when: "today" },
+        { words: "Dana locked the keys in the car back in 2016", when: "before" },
+        { words: "We fly to Lisbon in April", when: "later" },
+        { words: "Coffee with Priya", when: "today" },
+      ],
+    );
+    expect(links).toEqual(["with Priya Nair", "drank Coffee"]);
+    expect(parts.map(({ words }) => words)).toEqual([text]);
+  });
+
+  it("makes no entry of a memory, and leaves its words with the rest of the note", async () => {
+    const text = "Coffee with Priya. Years ago we ate hot dogs with Dana at the lake.";
+    const { parts, links } = await read(
+      text,
+      [form("Coffee with Priya", { people: ["Priya"], how: "in_person", drank: [{ name: "Coffee", reaction: null }] }), form("Hot dogs with Dana", { people: ["Dana"], how: "in_person", ate: [{ name: "Hot dogs", reaction: null }] })],
+      [
+        { words: "Coffee with Priya", when: "today" },
+        { words: "Coffee with Priya", when: "today" },
+        { words: "Years ago we ate hot dogs with Dana", when: "before" },
+        { words: "Years ago we ate hot dogs", when: "before" },
+      ],
+    );
+    expect(links).toEqual(["with Priya Nair", "drank Coffee"]);
+    expect(parts.map(({ words }) => words)).toEqual([text]);
+  });
+
+  it("still makes an entry of a note that is about another day altogether", async () => {
+    const text = "Bought the tickets for the game with Dana next month.";
+    const { parts, links } = await read(text, [form("Game tickets", { people: ["Dana"], how: "in_person" })], [{ words: "the game with Dana next month", when: "later" }]);
+    expect(links).toEqual([]);
+    expect(parts).toMatchObject([{ title: "Game tickets", words: text }]);
+  });
+
+  it("leaves everything as it was when the answer cannot be used", async () => {
+    const text = "Dinner with Dana. We should do that every week.";
+    const entries = [form("Dinner with Dana", { people: ["Dana"], how: "in_person" })];
+    expect((await read(text, entries, [])).links).toEqual(["with Dana Whitfield"]);
+    expect((await read(text, entries, new AssistantProblem("Unreadable.", { invalid: true }))).links).toEqual(["with Dana Whitfield"]);
+    // Out of reach is something else: the note waits and is read again.
+    await expect(read(text, entries, new AssistantProblem("Away.", { away: true }))).rejects.toThrow("Away.");
+  });
+
+  it("goes by the words of the note where those settle it", () => {
+    const person = { role: "with", medium: "in_person" } as const;
+    const written = { role: "with", medium: "message" } as const;
+    const dish = { role: "ate", medium: null } as const;
+    expect(isElsewhen(person, { when: "today", words: "Dinner with Dana" })).toBe(false);
+    expect(isElsewhen(person, { when: "before", words: "a photo of me and Dana" })).toBe(true);
+    // The message came that day, however old the picture in it is.
+    expect(isElsewhen(written, { when: "before", words: "Tessa texted me a picture of us in Rome, from 2014" })).toBe(false);
+    expect(isElsewhen(written, { when: "before", words: "Grandpa used to write every Sunday" })).toBe(true);
+    expect(isElsewhen(written, { when: "later", words: "I should text Hannah this weekend" })).toBe(true);
+    expect(isElsewhen({ role: "with", medium: "call" }, { when: "later", words: "Had to call Liam later too" })).toBe(false);
+    // Still to come, whatever it was called.
+    expect(isElsewhen(dish, { when: "today", words: "I promised him a hot dog" })).toBe(true);
+    expect(isElsewhen(person, { when: "today", words: "Nick is flying in just for it" })).toBe(true);
+    expect(isElsewhen(person, { when: "today", words: "Ran into Nick, who is flying in for it" })).toBe(false);
+    // Nobody else's carbonara gets into a note.
+    expect(isElsewhen(dish, { when: "never", words: "the carbonara was cold" })).toBe(false);
+    expect(isElsewhen(person, { when: "never", words: "Marcus says he hates standing" })).toBe(true);
+    expect(isElsewhen(person, { when: "never", words: "Mark's visit" })).toBe(false);
+  });
+
+  it("knows a note that is about its own day alone", () => {
+    for (const text of ["Lunch at Joe's with Dana, short rib.", "Ran five miles.", "Finished Dune. Slow start, great end."]) expect([text, mayBeElsewhen(text)]).toEqual([text, false]);
+    for (const text of ["Got tickets for Big Thief.", "We used to go there with Dana.", "Dana is coming over tomorrow.", "Like in 2016."]) expect([text, mayBeElsewhen(text)]).toEqual([text, true]);
+  });
+});

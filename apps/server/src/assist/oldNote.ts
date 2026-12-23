@@ -7,6 +7,7 @@ import type { DayMaterial } from "./prompt.ts";
 import type { Assistant, AssistantRequest } from "./provider.ts";
 import { asker } from "./read.ts";
 import { addsTo, alike, tidyReply } from "./reply.ts";
+import { notThatDay } from "./thatDay.ts";
 
 /**
  * Has a model read one part of an old note: a few words about a day, often in
@@ -126,6 +127,8 @@ export interface ReadPart {
   links: ReadLink[];
   /** What a meal out left open: "Where was the dinner?" */
   where: string | null;
+  /** Who comes up in it, but from another day as it seems: "Dana had booked it back in October". */
+  setAside: string[];
 }
 
 /**
@@ -142,7 +145,15 @@ export async function readParts(
   const { reply } = await asker(assistant, transcript).ask(requestFor(told), extractedNote);
   const { people, places, tags } = log;
   const material: DayMaterial = { date, journal: told, notes: [], photos: [], events: [], saved: [], turnedDown: [], asked: [], people, places, tags, lists: [] };
-  const { entries, questions } = tidyReply({ outline: [], entries: entriesOf(reply, told, log), questions: [] }, material);
+  const { entries: found, questions } = tidyReply({ outline: [], entries: entriesOf(reply, told, log), questions: [] }, material);
+  const other = await notThatDay(assistant, text, found.flatMap((entry) => entry.links), transcript);
+  const left = found.map((entry, at) => {
+    const [links, setAside] = [entry.links.filter((link) => !other.has(link)), entry.links.filter((link) => other.has(link))];
+    return { ...entry, links, setAside: setAside.filter(({ role }) => role === "with").map(({ name }) => name), at, wasElsewhen: links.length === 0 && setAside.length > 0 };
+  });
+  // A memory or a plan is no entry of its own, as long as there is another to hold its words.
+  const thatDay = left.filter(({ wasElsewhen }) => !wasElsewhen);
+  const entries = thatDay.length > 0 ? thatDay : left.slice(0, 1);
   const shares = shareOut(text, entries);
   return {
     title: reply.entries[0]?.title.trim().slice(0, 300) || null,
@@ -151,7 +162,8 @@ export async function readParts(
       words: shares[at] ?? "",
       adds: addsTo(shares[at] ?? "", entry.title, entry.links),
       links: entry.links.flatMap((link) => linkOf(link, told, log) ?? []),
-      where: questions.find((question) => question.entry === at + 1)?.text ?? null,
+      where: questions.find((question) => question.entry === entry.at + 1)?.text ?? null,
+      setAside: entry.setAside,
     })),
   };
 }
