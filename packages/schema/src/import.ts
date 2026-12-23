@@ -9,6 +9,7 @@ import { mediaKind, noteLocation, noteStatus } from "./notes.ts";
 import { PHOTOS_SOURCE, photoChoices } from "./photoHistory.ts";
 import { DETAIL_KINDS, detailName } from "./tags.ts";
 import { thingDataByKind, type ThingKind, thingKind, type WorkMedium } from "./things.ts";
+import { timeline, timelineChoices, TIMELINE_SOURCE } from "./timeline.ts";
 
 /**
  * The backfill format: one JSON object per line.
@@ -360,7 +361,7 @@ export const MAX_IMPORT_CHARS = 20_000_000;
 /** What you said about names that are in the log already, by their id in the file: which thing it is, or "new". */
 const decisions = z.record(z.string(), z.union([z.uuid().toLowerCase(), z.literal("new")])).default({});
 
-/** A file, or what you want from the photos the server has just looked through. */
+/** A file, what you want from the photos the server has just looked through, or a Timeline as the app read it with what you want from that. */
 export const importRequest = z.discriminatedUnion("format", [
   z.strictObject({
     format: z.enum(IMPORT_FORMATS),
@@ -369,6 +370,7 @@ export const importRequest = z.discriminatedUnion("format", [
     decisions,
   }),
   z.strictObject({ format: z.literal(PHOTOS_SOURCE), choices: photoChoices, decisions }),
+  z.strictObject({ format: z.literal(TIMELINE_SOURCE), filename: z.string().trim().min(1).max(200).optional(), timeline, choices: timelineChoices, decisions }),
 ]);
 export type ImportRequest = z.input<typeof importRequest>;
 

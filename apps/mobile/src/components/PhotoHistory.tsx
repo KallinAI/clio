@@ -1,24 +1,11 @@
-import type { FoundInPhotos, PhotoChoices, PhotoHistoryDTO, SeenOnDays } from "@clio/schema";
+import type { FoundInPhotos, PhotoChoices, PhotoHistoryDTO } from "@clio/schema";
 import { Link } from "expo-router";
-import { useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { formatDate, listed, plural } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
-import { Chip, TextLink } from "./ui";
-
-/** How many of each to show before "Show all". */
-const FIRST = 24;
-
-/** What you turned on or off yourself, by its key. The rest stays the way it was offered. */
-export type Turned = Record<string, boolean>;
-
-interface Offer {
-  key: string;
-  id: string;
-  name: string;
-  seen: SeenOnDays;
-}
+import { type Offer, Offers, pickedOf, StartWith, type Turned } from "./Offers";
+import { TextLink } from "./ui";
 
 function offersOf(found: FoundInPhotos): Record<"people" | "towns" | "places", Offer[]> {
   return {
@@ -28,14 +15,10 @@ function offersOf(found: FoundInPhotos): Record<"people" | "towns" | "places", O
   };
 }
 
-/** Whoever is there on too many days is not picked until you do. */
-const isOn = ({ key, seen }: Offer, turned: Turned) => turned[key] ?? !seen.often;
-
 /** What is picked. Null when that is nothing. */
 export function choicesOf(found: FoundInPhotos, turned: Turned): PhotoChoices | null {
   const { people, towns, places } = offersOf(found);
-  const on = (offers: Offer[]) => offers.filter((offer) => isOn(offer, turned)).map(({ id }) => id);
-  const choices = { from: found.from, people: on(people), towns: on(towns), places: on(places) };
+  const choices = { from: found.from, people: pickedOf(people, turned), towns: pickedOf(towns, turned), places: pickedOf(places, turned) };
   return choices.people.length + choices.towns.length + choices.places.length > 0 ? choices : null;
 }
 
@@ -129,17 +112,12 @@ export function PhotoHistory(props: {
         {found.logSince ? <Text style={styles.text}>Your log begins on {formatDate(found.logSince)}. Photos from then on are on the page of their day, so these are the ones from before.</Text> : null}
         <Text style={styles.muted}>Only what a camera of yours took and that says who or where. Pictures from messages, screenshots and photos others share with you are left out.</Text>
         {homes.length > 0 ? <Text style={styles.muted}>You lived in {listed(homes)}, by the look of it. Days in and around there do not count as being somewhere.</Text> : null}
-        {found.years.length > 1 ? (
-          <View style={styles.some}>
-            <Text style={styles.label}>Start with</Text>
-            <View style={styles.chips}>
-              {found.years.map((year) => (
-                <Chip key={year} label={String(year)} selected={year === found.from} onPress={() => props.onFrom(year)} accessibilityLabel={`Start with ${year}`} />
-              ))}
-            </View>
-            {(found.years[0] ?? found.from) < found.from ? <Text style={styles.muted}>No photo from before {found.from} says where it was taken. Those are often scans, so they are left out to begin with.</Text> : null}
-          </View>
-        ) : null}
+        <StartWith
+          years={found.years}
+          from={found.from}
+          onFrom={props.onFrom}
+          about={(found.years[0] ?? found.from) < found.from ? `No photo from before ${found.from} says where it was taken. Those are often scans, so they are left out to begin with.` : null}
+        />
         <View style={styles.actions}>
           <TextLink label="Read them again" onPress={() => props.onRead(true)} accessibilityLabel="Read my photos again" />
         </View>
@@ -150,68 +128,23 @@ export function PhotoHistory(props: {
           <Text style={styles.text}>They show nobody and nowhere that your log does not know about. Give more faces a name in Immich, and look again.</Text>
         </View>
       ) : null}
-      <Offers title="Who you were with" about="People you gave a name in Immich." offers={people} turned={turned} onTurn={props.onTurn} theme={theme} />
-      <Offers title="Where you were away" about="Towns away from home, a day at a time." offers={towns} turned={turned} onTurn={props.onTurn} theme={theme} />
-      <Offers title="Places in your log" about="Photos taken right at a place you have already." offers={places} turned={turned} onTurn={props.onTurn} theme={theme} />
+      <Offers title="Who you were with" about="People you gave a name in Immich." offers={people} turned={turned} onTurn={props.onTurn} />
+      <Offers title="Where you were away" about="Towns away from home, a day at a time." offers={towns} turned={turned} onTurn={props.onTurn} />
+      <Offers title="Places in your log" about="Photos taken right at a place you have already." offers={places} turned={turned} onTurn={props.onTurn} />
     </>
   );
 }
-
-function Offers({ title, about, offers, turned, onTurn, theme }: { title: string; about: string; offers: Offer[]; turned: Turned; onTurn: (change: Turned) => void; theme: Theme }) {
-  const styles = makeStyles(theme);
-  const [open, setOpen] = useState(false);
-  if (offers.length === 0) return null;
-  const all = (on: boolean) => onTurn(Object.fromEntries(offers.map(({ key }) => [key, on])));
-  const often = offers.filter(({ seen }) => seen.often);
-  return (
-    <View style={styles.card}>
-      <View style={styles.row}>
-        <Text style={[styles.heading, styles.grow]}>{title}</Text>
-        {offers.length > 1 ? (
-          <>
-            <TextLink label="All" onPress={() => all(true)} accessibilityLabel={`${title}: pick all`} />
-            <TextLink label="None" onPress={() => all(false)} accessibilityLabel={`${title}: pick none`} />
-          </>
-        ) : null}
-      </View>
-      <Text style={styles.muted}>{about}</Text>
-      <View style={styles.chips}>
-        {(open ? offers : offers.slice(0, FIRST)).map((offer) => (
-          <Chip
-            key={offer.key}
-            label={`${offer.name} · ${plural(offer.seen.days, "day", "days")}`}
-            selected={isOn(offer, turned)}
-            onPress={() => onTurn({ [offer.key]: !isOn(offer, turned) })}
-            accessibilityLabel={`${offer.name}, ${plural(offer.seen.days, "day", "days")}, ${spanOf(offer.seen)}`}
-          />
-        ))}
-      </View>
-      {!open && offers.length > FIRST ? <TextLink label={`Show all ${offers.length}`} onPress={() => setOpen(true)} accessibilityLabel={`${title}: show all ${offers.length}`} /> : null}
-      {often.length > 0 ? (
-        <Text style={styles.muted}>
-          {listed(often.slice(0, 3).map(({ name }) => name))}
-          {often.length > 3 ? ` and ${often.length - 3} more` : ""} {often.length === 1 ? "is" : "are"} there on more than 100 days, and each day would be an entry. Tap to have them anyway.
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
-const spanOf = ({ first, last }: SeenOnDays) => (first === last ? `on ${formatDate(first)}` : `from ${formatDate(first)} to ${formatDate(last)}`);
 
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
     card: { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 16, padding: space.lg, gap: space.md },
     heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
-    label: { color: theme.muted, fontSize: 13, fontWeight: "600" },
     text: { color: theme.text, fontSize: 15, lineHeight: 22 },
     muted: { color: theme.muted, fontSize: 15, lineHeight: 21 },
     link: { color: theme.accent, fontSize: 15, fontWeight: "600" },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
-    some: { gap: space.sm },
     row: { flexDirection: "row", alignItems: "center", gap: space.lg },
     actions: { flexDirection: "row", gap: space.xl, flexWrap: "wrap" },
-    chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
     grow: { flex: 1 },
   });
 }

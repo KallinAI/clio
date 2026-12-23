@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { type DayDTO, type EntryDTO, type ListPageDTO, type NewThing, type NoteUploadResult, parseImportText, type TagPageDTO, textInZip, type ThingPageDTO } from "@clio/schema";
+import { type DayDTO, type EntryDTO, type ListPageDTO, type NewThing, type NoteUploadResult, parseImportText, type TagPageDTO, textInZip, textsInZip, type ThingPageDTO } from "@clio/schema";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ZipFile } from "yazl";
@@ -517,6 +517,19 @@ describe("a zip file", () => {
       zip.addBuffer(Buffer.from(words), "log.jsonl", { forceZip64Format: true });
     }, { forceZip64Format: true });
     expect(await textInZip(large, "log.jsonl")).toBe(words);
+  });
+
+  it("gives every file that is wanted, each whole", async () => {
+    const months = ["2018_MAY", "2018_JUNE", "2019_MAY"];
+    const zip = await zipped((zip) => {
+      for (const [at, name] of months.entries()) {
+        zip.addBuffer(Buffer.from(`${name} ${words}`), `Takeout/${name}.json`, { compress: at !== 1 });
+        zip.addBuffer(Buffer.from("x"), `Takeout/${name}.txt`);
+      }
+    });
+    expect(await textsInZip(zip, (path) => path.endsWith(".json"))).toEqual(months.map((name) => `${name} ${words}`));
+    expect(await textsInZip(zip, () => false)).toEqual([]);
+    expect(await textsInZip(new Blob([words]), () => true)).toEqual([]);
   });
 
   it("is nothing without the file, or when it is no zip file", async () => {

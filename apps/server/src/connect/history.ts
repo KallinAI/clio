@@ -10,7 +10,7 @@ import { distance, groupStops, middle, mostCommon, type Point, pointOf } from ".
  */
 
 /** Towns this close together on one day are one: a suburb, or the airport. */
-const ONE_TOWN_M = 30_000;
+export const ONE_TOWN_M = 30_000;
 /** Within this distance of where you lived you were not away. */
 const AT_HOME_M = 50_000;
 /** You lived where most of a year's days with photos are, when there are at least this many of them there. */
@@ -32,14 +32,20 @@ export interface Spot {
   place: string | null;
 }
 
+/** A town with the middle of where you were in it. */
+export interface TownSeen {
+  town: Town;
+  center: Point;
+}
+
 export interface SeenTowns {
   /** Every town there was, by its key. */
-  towns: Map<string, { town: Town; center: Point }>;
+  towns: Map<string, TownSeen>;
   homes: FoundInPhotos["homes"];
 }
 
 /** Tells two towns of the same name apart, and stays the same for good. */
-const townKey = ({ name, region, country }: Town) => [name, region, country].filter((part) => part !== null).join(", ");
+export const townKey = ({ name, region, country }: Town) => [name, region, country].filter((part) => part !== null).join(", ");
 
 interface Day {
   date: string;
@@ -57,12 +63,10 @@ export function lookThrough(photos: readonly ImmichPhoto[], placeAt: (spot: Poin
       return center && its[0]?.town ? [[key, { town: its[0].town, center }] as const] : [];
     }),
   );
-  const homes = homesOver(days);
-  const isAway = (date: string, key: string) => {
-    const home = towns.get(homes.findLast(({ since }) => since <= date)?.key ?? "");
-    const here = towns.get(key);
-    return !home || !here || distance(home.center, here.center) > AT_HOME_M;
-  };
+  const { homes, isAway } = livedIn(
+    days.map(({ date, stops }) => ({ date, towns: new Set(stops.flatMap(({ town }) => town ?? [])) })),
+    towns,
+  );
 
   const spots = days.flatMap(({ date, stops }) => {
     const counts = new Map<string, number>();
@@ -71,14 +75,29 @@ export function lookThrough(photos: readonly ImmichPhoto[], placeAt: (spot: Poin
     const stayed = (key: string) => key === most || (counts.get(key) ?? 0) >= STAYED;
     return stops.map(({ town, center, photos: its }) => ({ date, photos: its, town: town !== null && stayed(town) ? town : null, place: center && placeAt(center) }));
   });
+  return { spots, towns, homes };
+}
+
+/** The towns there were on one of your days. */
+export interface TownsOn {
+  date: string;
+  towns: ReadonlySet<string>;
+}
+
+/** Where you lived over the years, and whether a town was away from there at the time. `days` in their order. */
+export function livedIn(days: readonly TownsOn[], towns: SeenTowns["towns"]): { homes: SeenTowns["homes"]; isAway: (date: string, key: string) => boolean } {
+  const homes = homesOver(days);
   const last = Number(days.at(-1)?.date.slice(0, 4) ?? 0);
   return {
-    spots,
-    towns,
     homes: homes.flatMap(({ key, from }, at) => {
       const town = towns.get(key)?.town;
       return town ? [{ name: townName(town), from, to: homes[at + 1]?.from ?? last }] : [];
     }),
+    isAway(date, key) {
+      const home = towns.get(homes.findLast(({ since }) => since <= date)?.key ?? "");
+      const here = towns.get(key);
+      return !home || !here || distance(home.center, here.center) > AT_HOME_M;
+    },
   };
 }
 
@@ -104,8 +123,8 @@ function stopsWithTowns(photos: readonly ImmichPhoto[]): Day["stops"] {
 }
 
 /** Where you lived, from the first day on and after each move. */
-function homesOver(days: readonly Day[]): { key: string; since: string; from: number }[] {
-  const townsOn = days.map(({ date, stops }) => ({ date, year: Number(date.slice(0, 4)), towns: new Set(stops.flatMap(({ town }) => town ?? [])) }));
+function homesOver(days: readonly TownsOn[]): { key: string; since: string; from: number }[] {
+  const townsOn = days.map((day) => ({ ...day, year: Number(day.date.slice(0, 4)) }));
   const lived = [...Map.groupBy(townsOn, ({ year }) => year)].flatMap(([year, its]) => {
     const key = mostCommon(its.flatMap(({ towns }) => [...towns]));
     return key !== null && its.filter(({ towns }) => towns.has(key)).length >= LIVED_DAYS ? [{ year, key }] : [];
@@ -123,7 +142,7 @@ function homesOver(days: readonly Day[]): { key: string; since: string; from: nu
 }
 
 /** The first day in the new town: the one that leaves the fewest days on the wrong side of the move. */
-function movedOn(days: readonly { date: string; towns: Set<string> }[], from: string, to: string): string {
+function movedOn(days: readonly TownsOn[], from: string, to: string): string {
   let wrong = days.filter(({ towns }) => towns.has(from)).length;
   let best = { wrong: Number.POSITIVE_INFINITY, date: days[0]?.date ?? "" };
   for (const { date, towns } of days) {

@@ -388,7 +388,7 @@ Importers, each of which converts a source into this format:
 | Lists pasted from your notes | One thing on each line, read by rules; you put it right before import | Built |
 | Dated notes, pasted | Rules find the dates, a model reads what is said about each, and you put it right before import | Built |
 | Immich history | Who you were with and which towns you were in, from faces and GPS, for the years before your log begins | Built |
-| Google Timeline | The export made on the phone | Planned |
+| Google Timeline | The export made on the phone, or an older download from Google: trips, and the places you kept going back to | Built |
 
 ## 8. Connectors
 
@@ -1051,6 +1051,20 @@ A queue of old photos to write about, asked for on 2026-12-22 and built 2026-12-
 - Tried against a real Immich 3.4.2 with made-up photos.
 - Not built: picking which album or trip to begin with, and pictures from messages that are in an album. The export has every entry with its photos, but not which groups are still waiting.
 
+Google Timeline, built 2026-12-23. What was settled while building it:
+
+- Google does not have your Timeline any more, only your phone does. So it comes as the file the phone exports, picked on the Import page, on a computer or in the phone's own browser. Files from an Android phone and an iPhone are read, and the older downloads from Google, all their zip files at once.
+- The file is read on the page. Only the places you stayed at for ten minutes or more, and when, go to your server, not the ways between them. The server keeps none of it but what you import.
+- What it says about a day is what photos say: towns away from home, and places in your log. Where you lived is where you slept. Home and work are left out, by their labels or by the nights.
+- A day goes on until four in the morning. A stay over several days counts for each of them, but not for a morning you left before noon. A stop of under two hours on a long drive is no visit to that town, and the farthest point of a day trip is, however short.
+- A phone's file has no names, only points on a map. Places you were at on three days or more are shown with what may help: "39 days, Naperville, mostly on Sundays, from about noon, for about 4 hours", with a link to look at it on Google Maps. You say "Mom's house", and each of those days is an entry there. A name your log may have already is asked about, and from then on Clio knows the place in every later file.
+- An older download does have names. Every shop is among them, so none counts until you tap it.
+- Unlike with photos, days since your log began count too, since the page of a day does not show the Timeline. What a day says already does not come in again, and neither does what you deleted. So the file can be picked again next year.
+- Where you were is nobody else's business. Which town a spot is in and what the clock said there comes from a list on the server, 226,853 towns from GeoNames.
+- An entry has the day and the place. When you came and how long you stayed helps you know a place again, and is not kept.
+- A made-up file of 70 MB with 30,000 visits is read in under a second. Google does not describe these files, so how they look was learned from what others wrote about theirs, and no real one has been tried. The first one may need a fix.
+- Not built: who was there. Somebody's house could say that you saw them, but only you know whether they were home.
+
 ### Phase 6: sharing
 
 - Trips and albums.
@@ -1146,6 +1160,7 @@ Privacy:
 - [Overture places guide](https://docs.overturemaps.org/guides/places)
 - [Google Photos API changes](https://developers.googleblog.com/en/google-photos-picker-api-launch-and-library-api-updates/)
 - [Google Maps Timeline on device](https://support.google.com/maps/answer/14169818)
+- What the files of a Timeline look like, by people who read them: [Dawarich](https://dawarich.app/blog/whats-inside-your-google-timeline-export/), [Location History Format](https://github.com/CarlosBergillos/LocationHistoryFormat), read 2026-12-23
 - [Gemini API terms](https://ai.google.dev/terms)
 - [Immich API key permissions](https://immich.app/docs/api/get-api-key)
 - [GeoNames](https://www.geonames.org), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), fetched 2026-12-23

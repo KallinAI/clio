@@ -6,7 +6,7 @@ import { knownFaces, setFace } from "./connect/connections.ts";
 import { placesAt } from "./connect/photos.ts";
 import type { DbOrTx } from "./db/client.ts";
 import { entries, entryEvents, entryLinks, entryPhotos, entrySources, importRecords, notes, photoGroups, type ShownInPhotos, taggings, things } from "./db/schema.ts";
-import { addThings, sameNameThings, tagTarget } from "./things.ts";
+import { addThings, tagTarget, townAmong } from "./things.ts";
 
 /**
  * What a note about old photos gets from them: the photos themselves, who is in
@@ -82,10 +82,7 @@ async function townIn(tx: DbOrTx, ownerId: string, town: Town, mine: readonly My
     .from(importRecords)
     .where(and(eq(importRecords.ownerId, ownerId), eq(importRecords.source, PHOTOS_SOURCE), eq(importRecords.type, "thing"), eq(importRecords.sourceId, `town:${town.key}`)));
   const made = mine.find(({ id }) => id === before?.id || id === townId(ownerId, town));
-  if (made) return made.id;
-  const isIt = ({ data }: MyPlace) =>
-    (data.category === undefined || data.category === "city") && (["region", "country"] as const).every((key) => !norm(data[key]) || !norm(town[key]) || norm(data[key]) === norm(town[key]));
-  return sameNameThings(mine, { kind: "place", name: town.name, placeId: null }).find(isIt)?.id ?? null;
+  return (made ?? townAmong(mine, town))?.id ?? null;
 }
 
 const townId = (ownerId: string, { key }: Town) => freshId(ownerId, `town|${key}`);

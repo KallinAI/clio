@@ -1,3 +1,4 @@
+import { copyFile } from "node:fs/promises";
 import { build } from "esbuild";
 
 // One self-contained file per entry point. Packages from npm stay external and
@@ -22,3 +23,6 @@ await build({
   sourcemap: true,
   logLevel: "info",
 });
+
+// The list of towns is no code. It is looked for next to the file that needs it.
+await copyFile("src/connect/towns.txt.gz", "dist/towns.txt.gz");

@@ -1,4 +1,4 @@
-import { type DatedNote, type ImportBatchDTO, type ImportFormat, type ImportReport, type ImportRequest, type ImportUndoneDTO, inYear, pastedFile, PHOTOS_SOURCE, readPasted, splitDated } from "@clio/schema";
+import { type DatedNote, type ImportBatchDTO, type ImportFormat, type ImportReport, type ImportRequest, type ImportUndoneDTO, inYear, pastedFile, PHOTOS_SOURCE, readPasted, readTimeline, splitDated, type Timeline, TIMELINE_SOURCE } from "@clio/schema";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Stack, useRouter } from "expo-router";
 import * as Crypto from "expo-crypto";
@@ -7,15 +7,17 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-nat
 import { BigButton } from "@/capture/ui";
 import { DatedNotes, WhichYear } from "@/components/DatedNotes";
 import { ImportLook } from "@/components/ImportLook";
+import type { Turned } from "@/components/Offers";
 import { PastedLists } from "@/components/PastedLists";
-import { choicesOf, PhotoHistory, PhotosCard, type Turned } from "@/components/PhotoHistory";
+import { choicesOf, PhotoHistory, PhotosCard } from "@/components/PhotoHistory";
+import { type SpotNames, TimelineCard, timelineChoicesOf, TimelineFound } from "@/components/TimelineFound";
 import { Field, TextLink } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { dateOf, formatDate, today } from "@/lib/format";
 import { calledBy, comesIn, counts, importName, sourceName } from "@/lib/importText";
 import { daysName, entriesOf, hasYear, plainly, type ReviewedNote, toReview, withEntries } from "@/lib/oldNotes";
 import { firstLook, pastedName, type ReviewedList } from "@/lib/pasted";
-import { canPickFile, download, pickFile, type PickedFile } from "@/lib/pickFile";
+import { canPickFile, download, pickFile, type PickedFile, pickTimeline } from "@/lib/pickFile";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useHasBack } from "@/lib/useHasBack";
 
@@ -45,6 +47,13 @@ interface FromPhotos {
   turned: Turned;
 }
 
+/** Your Timeline as it was read here, and what you want from it. */
+interface FromTimeline extends FromPhotos {
+  name: string;
+  its: Timeline;
+  names: SpotNames;
+}
+
 /** All of it as it is now, as a file. Null as long as something is not clear yet. */
 function fileOf({ id, lists, undated, notes }: Pasted): Picked | null {
   const taken = lists.filter(({ skip }) => !skip);
@@ -61,9 +70,9 @@ const PROGRESS_MS = 1000;
 const HOUR_MS = 3_600_000;
 
 /**
- * Bringing in old records, from a file, a pasted note or your photos: look
- * first, answer what is unclear, then import. Any of it can be undone. And the
- * way out: everything in the log as one file.
+ * Bringing in old records, from a file, a pasted note, your photos or your
+ * Timeline: look first, answer what is unclear, then import. Any of it can be
+ * undone. And the way out: everything in the log as one file.
  */
 export default function ImportScreen() {
   const theme = useTheme();
@@ -76,6 +85,9 @@ export default function ImportScreen() {
   const [note, setNote] = useState("");
   const [pasted, setPasted] = useState<Pasted | null>(null);
   const [photos, setPhotos] = useState<FromPhotos | null>(null);
+  const [timeline, setTimeline] = useState<FromTimeline | null>(null);
+  /** While a large file is being read on this page. */
+  const [opening, setOpening] = useState(false);
   /** The run that is reading days right now. Another one, or none, and it stops. */
   const run = useRef<object | null>(null);
   const [reading, setReading] = useState(false);
@@ -109,12 +121,25 @@ export default function ImportScreen() {
     },
   });
   const choices = photos && history.data?.found ? choicesOf(history.data.found, photos.turned) : null;
+  const visits = useQuery({
+    queryKey: ["import", "timeline", timeline?.id, timeline?.from ?? null],
+    queryFn: () => (timeline ? api.timeline(timeline.its, timeline.from) : Promise.reject(new Error("Pick a file first."))),
+    enabled: timeline !== null && done === null,
+    placeholderData: (before, query) => (query?.queryKey[2] === timeline?.id ? keepPreviousData(before) : undefined),
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+  });
+  const chosen = timeline && visits.data ? timelineChoicesOf(visits.data, timeline.turned, timeline.names) : null;
 
   const picked = pasted ? fileOf(pasted) : fromFile;
-  const sent: ImportRequest | null = photos ? choices && { format: PHOTOS_SOURCE, choices } : picked && { format: picked.format, filename: picked.file.name || undefined, text: picked.file.text };
-  const id = photos?.id ?? picked?.id ?? "";
-  // What you put right in a pasted note or pick from your photos changes what comes in. A file stays as it is, and can be large.
-  const version = photos ? choices : pasted && (picked?.file.text ?? null);
+  const sent: ImportRequest | null = photos
+    ? choices && { format: PHOTOS_SOURCE, choices }
+    : timeline
+      ? chosen && { format: TIMELINE_SOURCE, filename: timeline.name, timeline: timeline.its, choices: chosen }
+      : picked && { format: picked.format, filename: picked.file.name || undefined, text: picked.file.text };
+  const id = photos?.id ?? timeline?.id ?? picked?.id ?? "";
+  // What you put right in a pasted note or pick from your photos or Timeline changes what comes in. A file stays as it is, and can be large.
+  const version = photos ? choices : timeline ? chosen : pasted && (picked?.file.text ?? null);
   const look = useQuery({
     queryKey: ["import", id, said, version],
     queryFn: () => (sent ? api.lookAtImport({ ...sent, decisions: said }) : Promise.reject(new Error("Pick a file first."))),
@@ -149,6 +174,24 @@ export default function ImportScreen() {
       setFromFile({ id: Crypto.randomUUID(), format, file });
     } catch (error) {
       setProblem(error instanceof Error ? error.message : "That file could not be read. Pick it again.");
+    }
+  }
+  async function pickFromTimeline() {
+    setProblem(null);
+    try {
+      const files = await pickTimeline(() => setOpening(true));
+      if (!files) return;
+      const read = readTimeline(files.texts);
+      if ("problem" in read) throw new Error(read.problem);
+      bring.reset();
+      setSaid({});
+      setDone(null);
+      setTimeline({ id: Crypto.randomUUID(), name: files.name.slice(0, 200), its: read.timeline, from: null, turned: {}, names: {} });
+      page.current?.scrollTo({ y: 0, animated: false });
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : "That file could not be read. Pick it again.");
+    } finally {
+      setOpening(false);
     }
   }
   useEffect(
@@ -230,6 +273,7 @@ export default function ImportScreen() {
     setFromFile(null);
     setPasted(null);
     setPhotos(null);
+    setTimeline(null);
     setDone(null);
     setProblem(null);
   }
@@ -240,7 +284,7 @@ export default function ImportScreen() {
       <Stack.Screen options={{ title: "Import and export" }} />
       {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}
 
-      {picked === null && pasted === null && photos === null ? (
+      {picked === null && pasted === null && photos === null && timeline === null ? (
         <>
           <Text style={styles.muted}>Bring in what you kept somewhere else. You see what would come in before anything is saved, and an import can be undone.</Text>
           {canPickFile ? (
@@ -278,6 +322,7 @@ export default function ImportScreen() {
                 <BigButton label="Read it" onPress={read} disabled={note.trim() === "" || mine.isPending} />
               </View>
               {connections.data?.immich.available ? <PhotosCard isConnected={connections.data.immich.connected} onStart={lookAtPhotos} /> : null}
+              <TimelineCard onPick={() => void pickFromTimeline()} isReading={opening} />
               <View style={styles.card}>
                 <Text style={styles.heading}>A Clio export, or a file like it</Text>
                 <Text style={styles.text}>What you downloaded below, to bring back what is gone from your log. Or records from anywhere else, one on each line. The project's PLAN.md describes the format.</Text>
@@ -286,7 +331,7 @@ export default function ImportScreen() {
               <TakeAlong theme={theme} />
             </>
           ) : (
-            <Text style={styles.text}>Files are picked on a computer. Open Clio in a browser there, and this page will ask you for one.</Text>
+            <Text style={styles.text}>Files are picked in a browser. Open Clio in one, on a computer or on this phone, and this page will ask you for them.</Text>
           )}
           {problem ? <Text style={styles.problem}>{problem}</Text> : null}
         </>
@@ -306,13 +351,15 @@ export default function ImportScreen() {
             <Text style={[styles.muted, styles.grow]}>
               {photos
                 ? "Pick who and what counts. The rest stays in Immich, and can come in another time."
-                : !pasted
+                : timeline
+                  ? "Pick what counts. The rest stays in the file, and can come in another time."
+                  : !pasted
                   ? picked?.file.name
                   : reading
                     ? "Your note is being read. You can put things right already."
                     : "This is how your note was read. Put right what is not, then import it below."}
             </Text>
-            <TextLink label={photos ? "Back" : pasted ? "Back to the note" : "Pick another file"} onPress={startOver} disabled={bring.isPending} />
+            <TextLink label={photos || timeline ? "Back" : pasted ? "Back to the note" : "Pick another file"} onPress={startOver} disabled={bring.isPending} />
           </View>
           {photos ? (
             <PhotoHistory
@@ -324,7 +371,19 @@ export default function ImportScreen() {
               onRead={(again) => readPhotos.mutate(again)}
             />
           ) : null}
-          {photos && history.data?.found && !choices ? <Text style={styles.text}>Nothing is picked, so there is nothing to import.</Text> : null}
+          {timeline ? (
+            <TimelineFound
+              found={visits.data}
+              problem={visits.error?.message ?? null}
+              onAgain={() => void visits.refetch()}
+              turned={timeline.turned}
+              onTurn={(change) => setTimeline({ ...timeline, turned: { ...timeline.turned, ...change } })}
+              onFrom={(year) => setTimeline({ ...timeline, from: year })}
+              names={timeline.names}
+              onName={(spot, name) => setTimeline({ ...timeline, names: { ...timeline.names, [spot]: name } })}
+            />
+          ) : null}
+          {(photos && history.data?.found && !choices) || (timeline && visits.data && !chosen) ? <Text style={styles.text}>Nothing is picked, so there is nothing to import.</Text> : null}
           {pasted && pasted.lists.length > 0 ? <PastedLists lists={pasted.lists} mine={mine.data ?? []} onChange={(lists) => setPasted((now) => now && { ...now, lists })} /> : null}
           {pasted?.undated[0] ? (
             <WhichYear

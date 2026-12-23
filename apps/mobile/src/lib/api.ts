@@ -9,6 +9,7 @@ import type {
   DaySummaryDTO,
   EntryDTO,
   EntrySave,
+  FoundInTimeline,
   FoundWork,
   ImportBatchDTO,
   ImportReport,
@@ -42,6 +43,7 @@ import type {
   ThingChange,
   ThingDTO,
   ThingPageDTO,
+  Timeline,
   WorkMedium,
 } from "@clio/schema";
 import { Platform } from "react-native";
@@ -226,6 +228,8 @@ export const api = {
   photoHistory: (from: number | null) => request<PhotoHistoryDTO>("GET", `/api/imports/photos${from === null ? "" : `?from=${from}`}`, undefined, { within: IMPORT_WITHIN_MS }),
   /** Has the server read them, in the background. With `again` also when it did a moment ago. */
   readPhotos: (again: boolean) => request<PhotoHistoryDTO>("POST", "/api/imports/photos", { again }, { within: IMPORT_WITHIN_MS }),
+  /** What a Timeline says about your days, from a year on. Null for the first there is. */
+  timeline: (its: Timeline, from: number | null) => request<FoundInTimeline>("POST", "/api/imports/timeline", { timeline: its, from }, { within: IMPORT_WITHIN_MS }),
   undoImport: (id: string) => request<ImportUndoneDTO>("DELETE", `/api/imports/${id}`, undefined, { within: IMPORT_WITHIN_MS }),
   /** Safe to repeat: the server stores a note with the same id once. */
   putNote: (clientId: string, note: NoteUpload) => request<NoteUploadResult>("PUT", `/api/notes/${clientId}`, note),

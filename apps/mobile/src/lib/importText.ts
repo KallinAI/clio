@@ -1,4 +1,4 @@
-import { EXPORT_SOURCE, type ImportBatchDTO, type ImportCounts, type ImportReport, isDay, PHOTOS_SOURCE, type ThingKind, type WorkMedium } from "@clio/schema";
+import { EXPORT_SOURCE, type ImportBatchDTO, type ImportCounts, type ImportReport, isDay, PHOTOS_SOURCE, type ThingKind, TIMELINE_SOURCE, type WorkMedium } from "@clio/schema";
 import { WORKS } from "./answerText";
 import { formatDate, listed, plural } from "./format";
 
@@ -9,7 +9,7 @@ const KINDS: Record<Exclude<ThingKind, "work">, [one: string, many: string]> = {
   place: ["place", "places"],
   dish: ["dish", "dishes"],
 };
-const SOURCES: Record<string, string> = { goodreads: "Goodreads", notes: "Your notes", [PHOTOS_SOURCE]: "Your photos", [EXPORT_SOURCE]: "A Clio export" };
+const SOURCES: Record<string, string> = { goodreads: "Goodreads", notes: "Your notes", [PHOTOS_SOURCE]: "Your photos", [TIMELINE_SOURCE]: "Google Timeline", [EXPORT_SOURCE]: "A Clio export" };
 
 /** What a file is called after where it comes from. With `within`, inside a sentence. */
 export function sourceName(source: string | null, within = false): string {

@@ -36,6 +36,7 @@ import {
   tagSave,
   thingChange,
   thingKind,
+  timelineLook,
 } from "@clio/schema";
 import { type Context, Hono } from "hono";
 import { cors } from "hono/cors";
@@ -71,6 +72,7 @@ import { zipOf } from "./export/zip.ts";
 import { knownNotes, listImports, undoImport } from "./import/batches.ts";
 import { importRecordsOf, readImport } from "./import/load.ts";
 import { photoHistory, photoRecords, readForGroups, readPhotoHistory } from "./import/photos.ts";
+import { timelineFound, timelineRecords } from "./import/timeline.ts";
 import { addItem, changeItem, deleteList, getList, leaveOut, listLists, removeItem, saveList } from "./lists.ts";
 import { LookupProblem } from "./lookup/catalogs.ts";
 import type { Lookup } from "./lookup/lookup.ts";
@@ -123,6 +125,7 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, a
     if (!body.success) return { problem: "That file cannot be read. Pick the one you exported, as it is.", status: 400 as const };
     if (hasNul(sent)) return { problem: "That does not look like a text file. Pick the one you exported, as it is.", status: 400 as const };
     const { decisions } = body.data;
+    if (body.data.format === "google-timeline") return { parsed: await timelineRecords(db, c.get("user").id, body.data.timeline, body.data.choices, decisions), decisions, filename: body.data.filename };
     if (body.data.format !== "immich") return { parsed: readImport(body.data.format, body.data.text), decisions, filename: body.data.filename };
     const parsed = await photoRecords(db, connect, c.get("user").id, body.data.choices, decisions);
     return parsed ? { parsed, decisions, filename: undefined } : { problem: "Your photos are not at hand any more. Look through them again.", status: 409 as const };
@@ -630,6 +633,12 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, a
       if (!body.success) return c.json({ error: "Your photos could not be read. Try again." }, 400);
       await readPhotoHistory(db, connect, c.get("user").id, body.data.again);
       return c.json(await photoHistory(db, connect, c.get("user").id, null));
+    })
+    // Where Google's Timeline says you were. The app has read the file, and nothing of it is kept here.
+    .post("/imports/timeline", async (c) => {
+      const body = timelineLook.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: "That file could not be read. Pick it again." }, 400);
+      return c.json(await timelineFound(db, c.get("user").id, body.data.timeline, body.data.from));
     })
     // Old photos to write a few words about, a group at a time. What you write is a note like any other, sent with the group it is about.
     .get("/photo-groups", async (c) => c.json(await photoQueue(db, connect, c.get("user").id)))

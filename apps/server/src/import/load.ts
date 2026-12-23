@@ -18,6 +18,7 @@ import {
   PHOTOS_SOURCE,
   ROLE_TARGET_KINDS,
   type ThingKind,
+  TIMELINE_SOURCE,
   UNKNOWN_DATE,
   type WorkData,
   type WorkMedium,
@@ -64,8 +65,9 @@ import { type MyTag, tagsOf } from "./tags.ts";
  * and keeps them where it can. So whatever has the id of something in the log is
  * that very thing, and what was deleted since comes back.
  *
- * What the photos in Immich showed (source "immich", made by photos.ts) points
- * at people and places the log has by their ids in it.
+ * What the photos in Immich showed (source "immich", made by photos.ts) and
+ * where Google's Timeline says you were (timeline.ts) points at people and
+ * places the log has by their ids in it.
  */
 
 export interface ImportOptions {
@@ -412,6 +414,9 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
   /** Notes are written by hand: they call someone by the first name, and say one thing about a book here and another there. */
   const byHand = report.source === PASTED_SOURCE;
   const fromPhotos = report.source === PHOTOS_SOURCE;
+  const fromTimeline = report.source === TIMELINE_SOURCE;
+  /** Worked out on this server with the log at hand, so what the log has goes by its id there. */
+  const madeHere = fromPhotos || fromTimeline;
   const { exported } = log;
   const rows: Rows = {
     things: [],
@@ -451,7 +456,7 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     const here = resolved.get(fileId);
     if (here || names.has(fileId)) return here;
     // Something an earlier file of this source brought in.
-    return log.byId.get(recorded("thing", fileId)?.targetId ?? (fromPhotos ? fileId : ""));
+    return log.byId.get(recorded("thing", fileId)?.targetId ?? (madeHere ? fileId : ""));
   };
   const nameOf = (fileId: string) => names.get(fileId) ?? lookUp(fileId)?.name ?? fileId;
   /** Whoever goes by exactly this name, in the file first and then in the log. Nobody, when that could be two. An export says so itself. */
@@ -545,7 +550,9 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
 
     const exact = sameNameThings(log.things, { kind: record.kind, name: record.name, aliases: record.aliases, placeId }).filter((thing) => !isItself(thing));
     // "Sam" may be anyone who begins like that, also next to one who goes by it.
-    const mayBeShort = ((byHand && record.kind === "place") || ((byHand || fromPhotos) && record.kind === "person")) && !exact.some(({ name }) => norm(name) === norm(record.name));
+    // What you call a place in your Timeline is written by hand too. Its towns are not.
+    const isPlaceByHand = record.kind === "place" && (byHand || (fromTimeline && data.category !== "city"));
+    const mayBeShort = (isPlaceByHand || ((byHand || fromPhotos) && record.kind === "person")) && !exact.some(({ name }) => norm(name) === norm(record.name));
     const namesakes = mayBeShort ? [...exact, ...nearNames(log.things, { kind: record.kind, name: record.name, placeId }).filter((thing) => !exact.includes(thing) && !isItself(thing))] : exact;
     let decided = options.decisions?.[record.id] ?? null;
     if (decided && decided !== "new" && log.byId.get(decided)?.kind !== record.kind) {
@@ -571,8 +578,8 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     const same = decided && decided !== "new" ? log.byId.get(decided) : undefined;
     if (same) {
       isOne(same);
-      // Now that you said whose face it is, a day's photos know it too.
-      if (fromPhotos) rows.thingIds.push(...outsideIds.map((outside) => ({ thingId: same.id, ...outside })));
+      // Now that you said whose face or which place it is, it is known the next time.
+      if (madeHere) rows.thingIds.push(...outsideIds.map((outside) => ({ thingId: same.id, ...outside })));
       continue;
     }
 

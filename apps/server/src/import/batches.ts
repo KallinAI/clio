@@ -1,11 +1,13 @@
-import { type ImportBatchDTO, type ImportUndoneDTO, PASTED_SOURCE, PHOTOS_SOURCE } from "@clio/schema";
+import { type ImportBatchDTO, type ImportUndoneDTO, PASTED_SOURCE, PHOTOS_SOURCE, TIMELINE_SOURCE } from "@clio/schema";
 import { and, desc, eq, inArray, isNotNull, like, notExists, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { IMMICH_PERSON } from "../connect/connections.ts";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { days, entries, entryLinks, entrySources, importBatches, importRecords, listItems, lists, tagDetails, taggings, taggingValues, tags, thingIds, things } from "../db/schema.ts";
 import { settleNotes } from "../placing.ts";
 import { newestFirst } from "../queries.ts";
 import { noCounts } from "./load.ts";
+import { GOOGLE_PLACE } from "./timeline.ts";
 
 /** Every function here is scoped to one owner. Nothing reads or writes across accounts. */
 
@@ -89,13 +91,14 @@ export async function undoImport(db: Db, ownerId: string, batchId: string): Prom
       .returning({ id: lists.id });
     removed.lists = goneLists.length;
 
-    // Whose face it was is asked again when the photos are looked through the next time.
-    if (batch.source === PHOTOS_SOURCE) {
+    // Whose face or which place it was is asked again when the photos or the Timeline are looked through the next time.
+    const idsFrom = batch.source === PHOTOS_SOURCE ? IMMICH_PERSON : batch.source === TIMELINE_SOURCE ? GOOGLE_PLACE : null;
+    if (idsFrom) {
       await tx.execute(sql`
         delete from ${thingIds} using ${importRecords}
         where ${importRecords.batchId} = ${batchId} and ${importRecords.type} = 'thing' and not ${importRecords.made}
-          and ${thingIds.thingId} = ${importRecords.targetId} and ${thingIds.source} = 'immich_person'
-          and ${importRecords.record} -> 'ids' -> 'immich_person' ? ${thingIds.externalId}
+          and ${thingIds.thingId} = ${importRecords.targetId} and ${thingIds.source} = ${idsFrom}
+          and ${importRecords.record} -> 'ids' -> ${idsFrom}::text ? ${thingIds.externalId}
       `);
     }
 

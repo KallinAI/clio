@@ -5,10 +5,28 @@
  * since that is what packing it again by hand adds.
  */
 export async function textInZip(zip: Blob, name: string): Promise<string | null> {
-  const listing = await listingOf(zip);
-  const file = listing && findIn(listing, name);
-  if (!file) return null;
+  const file = (await filesIn(zip)).find(({ path }) => path === name || path.endsWith(`/${name}`));
+  return file ? textOf(zip, file) : null;
+}
 
+/** Every file in it that is wanted by its path, as text. None when it is no zip file. */
+export async function textsInZip(zip: Blob, isWanted: (path: string) => boolean): Promise<string[]> {
+  const texts: string[] = [];
+  for (const file of await filesIn(zip)) {
+    const text = isWanted(file.path) ? await textOf(zip, file) : null;
+    if (text !== null) texts.push(text);
+  }
+  return texts;
+}
+
+interface InZip {
+  path: string;
+  at: number;
+  size: number;
+  method: number;
+}
+
+async function textOf(zip: Blob, file: InZip): Promise<string | null> {
   // What is said about a file in front of it can be longer than in the listing.
   const front = await read(zip, file.at, 30);
   if (front.byteLength < 30 || front.getUint32(0, true) !== FILE) return null;
@@ -49,27 +67,28 @@ async function listingOf(zip: Blob): Promise<DataView | null> {
   return read(zip, at, size);
 }
 
-function findIn(listing: DataView, name: string): { at: number; size: number; method: number } | null {
+async function filesIn(zip: Blob): Promise<InZip[]> {
+  const listing = await listingOf(zip);
+  if (!listing) return [];
+  const files: InZip[] = [];
   let from = 0;
   while (from + 46 <= listing.byteLength && listing.getUint32(from, true) === LISTED) {
     const [nameLength, extraLength, remarkLength] = [listing.getUint16(from + 28, true), listing.getUint16(from + 30, true), listing.getUint16(from + 32, true)];
     const path = new TextDecoder().decode(new Uint8Array(listing.buffer, listing.byteOffset + from + 46, nameLength));
     const next = from + 46 + nameLength + extraLength + remarkLength;
-    if (path === name || path.endsWith(`/${name}`)) {
-      let [size, at] = [listing.getUint32(from + 20, true), listing.getUint32(from + 42, true)];
-      // The numbers that did not fit follow each other: the size unpacked, the size packed, the place.
-      let extra = from + 46 + nameLength;
-      while (extra + 4 <= next && listing.getUint16(extra, true) !== 1) extra += 4 + listing.getUint16(extra + 2, true);
-      extra += 4;
-      if (listing.getUint32(from + 24, true) === TOO_LARGE) extra += 8;
-      if (size === TOO_LARGE) {
-        size = large(listing, extra);
-        extra += 8;
-      }
-      if (at === TOO_LARGE) at = large(listing, extra);
-      return { at, size, method: listing.getUint16(from + 10, true) };
+    let [size, at] = [listing.getUint32(from + 20, true), listing.getUint32(from + 42, true)];
+    // The numbers that did not fit follow each other: the size unpacked, the size packed, the place.
+    let extra = from + 46 + nameLength;
+    while (extra + 4 <= next && listing.getUint16(extra, true) !== 1) extra += 4 + listing.getUint16(extra + 2, true);
+    extra += 4;
+    if (listing.getUint32(from + 24, true) === TOO_LARGE) extra += 8;
+    if (size === TOO_LARGE) {
+      size = large(listing, extra);
+      extra += 8;
     }
+    if (at === TOO_LARGE) at = large(listing, extra);
+    files.push({ path, at, size, method: listing.getUint16(from + 10, true) });
     from = next;
   }
-  return null;
+  return files;
 }

@@ -11,7 +11,7 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Progress
 
-Last updated 2026-12-23. Phases 0 to 4 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are years of photos: who and where from all of them, and a queue to write a few words about the ones that matter. Google Timeline is next.
+Last updated 2026-12-23. Phases 0 to 5 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. Sharing is next.
 
 | Phase | Status | Still open |
 |---|---|---|
@@ -20,8 +20,8 @@ Last updated 2026-12-23. Phases 0 to 4 are built and running on the server, and 
 | 2. From notes to entries: the assistant, photos, calendar | Built | A week of real days. Who and where from photos and the calendar, once those are connected. Comparing the local model with cloud ones |
 | 3. Browse and search: pages, questions, covers | Built | Covers for films, which need a catalog |
 | 4. Lists and rankings | Built | |
-| 5. Bringing in old records | **7 of 8** | The second list below |
-| 6. Sharing trips and albums | Not started | |
+| 5. Bringing in old records | Built | The owner's own old notes, photos and Timeline |
+| 6. Sharing trips and albums | **Next** | |
 | 7. Extras: iPhone, Jellyfin, Audiobookshelf and others | Not started | Optional, one at a time |
 
 What the first real day asked for, in this order:
@@ -49,13 +49,14 @@ Phase 5, part by part:
 - [x] Export: the whole log as one file, which can be imported again
 - [x] Years of photos from Immich: who you were with and where you were away from home, for the years before your log begins
 - [x] A queue of old photos to write about: group by group, a few words become an entry on the day they were taken, with the photos, who and where
-- [ ] Google Timeline. **Next**
+- [x] Google Timeline: trips, days at the places in your log, and places you kept going back to, from the file your phone exports. Tried with made-up files only
 
 Waiting on the owner:
 
 - Trying the app and its widget on a real phone
 - Connecting Immich and the calendar, then a week of real days
 - Bringing in old lists and old notes. The Goodreads library is in
+- Exporting the Timeline from their phone and picking the file on the Import page, which says how. No real one has been tried yet
 - Picking a film catalog
 - A key for a cloud model, to compare it with the local one
 
@@ -109,6 +110,7 @@ Old records:
 - Pasting old notes with dates, like "5/12/19 - dinner w/ Sam at Joe's, short rib was amazing". The assistant works out who, where and what, and the tags: "xmas: gave Omar a kettle" goes on your list of gifts. Your own words stay as they are. You see each next to what it made of it, and a name you correct is right everywhere
 - Your years of photos in Immich, looked through for who you were with and which towns you were in. You pick who and what counts, and every such day from before your log begins becomes an entry with its photos: "Chicago, with Grandma". Being at home does not count, and Clio works out where that was and when you moved
 - Old photos to write about, one group after the other: first the albums you made in Immich, then trips, then evenings with people. You see the photos with who, where and when, type or say a few words, and that day has an entry in your words with the photos on it. "I remember this one, Marcus drove us" puts Marcus there. A group can wait for later or be skipped, and you can stop whenever you like
+- Your Google Timeline, from the file your phone exports: trips, days at the places in your log, and places you kept going back to. The file has no names for those, so you give them one: "39 days, mostly on Sundays, from about noon" is Mom's house, and every one of these days is an entry there. The file is read in your browser, and only where you stayed and when goes to your server
 - Downloading everything as one zip file: your whole log as plain text, with the photos and recordings of your quick notes. Imported again, it makes the same log on another server, or brings back what you deleted by mistake
 
 Running it:
@@ -200,4 +202,4 @@ If you make the login page public, these are what guard it:
 
 ## Credits
 
-Which big city a photo was taken in is worked out with places from [GeoNames](https://www.geonames.org), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `scripts/big-cities.py` says how the list was made from them. Books and their covers come from [Open Library](https://openlibrary.org), shows from [TVmaze](https://www.tvmaze.com).
+Which town you were in is worked out with places from [GeoNames](https://www.geonames.org), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `scripts/big-cities.py` and `scripts/towns.py` say how the lists were made from them. Books and their covers come from [Open Library](https://openlibrary.org), shows from [TVmaze](https://www.tvmaze.com).

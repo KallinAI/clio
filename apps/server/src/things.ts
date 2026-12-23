@@ -62,6 +62,14 @@ export function sameNameThings<T extends NamedThing>(
   );
 }
 
+/** Which of your places a town is: the one of that name, unless something says that it is another one, or no town. */
+export function townAmong<T extends NamedThing & { data: Record<string, unknown> }>(mine: readonly T[], town: { name: string; region: string | null; country: string | null }): T | undefined {
+  const said = (value: unknown) => (typeof value === "string" ? norm(value) : "");
+  const isIt = ({ data }: T) =>
+    (data.category === undefined || data.category === "city") && (["region", "country"] as const).every((key) => !said(data[key]) || !said(town[key]) || said(data[key]) === said(town[key]));
+  return sameNameThings(mine, { kind: "place", name: town.name, placeId: null }).find(isIt);
+}
+
 /**
  * Makes the new things of a save, and answers with everything you have, by id.
  *

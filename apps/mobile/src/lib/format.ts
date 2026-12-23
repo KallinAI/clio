@@ -43,7 +43,7 @@ export function formatMonth(date: string): string {
   return year && monthName ? `${monthName} ${year}` : date;
 }
 
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS_LONG = [
   "January",
   "February",
@@ -152,8 +152,9 @@ export function readBirthday(text: string): string | null {
   return read?.rest === "" && /^(\d{4}-)?\d{2}-\d{2}$/.test(read.date) ? read.date : null;
 }
 
+/** "1 day", "1,222 days". */
 export function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
+  return `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
 }
 
 /** "34 photos, 2 videos". */

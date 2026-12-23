@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { checkImport, type ImportEntry, type ImportThing, type ParsedImport, type PhotoChoices, type PhotoHistoryDTO, PHOTOS_SOURCE, type ThingSummary } from "@clio/schema";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { type Connect, IMMICH_PERSON, knownFaces, openImmich } from "../connect/connections.ts";
 import { townName } from "../connect/cities.ts";
 import { type Known, lookThrough, momentsIn, tally } from "../connect/history.ts";
@@ -8,8 +8,9 @@ import type { ImmichPhoto } from "../connect/immich.ts";
 import { isYou, placeRightAt, RECONNECT } from "../connect/photos.ts";
 import { queuePhotos } from "../connect/queue.ts";
 import type { Db } from "../db/client.ts";
-import { importRecords, things } from "../db/schema.ts";
+import { things } from "../db/schema.ts";
 import { logSince } from "../days.ts";
+import { called, daysKnown } from "./known.ts";
 
 /**
  * Looking through the years of photos in Immich for who you were with and
@@ -163,46 +164,9 @@ async function lookedThrough(db: Db, ownerId: string, photos: readonly ImmichPho
   return { ...lookThrough(past, (spot) => placeRightAt(spot, mine)), known, targets, faces, mine, since };
 }
 
-/**
- * What the log says about each day, and what your photos brought in before. The
- * latter counts even when you deleted it since, or it would come back each time.
- */
-async function knownDays(db: Db, ownerId: string, faces: ReadonlyMap<string, ThingSummary>, decisions: Record<string, string>): Promise<{ known: Known; targets: Map<string, string> }> {
-  const days = new Map<string, Set<string>>();
-  const put = (date: string, ...what: string[]) => {
-    const day = days.get(date) ?? new Set();
-    for (const one of what) day.add(one);
-    days.set(date, day);
-  };
-  const called = (name: string) => `called ${name.trim().toLowerCase()}`;
-
-  const said = await db.execute<{ day: string; thing: string; name: string; city: string | null }>(sql`
-    select to_char(e.day, 'YYYY-MM-DD') as "day", t.id as "thing", t.name as "name", t.data ->> 'city' as "city"
-    from entries e
-    join entry_links l on l.entry_id = e.id
-    join things t on t.id = l.thing_id
-    where e.owner_id = ${ownerId} and e.status = 'confirmed' and e.date_precision = 'day'
-      and (l.role = 'at' or (l.role = 'with' and coalesce(l.detail ->> 'medium', 'unknown') in ('in_person', 'unknown')))
-  `);
-  for (const { day, thing, name, city } of said.rows) put(day, thing, called(name), ...(city ? [called(city)] : []));
-
-  const before = await db
-    .select({ type: importRecords.type, sourceId: importRecords.sourceId, targetId: importRecords.targetId, record: importRecords.record })
-    .from(importRecords)
-    .where(and(eq(importRecords.ownerId, ownerId), eq(importRecords.source, PHOTOS_SOURCE)));
-  /** What each person and town is in the log, by its id in the file. */
-  const targets = new Map(before.filter(({ type }) => type === "thing").map(({ sourceId, targetId }) => [sourceId, targetId]));
-  for (const { type, record } of before) {
-    if (type !== "entry" || !record) continue;
-    const { date, links = [] } = record as Pick<ImportEntry, "date" | "links">;
-    put(date, ...links.flatMap(({ thing }) => [thing, targets.get(thing) ?? thing]));
-  }
-
-  const has = (date: string, ...any: (string | undefined)[]) => {
-    const day = days.get(date);
-    return day !== undefined && any.some((one) => one !== undefined && day.has(one));
-  };
-  const as = (fileId: string) => [fileId, targets.get(fileId), decisions[fileId]];
+/** Which people, towns and places the log has on a day already. */
+async function knownDays(db: Db, ownerId: string, faces: ReadonlyMap<string, ThingSummary>, decisions: Record<string, string>): Promise<{ known: Known; targets: ReadonlyMap<string, string> }> {
+  const { targets, has, as } = await daysKnown(db, ownerId, PHOTOS_SOURCE, decisions);
   return {
     targets,
     known: {
