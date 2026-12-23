@@ -1,12 +1,12 @@
 import type { EntryDTO, LinkDetail, LinkRole, TagValueSave } from "@clio/schema";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { DbOrTx } from "../db/client.ts";
-import { asked, entries, listItems, notes } from "../db/schema.ts";
+import { asked, entries, entryLinks, listItems, notes } from "../db/schema.ts";
 import { saveEntry } from "../entries.ts";
 import { dropEntries, dropUnused, isUntouched, thingsIn } from "../placing.ts";
 import { hydrateEntries } from "../queries.ts";
 import { townIds } from "../things.ts";
-import { asSave, MOST_QUESTIONS, moveDishes, type Save } from "./change.ts";
+import { asSave, bothDetails, MOST_QUESTIONS, moveDishes, type Save } from "./change.ts";
 import { fullest } from "./details.ts";
 import { knownThings } from "./known.ts";
 import { norm } from "./match.ts";
@@ -26,7 +26,7 @@ const rank = (role: LinkRole) => (ABOUT.includes(role) ? ABOUT.indexOf(role) : A
 /** What both say about one link. The later one counts, but "not sure" says nothing. */
 function mergedDetail(before: LinkDetail, after: LinkDetail): LinkDetail {
   const { medium, ...rest } = after;
-  return { ...before, ...rest, ...(medium && (medium !== "unknown" || !before.medium) ? { medium } : {}) };
+  return bothDetails(before, { ...rest, ...(medium && (medium !== "unknown" || !before.medium) ? { medium } : {}) });
 }
 
 /** Each of them once, with all that is said about it. */
@@ -44,16 +44,13 @@ export function once(links: Save["links"]): Save["links"] {
 }
 
 /** An entry with whether Clio wrote it, title and all. */
-interface Part {
+export interface Part {
   entry: EntryDTO;
   byClio: boolean;
 }
 
-/**
- * Your words in an entry that becomes part of another. Its title is among them,
- * unless the model made that up for a longer text.
- */
-function saidIn({ entry: { title, body, sources }, byClio }: Part): string[] {
+/** Your words in an entry. Its title is among them, unless the model made that up for a longer text. */
+export function saidIn({ entry: { title, body, sources }, byClio }: Part): string[] {
   const written = sources.notes.flatMap(({ text, media }) => [text, ...media.map(({ transcript }) => transcript)]).join("\n\n");
   const isYours = title !== null && !body?.includes(title) && (!body || !byClio || written.includes(title));
   return [isYours ? title : null, body].map((words) => words?.trim() ?? "").filter(Boolean);
@@ -64,7 +61,7 @@ const mainOf = (all: readonly Part[]): Part | undefined =>
   all.find(({ entry, byClio }) => entry.title && !byClio) ?? all.find(({ entry }) => entry.title && entry.links.length > 0) ?? all.find(({ entry }) => entry.title) ?? all[0];
 
 /** Whether an entry says by now what is asked about it. */
-function isSettled({ kind, about }: Pick<typeof asked.$inferSelect, "kind" | "about">, links: Save["links"], joined: readonly string[], towns: ReadonlySet<string>): boolean {
+function isSaid({ kind, about }: Pick<typeof asked.$inferSelect, "kind" | "about">, links: Save["links"], joined: readonly string[], towns: ReadonlySet<string>): boolean {
   const its = (thingId: string) => links.filter((link) => link.thingId === thingId);
   const thingIds = about.thingIds ?? [];
   if (kind === "who") return links.some(({ role }) => role === "with");
@@ -72,6 +69,17 @@ function isSettled({ kind, about }: Pick<typeof asked.$inferSelect, "kind" | "ab
   if (kind === "medium") return thingIds.every((id) => its(id).every(({ role, detail }) => role !== "with" || (detail.medium && detail.medium !== "unknown")));
   if (kind === "reaction") return thingIds.some((id) => its(id).length === 0 || its(id).some(({ detail }) => detail.reaction));
   return kind === "same" && joined.includes(about.same?.entryId ?? "");
+}
+
+/** Takes back what an entry says by now, what was asked twice, and what is more than anyone wants to be asked about it. */
+export async function dropSettled(tx: DbOrTx, ownerId: string, entryId: string, joined: readonly string[] = []): Promise<void> {
+  const open = await tx.select().from(asked).where(and(eq(asked.entryId, entryId), eq(asked.state, "open"))).orderBy(asc(asked.position), asc(asked.createdAt), asc(asked.id));
+  if (open.length === 0) return;
+  const links = await tx.select({ role: entryLinks.role, thingId: entryLinks.thingId, detail: entryLinks.detail }).from(entryLinks).where(eq(entryLinks.entryId, entryId));
+  const towns = await townIds(tx, ownerId);
+  const left = open.filter((one, at) => !isSaid(one, links, joined, towns) && open.findIndex(({ text }) => text === one.text) === at);
+  const needless = open.filter((one) => !left.slice(0, MOST_QUESTIONS).includes(one)).map(({ id }) => id);
+  if (needless.length > 0) await tx.delete(asked).where(inArray(asked.id, needless));
 }
 
 /**
@@ -129,14 +137,10 @@ export async function joinEntries(tx: DbOrTx, ownerId: string, entryIds: readonl
   await tx.update(listItems).set({ doneEntryId: main.id, ...same }).where(inArray(listItems.doneEntryId, others));
   await tx.update(listItems).set({ notBy: sql`array_append(${listItems.notBy}, ${main.id}::uuid)`, ...same }).where(sql`${listItems.notBy} && ${sql.param(others)}::uuid[] and not ${main.id}::uuid = any(${listItems.notBy})`);
   const before = await thingsIn(tx, others);
-  await saveEntry(tx, ownerId, main.id, save, {});
+  await saveEntry(tx, ownerId, main.id, save, { severalPlaces: true });
   await dropEntries(tx, others);
   await dropUnused(tx, ownerId, before);
   if (rows.some(({ untouched }) => !untouched)) await tx.update(entries).set({ clioAt: null }).where(eq(entries.id, main.id));
-
-  const open = await tx.select().from(asked).where(and(eq(asked.entryId, main.id), eq(asked.state, "open"))).orderBy(asc(asked.position), asc(asked.createdAt), asc(asked.id));
-  const left = open.filter((one, at) => !isSettled(one, save.links, ids, towns) && open.findIndex(({ text }) => text === one.text) === at);
-  const needless = open.filter((one) => !left.slice(0, MOST_QUESTIONS).includes(one)).map(({ id }) => id);
-  if (needless.length > 0) await tx.delete(asked).where(inArray(asked.id, needless));
+  await dropSettled(tx, ownerId, main.id, ids);
   return main.id;
 }

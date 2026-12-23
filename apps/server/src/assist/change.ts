@@ -1,4 +1,4 @@
-import type { EntryDTO, entrySave, newThing, ThingKind } from "@clio/schema";
+import type { EntryDTO, entrySave, LinkDetail, newThing, ThingKind } from "@clio/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { DbOrTx } from "../db/client.ts";
@@ -7,6 +7,7 @@ import { saveEntry } from "../entries.ts";
 import { isUntouched } from "../placing.ts";
 import { hydrateEntries } from "../queries.ts";
 import { sameNameThings, SaveProblem } from "../things.ts";
+import { knownThings } from "./known.ts";
 import { freshId, type KnownThing, nameKey, resolveName } from "./match.ts";
 
 /**
@@ -36,16 +37,22 @@ export const asSave = (entry: EntryDTO): Save => ({
   photoPeople: [],
 });
 
+/** What is said about one link, twice. It is from your photos or calendar only as long as nobody said it. */
+export function bothDetails(before: LinkDetail, after: LinkDetail): LinkDetail {
+  const { from, ...both } = { ...before, ...after };
+  return from && before.from && after.from ? { ...both, from } : both;
+}
+
 /** Adds a link, or what is new about one that is there. Where it was goes first. */
 export function put(save: Save, link: Save["links"][number]): void {
   const there = save.links.find((other) => other.role === link.role && other.thingId === link.thingId);
-  if (there) there.detail = { ...there.detail, ...link.detail };
+  if (there) there.detail = bothDetails(there.detail, link.detail);
   else if (link.role === "at") save.links.unshift(link);
   else save.links.push(link);
 }
 
-/** Changes an entry as it is now. One that nobody touched since Clio wrote it stays Clio's. */
-export async function changeEntry(tx: DbOrTx, ownerId: string, entryId: string | null, change: (save: Save) => void | Promise<void>): Promise<void> {
+/** Changes an entry as it is now. One that nobody touched since Clio wrote it stays Clio's. With `false`, there is nothing to change. */
+export async function changeEntry(tx: DbOrTx, ownerId: string, entryId: string | null, change: (save: Save, entry: EntryDTO) => unknown): Promise<void> {
   if (!entryId) return;
   const mine = and(eq(entries.id, entryId), eq(entries.ownerId, ownerId));
   const rows = await tx.select().from(entries).where(mine).for("update");
@@ -53,8 +60,8 @@ export async function changeEntry(tx: DbOrTx, ownerId: string, entryId: string |
   const [entry] = await hydrateEntries(tx, ownerId, rows);
   if (!entry || !state) throw new SaveProblem(404, "That entry is no longer here.");
   const save = asSave(entry);
-  await change(save);
-  await saveEntry(tx, ownerId, entryId, save, state.untouched ? {} : undefined);
+  if ((await change(save, entry)) === false) return;
+  await saveEntry(tx, ownerId, entryId, save, state.untouched ? { severalPlaces: true } : undefined);
 }
 
 /** The new thing a name stands for. Its id is worked out from the note, so that it is made once however often this runs. */
@@ -78,6 +85,12 @@ export function putDishes(save: Save, noteId: string, placeId: string, dishes: N
       put(save, { role, thingId: fresh.id, detail });
     }
   }
+}
+
+/** Once a place is on an entry and in the log, what was had there belongs to it. */
+export async function dishesTo(tx: DbOrTx, ownerId: string, entryId: string | null, placeId: string): Promise<void> {
+  const now = await knownThings(tx, ownerId);
+  await changeEntry(tx, ownerId, entryId, (save) => moveDishes(tx, ownerId, save, placeId, now));
 }
 
 /** The dishes of an entry that Clio made without knowing where they were had belong to the place, now that it is known. */

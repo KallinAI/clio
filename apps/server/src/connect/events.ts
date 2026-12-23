@@ -3,7 +3,7 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db } from "../db/client.ts";
 import { connectorAccounts, entries, entryEvents, notes, things } from "../db/schema.ts";
-import { type Connect, ConnectionProblem, calendarAccounts, calendarContext } from "./connections.ts";
+import { type Connect, ConnectionProblem, calendarAccounts, calendarContext, lookAgain } from "./connections.ts";
 import { FeedProblem } from "./feed.ts";
 import { type CalendarEvent, NotACalendar } from "./ical.ts";
 import { namedIn } from "./named.ts";
@@ -42,6 +42,7 @@ export async function connectCalendar(db: Db, connect: Connect, ownerId: string,
   else {
     const secret = connect.vault.seal(input.address, calendarContext(ownerId));
     await db.insert(connectorAccounts).values({ ownerId, connector: "calendar", secret, name, data });
+    await lookAgain(db, ownerId);
   }
 }
 

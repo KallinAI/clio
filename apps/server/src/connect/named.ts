@@ -1,6 +1,5 @@
 import type { ThingKind, ThingSummary } from "@clio/schema";
-import { WITH } from "../assist/fromCalendar.ts";
-import { norm, resolveName, words } from "../assist/match.ts";
+import { isShortFor, norm, resolveName, words } from "../assist/match.ts";
 import type { NamedThing } from "../things.ts";
 
 /**
@@ -12,6 +11,13 @@ export type Named = NamedThing & { data: Record<string, unknown> };
 
 const MAX_PLACES = 4;
 
+/** The names after "with" in a title, known or not: "Lunch with Sam at Joe's" has "Sam". */
+export const WITH = /(?:\bwith\s|\bw\/)\s*(.+?)(?=\s+(?:at|on|to|for|from|in|about|re)\s|\s*[@([|:–—]|\s-\s|$)/i;
+
+/** What stands on its own behind a colon or a dash: "Dinner: Sam & Dana". */
+const BEHIND = /(?::|\s[-–—])\s+(.+?)(?=\s*[@(|]|\s+(?:at|w\/|with)\s|$)/i;
+const eachOf = (names: string | undefined) => (names ?? "").split(/,|&|\+|\/|\band\b/i).map((name) => name.trim()).filter(Boolean);
+
 const AT = /(?:\bat\s|@)\s*(.+?)(?=\s+(?:with|w\/|for|on|in)\s|\s+w\/|\s*[([|:–—]|\s-\s|$)/i;
 
 const summary = ({ id, kind, name }: NamedThing): ThingSummary => ({ id, kind, name });
@@ -21,7 +27,11 @@ const isCity = (thing: Named) => thing.data.category === "city";
 function meant(mine: readonly Named[], kind: ThingKind, name: string): Named | null {
   const goesByIt = (thing: Named) => [thing.name, ...thing.aliases].some((other) => norm(other) === norm(name));
   const found = resolveName(mine.filter((thing) => !isCity(thing) || goesByIt(thing)), { kind, name, placeId: null }, undefined);
-  return found.type === "known" ? found.thing : null;
+  if (found.type === "known") return found.thing;
+  if (kind !== "person") return null;
+  // "Sam R." is the one Sam whose last name begins that way.
+  const [only, another] = mine.filter((thing) => thing.kind === kind && isShortFor(name, thing.name));
+  return only && !another ? only : null;
 }
 
 /** Things whose whole name is in the words, the longest names first: in "Sam Okafor" there is no other Sam. */
@@ -60,8 +70,11 @@ export function namedIn(
 ): { places: ThingSummary[]; people: ThingSummary[]; newPlace: string | null } {
   const present = (things: (Named | null)[]) => [...new Set(things)].filter((thing) => thing !== null);
   const persons = mine.filter((thing) => thing.kind === "person");
+  // Names and nothing else. "Dentist: cleaning" has none.
+  const behind = eachOf(BEHIND.exec(event.title)?.[1]).map((name) => meant(mine, "person", name));
   const people = present([
-    ...(WITH.exec(event.title)?.[1] ?? "").split(/,|&|\+|\band\b/i).map((name) => meant(mine, "person", name)),
+    ...eachOf(WITH.exec(event.title)?.[1]).map((name) => meant(mine, "person", name)),
+    ...(behind.includes(null) ? [] : behind),
     ...spelledOut(event.title, persons),
     // The full name only. The calendar has these down for everyone who was sent the invitation.
     ...event.others.flatMap((name) => spelledOut(name, persons.filter((person) => norm(person.name) === norm(name)))),

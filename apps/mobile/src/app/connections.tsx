@@ -22,8 +22,8 @@ export default function ConnectionsScreen() {
       <ScrollView style={styles.screen} contentContainerStyle={[styles.content, end]} keyboardShouldPersistTaps="handled">
         <Stack.Screen options={{ title: "Connections" }} />
         <Text style={styles.muted}>
-          Services Clio can look at to help you remember a day. What they know is shown next to your entries, and only goes into your log when you put it
-          there.
+          Services Clio can look at to help you remember a day. What they know is shown next to your entries. When a day is over, Clio also takes from them
+          who was there and where, for what you wrote about. Where it is not sure, it asks.
         </Text>
         {connections.isPending ? <ActivityIndicator color={theme.muted} /> : null}
         {connections.error ? (
@@ -86,7 +86,8 @@ function Immich({ immich, theme }: { immich: ConnectionsDTO["immich"]; theme: Th
     <View style={styles.card}>
       <Text style={styles.heading}>Photos from Immich</Text>
       <Text style={styles.text}>
-        Shows a day's photos next to your notes, grouped by where and when you took them. The photos stay in Immich.
+        Shows a day's photos next to your notes, grouped by where and when you took them. Each night, the ones of something you wrote about go on that entry,
+        with who is in them and where it was. The photos stay in Immich.
       </Text>
 
       {immich.connected ? (
@@ -201,8 +202,8 @@ function Calendars({ calendars, theme }: { calendars: ConnectionsDTO["calendars"
     <View style={styles.card}>
       <Text style={styles.heading}>Calendar</Text>
       <Text style={styles.text}>
-        Shows what was in your calendar next to what you wrote about a day. Planned is not the same as happened, so an event only goes into your log when you
-        make an entry of it.
+        Shows what was in your calendar next to what you wrote about a day. Planned is not the same as happened, so an event by itself never goes into your
+        log. When you wrote about it, Clio takes from it who was there and where.
       </Text>
 
       {calendars.map((calendar) => {

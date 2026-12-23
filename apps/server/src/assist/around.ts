@@ -1,0 +1,425 @@
+import { addDays, type EntryDTO, type EntryLinkDTO, type EventDTO, type EventRef, type LinkSource, type PhotoRef } from "@clio/schema";
+import { and, asc, eq, inArray, ne, notInArray, or, sql } from "drizzle-orm";
+import { type Connect, knownFaces, openImmich } from "../connect/connections.ts";
+import { dayEvents } from "../connect/events.ts";
+import { type Face, whoIs } from "../connect/faces.ts";
+import { type ImmichPhoto, ImmichProblem } from "../connect/immich.ts";
+import { peopleIn, placesAt } from "../connect/photos.ts";
+import { groupStops, mostCommon, type Stop } from "../connect/stops.ts";
+import type { Db, DbOrTx } from "../db/client.ts";
+import { asked, type AskedAbout, days, entries, entryEvents, entryPhotos, notes, photoGroups, things } from "../db/schema.ts";
+import { isUntouched } from "../placing.ts";
+import { hydrateEntries } from "../queries.ts";
+import { learnWhere, type NamedThing, sameNameThings } from "../things.ts";
+import { changeEntry, dishesTo, freshThing, type NewThing, type Save } from "./change.ts";
+import { saidNobody, settleByDay } from "./clarify.ts";
+import { askEvent, askFace, askPhotos, type Doubt } from "./doubts.ts";
+import { dropSettled, once, saidIn } from "./join.ts";
+import { type Found, type FoundLink, type Moment, type Plan, type Told, whatElse } from "./signals.ts";
+
+/**
+ * Who was there and where, from the photos and the calendar of a day that Clio
+ * has gone over. signals.ts says which of them an entry is about. Here they are
+ * read, and what they say goes on the entry. It says there where it comes from
+ * (`from`), and is worked out anew each time: a photo may arrive days later, or
+ * somebody in it gets a name only then.
+ *
+ * Nothing you wrote is changed by it. An entry you changed or made yourself is
+ * left alone, and what it has of photos and events is not given to another.
+ *
+ * Every function here is scoped to one owner. Nothing reads or writes across accounts.
+ */
+
+const HOUR = 3_600_000;
+/** Until this hour of the night it is still the day before. */
+const NIGHT_ENDS = 4;
+/** Back at the same spot after a longer break, it is about something else. */
+const BREAK_MS = HOUR;
+/** So many questions about photos and plans wait at a time for one day, and so many about who is in photos for all days. */
+const MOST_ASKED = 3;
+/** After so many days nobody remembers what a photo was of, and those still on the phone have arrived. */
+export const RECENT_DAYS = 14;
+
+/** When something was, in hours since a day began, by a clock without a timezone. */
+const hoursInto = (day: string, local: string) => (Date.parse(`${local.slice(0, 19)}Z`) - Date.parse(`${day}T00:00:00Z`)) / HOUR;
+
+const isAtNight = (hour: number) => hour >= 0 && hour < NIGHT_ENDS;
+
+/** When a note was written, by the clock there: "2026-12-21T19:05:00". */
+function clockAt({ capturedAt, timezone }: { capturedAt: string | Date; timezone: string }): string {
+  const at = new Date(capturedAt);
+  try {
+    return new Intl.DateTimeFormat("sv-SE", { timeZone: timezone, dateStyle: "short", timeStyle: "medium" }).format(at).replace(" ", "T");
+  } catch {
+    return at.toISOString();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Photos and the calendar
+// ---------------------------------------------------------------------------
+
+/** What there is about a day outside of the log. Null for what cannot be looked at: it is not connected, or does not answer. */
+interface Outside {
+  photos: ImmichPhoto[] | null;
+  events: EventDTO[] | null;
+  /** Whose photos they are, by their name in Immich, and who in them is to be left out. */
+  account: { name: string | null; leaveOut: string[] };
+  isAway: boolean;
+}
+
+/** Reads the photos of a day until you went to bed, and what was in the calendar. */
+async function readOutside(db: Db, connect: Connect, ownerId: string, day: string): Promise<Outside> {
+  const { state, events } = await dayEvents(db, connect, ownerId, day);
+  const account = await openImmich(db, connect, ownerId);
+  const outside: Outside = { photos: null, events: state === "off" ? null : events, account: account ?? { name: null, leaveOut: [] }, isAway: state === "problem" };
+  if (!account) return outside;
+  if (!account.key) return { ...outside, isAway: true };
+  try {
+    const all = await account.immich.photosOn(account.key, account.userId, day, addDays(day, 1));
+    const photos = all.filter(({ takenLocal }) => hoursInto(day, takenLocal) >= NIGHT_ENDS && hoursInto(day, takenLocal) < 24 + NIGHT_ENDS);
+    return { ...outside, photos };
+  } catch (error) {
+    if (error instanceof ImmichProblem) return { ...outside, isAway: true };
+    throw error;
+  }
+}
+
+type Place = NamedThing & { data: Record<string, unknown> };
+const spotOf = ({ latitude, longitude }: Record<string, unknown>) => (typeof latitude === "number" && typeof longitude === "number" ? { latitude, longitude } : null);
+
+/** Who everyone in some photos is, by their id in Immich. */
+async function facesIn(tx: DbOrTx, ownerId: string, stops: readonly Stop[], persons: readonly NamedThing[], { name, leaveOut }: Outside["account"]): Promise<Map<string, Face>> {
+  const all = new Map(stops.flatMap((stop) => peopleIn(stop)).map((person) => [person.id, person]));
+  const known = { tied: await knownFaces(tx, ownerId, [...all.keys()]), nobody: new Set(leaveOut), account: name, persons: [...persons] };
+  const faces = new Map<string, Face>();
+  for (const [id, person] of all) {
+    const face = whoIs(ownerId, person, known);
+    faces.set(id, face);
+    // Two with the same name in Immich are one and the same.
+    if (face?.is === "new") known.persons.push({ ...face.person, aliases: [], placeId: null });
+  }
+  return faces;
+}
+
+function momentOf({ photos, center }: Stop, day: string, places: readonly Place[], faces: ReadonlyMap<string, Face>): Moment {
+  const near = center ? placesAt(center, places) : [];
+  const isRoutine = (id: string | undefined) => places.find((place) => place.id === id)?.data.routine === true;
+  const people = peopleIn({ photos, center }).flatMap(({ id, name }) => {
+    const face = faces.get(id);
+    if (!face) return [];
+    return [face.is === "open" ? { key: id, id: null, name, could: face.candidates.map((one) => one.id) } : { key: id, id: face.person.id, name: face.person.name, could: [] }];
+  });
+  return {
+    from: hoursInto(day, photos[0]?.takenLocal ?? day),
+    to: hoursInto(day, photos.at(-1)?.takenLocal ?? day),
+    spot: center,
+    town: mostCommon(photos.map(({ town }) => town?.name ?? null)),
+    places: isRoutine(near[0]?.id) ? [] : near.filter(({ id }) => !isRoutine(id)).map(({ id, name }) => ({ id, name })),
+    isRoutine: isRoutine(near[0]?.id),
+    people,
+    count: photos.length,
+  };
+}
+
+/** A plan as it is now. Whom and what it names was read a moment ago, and could be gone from the log. */
+const planOf = (event: EventDTO, day: string, log: ReadonlyMap<string, Place>): Plan => ({
+  title: event.title,
+  from: event.from === null ? null : hoursInto(day, event.from),
+  to: event.to === null ? null : hoursInto(day, event.to),
+  places: event.places.flatMap(({ id }) => log.get(id) ?? []).map(({ id, name, data }) => ({ id, name, spot: spotOf(data) })),
+  people: event.people.flatMap(({ id }) => log.get(id) ?? []).map(({ id, name }) => ({ id, name })),
+  newPlace: event.newPlace,
+});
+
+// ---------------------------------------------------------------------------
+// The entries of the day
+// ---------------------------------------------------------------------------
+
+interface DayEntry {
+  entry: EntryDTO;
+  byClio: boolean;
+  /** Clio may change it. Of all others it is only good to know what they are about. */
+  isOpen: boolean;
+}
+
+/** The entries of a day. What was written after midnight, before you went to bed, stands under the next day and is of this one. */
+async function entriesOf(tx: DbOrTx, ownerId: string, day: string): Promise<DayEntry[]> {
+  const next = addDays(day, 1);
+  const rows = await tx
+    .select({ row: entries, untouched: isUntouched })
+    .from(entries)
+    .where(and(eq(entries.ownerId, ownerId), inArray(entries.day, [day, next]), eq(entries.datePrecision, "day"), eq(entries.status, "confirmed")))
+    .orderBy(asc(entries.day), asc(entries.createdAt), asc(entries.sourceId), asc(entries.id));
+  const all = await hydrateEntries(tx, ownerId, rows.map(({ row }) => row));
+  const its = all.filter(({ date, sources }) => {
+    const hours = sources.notes.map((note) => hoursInto(date, clockAt(note)));
+    const isOfTheNight = hours.length > 0 && hours.every(isAtNight);
+    return isOfTheNight === (date === next);
+  });
+  const noteIds = its.flatMap(({ sources }) => sources.notes.map(({ id }) => id));
+  // "Just my words", one that is still to be read, or one about old photos, which say all there is to say about it.
+  const isLeft = or(inArray(notes.readState, ["off", "waiting"]), sql`exists (select 1 from ${photoGroups} where ${photoGroups.noteId} = ${notes.id})`);
+  const left = noteIds.length === 0 ? [] : await tx.select({ id: notes.id }).from(notes).where(and(inArray(notes.id, noteIds), isLeft));
+  return its.map((entry) => {
+    const its = rows.find(({ row }) => row.id === entry.id);
+    const { notes: behind } = entry.sources;
+    return { entry, byClio: its?.row.clioAt !== null, isOpen: its?.untouched === true && behind.length > 0 && !behind.some(({ id }) => left.some((one) => one.id === id)) };
+  });
+}
+
+/** What each note of an entry says, as far as that is in the entry, with when and where it was written. */
+function notesOf({ entry, byClio }: DayEntry, day: string): Told["notes"] {
+  const pieces = saidIn({ entry, byClio }).flatMap((text) => text.split(/\n\s*\n/));
+  if (entry.sources.notes.length === 0) return [{ words: pieces.join("\n\n"), hour: null, spot: null }];
+  const written = entry.sources.notes.map(({ text, media }) => [text, ...media.map(({ transcript }) => transcript)].join("\n\n"));
+  // What none of them says is yours all the same.
+  const noteOf = pieces.map((piece) => Math.max(0, written.findIndex((words) => words.includes(piece))));
+  return entry.sources.notes.map((note, at) => {
+    const hour = hoursInto(day, clockAt(note));
+    const isThen = hour >= 0 && hour < 24 + NIGHT_ENDS;
+    return { words: pieces.filter((_, index) => noteOf[index] === at).join("\n\n"), hour: isThen ? hour : null, spot: isThen && note.location ? { latitude: note.location.lat, longitude: note.location.lng } : null };
+  });
+}
+
+/** Which photos and events other entries have, whatever day those are on. */
+async function takenBy(tx: DbOrTx, ownerId: string, open: readonly string[], photoIds: readonly string[], eventIds: readonly string[]): Promise<Set<string>> {
+  const isOther = and(eq(entries.ownerId, ownerId), open.length > 0 ? notInArray(entries.id, [...open]) : undefined);
+  const photos = photoIds.length === 0 ? [] : await tx.select({ id: entryPhotos.immichId }).from(entryPhotos).innerJoin(entries, eq(entries.id, entryPhotos.entryId)).where(and(isOther, inArray(entryPhotos.immichId, [...photoIds])));
+  const events = eventIds.length === 0 ? [] : await tx.select({ id: entryEvents.eventId }).from(entryEvents).innerJoin(entries, eq(entries.id, entryEvents.entryId)).where(and(isOther, inArray(entryEvents.eventId, [...eventIds])));
+  return new Set([...photos, ...events].map(({ id }) => id));
+}
+
+// ---------------------------------------------------------------------------
+// What was asked
+// ---------------------------------------------------------------------------
+
+type Question = typeof asked.$inferSelect;
+const isYes = ({ state, answer }: Question) => state === "answered" && answer === "yes";
+/** One you did not want to answer is not asked again either. */
+const isNo = ({ state, answer }: Question) => state === "skipped" || (state === "answered" && answer !== "yes");
+const isSameSubject = (one: AskedAbout, other: AskedAbout) => (one.event ? one.event.id === other.event?.id : (one.photos ?? []).some(({ id }) => other.photos?.some((photo) => photo.id === id)));
+
+/** Keeps the one question there is about an entry's photos or plans, in place of those that came up before. Says how many more there are now. */
+async function keepAsking(tx: DbOrTx, ownerId: string, noteId: string, doubt: Doubt | null, open: readonly Question[], room: number): Promise<number> {
+  const same = doubt && open.find(({ kind, about }) => kind === doubt.kind && isSameSubject(about, doubt.about));
+  const needless = open.filter((one) => one !== same).map(({ id }) => id);
+  if (needless.length > 0) await tx.delete(asked).where(inArray(asked.id, needless));
+  if (!doubt) return -needless.length;
+  if (same) await tx.update(asked).set({ text: doubt.text, about: doubt.about }).where(eq(asked.id, same.id));
+  if (same || room + needless.length <= 0) return -needless.length;
+  // Before who it was with and where: they may say so.
+  await tx.insert(asked).values({ ...doubt, ownerId, noteId, position: -1 });
+  return 1 - needless.length;
+}
+
+/** Asks who people in the photos of an entry are, each of them once, whatever became of the question. */
+async function askWhoTheyAre(tx: DbOrTx, ownerId: string, noteId: string, entryId: string, people: Found["faces"], faces: ReadonlyMap<string, Face>, photos: readonly ImmichPhoto[]): Promise<number> {
+  if (people.length === 0) return 0;
+  const before = await tx.select({ state: asked.state, immichId: sql<string>`${asked.about} -> 'face' ->> 'immichId'` }).from(asked).where(and(eq(asked.ownerId, ownerId), eq(asked.kind, "face")));
+  const room = MOST_ASKED - before.filter(({ state }) => state === "open").length;
+  const doubts = people.flatMap(({ key, name }) => {
+    const face = faces.get(key);
+    if (face?.is !== "open" || before.some(({ immichId }) => immichId === key)) return [];
+    return [askFace(entryId, { immichId: key, name }, face.candidates, photos.filter((photo) => photo.people.some(({ id }) => id === key)).map(refOf))];
+  });
+  const fresh = doubts.slice(0, Math.max(0, room));
+  if (fresh.length > 0) await tx.insert(asked).values(fresh.map((doubt, position) => ({ ...doubt, ownerId, noteId, position })));
+  return fresh.length;
+}
+
+// ---------------------------------------------------------------------------
+// Putting it on the entries
+// ---------------------------------------------------------------------------
+
+const refOf = ({ id, kind, takenAt, latitude, longitude }: PhotoRef): PhotoRef => ({ id, kind, takenAt, latitude, longitude });
+const eventRefOf = ({ id, title, startsAt }: EventRef): EventRef => ({ id, title, startsAt });
+
+/** What was found as links, with what of that is new to the log. A place whose name could be several is left out. */
+function asLinks(found: readonly FoundLink[], noteId: string, log: ReadonlyMap<string, Place>): { links: Save["links"]; newThings: NewThing[] } {
+  const newThings: NewThing[] = [];
+  const links = found.flatMap(({ role, id, name, medium, from }): Save["links"] => {
+    const [same, another] = id === null ? sameNameThings([...log.values()], { kind: "place", name, placeId: null }) : [];
+    if (another) return [];
+    const fresh = freshThing(noteId, { kind: role === "at" ? "place" : "person", name, placeId: null, sameNameOk: true });
+    const thingId = id ?? same?.id ?? fresh.id;
+    if (!log.has(thingId)) newThings.push({ ...fresh, id: thingId });
+    return [{ role, thingId, detail: { ...(medium ? { medium } : {}), from } }];
+  });
+  return { links, newThings };
+}
+
+const inWords = (links: Save["links"]) => links.map(({ role, thingId, detail }) => [role, thingId, ...Object.entries(detail).sort().flat()].join(" ")).sort().join("\n");
+const idsOf = (all: readonly { id: string }[]) => all.map(({ id }) => id).sort().join(" ");
+
+/** Whether an entry says all of that already. */
+const saysThat = ({ links, sources }: EntryDTO, save: Save) =>
+  inWords(links.map(({ role, detail, thing }) => ({ role, detail, thingId: thing.id }))) === inWords(save.links) && (!save.photos || idsOf(sources.photos) === idsOf(save.photos)) && (!save.events || idsOf(sources.events) === idsOf(save.events));
+
+export interface LookedAround {
+  /** Entries that got something from photos or the calendar, or lost what they had from there. */
+  changed: number;
+  /** New questions. */
+  asked: number;
+  /** Photos or a calendar could not be read just now. What entries have from there stays as it is. */
+  isAway: boolean;
+}
+
+/** Holds the photos and the calendar of a day against its entries. Doing it again changes nothing, unless there is something new. */
+export async function lookAround(db: Db, connect: Connect, ownerId: string, day: string, now: Date = new Date()): Promise<LookedAround> {
+  const went = await lookAt(db, connect, ownerId, day, now);
+  // What was written after midnight is about the day before, which comes up by itself only when it has notes of its own.
+  const written = await db.select({ capturedAt: notes.capturedAt, timezone: notes.timezone }).from(notes).where(and(eq(notes.ownerId, ownerId), eq(notes.day, day), ne(notes.status, "dismissed")));
+  if (!written.some((note) => isAtNight(hoursInto(day, clockAt(note))))) return went;
+  const before = addDays(day, -1);
+  const [its] = await db.select({ at: days.goneOverAt }).from(days).where(and(eq(days.ownerId, ownerId), eq(days.day, before)));
+  if (its?.at) return went;
+  const more = await lookAt(db, connect, ownerId, before, now);
+  return { changed: went.changed + more.changed, asked: went.asked + more.asked, isAway: went.isAway || more.isAway };
+}
+
+async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, now: Date): Promise<LookedAround> {
+  const { photos, events, account, isAway } = await readOutside(db, connect, ownerId, day);
+  const stops = groupStops((photos ?? []).filter(({ isFromCamera }) => isFromCamera), BREAK_MS);
+
+  return db.transaction(async (tx) => {
+    // The notes first, like everything else that changes their entries.
+    await tx.select({ id: notes.id }).from(notes).where(and(eq(notes.ownerId, ownerId), inArray(notes.day, [day, addDays(day, 1)]))).orderBy(asc(notes.id)).for("update");
+    const all = await entriesOf(tx, ownerId, day);
+    const named: Place[] = await tx
+      .select({ id: things.id, kind: things.kind, name: things.name, aliases: things.aliases, placeId: things.placeId, data: things.data })
+      .from(things)
+      .where(and(eq(things.ownerId, ownerId), inArray(things.kind, ["person", "place"])))
+      .orderBy(asc(things.name), asc(things.id));
+    const log = new Map(named.map((thing) => [thing.id, thing]));
+    const places = named.filter(({ kind }) => kind === "place");
+
+    const noteIds = all.flatMap(({ entry }) => entry.sources.notes.map(({ id }) => id));
+    const questions = noteIds.length === 0 ? [] : await tx.select().from(asked).where(and(eq(asked.ownerId, ownerId), inArray(asked.noteId, noteIds))).orderBy(asc(asked.position), asc(asked.createdAt), asc(asked.id));
+    const askedAbout = (entry: EntryDTO, kind: Question["kind"]) =>
+      questions.filter((one) => one.kind === kind && (one.entryId === null ? entry.sources.notes.some(({ id }) => id === one.noteId) : one.entryId === entry.id));
+
+    // What other entries have is theirs, and so is a plan that you said an entry is.
+    const taken = await takenBy(tx, ownerId, all.flatMap(({ entry, isOpen }) => (isOpen ? [entry.id] : [])), stops.flatMap((stop) => stop.photos.map(({ id }) => id)), (events ?? []).map(({ id }) => id));
+    for (const question of questions) if (question.kind === "event" && isYes(question) && question.about.event) taken.add(question.about.event.id);
+    const free = stops.filter((stop) => !stop.photos.some(({ id }) => taken.has(id)));
+    const planned = (events ?? []).filter(({ id }) => !taken.has(id));
+    const faces = await facesIn(tx, ownerId, free, named.filter(({ kind }) => kind === "person"), account);
+    const moments = free.map((stop) => momentOf(stop, day, places, faces));
+
+    /** What an entry has that is not there to be looked at any more, or not just now. */
+    const goneFrom = ({ sources }: EntryDTO) => ({
+      photos: sources.photos.filter(({ id }) => !photos?.some((photo) => photo.id === id)),
+      events: sources.events.filter(({ id }) => !events?.some((event) => event.id === id)),
+    });
+    /** Its links without what is worked out anew. As long as it has photos that are gone, who was in them stays. */
+    const linksOf = (entry: EntryDTO): EntryLinkDTO[] => {
+      const gone = goneFrom(entry);
+      const stays: Record<LinkSource, boolean> = { photos: !photos || gone.photos.length > 0, calendar: !events || gone.events.length > 0 };
+      return entry.links.filter(({ detail }) => !detail.from || stays[detail.from]);
+    };
+    const photosAskedIn = (question: Question) => free.flatMap((stop, at) => (stop.photos.some(({ id }) => question.about.photos?.some((photo) => photo.id === id)) ? [at] : []));
+
+    // One you made yourself without a word is about what it has, and nothing else.
+    const its = all.filter(({ entry, isOpen }) => isOpen || entry.title !== null || entry.body !== null);
+    const found = whatElse(
+      its.map((one): Told => {
+        const aboutPhotos = askedAbout(one.entry, "photos");
+        const notPlanned = askedAbout(one.entry, "event").filter(isNo).map(({ about }) => about.event?.id);
+        return {
+          notes: notesOf(one, day),
+          links: linksOf(one.entry).map(({ role, detail, thing }) => {
+            const data = log.get(thing.id)?.data ?? {};
+            return { role, id: thing.id, name: thing.name, medium: detail.medium, isTown: data.category === "city", spot: spotOf(data) };
+          }),
+          open: askedAbout(one.entry, "which").flatMap(({ state, choices, about: { link, wish, item } }): Told["open"] => {
+            if (state !== "open" || !link || wish || item || (link.kind !== "person" && link.kind !== "place")) return [];
+            return [{ key: link.name, kind: link.kind, could: choices.map(({ value }) => value).filter((value) => value !== "new") }];
+          }),
+          its: aboutPhotos.filter(isYes).flatMap(photosAskedIn),
+          notIts: aboutPhotos.filter(isNo).flatMap(photosAskedIn),
+          notPlans: planned.flatMap(({ id }, at) => (notPlanned.includes(id) ? [at] : [])),
+        };
+      }),
+      moments,
+      planned.map((event) => planOf(event, day, log)),
+      places.filter(({ data }) => data.routine === true).flatMap(({ data }) => spotOf(data) ?? []),
+    );
+
+    const went: LookedAround = { changed: 0, asked: 0, isAway };
+    const isRecent = day > addDays(now.toISOString().slice(0, 10), -RECENT_DAYS);
+    let waiting = questions.filter(({ kind, state }) => state === "open" && (kind === "photos" || kind === "event")).length;
+    for (const [at, { entry, isOpen }] of its.entries()) {
+      const [note] = entry.sources.notes;
+      const got = found[at];
+      if (!isOpen || !note || !got) continue;
+      // You were asked who it was with, and there was nobody to name.
+      const isAlone = askedAbout(entry, "who").some(({ state, answer }) => state === "answered" && saidNobody(answer));
+      const wanted = (links: readonly FoundLink[]) => asLinks(links.filter(({ role }) => role === "at" || !isAlone), note.id, log);
+      const taken = (which: readonly number[]) => which.flatMap((moment) => free[moment]?.photos ?? []);
+
+      for (const { key, id } of got.named) {
+        const question = askedAbout(entry, "which").find(({ state, about }) => state === "open" && about.link?.name === key);
+        if (question) await settleByDay(tx, ownerId, question, id);
+      }
+
+      const { links, newThings } = wanted(got.links);
+      const gone = goneFrom(entry);
+      const kept = askedAbout(entry, "event").filter(isYes).flatMap(({ about }) => about.event ?? []);
+      let isNew = got.named.length > 0;
+      await changeEntry(tx, ownerId, entry.id, (save, asIs) => {
+        const own = linksOf(asIs).map(({ role, detail, thing }) => ({ role, detail, thingId: thing.id }));
+        for (const link of links) {
+          const there = own.find(({ role, thingId }) => role === link.role && thingId === link.thingId);
+          // You named them. How you were with them is all there is to add.
+          if (!there) own.push(link);
+          else if (link.detail.medium) there.detail = { ...there.detail, medium: link.detail.medium };
+        }
+        save.links = once(own).slice(0, 60);
+        save.newThings = newThings.filter(({ id }) => save.links.some(({ thingId }) => thingId === id));
+        if (photos) save.photos = [...gone.photos, ...taken(got.moments).map(refOf)].slice(0, 500);
+        if (events) save.events = [...new Map([...gone.events, ...kept, ...got.plans.flatMap((plan) => planned[plan] ?? []).map(eventRefOf)].map((event) => [event.id, event])).values()].slice(0, 60);
+        if (saysThat(asIs, save)) return false;
+        isNew = true;
+      });
+      for (const { id, kind, name } of newThings) log.set(id, { id, kind, name, aliases: [], placeId: null, data: {} });
+      if (isNew) {
+        went.changed += 1;
+        for (const { role, thingId } of links) if (role === "at") await dishesTo(tx, ownerId, entry.id, thingId);
+        for (const { place, moments: there } of got.spots) await learnWhere(tx, [place], taken(there));
+        await dropSettled(tx, ownerId, entry.id);
+      }
+
+      const doubt = isRecent && got.ask ? doubtOf(entry.id, got.ask, wanted(got.ask.links), moments, taken, planned) : null;
+      const open = [...(photos ? askedAbout(entry, "photos") : []), ...(events ? askedAbout(entry, "event") : [])].filter(({ state }) => state === "open");
+      const more = await keepAsking(tx, ownerId, note.id, doubt, open, MOST_ASKED - waiting);
+      waiting += more;
+      went.asked += Math.max(0, more);
+      if (!isAlone) went.asked += await askWhoTheyAre(tx, ownerId, note.id, entry.id, got.faces, faces, taken(got.moments));
+    }
+
+    await tx
+      .insert(days)
+      .values({ ownerId, day, lookedAroundAt: sql`clock_timestamp()` })
+      // Not something you did to the day, so an import of it can still be undone.
+      .onConflictDoUpdate({ target: [days.ownerId, days.day], set: { lookedAroundAt: sql`clock_timestamp()`, updatedAt: sql`${days.updatedAt}` } });
+    return went;
+  });
+}
+
+/** What to ask about photos or a plan that may be of an entry, with what a yes puts on it. That is as good as said by you. */
+function doubtOf(entryId: string, ask: NonNullable<Found["ask"]>, { links, newThings }: ReturnType<typeof asLinks>, moments: readonly Moment[], photosIn: (which: readonly number[]) => ImmichPhoto[], planned: readonly EventDTO[]): Doubt | null {
+  const adds: AskedAbout["adds"] = {
+    links: links.map(({ role, thingId, detail: { from, ...detail } }) => ({ role, thingId, detail })),
+    newThings: newThings.map(({ id, kind, name }) => ({ id, kind, name })),
+  };
+  const where = ask.links.find(({ role }) => role === "at")?.name ?? null;
+  if ("plan" in ask) {
+    const event = planned[ask.plan];
+    return event ? askEvent(entryId, eventRefOf(event), where, adds) : null;
+  }
+  const its = ask.moments.flatMap((at) => moments[at] ?? []);
+  const who = [...new Set(its.flatMap(({ people }) => people.map(({ name }) => name)))];
+  const [from, to] = [Math.min(...its.map((moment) => moment.from)), Math.max(...its.map((moment) => moment.to))];
+  return askPhotos(entryId, photosIn(ask.moments).map(refOf).slice(0, 500), { from, to, who, where }, { adds, ...(ask.spot ? { spot: ask.spot } : {}) });
+}

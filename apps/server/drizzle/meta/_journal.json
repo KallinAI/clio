@@ -197,6 +197,13 @@
       "when": 1798040594737,
       "tag": "0027_trip_settled",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798051047032,
+      "tag": "0028_looked_around",
+      "breakpoints": true
     }
   ]
 }

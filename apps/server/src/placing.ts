@@ -2,7 +2,7 @@ import { asWritten } from "@clio/schema";
 import { and, asc, eq, inArray, ne, notExists, or, sql } from "drizzle-orm";
 import { madeFor } from "./assist/wishDrafts.ts";
 import type { DbOrTx } from "./db/client.ts";
-import { asked, entries, entryLinks, entrySources, listItems, lists, media, notes, taggings, taggingValues } from "./db/schema.ts";
+import { asked, entries, entryEvents, entryLinks, entryPhotos, entrySources, listItems, lists, media, notes, taggings, taggingValues } from "./db/schema.ts";
 import { putShown } from "./shown.ts";
 import { tagTarget } from "./things.ts";
 
@@ -83,6 +83,13 @@ export async function thingsIn(tx: DbOrTx, entryIds: readonly string[]): Promise
   return [...new Set([...linked, ...named].flatMap(({ id }) => id ?? []))];
 }
 
+/** Whoever and whatever you named in answers about some notes. That is put back when a note has been read again, and has to be there until then. */
+export async function namedInAnswers(tx: DbOrTx, noteIds: readonly string[]): Promise<string[]> {
+  if (noteIds.length === 0) return [];
+  const rows = await tx.select({ made: asked.made }).from(asked).where(and(inArray(asked.noteId, [...noteIds]), eq(asked.state, "answered")));
+  return [...new Set(rows.flatMap(({ made }) => made.map(({ thingId }) => thingId)))];
+}
+
 export async function dropEntries(tx: DbOrTx, entryIds: readonly string[]): Promise<void> {
   if (entryIds.length === 0) return;
   await tx.delete(taggings).where(and(eq(taggings.targetType, "entry"), inArray(taggings.targetId, [...entryIds])));
@@ -139,6 +146,8 @@ export async function placeNote(tx: DbOrTx, ownerId: string, noteId: string, rea
 /** Makes one entry of it that says only this, in place of whatever Clio had made of it. */
 async function reduceTo(tx: DbOrTx, entryId: string, words: string): Promise<void> {
   await tx.delete(entryLinks).where(eq(entryLinks.entryId, entryId));
+  await tx.delete(entryPhotos).where(eq(entryPhotos.entryId, entryId));
+  await tx.delete(entryEvents).where(eq(entryEvents.entryId, entryId));
   await tx.delete(taggings).where(and(eq(taggings.targetType, "entry"), eq(taggings.targetId, entryId)));
   await tx.update(entries).set({ ...inOwnWords(words), clioAt: sql`now()`, updatedAt: sql`now()` }).where(eq(entries.id, entryId));
 }
@@ -176,7 +185,8 @@ export async function wordsChanged(tx: DbOrTx, ownerId: string, noteId: string):
   await reduceTo(tx, first.id, words);
   await putYours(tx, ownerId, note, first.id);
   await tx.delete(asked).where(and(eq(asked.noteId, note.id), eq(asked.state, "open")));
-  await dropUnused(tx, ownerId, before);
+  const answers = await namedInAnswers(tx, [note.id]);
+  await dropUnused(tx, ownerId, before.filter((id) => !answers.includes(id)));
   await tx.update(notes).set({ readState: "waiting", readVersion: 0, readAttempts: 0, readNextAt: null, readError: null }).where(eq(notes.id, note.id));
 }
 

@@ -87,7 +87,8 @@ beforeAll(async () => {
   );
   // Two of a name, two coffees on one day, and a book read twice, nobody knows when.
   await me.entry({ date: "2026-12-19", title: "Coffee", newThings: [{ id: otherSam, kind: "person", name: "Sam Okafor", data: { relationship: "neighbor" }, allowSameName: true } as NewThing], links: [{ thingId: otherSam, role: "with", detail: { medium: "in_person" } }] }, coffee);
-  await me.entry({ date: "2026-12-19", title: "Coffee", links: [{ thingId: otherSam, role: "with", detail: { medium: "in_person" } }] }, secondCoffee);
+  // The second one Clio put together: he was in a photo, and the place was in the calendar.
+  await me.entry({ date: "2026-12-19", title: "Coffee", links: [{ thingId: otherSam, role: "with", detail: { medium: "in_person", from: "photos" } }, { thingId: joes, role: "at", detail: { from: "calendar" } }] }, secondCoffee);
   await me.entry({ date: "unknown", title: "Read Dune", newThings: [book(dune, "Dune", { creators: ["Frank Herbert"] })], links: [{ thingId: dune, role: "read", detail: { progress: "finished", reaction: "loved" } }] }, readDune);
   await me.entry({ date: "unknown", title: "Read Dune", links: [{ thingId: dune, role: "read", detail: { progress: "finished", reaction: "loved" } }] });
   await me.entry({ date: "2014", title: "Read Emma", newThings: [book(emma, "Emma")], links: [{ thingId: emma, role: "read", detail: { progress: "finished" } }] });
@@ -201,6 +202,8 @@ describe("an export", () => {
       fromNotes: [noteId],
     });
     expect(all.filter(({ type }) => type === "entry").map(({ date }) => date)).toEqual(["2014", "2019-05", "2025-12-25", "2025-12-25", "2026-12-12", "2026-12-18", "2026-12-19", "2026-12-19", "2026-12-20", "2026-12-21", "unknown", "unknown"]);
+    // Where it comes from who was there and where.
+    expect(one(secondCoffee)?.links).toEqual([{ thing: otherSam, role: "with", detail: { medium: "in_person", from: "photos" } }, { thing: joes, role: "at", detail: { from: "calendar" } }]);
     // The other note is an entry in its own words.
     expect(all.find(({ date }) => date === "2026-12-21")).toMatchObject({ title: "Someone told me to read Babel", fromNotes: [expect.any(String)] });
     // Tags with what they are for and what they say more about, and what entries say there.

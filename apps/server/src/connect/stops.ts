@@ -55,8 +55,8 @@ export function middle(points: readonly Point[]): Point | null {
   };
 }
 
-/** `photos` in the order they were taken. */
-export function groupStops(photos: readonly ImmichPhoto[]): Stop[] {
+/** `photos` in the order they were taken. After a break longer than `stayMs`, one at the same place is another stop. */
+export function groupStops(photos: readonly ImmichPhoto[], stayMs: number = SAME_STAY_MS): Stop[] {
   const stops: Stop[] = [];
   for (const photo of photos) {
     const stop = stops.at(-1);
@@ -65,7 +65,7 @@ export function groupStops(photos: readonly ImmichPhoto[]): Stop[] {
     if (stop && last) {
       const since = Date.parse(photo.takenAt) - Date.parse(last.takenAt);
       const together =
-        here && stop.center ? since <= SAME_STAY_MS && distance(here, stop.center) <= SAME_SPOT_M : since <= SAME_MOMENT_MS;
+        here && stop.center ? since <= stayMs && distance(here, stop.center) <= SAME_SPOT_M : since <= Math.min(stayMs, SAME_MOMENT_MS);
       if (together) {
         stop.photos.push(photo);
         stop.center = middle(stop.photos.map(pointOf).filter((point) => point !== null));

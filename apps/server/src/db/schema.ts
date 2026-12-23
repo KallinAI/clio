@@ -626,6 +626,8 @@ export const days = pgTable(
     journal: text("journal"),
     /** When Clio last went over the whole day, after it ended. Whatever changes in its notes after this makes it do so again. */
     goneOverAt: timestamp("gone_over_at", { withTimezone: true }),
+    /** When its photos and calendar were last held against its entries. Null when that is still to do, or to do again. */
+    lookedAroundAt: timestamp("looked_around_at", { withTimezone: true }),
     /** You said that it was part of a trip, or that it was not, so it is not offered as one again. */
     tripSettled: boolean("trip_settled").notNull().default(false),
     createdAt: createdAt(),
@@ -816,6 +818,8 @@ export interface AskedAbout {
   thingIds?: string[];
   /** The name is only nearly that of the one it may be, so a yes teaches the log that spelling. */
   nearly?: true;
+  /** You named them in an answer, and the note does not. */
+  typed?: true;
   /** What was eaten or drunk at a place that is not settled yet: a dish belongs to its place. */
   dishes?: { role: LinkRole; name: string; detail: LinkDetail }[];
   /** Something wanted on a list, and whether the note says nothing else. */
@@ -829,8 +833,18 @@ export interface AskedAbout {
   item?: { listId: string; itemId: string };
   /** The earlier entry it may be one with, and the notes behind that one. */
   same?: { entryId: string; noteIds: string[] };
-  /** Not answered by you: only one of the names was there that day, going by its other entries. */
+  /** Not answered by you: only one of the names was there that day, going by its other entries, your photos or your calendar. */
   fromDay?: true;
+  /** Photos that may be of it, or a few that show the face it is about. */
+  photos?: PhotoRef[];
+  /** The event in the calendar that may be of it. */
+  event?: EventRef;
+  /** What a yes puts on the entry, and what of that is new to the log. */
+  adds?: { links: { role: LinkRole; thingId: string; detail: LinkDetail }[]; newThings: { id: string; kind: ThingKind; name: string }[] };
+  /** The place that is where the photos were taken, if they are of it. */
+  spot?: string;
+  /** Someone Immich recognizes, as they are called there. */
+  face?: { immichId: string; name: string };
 }
 
 /** What Clio was not sure about in an entry it filled in. */

@@ -1,15 +1,17 @@
-import { type AskedAnswer, type AskedDTO, type AskedKind, dayIsOver, type LinkDetail } from "@clio/schema";
+import { addDays, type AskedAnswer, type AskedDTO, type AskedKind, dayIsOver, type EntryDTO, type LinkDetail } from "@clio/schema";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { leaveOutFace, lookAgain, setFace } from "../connect/connections.ts";
+import { personOfFace } from "../connect/faces.ts";
 import type { Db, DbOrTx } from "../db/client.ts";
-import { asked, entries, entryLinks, notes, things } from "../db/schema.ts";
+import { asked, type AskedAbout, entries, entryLinks, notes, things } from "../db/schema.ts";
 import { changeItem } from "../lists.ts";
 import { mediaForNotes } from "../notes.ts";
 import { dropEntries, entriesOfNote } from "../placing.ts";
 import { tieWords } from "../tags.ts";
-import { sameNameThings, SaveProblem } from "../things.ts";
-import { changeEntry, freshThing, moveDishes, put, putDishes } from "./change.ts";
+import { addThings, learnWhere, sameNameThings, SaveProblem } from "../things.ts";
+import { changeEntry, dishesTo, freshThing, put, putDishes, type Save } from "./change.ts";
 import { askWhich, type Doubt, NOBODY } from "./doubts.ts";
-import { joinEntries } from "./join.ts";
+import { dropSettled, joinEntries, once } from "./join.ts";
 import { knownThings, listsOf } from "./known.ts";
 import { type KnownThing, nameKey, nearlyCalled, resolveName } from "./match.ts";
 import { isSomewhere } from "./oldNoteRules.ts";
@@ -130,9 +132,11 @@ const reaction: Handler = async (tx, ownerId, question, answer) => {
 };
 
 const NOBODY_SAID = /^(?:just )?(?:me|myself|nobody|no one|no-one|none|alone|by myself|on my own)[.!]?$/i;
+/** You were asked who it was with, and there was nobody to name. */
+export const saidNobody = (answer: string | null) => answer !== null && (answer === NOBODY.value || NOBODY_SAID.test(answer));
 
 const who: Handler = async (tx, ownerId, question, answer) => {
-  if (answer === NOBODY.value || NOBODY_SAID.test(answer)) return { made: [] };
+  if (saidNobody(answer)) return { made: [] };
   const mine = await knownThings(tx, ownerId);
   const chosen = question.choices.some(({ value }) => value === answer) ? mine.find(({ id }) => id === answer) : undefined;
   const names = chosen ? [] : answer.replace(/^with\s+/i, "").split(/\s*(?:[,;&+]|\band\b)\s*/i).map((name) => name.replace(/[.!]+$/, "").trim()).filter((name) => name !== "" && !NOBODY_SAID.test(name)).slice(0, 12);
@@ -145,11 +149,11 @@ const who: Handler = async (tx, ownerId, question, answer) => {
       const want = { kind: "person" as const, name: name.slice(0, 200), placeId: null };
       const found = resolveName(mine, want, undefined);
       if (found.type === "known") made.push({ role: "with", thingId: found.thing.id, detail });
-      else if (found.type === "unsure") more.push(askWhich(question.entryId, { link: { role: "with", ...want, key: nameKey(want), data: {}, detail } }, found.candidates));
+      else if (found.type === "unsure") more.push(askWhich(question.entryId, { typed: true, link: { role: "with", ...want, key: nameKey(want), data: {}, detail } }, found.candidates));
       else {
         const nearly = nearlyCalled(mine, want);
         const fresh = freshThing(question.noteId, want);
-        if (nearly.length > 0) more.push(askWhich(question.entryId, { nearly: true, link: { role: "with", ...want, key: nameKey(want), data: {}, detail } }, nearly));
+        if (nearly.length > 0) more.push(askWhich(question.entryId, { typed: true, nearly: true, link: { role: "with", ...want, key: nameKey(want), data: {}, detail } }, nearly));
         else {
           if (!save.newThings.some(({ id }) => id === fresh.id)) save.newThings.push(fresh);
           made.push({ role: "with", thingId: fresh.id, detail });
@@ -169,7 +173,7 @@ const where: Handler = async (tx, ownerId, question, answer) => {
   const found = chosen ? { type: "known" as const, thing: chosen } : resolveName(mine, want, undefined);
   // "At home" is an answer, and no place to look up later.
   if (!name || (found.type === "new" && isSomewhere(name, answer))) return { made: [] };
-  if (found.type === "unsure") return { made: [], more: [askWhich(question.entryId, { link: { role: "at", ...want, key: nameKey(want), data: {}, detail: {} } }, found.candidates)] };
+  if (found.type === "unsure") return { made: [], more: [askWhich(question.entryId, { typed: true, link: { role: "at", ...want, key: nameKey(want), data: {}, detail: {} } }, found.candidates)] };
   const fresh = found.type === "new" ? freshThing(question.noteId, want) : null;
   const thingId = found.type === "known" ? found.thing.id : (fresh?.id ?? "");
   const link: Made[number] = { role: "at", thingId, detail: {} };
@@ -177,9 +181,7 @@ const where: Handler = async (tx, ownerId, question, answer) => {
     if (fresh) save.newThings.push(fresh);
     put(save, link);
   });
-  // The place has to be there before a dish can belong to it.
-  const now = await knownThings(tx, ownerId);
-  await changeEntry(tx, ownerId, question.entryId, (save) => moveDishes(tx, ownerId, save, thingId, now));
+  await dishesTo(tx, ownerId, question.entryId, thingId);
   return { made: [link] };
 };
 
@@ -199,7 +201,57 @@ const same: Handler = async (tx, ownerId, question, answer) => {
   return { made: [] };
 };
 
-const HOW: Record<AskedKind, Handler> = { which, medium, reaction, who, where, list, same };
+/** Whether photos, or a plan, are of an entry. After a yes, what they say is as good as said by you. */
+const ofIt =
+  (take: (save: Save, entry: EntryDTO, about: AskedAbout) => void): Handler =>
+  async (tx, ownerId, question, answer) => {
+    const { adds, spot, photos = [] } = question.about;
+    const [note] = await tx.select({ day: notes.day }).from(notes).where(eq(notes.id, question.noteId));
+    // With a no they may be of something else. What was written after midnight is about the day before.
+    if (note) await lookAgain(tx, ownerId, [addDays(note.day, -1), note.day]);
+    if (answer !== "yes") return { made: [] };
+    const isThere = new Set((await knownThings(tx, ownerId)).map(({ id }) => id));
+    const fresh = (adds?.newThings ?? []).filter(({ id }) => !isThere.has(id));
+    const made = (adds?.links ?? []).filter(({ thingId }) => isThere.has(thingId) || fresh.some(({ id }) => id === thingId));
+    await changeEntry(tx, ownerId, question.entryId, (save, entry) => {
+      save.newThings.push(...fresh.map((thing) => ({ ...thing, data: {}, allowSameName: true })));
+      for (const link of made) put(save, link);
+      save.links = once(save.links);
+      take(save, entry, question.about);
+    });
+    for (const { thingId } of made.filter(({ role }) => role === "at")) await dishesTo(tx, ownerId, question.entryId, thingId);
+    if (spot) await learnWhere(tx, [spot], photos);
+    if (question.entryId) await dropSettled(tx, ownerId, question.entryId);
+    return { made };
+  };
+
+const photos = ofIt((save, { sources }, about) => {
+  save.photos = [...new Map([...sources.photos, ...(about.photos ?? [])].map((photo) => [photo.id, photo])).values()].slice(0, 500);
+});
+
+const event = ofIt((save, { sources }, about) => {
+  save.events = [...sources.events.filter(({ id }) => id !== about.event?.id), ...(about.event ? [about.event] : [])];
+});
+
+const face: Handler = async (tx, ownerId, question, answer) => {
+  const its = question.about.face;
+  if (!its) return { made: [] };
+  // First of all, or it would go with the other questions about them.
+  await tx.update(asked).set({ state: "answered" }).where(eq(asked.id, question.id));
+  if (answer === NOBODY.value) {
+    await leaveOutFace(tx, ownerId, its.immichId);
+    return { made: [] };
+  }
+  const picked = (await knownThings(tx, ownerId)).find(({ id, kind }) => id === answer && kind === "person");
+  if (!picked && answer !== "new") throw new SaveProblem(409, "That one is not in your log any more. Pick another.");
+  const personId = picked?.id ?? personOfFace(ownerId, its.immichId);
+  if (!picked) await addThings(tx, ownerId, [{ id: personId, kind: "person", name: its.name.slice(0, 200), data: {}, allowSameName: true }]);
+  await setFace(tx, ownerId, its.immichId, personId);
+  await changeEntry(tx, ownerId, question.entryId, (save) => put(save, { role: "with", thingId: personId, detail: { medium: "in_person", from: "photos" } }));
+  return { made: [] };
+};
+
+const HOW: Record<AskedKind, Handler> = { which, medium, reaction, who, where, list, same, photos, event, face };
 
 /** Acts on an answer, keeps it, and keeps what it leaves to ask. */
 async function settle(tx: DbOrTx, ownerId: string, question: AskedRow, answer: string): Promise<Made> {
@@ -247,10 +299,16 @@ export async function answerAsked(db: Db, ownerId: string, id: string, input: As
   });
 }
 
+/** Answers which one a name means, going by the rest of the day. It holds for that day only, and is not taken for an answer of yours. */
+export async function settleByDay(tx: DbOrTx, ownerId: string, question: AskedRow, thingId: string): Promise<void> {
+  const about = { ...question.about, fromDay: true as const };
+  await tx.update(asked).set({ about }).where(eq(asked.id, question.id));
+  await settle(tx, ownerId, { ...question, about }, thingId);
+}
+
 /**
  * Answers which one a name means where the rest of the day settles it: "Sam" is
- * Sam Okafor when he is in another entry of that day and no other Sam is. It
- * holds for that day only, and is not taken for an answer of yours. Says how many it answered.
+ * Sam Okafor when he is in another entry of that day and no other Sam is. Says how many it answered.
  */
 export async function answerFromDay(tx: DbOrTx, ownerId: string, day: string): Promise<number> {
   const open = await tx
@@ -269,9 +327,7 @@ export async function answerFromDay(tx: DbOrTx, ownerId: string, day: string): P
   for (const { question } of open) {
     const [only, another] = question.choices.map(({ value }) => value).filter((value) => there.some(({ id }) => id === value));
     if (!only || another) continue;
-    const about = { ...question.about, fromDay: true as const };
-    await tx.update(asked).set({ about }).where(eq(asked.id, question.id));
-    await settle(tx, ownerId, { ...question, about }, only);
+    await settleByDay(tx, ownerId, question, only);
     answered += 1;
   }
   return answered;
@@ -280,15 +336,15 @@ export async function answerFromDay(tx: DbOrTx, ownerId: string, day: string): P
 /** Puts what you answered before back on the entries of a note that was read again. */
 export async function applyAnswers(tx: DbOrTx, ownerId: string, noteId: string, entryIds: readonly string[]): Promise<void> {
   const answered = await tx.select().from(asked).where(and(eq(asked.noteId, noteId), eq(asked.state, "answered"))).orderBy(asc(asked.updatedAt));
-  for (const { kind, entryId, made } of answered) {
-    // Names were settled with `decisions` already, and lists have what they were given.
-    if (kind === "which" || kind === "list" || made.length === 0 || !entryId || !entryIds.includes(entryId)) continue;
+  for (const { kind, entryId, made, about } of answered) {
+    // The names in the note were settled with `decisions` already, and lists have what they were given.
+    if ((kind === "which" && !about.typed) || kind === "list" || made.length === 0 || !entryId || !entryIds.includes(entryId)) continue;
     const there = await tx.select({ id: things.id }).from(things).where(inArray(things.id, made.map(({ thingId }) => thingId)));
     const isThere = new Set(there.map(({ id }) => id));
     await changeEntry(tx, ownerId, entryId, (save) => {
       for (const link of made.filter(({ thingId }) => isThere.has(thingId))) {
         const has = save.links.some(({ thingId }) => thingId === link.thingId);
-        if (kind === "who" || kind === "where") put(save, link);
+        if (kind !== "medium" && kind !== "reaction") put(save, link);
         else if (has) {
           if (link.role === "mentioned") save.links = save.links.filter(({ role, thingId }) => role !== "with" || thingId !== link.thingId);
           put(save, link);
@@ -303,6 +359,11 @@ export async function applyAnswers(tx: DbOrTx, ownerId: string, noteId: string, 
 // ---------------------------------------------------------------------------
 
 const MOST_OPEN = 200;
+/** So many photos of a question are enough to see what they are of. */
+const MOST_SHOWN = 12;
+
+/** Some of many, spread over all of them. */
+const someOf = <T>(all: readonly T[]): T[] => all.filter((_, at) => at % Math.ceil(all.length / MOST_SHOWN) === 0);
 
 /**
  * The open questions, of one day or of all that are over, the newest day first
@@ -328,6 +389,7 @@ export async function openQuestions(db: DbOrTx, ownerId: string, day?: string, n
     date,
     entryId: question.entryId,
     noteId: question.noteId,
+    ...(question.about.photos?.length ? { photos: someOf(question.about.photos) } : {}),
     words: [text, ...(files.get(question.noteId) ?? []).map(({ transcript }) => transcript)].map((part) => part?.trim()).filter(Boolean).join("\n\n"),
   }));
 }

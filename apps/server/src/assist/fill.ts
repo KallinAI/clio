@@ -3,7 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { asked, notes } from "../db/schema.ts";
 import { saveEntry } from "../entries.ts";
-import { dropEntries, dropUnused, entriesOfNote, partOf, thingsIn, wordsOfNote } from "../placing.ts";
+import { dropEntries, dropUnused, entriesOfNote, namedInAnswers, partOf, thingsIn, wordsOfNote } from "../placing.ts";
 import { shownIn } from "../shown.ts";
 import { SaveProblem } from "../things.ts";
 import type { Save } from "./change.ts";
@@ -116,7 +116,8 @@ async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteRead
   // You were quicker, or it is part of an entry with other notes: that stays as it is.
   if (its.length === 0 || its.some((entry) => !entry.untouched || entry.noteIds.length > 1)) return;
   const answered = await decisions(tx, ownerId, note.day);
-  const before = await thingsIn(tx, its.map(({ id }) => id));
+  const keep = await namedInAnswers(tx, [noteId]);
+  const before = [...(await thingsIn(tx, its.map(({ id }) => id))), ...keep];
   // What it asked for on a list was seen to the first time. You may have taken it off again since.
   const isAgain = note.readVersion > 0;
   await tx.delete(asked).where(and(eq(asked.noteId, noteId), eq(asked.state, "open"), isAgain ? sql`not ${asked.about} ?| array['wish', 'wishes', 'make', 'item']` : undefined));
@@ -128,7 +129,10 @@ async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteRead
   doubts.push(...(seen?.doubts ?? []));
   if (parts.length === 0) {
     // Nothing in it but what is on a list now. As long as something is not, or there are photos, it stays an entry.
-    if (seen?.done && !shown) await dropEntries(tx, its.map(({ id }) => id));
+    if (seen?.done && !shown) {
+      await dropEntries(tx, its.map(({ id }) => id));
+      await dropUnused(tx, ownerId, before);
+    }
     await keepDoubts(tx, ownerId, noteId, doubts);
     return;
   }
@@ -157,7 +161,7 @@ async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteRead
       saves.push(save);
       continue;
     }
-    await saveEntry(tx, ownerId, entryId, save, { sourceId: partOf(noteId, at) });
+    await saveEntry(tx, ownerId, entryId, save, { sourceId: partOf(noteId, at), keep });
     kept.push(entryId);
     // Whoever comes up in it as if from another day is the first guess at who "we" are.
     const setAside = part.setAside.flatMap((name) => {
@@ -168,7 +172,7 @@ async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteRead
   }
   const [first, ...others] = saves;
   if (shown && first && its[0]) {
-    await saveEntry(tx, ownerId, its[0].id, withShown(asOne([first, ...others], words), shown), { sourceId: partOf(noteId, 0) });
+    await saveEntry(tx, ownerId, its[0].id, withShown(asOne([first, ...others], words), shown), { sourceId: partOf(noteId, 0), keep });
     kept.push(its[0].id);
   }
   await dropEntries(tx, its.map(({ id }) => id).filter((id) => !kept.includes(id)));

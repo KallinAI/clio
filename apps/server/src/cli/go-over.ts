@@ -1,5 +1,7 @@
-import { daysToGoOver, goOver } from "../assist/night.ts";
+import { lookAround } from "../assist/around.ts";
+import { daysToGoOver, daysToLookAround, goOver } from "../assist/night.ts";
 import { createAssistant } from "../assist/provider.ts";
+import { createConnect } from "../connect/connections.ts";
 import { createDb } from "../db/client.ts";
 import { loadEnv } from "../env.ts";
 import { findUserByEmail } from "../users.ts";
@@ -25,5 +27,10 @@ if (!user || !assistant) {
     console.log(`${day}: ${went === "changed" ? "changed meanwhile, left for later" : `${went.joined} put together, ${went.asked} asked about, ${went.named} names settled`}`);
   }
   if (due.length === 0) console.log("No day to go over.");
+  const connect = createConnect(env);
+  for (const { ownerId, day } of await daysToLookAround(db, { ownerId: user.id, evenNow: true })) {
+    const { changed, asked, isAway } = await lookAround(db, connect, ownerId, day);
+    console.log(`${day}, photos and calendar: ${changed} entries filled in or changed, ${asked} asked about${isAway ? ", not all of it could be read" : ""}`);
+  }
 }
 await pool.end();

@@ -1,11 +1,13 @@
 import { dayIsOver, type EntryDTO, localDay } from "@clio/schema";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import type { Connect } from "../connect/connections.ts";
 import { distance, SAME_SPOT_M } from "../connect/stops.ts";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { asked, days, entries, notes } from "../db/schema.ts";
 import { isUntouched } from "../placing.ts";
 import { hydrateEntries } from "../queries.ts";
 import { townIds } from "../things.ts";
+import { lookAround, RECENT_DAYS } from "./around.ts";
 import { answerFromDay } from "./clarify.ts";
 import { keepDoubts } from "./doubts.ts";
 import { joinEntries } from "./join.ts";
@@ -15,7 +17,9 @@ import { type Told, whichTogether } from "./together.ts";
 /**
  * Once a day is over, Clio goes over it as a whole: notes about one and the
  * same thing become one entry, and names that were open are settled where the
- * rest of the day says who was meant. Nobody has to open the day for that.
+ * rest of the day says who was meant. After that it looks at the photos and the
+ * calendar of that day for who was there and where (around.ts). Nobody has to
+ * open the day for that.
  *
  * What was changed since the last time is the list of work: a day whose notes
  * are newer than its `gone_over_at`. So a note that comes late has its day gone
@@ -188,31 +192,68 @@ export async function daysToGoOver(db: DbOrTx, { now = new Date(), quietMs = QUI
   return found.rows.filter(({ day, timezone }) => dayIsOver(day, timezone, now)).map(({ owner_id, day }) => ({ ownerId: owner_id, day }));
 }
 
+/**
+ * Days that Clio went over and whose photos and calendar are still to be looked
+ * at, the newest first: after each time it went over one, when a connection or
+ * who somebody is was changed, and for a while now and then all the same, since
+ * photos often arrive days later. The older the day, the less often. One with
+ * a note from a moment ago waits until that is gone over too, unless `evenNow`.
+ */
+export async function daysToLookAround(db: DbOrTx, { now = new Date(), ownerId, evenNow = false }: { now?: Date; ownerId?: string; evenNow?: boolean } = {}): Promise<{ ownerId: string; day: string }[]> {
+  const at = sql`${now.toISOString()}::timestamptz`;
+  const found = await db.execute<{ owner_id: string; day: string }>(sql`
+    select d.owner_id, d.day::text as day from days as d
+    where d.gone_over_at is not null ${ownerId ? sql`and d.owner_id = ${ownerId}` : sql``}
+      and (d.looked_around_at is null or d.looked_around_at < d.gone_over_at
+        or (d.day > ${at}::date - ${RECENT_DAYS}::int and d.looked_around_at < ${at} - greatest(${at}::date - d.day, 1) * interval '1 hour'))
+      and exists (select 1 from connector_accounts as c where c.owner_id = d.owner_id)
+      ${evenNow ? sql`` : sql`and not exists (select 1 from notes as n where n.owner_id = d.owner_id and n.day = d.day and n.status <> 'dismissed' and n.updated_at > d.gone_over_at)`}
+    order by d.day desc, d.owner_id`);
+  return found.rows.map(({ owner_id, day }) => ({ ownerId: owner_id, day }));
+}
+
 export interface Nights {
   stop(): Promise<void>;
 }
 
 /** Looks every so often for a day to go over. Most come up at four in the morning, and one you add to later a while after that. */
-export function startNights(options: { db: Db; assistant: Assistant; everyMs?: number; log?: (line: string) => void }): Nights {
-  const { db, assistant, everyMs = QUIET_MS, log = console.log } = options;
+export function startNights(options: { db: Db; assistant: Assistant; connect: Connect; everyMs?: number; log?: (line: string) => void }): Nights {
+  const { db, assistant, connect, everyMs = QUIET_MS, log = console.log } = options;
   /** A day that cannot be gone over is left alone after a few tries, until the server starts again. */
   const failed = new Map<string, number>();
   let running: Promise<void> | null = null;
   let stopped = false;
 
+  /** Does something with each of some days in turn, until it says that there is no point in going on for that owner. */
+  async function each(what: string, all: readonly { ownerId: string; day: string }[], work: (ownerId: string, day: string) => Promise<boolean>) {
+    const left = new Set<string>();
+    for (const { ownerId, day } of all) {
+      const key = `${what} ${ownerId} ${day}`;
+      if (stopped || left.has(ownerId) || (failed.get(key) ?? 0) >= 3) continue;
+      try {
+        if (!(await work(ownerId, day))) left.add(ownerId);
+      } catch (error) {
+        failed.set(key, (failed.get(key) ?? 0) + 1);
+        log(`A day could not be ${what}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  }
+
   async function look() {
-    for (const { ownerId, day } of await daysToGoOver(db)) {
-      const key = `${ownerId} ${day}`;
-      if (stopped || (failed.get(key) ?? 0) >= 3) continue;
+    let isAway = false;
+    await each("gone over", await daysToGoOver(db), async (ownerId, day) => {
+      if (isAway) return false;
       try {
         await goOver(db, assistant, ownerId, day);
       } catch (error) {
         // Without the model there is nothing to go over a day with. The next look tries again.
-        if (error instanceof AssistantProblem && error.away) return;
-        failed.set(key, (failed.get(key) ?? 0) + 1);
-        log(`A day could not be gone over: ${error instanceof Error ? error.message : String(error)}`);
+        if (!(error instanceof AssistantProblem && error.away)) throw error;
+        isAway = true;
       }
-    }
+      return true;
+    });
+    // One that could not be looked at is not worth the wait for all the others. They come up again.
+    await each("held against photos and calendar", await daysToLookAround(db), async (ownerId, day) => !(await lookAround(db, connect, ownerId, day)).isAway);
   }
 
   const timer = setInterval(() => {

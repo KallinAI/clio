@@ -97,6 +97,13 @@ function isSlip(a: string, b: string): boolean {
   return (row[long.length] ?? 9) <= allowed;
 }
 
+/** "Sam R." for "Sam Reyes": the first name, and how the last one begins. */
+export function isShortFor(short: string, full: string): boolean {
+  const [first, initial, more] = words(short);
+  const theirs = words(full);
+  return initial?.length === 1 && more === undefined && theirs.length > 1 && theirs[0] === first && theirs.at(-1)?.startsWith(initial) === true;
+}
+
 /** What a name that is not in the log may be a slip for. Someone may be called by the first name only. */
 export function nearlyCalled<T extends NamedThing>(mine: readonly T[], want: { kind: ThingKind; name: string; placeId: string | null }): T[] {
   const said = words(want.name);

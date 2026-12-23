@@ -1,4 +1,4 @@
-import type { AskedKind, ThingKind } from "@clio/schema";
+import type { AskedKind, EventRef, PhotoRef, ThingKind, ThingSummary } from "@clio/schema";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { distance, SAME_SPOT_M } from "../connect/stops.ts";
 import type { DbOrTx } from "../db/client.ts";
@@ -144,6 +144,53 @@ export async function placesAround(db: DbOrTx, ownerId: string, note: { lat: num
     .sort((a, b) => a.away - b.away)
     .slice(0, 3)
     .flatMap(({ id }) => mine.find((thing) => thing.id === id) ?? []);
+}
+
+const YES_OR_NO = [
+  { value: "yes", label: "Yes" },
+  { value: "no", label: "No" },
+];
+
+/** "7:05 to 8:10 PM", from hours of a day that goes on after midnight. */
+function clockSpan(from: number, to: number): string {
+  const read = (hours: number) => {
+    const minutes = Math.floor(hours * 60 + 1e-6);
+    const hour = Math.floor(minutes / 60) % 24;
+    return { time: `${hour % 12 || 12}:${String(minutes % 60).padStart(2, "0")}`, half: hour < 12 ? "AM" : "PM" };
+  };
+  const [first, last] = [read(from), read(to)];
+  if (first.time === last.time && first.half === last.half) return `${first.time} ${first.half}`;
+  return `${first.time}${first.half === last.half ? "" : ` ${first.half}`} to ${last.time} ${last.half}`;
+}
+
+/** Whether photos are of what an entry tells, with who and where a yes adds to it. */
+export function askPhotos(entryId: string, photos: PhotoRef[], { from, to, who, where }: { from: number; to: number; who: readonly string[]; where: string | null }, about: Pick<AskedAbout, "adds" | "spot">): Doubt {
+  const isOne = photos.length === 1;
+  const names = listNames(who.length > 4 ? [...who.slice(0, 3), `${who.length - 3} others`] : [...who]);
+  const text = `${isOne ? "Is your photo" : "Are your photos"} from ${clockSpan(from, to)} from this? ${isOne ? "It shows" : "They show"} ${names}${where ? ` at ${where}` : ""}.`;
+  return { kind: "photos", entryId, text, choices: YES_OR_NO, about: { photos, ...about } };
+}
+
+/** Whether something in the calendar is what an entry tells of. */
+export const askEvent = (entryId: string, event: EventRef, where: string | null, adds: AskedAbout["adds"]): Doubt => ({
+  kind: "event",
+  entryId,
+  text: `Was this "${event.title}" from your calendar?${where ? ` It was planned at ${where}.` : ""}`,
+  choices: YES_OR_NO,
+  about: { event, adds },
+});
+
+/** Who somebody in your photos is, when their name there could be somebody in the log. */
+export function askFace(entryId: string, face: NonNullable<AskedAbout["face"]>, candidates: readonly ThingSummary[], photos: PhotoRef[]): Doubt {
+  const [only, another] = candidates;
+  const isOne = only !== undefined && another === undefined;
+  return {
+    kind: "face",
+    entryId,
+    text: isOne ? `Is "${face.name}" in your photos ${only.name}?` : `Who is "${face.name}" in your photos?`,
+    choices: [...candidates.map(({ id, name }) => ({ value: id, label: isOne ? `Yes, ${name}` : name })), { value: "new", label: NEW_WORDS.person }, { value: NOBODY.value, label: "Leave them out" }],
+    about: { face, photos: photos.slice(0, 100) },
+  };
 }
 
 /** Keeps what to ask about a note. What was asked about it before is not asked again. */

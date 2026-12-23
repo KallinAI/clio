@@ -300,8 +300,11 @@ export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow
     const yours = (sourceNotes.get(id) ?? []).flatMap((noteId) => shownWith.get(noteId) ?? []);
     const yourTags = [...yours.flatMap(({ tags: put }) => put), ...(sourceNotes.get(id) ?? []).flatMap((noteId) => putOn.get(noteId) ?? [])].map((name) => name.toLowerCase());
     const said = `${title}\n${body}`.toLowerCase();
+    const isYourPhoto = (photo: PhotoRef) => yours.some(({ photos }) => photos.some((other) => other.id === photo.id));
     return (
       (title !== null && body !== null) ||
+      (photosByEntry.get(id) ?? []).some((photo) => !isYourPhoto(photo)) ||
+      eventsByEntry.has(id) ||
       (linksByEntry.get(id) ?? []).some(({ thing }) => !yours.some(({ links }) => links.some(({ thingId }) => thingId === thing.id))) ||
       (tagsByEntry.get(id) ?? []).some((tag) => !said.includes(`#${tag.toLowerCase()}`) && !yourTags.includes(tag.toLowerCase()))
     );

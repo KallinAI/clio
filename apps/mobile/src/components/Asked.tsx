@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { plural } from "@/lib/format";
 import { refreshLog } from "@/lib/refresh";
 import { space, type Theme, useTheme } from "@/lib/theme";
+import { Photos } from "./Photos";
 import { Chip, TextLink } from "./ui";
 
 const EXAMPLES: Partial<Record<AskedKind, string>> = { who: "Names, like Dana and Sam", where: "The name of the place" };
@@ -49,6 +50,7 @@ function Question({ question, theme }: { question: AskedDTO; theme: Theme }) {
   return (
     <>
       <Text style={styles.question}>{question.text}</Text>
+      {question.photos ? <Photos photos={question.photos} atFirst={4} /> : null}
       {question.choices.length > 0 ? (
         <View style={styles.chips}>
           {question.choices.map(({ value, label }) => (

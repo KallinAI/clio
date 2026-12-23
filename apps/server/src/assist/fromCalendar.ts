@@ -1,5 +1,6 @@
 import type { CheckedEntry, CheckedLink } from "@clio/schema";
 import { BLANK, fromAfar, meant, type Named, namesOf } from "./fromPhotos.ts";
+import { WITH } from "../connect/named.ts";
 import { words } from "./match.ts";
 import type { DayMaterial, PlannedEvent } from "./prompt.ts";
 
@@ -27,9 +28,6 @@ const VIDEO = /\b(zoom|facetime|skype|video|teams)\b/i;
 /** Said anywhere in the day, it means that something went differently from what was planned. */
 const NOT_AS_PLANNED =
   /\b(alone|by myself|on my own|solo|instead|cancel\w*|called off|fell through|no[- ]shows?|postpone\w*|reschedule\w*|skipped|missed|(did not|didn['’]?t) (go|come|make it|show|happen))\b/i;
-
-/** The names after "with" in a title, known or not: "Lunch with Sam at Joe's" has "Sam". */
-export const WITH = /(?:\bwith\s|\bw\/)\s*(.+?)(?=\s+(?:at|on|to|for|from|in|about|re)\s|\s*[@([|:–—]|\s-\s|$)/i;
 
 /** "swimming", "swims" and "swim" count as one word, and so do "hiking" and "hike". */
 function stem(word: string): string {

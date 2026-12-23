@@ -41,6 +41,10 @@ export const ROLE_TARGET_KINDS: Record<LinkRole, readonly ThingKind[]> = {
   mentioned: THING_KINDS,
 };
 
+/** Where Clio took it from when your words do not say it. */
+export const LINK_SOURCES = ["photos", "calendar"] as const;
+export type LinkSource = (typeof LINK_SOURCES)[number];
+
 export const linkDetail = z.strictObject({
   medium: z.enum(CONTACT_MEDIA).optional(),
   reaction: z.enum(REACTIONS).optional(),
@@ -50,6 +54,8 @@ export const linkDetail = z.strictObject({
   episodes: z.string().min(1).optional(),
   /** print, ebook, audiobook, theater, streaming and so on. */
   format: z.string().min(1).optional(),
+  /** Who was there and where, by your photos or your calendar. Without it, it is what you said. */
+  from: z.enum(LINK_SOURCES).optional(),
 });
 export type LinkDetail = z.infer<typeof linkDetail>;
 
@@ -62,6 +68,9 @@ export function linkDetailProblems(role: LinkRole, detail: LinkDetail | undefine
   }
   if (role !== "with" && d.medium !== undefined) {
     problems.push('detail.medium is only allowed on a "with" link');
+  }
+  if (d.from !== undefined && role !== "with" && role !== "at") {
+    problems.push('detail.from is only allowed on a "with" or an "at" link');
   }
   if (!WORK_ROLES.includes(role)) {
     for (const key of ["progress", "season", "episodes", "format"] as const) {

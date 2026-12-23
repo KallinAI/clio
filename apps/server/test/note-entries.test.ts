@@ -320,7 +320,49 @@ describe("a question", () => {
     // One of them fits two again.
     expect(after.asked).toMatchObject([{ kind: "which", text: "Which Sam do you mean?" }]);
     await answer(after.asked[0], known["Sam Reyes"] ?? "");
-    expect(said((await day(date)).entries[0])).toContain("with Sam Reyes in_person");
+    const { entries: [entry] } = await day(date);
+    expect(said(entry)).toContain("with Sam Reyes in_person");
+    // Read again, all of them are still there, whoever is new to the log as well.
+    await ctx.db.update(notes).set({ readState: "waiting", readNextAt: null }).where(eq(notes.id, entry?.sources.notes[0]?.id ?? ""));
+    await ctx.settled();
+    const { entries: [same], asked: left } = await day(date);
+    expect(said(same).sort()).toEqual(said(entry).sort());
+    expect(same?.links.map(({ thing }) => thing.id).sort()).toEqual(entry?.links.map(({ thing }) => thing.id).sort());
+    expect(left).toEqual([]);
+  });
+
+  it("keeps whom you named in an answer as long as there is something to put them on", async () => {
+    const date = "2026-03-21";
+    lined.notes.set("We had", [form("We had dinner at Joe's", { place: at("Joe's") })]);
+    const note = await write(date, "We had dinner at Joe's");
+    const change = async (text: string) => {
+      await send("PATCH", `/api/notes/${note.id}`, { text });
+      await ctx.settled();
+      return (await day(date)).entries.map(said);
+    };
+    await answer((await day(date)).asked[0], "Ottoline");
+    // A few words put right, and she is still there.
+    expect(await change("We had a late dinner at Joe's")).toEqual([["at Joe's Diner", "with Ottoline in_person"]]);
+    // Something else altogether, and no entry at all. Nothing else in the log knows her.
+    lined.lists.set("Add Emma", [{ name: "Emma", workMedium: "book" }]);
+    expect(await change("Add Emma to my reading list")).toEqual([]);
+    expect(await names()).not.toContain("Ottoline");
+    await send("POST", `/api/notes/${note.id}/own-words`);
+  });
+
+  it("forgets somebody new whom an answer made, once the note does not name them any more", async () => {
+    const date = "2026-03-22";
+    lined.notes.set("Dinner with Sam", [form("Dinner with Sam", { people: ["Sam"], how: "in_person" })]);
+    const note = await write(date, "Dinner with Sam");
+    const count = async () => (await names()).filter((name) => name === "Sam").length;
+    const before = await count();
+    await answer((await day(date)).asked[0], "new");
+    expect(await count()).toBe(before + 1);
+    lined.notes.set("Dinner for one", [form("Dinner for one")]);
+    await send("PATCH", `/api/notes/${note.id}`, { text: "Dinner for one" });
+    await ctx.settled();
+    expect((await day(date)).entries.map(said)).toEqual([[]]);
+    expect(await count()).toBe(before);
   });
 
   it("offers whoever only came up from another day first, when it was we", async () => {

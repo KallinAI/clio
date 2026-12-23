@@ -18,7 +18,8 @@ export function WhoIsThis({ person, onNew }: { person: StopPersonDTO; onNew: () 
     mutationFn: (who: PhotoPersonChange) => api.setPhotoPerson(person.immichId, who),
     // Until the photos come with the answer, the question is still there and must not be answered twice.
     onSuccess: () => {
-      void client.invalidateQueries({ queryKey: ["connections"] });
+      // An entry may be asking the same.
+      for (const key of ["connections", "day", "questions"]) void client.invalidateQueries({ queryKey: [key] });
       return client.invalidateQueries({ queryKey: ["photos"] });
     },
   });

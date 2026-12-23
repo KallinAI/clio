@@ -221,11 +221,11 @@ The share sheet and a quick-add notification come after the widget.
 
 ### From a note to an entry
 
-Built, all but the photos and the calendar in the run at night. See phase 2, step 4.
+Built. See phase 2, step 4.
 
 1. **In the log at once.** What you type, say or photograph is an entry as soon as it is sent, with your own words and the time.
 2. **Filled in.** A moment later Clio adds a title, who, where, which town, what, how you liked it, and tags. A recording is turned into text first.
-3. **Gone over at night.** When the day is over, at four in the morning, Clio goes over all of it together. Notes about the same thing become one entry, which can be taken apart again. A name that was open is settled when the rest of the day says who was meant. Later it will also take who and where from the photos and the calendar when you did not say.
+3. **Gone over at night.** When the day is over, at four in the morning, Clio goes over all of it together. Notes about the same thing become one entry, which can be taken apart again. A name that was open is settled when the rest of the day says who was meant. Then it takes who was there and where from the day's photos and the calendar, as far as you did not say.
 4. **Your turn, if you want it.** An entry shows what Clio filled in. Change it, leave it, or put the entry back to just your words. What you changed, Clio leaves alone.
 
 What Clio is not sure about after going over the whole day goes into the **review queue**. With two Sams in the log, the entry is there and says "Sam", and the queue asks which one. Nothing waits for an answer.
@@ -236,7 +236,7 @@ Every day has a page, today and any earlier one.
 
 - **One box.** What you write there is a note like one from the phone, and an entry at once. Written on the page of an earlier day, it belongs to that day.
 - **Questions** stand under the entry they are about, one after the other. Those from all days are also on a page of their own.
-- **Photos and calendar** are next to the entries. Photos are grouped by time and place. Each group and each event is one tap from an entry, and nothing until then.
+- **Photos and calendar** are next to the entries. Photos are grouped by time and place. Each group and each event is one tap from an entry, and never one by itself. What belongs to something you wrote about goes on that entry once the day is over.
 - **By hand** always works too, with no model and no connectors: the same cards, filled in by you.
 
 Follow-up questions:
@@ -257,7 +257,7 @@ There are none. A day is over when it is over, with nothing to press, and one wi
 - Once saved, a place is suggested automatically when a later stop is near it.
 - Places flagged routine (home, work) never generate questions and are never sent to an outside lookup.
 - Outside place suggestions are optional; see section 8.
-- Immich's recognized people are mapped once to people in the log. After that, a photo with Grandma in it suggests a `with` link when you make an entry of it.
+- Immich's recognized people are mapped once to people in the log. After that, a photo with Grandma in it puts her on the entry the photo belongs to.
 
 ### Lists
 
@@ -573,9 +573,9 @@ Immich, built 2026-12-22 and checked against a throwaway Immich of the same vers
 - A place learns where it is from the photos of the first entry at it that has any. After that, a stop within 150 metres suggests it. Several places that close make a question. Notes teach a place nothing: they are often written later, somewhere else.
 - Who Immich's people are is asked once each, on the day they turn up: someone in the log, someone new, or leave them out. Someone new joins the log with the entry that names them. You yourself are not asked about when the name matches the Immich account's. Answers can be taken back on the Connections page.
 - An entry keeps which photos it was built from, with when and where they were taken, and shows the pictures from Immich.
-- A photo that reaches Immich after a day was reviewed does not open the day again. Phones back up at odd hours, and every evening's last photos would reopen a day that was just finished. This departs from the rule in section 5 for photos only.
-- The assistant is told about the day's photos in groups: when, where and which people from your log are in them. It cannot see them. It only says which group shows which entry. Who was there and where it was is then filled in by fixed rules, and the suggestion marks what came "From your photos". So "went out for dinner, had the ramen" becomes the dinner at Joe's with Priya, and "coffee with Sam" becomes the right Sam.
-- Photos of something you did not tell about never become a suggestion. The day page offers those as stops, one tap from an entry. Someone Immich recognizes whom you have not named yet is not passed on. When Immich is away or slow, the day is read without photos.
+- Phones back up at odd hours, so a photo may reach Immich days later. It finds its entry all the same: Clio looks again now and then for two weeks (step 4).
+- The model is told nothing about photos. Which entry they belong to, and who and where come from them, is worked out by fixed rules in the run each night (step 4). So "went out for dinner, had the ramen" becomes the dinner at Joe's with Priya, and "coffee with Sam" becomes the right Sam.
+- Photos of something you did not tell about are never made into an entry. The day page offers them as stops, one tap from one.
 - Not built: finding the same photo in Immich when it was also taken inside Clio, so it can show up twice on a day.
 
 The calendar feed, built 2026-12-22 and checked with a made-up calendar. What was settled while building it:
@@ -587,14 +587,14 @@ The calendar feed, built 2026-12-22 and checked with a made-up calendar. What wa
 - Left out: what was called off, what you declined, and a location that is only a link to a call.
 - Hours are by the clock where you were: the timezone of the day's last quick note, or else of where you connected the calendar.
 - People and places from your log are recognized in an event's title, its location, and the names of whoever else was invited, up to twelve. A wrong name is worse than a missing one, so a first name counts only after "with", and a name that fits two people counts for neither. A place that is new gets its name from a location like "The Blue Door, 5 Elm St, Austin"; an address, a town or a meeting room gives none.
-- The assistant is not told about the calendar: a plan is not something that happened, and a small model makes entries of whatever it is shown. Fixed rules find the event an entry is about, by what the two have in common, and then fill in only who was there and where it was, when you did not say. The suggestion marks that "From your calendar" and names the event. So "dinner was lovely" becomes the dinner at Joe's with Grandma.
-- What you said goes first. Another person, another place, another meal or a phone call rules an event out, and so does a second event or entry that fits as well. When you say that something was cancelled, missed or done alone, that day's events fill in nothing. Neither does an event that lasts all day.
-- An event you did not tell about never becomes a suggestion. The day page offers it, one tap from an entry.
+- The model is not told about the calendar: a plan is not something that happened, and a small model makes entries of whatever it is shown. Fixed rules find the event an entry is about, by what the two have in common, and then add only who was there and where it was, when you did not say (step 4).
+- What you said goes first. Another person, another place, another meal or a phone call rules an event out. So does a second event or entry that fits as well, and so do words that say it was cancelled. An event that lasts all day fills in nothing.
+- An event you did not tell about is never made into an entry. The day page offers it, one tap from one.
 - iCloud and Outlook publish the same kind of feed, so their addresses should work, but this has not been tried.
 
 - The same days run through local, free cloud and paid models to pick a default.
 
-**Step 4: a note is an entry, a run each night, and a review queue.** Asked for on 2026-12-22, after the first day of real use, and built the same day but for photos and the calendar in the run each night; what was settled is below. In the owner's words: "some days I won't be able to go in and review notes or anything", and "a note should just be an entry".
+**Step 4: a note is an entry, a run each night, and a review queue.** Asked for on 2026-12-22, after the first day of real use, and built the same day, with photos and the calendar in the run each night the day after; what was settled is below. In the owner's words: "some days I won't be able to go in and review notes or anything", and "a note should just be an entry".
 
 - What you send from the phone is in the log right away, and Clio fills it in by itself, as described in section 6 under "From a note to an entry". There is no inbox to work through, and no "Suggest entries" to press.
 - Behind an entry, the note stays as you wrote it, with its recording and photos. The two are kept apart there because one note can hold two things and two notes can be about the same dinner. It is also what makes it possible to undo a reading, or to read everything again with a better model. You only ever see entries.
@@ -638,7 +638,6 @@ Built 2026-12-22. What was settled while building it:
 - Deleting an entry takes its note off the day. Until you put it back, it waits at the bottom of the page.
 - Notes that were waiting became entries at the first start of the new version, and what had been told about a day became a note.
 - An app from before keeps working. Where it asks for suggestions it is told to update.
-- Not built yet: taking who and where from photos and the calendar when you did not say. The rules for it are there from step 3, and it waits for the owner to connect the two.
 - Not built: answers that say they rest on something Clio filled in.
 
 The run each night, built 2026-12-22:
@@ -662,13 +661,35 @@ How well it joins, on made-up days with the right answers written down before an
 
 After each round its mistakes led to better rules, so the first line is what to expect of new days, or a little less than that. All wrong joins were about the same person at two times of the day. The small model is good enough for this, and a day takes about a second and a half on top of reading each note.
 
+Who and where from photos and the calendar, built 2026-12-23. What was settled while building it:
+
+- After going over a day, Clio holds its photos and its events against its entries. An entry gets the photos that are of it, whoever is in them, and the place of yours where they were taken. From the calendar it gets who was to be there and where. Nothing you wrote changes, and an entry of yours is left alone.
+- Fixed rules decide, and no model. They go by the time in your words ("lunch", "this morning") and when you wrote them, by who and where you named, and by what kind of thing it is. People take photos of a dinner, a game or a day at the zoo, not of a book or an oil change. A note that tells of several things in a row is taken apart for this, so the photos of the zoo are not those of the dinner.
+- A photo shows what was, and a plan only what was meant to be. So an event counts when something else says that it took place: you write about that very thing ("the concert was loud"), name the same person or place, or were there when you wrote it.
+- Where it could be and need not be, Clio asks: "Was this "Lunch with Sam" from your calendar?", or "Are your photos from 7:05 to 8:10 PM from this? They show Grandma and Dana at Joe's Diner.", with the photos next to the question. At most three such questions wait for one day, none about a day more than two weeks ago, and what got a no is not asked again.
+- Somebody Immich knows and the log does not becomes a person in it, once they are in the photos of an entry. When the name could be somebody in the log, such as "Sam O" and Sam Okafor, Clio asks once for all photos.
+- The entry says what it has from where: "From your photos: Dana and Joe's Diner." "Just my words" takes all of it off, for good.
+- It is worked out anew each time, since a photo may arrive days later and somebody in it may get a name only then. So Clio looks at the last two weeks again and again, first every hour and then less often, and at all days after a new connection. When Immich or the calendar does not answer, an entry keeps what it has.
+- What you write after midnight is about the evening before, and so are its photos.
+- Not built: photos that also hang on a note, which can show up twice, and the names of places that Clio does not know yet.
+
+How good the rules are, on made-up days with the right answers written down first:
+
+| | As they should be | Something added that should not be | Less than there was, or a question |
+|---|---|---|---|
+| 114 entries kept apart, tried once, in two rounds | 87 | 6 | 21 |
+| 112 notes by somebody who had not seen the rules, tried once | 70 | 4 | 38 |
+| All 265 days written with the rules at hand | 265 | 0 | 0 |
+
+The second line is what to expect of real days. The four were a photo from 5:15 PM taken for the dinner, a movie at home or at the theater, whoever else was in the photos on an evening with a "good talk with Lena", and a photo with Priya on a line about her. What is less is often how people write: "we should go again" after a dinner made Clio think of another day.
+
 The review queue, asked for the same day, "to handle ambiguity and provide clarification after Clio goes over the whole day":
 
 - One page, on the phone and on the computer, with everything Clio was not sure about, from all days. The start page says how many questions there are.
 - It is filled at the end of the nightly run, so the rest of the day gets to answer first. "Sam" is not asked about when another note that day says "Sam Okafor".
 - The follow-up questions from step 2 stay, and the queue is a second way to them. When you tell about a day yourself, Clio asks right then, one question after the other. For a day nobody opened, the same questions wait in the queue, also about what is missing ("Who was at dinner?"), and are asked the same way. An answer in words is read right away and may lead to one more question.
 - The owner likes that flow and tried it for the first time on 2026-12-22. Its questions were needless in places, see above.
-- What goes in: a name that fits two people or places, a new name close to one you have, notes that were joined or split when that was not clear, who or where taken from photos or the calendar and not from your words, and a tag or a detail that was a guess.
+- What goes in: a name that fits two people or places, a new name close to one you have, notes that were joined or split when that was not clear, photos and events that may be of an entry and need not be, who somebody in your photos is, and a tag or a detail that was a guess.
 - Rules decide what counts as unsure. The model is not asked how sure it is.
 - A question shows your own words next to what Clio made of them. One tap answers it: right, one of the choices, or just my words. Or you write what it was, and Clio reads the entry again with that.
 - An answer is remembered, so the same thing is not asked twice.

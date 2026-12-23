@@ -19,6 +19,10 @@ import { addThings, KIND_WORDS, learnWhere, SaveProblem, tagTarget } from "./thi
 /** Clio saves it, from a note, and not you. `sourceId` says which of the note's entries a new one is. */
 export interface ByClio {
   sourceId?: string;
+  /** It may tell of several places, so where its photos were taken says nothing about any of them. */
+  severalPlaces?: true;
+  /** What it does not name any more, but will again in a moment. */
+  keep?: readonly string[];
 }
 
 /**
@@ -107,7 +111,7 @@ export async function saveEntry(
         and lower(${tags.name}) not in (select lower(kept) from unnest(${sql.param(input.tags)}::text[]) as kept)`);
     await tagTarget(tx, ownerId, "entry", entryId, input.tags);
     if (input.tagValues) await saveValues(tx, ownerId, entryId, input.tagValues, byId);
-    await dropUnused(tx, ownerId, linkedBefore.filter((id) => !usedHere.has(id)));
+    await dropUnused(tx, ownerId, linkedBefore.filter((id) => !usedHere.has(id) && !byClio?.keep?.includes(id)));
 
     const noteIds = [...new Set(input.noteIds)];
     const mediaIds = [...new Set(input.mediaIds)];
@@ -161,7 +165,7 @@ export async function saveEntry(
         );
       }
     }
-    if (input.status === "confirmed") await learnWhere(tx, input.links.filter(({ role }) => role === "at").map(({ thingId }) => thingId), photos);
+    if (input.status === "confirmed" && !byClio?.severalPlaces) await learnWhere(tx, input.links.filter(({ role }) => role === "at").map(({ thingId }) => thingId), photos);
     for (const named of input.photoPeople) {
       if (byId.get(named.personId)?.kind !== "person" || !linked.has(`with:${named.personId}`)) {
         throw new SaveProblem(400, "photoPeople: that person is not in this entry");

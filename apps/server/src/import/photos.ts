@@ -5,7 +5,8 @@ import { type Connect, IMMICH_PERSON, knownFaces, openImmich } from "../connect/
 import { townName } from "../connect/cities.ts";
 import { type Known, lookThrough, momentsIn, tally } from "../connect/history.ts";
 import type { ImmichPhoto } from "../connect/immich.ts";
-import { isYou, placeRightAt, RECONNECT } from "../connect/photos.ts";
+import { isYou } from "../connect/faces.ts";
+import { placeRightAt, RECONNECT } from "../connect/photos.ts";
 import { queuePhotos } from "../connect/queue.ts";
 import type { Db } from "../db/client.ts";
 import { things } from "../db/schema.ts";

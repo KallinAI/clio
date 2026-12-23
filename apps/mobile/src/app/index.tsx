@@ -258,7 +258,7 @@ function connected(photos: boolean, calendar: boolean): string {
   if (photos && calendar) return "Your photos from Immich and your calendar show up next to each day.";
   if (photos) return "Your photos from Immich show up next to each day. Your calendar can too.";
   if (calendar) return "Your calendar shows up next to each day. Your photos from Immich can too.";
-  return "See your photos from Immich and your calendar next to each day.";
+  return "See your photos from Immich and your calendar next to each day. Clio takes from them who was there and where.";
 }
 
 /** The way to the page where outside services are connected, saying what is connected already. */

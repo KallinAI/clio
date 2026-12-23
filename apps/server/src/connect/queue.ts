@@ -9,7 +9,8 @@ import { changeImmich, type Connect, knownFaces, openImmich } from "./connection
 import { groupsIn } from "./groups.ts";
 import { MOST_PHOTOS } from "./history.ts";
 import type { ImmichAlbum, ImmichPhoto } from "./immich.ts";
-import { goingBy, isYou, placesAt, RECONNECT } from "./photos.ts";
+import { goingBy, isYou } from "./faces.ts";
+import { placesAt, RECONNECT } from "./photos.ts";
 
 /**
  * Old photos to write a few words about, one group after the other. groups.ts

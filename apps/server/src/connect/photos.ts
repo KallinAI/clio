@@ -1,10 +1,9 @@
 import { addDays, type DayPhotosDTO, formatEntryDate, type MorePhotosDTO, type StopDTO, type StopPersonDTO, type ThingSummary } from "@clio/schema";
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { words } from "../assist/match.ts";
 import type { Db } from "../db/client.ts";
 import { entries, entryPhotos, things } from "../db/schema.ts";
-import type { NamedThing } from "../things.ts";
 import { type Connect, knownFaces, openImmich } from "./connections.ts";
+import { goingBy, isYou, personOfFace } from "./faces.ts";
 import { type ImmichImage, type ImmichPhoto, ImmichProblem } from "./immich.ts";
 import { distance, groupStops, mostCommon, type Point, type Stop } from "./stops.ts";
 
@@ -65,7 +64,8 @@ export async function dayPhotos(db: Db, connect: Connect, ownerId: string, date:
         area: mostCommon(stop.photos.map((photo) => photo.area)),
         places: stop.center ? placesAt(stop.center, mine) : [],
         people: peopleIn(stop).flatMap(({ id, name }): StopPersonDTO[] => {
-          const person = faces.get(id) ?? null;
+          const made = persons.find((other) => other.id === personOfFace(ownerId, id));
+          const person = faces.get(id) ?? (made ? summary(made) : null);
           if (!person && (nobody.has(id) || isYou(name, account.name))) return [];
           return [{ immichId: id, name, person, candidates: person ? [] : goingBy(name, persons) }];
         }),
@@ -150,7 +150,7 @@ export function placeRightAt(spot: Point, mine: readonly (ThingSummary & { data:
 }
 
 /** Everyone recognized at a stop, whoever is in most of its photos first. */
-function peopleIn(stop: Stop): { id: string; name: string }[] {
+export function peopleIn(stop: Stop): { id: string; name: string }[] {
   const seen = new Map<string, { id: string; name: string; times: number }>();
   for (const person of stop.photos.flatMap((photo) => photo.people)) {
     const before = seen.get(person.id);
@@ -158,27 +158,4 @@ function peopleIn(stop: Stop): { id: string; name: string }[] {
     else seen.set(person.id, { ...person, times: 1 });
   }
   return [...seen.values()].sort((a, b) => b.times - a.times || a.name.localeCompare(b.name));
-}
-
-/** People in the log who might be meant by a name in Immich: the same name, or one that holds the other. */
-export function goingBy(name: string, persons: readonly NamedThing[]): ThingSummary[] {
-  const wanted = words(name);
-  if (wanted.length === 0) return [];
-  const holds = (outer: string[], inner: string[]) => inner.length > 0 && inner.every((word) => outer.includes(word));
-  return persons
-    .filter((person) =>
-      [person.name, ...person.aliases].some((other) => {
-        const theirs = words(other);
-        return holds(theirs, wanted) || holds(wanted, theirs);
-      }),
-    )
-    .slice(0, 6)
-    .map(summary);
-}
-
-/** You are in every entry already. Immich has you down under your own account's name, or part of it. */
-export function isYou(name: string, accountName: string | null): boolean {
-  const own = words(accountName ?? "");
-  const theirs = words(name);
-  return theirs.length > 0 && theirs.every((word) => own.includes(word));
 }

@@ -179,6 +179,13 @@ export function describeLink(link: Pick<EntryLinkDTO, "role" | "detail"> & { thi
   return [`${ROLE_WORDS[link.role]} ${link.thing.name}`, ...extras].join(" · ");
 }
 
+/** "From your photos: Dana and Joe's Diner. From your calendar: Grandma." Empty when all of it is from your words. */
+export const fromWhere = (links: readonly Pick<EntryLinkDTO, "detail" | "thing">[]): string =>
+  (["photos", "calendar"] as const)
+    .map((source) => ({ source, names: links.filter(({ detail }) => detail.from === source).map(({ thing }) => thing.name) }))
+    .flatMap(({ source, names }) => (names.length > 0 ? [`From your ${source}: ${listed(names)}.`] : []))
+    .join(" ");
+
 export const MEDIUM_CHOICES: { value: ContactMedium; label: string }[] = [
   { value: "in_person", label: "In person" },
   { value: "call", label: "Call" },

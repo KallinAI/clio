@@ -2,7 +2,7 @@ import type { EntryDTO, MediaDTO } from "@clio/schema";
 import { Link } from "expo-router";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { describeLink, formatDate } from "@/lib/format";
+import { describeLink, formatDate, fromWhere } from "@/lib/format";
 import { serverFiles } from "@/lib/noteFiles";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
@@ -134,7 +134,7 @@ export function EntryCard({
       <TagValues values={entry.tagValues} />
       {media.length > 0 ? <SourceFiles media={media} /> : null}
       {entry.sources.photos.length > 0 ? <Photos photos={entry.sources.photos} atFirst={onDay ? 8 : 4} /> : null}
-      {entry.filledIn ? <Text style={styles.small}>{joined > 1 ? `Put together from ${joined} notes and filled in by Clio.` : "Filled in by Clio."}</Text> : null}
+      {entry.filledIn ? <Text style={styles.small}>{`${joined > 1 ? `Put together from ${joined} notes and filled in by Clio.` : "Filled in by Clio."} ${fromWhere(entry.links)}`.trim()}</Text> : null}
       {children}
     </View>
   );

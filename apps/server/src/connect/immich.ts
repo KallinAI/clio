@@ -31,6 +31,8 @@ export interface ImmichPhoto extends PhotoRef {
   /** The town, like "Austin, Texas". */
   area: string | null;
   town: Town | null;
+  /** Taken with a camera. Pictures from messages and downloads have lost what one writes into a photo, and say nothing about where you were. */
+  isFromCamera: boolean;
   /** People recognized in it who have a name in Immich. */
   people: { id: string; name: string }[];
 }
@@ -117,9 +119,6 @@ function townOf(exif: Asset["exifInfo"]): Town | null {
   return name ? { name, region: region ?? null, country: country ?? null } : null;
 }
 
-/** Pictures from messages and downloads have lost what a camera writes into a photo, and say nothing about where you were. */
-const isFromCamera = ({ exifInfo }: Asset, { latitude }: ImmichPhoto) => Boolean(exifInfo?.make?.trim() || exifInfo?.model?.trim() || latitude !== null);
-
 function toPhoto(item: Asset): ImmichPhoto {
   const { latitude, longitude } = item.exifInfo ?? {};
   // Cameras without a fix write 0, 0, which is in the sea off Ghana.
@@ -136,6 +135,7 @@ function toPhoto(item: Asset): ImmichPhoto {
     longitude: located ? longitude : null,
     area: near ? townName(near) : largerOf(item.exifInfo),
     town,
+    isFromCamera: Boolean(located || item.exifInfo?.make?.trim() || item.exifInfo?.model?.trim()),
     people: (item.people ?? [])
       .filter((person) => !person.isHidden && person.name.trim() !== "")
       .map((person) => ({ id: person.id.toLowerCase(), name: person.name.trim() })),
@@ -255,7 +255,7 @@ export function createImmich(address: string): Immich {
       for await (const page of timeline(key, userId, { takenAt: { lt: before.toISOString() } }, { most: MAX_HISTORY_PAGES, within: HISTORY_ANSWER_WITHIN_MS })) {
         for (const item of page.items) {
           const photo = toPhoto(item);
-          if (isFromCamera(item, photo)) photos.set(photo.id, photo);
+          if (photo.isFromCamera) photos.set(photo.id, photo);
         }
         count += page.count;
         onRead(count);
