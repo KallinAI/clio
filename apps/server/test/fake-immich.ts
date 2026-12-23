@@ -8,7 +8,7 @@ import { z } from "zod";
  * A stand-in for an Immich server, modelled on what v3.4.2 really answers. It is as strict
  * as the real one about what it is asked, so a request Immich would refuse fails here too.
  *
- * The tests start it from code. On its own it holds a few made-up photos from today:
+ * The tests start it from code. On its own it holds a few made-up photos from today and from the years before:
  *   npx tsx apps/server/test/fake-immich.ts 8796      (the key is "stand-in-key")
  */
 export interface FakePhoto {
@@ -20,6 +20,8 @@ export interface FakePhoto {
   offset: number;
   spot: [number, number] | null;
   town: [string, string] | null;
+  /** The make and model a camera writes into its photos. Null for a picture from a message or a download. */
+  camera: [string, string] | null;
   people: { id: string; name: string; isHidden?: boolean }[];
   type: "IMAGE" | "VIDEO";
   ownerId: string;
@@ -30,7 +32,7 @@ export interface FakePhoto {
 const moment = z.iso.datetime({ offset: true });
 const search = z.strictObject({
   filter: z.strictObject({
-    takenAt: z.strictObject({ gte: moment, lt: moment }),
+    takenAt: z.strictObject({ gte: moment.optional(), lt: moment.optional() }),
     type: z.strictObject({ in: z.array(z.enum(["IMAGE", "VIDEO", "AUDIO", "OTHER"])).min(1) }).optional(),
     visibility: z.strictObject({ eq: z.enum(["timeline", "archive", "hidden", "locked"]) }).optional(),
     trashedAt: z.strictObject({ eq: z.null() }).optional(),
@@ -69,6 +71,8 @@ export async function startFakeImmich(port = 0) {
       city: photo.town?.[0] ?? null,
       state: photo.town?.[1] ?? null,
       country: photo.town ? "United States" : null,
+      make: photo.camera?.[0] ?? null,
+      model: photo.camera?.[1] ?? null,
       timeZone: `UTC${photo.offset < 0 ? "-" : "+"}${Math.abs(photo.offset)}`,
     },
     people: photo.people.map((person) => ({ birthDate: null, thumbnailPath: "", isHidden: false, ...person })),
@@ -100,8 +104,9 @@ export async function startFakeImmich(port = 0) {
         if (!body.success) return send(400, { message: "Validation failed", errors: body.error.issues });
         const { filter, size, cursor } = body.data;
         const start = cursor ? Number(Buffer.from(cursor, "base64").toString("utf8")) : 0;
+        const { gte, lt } = filter.takenAt;
         const matching = photos
-          .filter((photo) => taken(photo) >= new Date(filter.takenAt.gte).toISOString() && taken(photo) < new Date(filter.takenAt.lt).toISOString())
+          .filter((photo) => (!gte || taken(photo) >= new Date(gte).toISOString()) && (!lt || taken(photo) < new Date(lt).toISOString()))
           .filter((photo) => !filter.type || filter.type.in.includes(photo.type))
           .filter((photo) => photo.visibility === (filter.visibility?.eq ?? photo.visibility))
           .filter((photo) => !filter.trashedAt || !photo.isTrashed)
@@ -139,6 +144,7 @@ export async function startFakeImmich(port = 0) {
         offset: -6,
         spot: null,
         town: null,
+        camera: ["Google", "Pixel 9"],
         people: [],
         type: "IMAGE",
         ownerId: userId,
@@ -183,7 +189,11 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
   const immich = await startFakeImmich(Number(process.argv[2] ?? 8796));
   const now = new Date();
   const two = (value: number) => String(value).padStart(2, "0");
-  const today = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+  const daysAgo = (days: number) => {
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days);
+    return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
+  };
+  const today = daysAgo(0);
   const here = { offset: -now.getTimezoneOffset() / 60, town: ["Austin", "Texas"] as [string, string] };
   const grandma = { id: randomUUID(), name: "Grandma" };
   const sam = { id: randomUUID(), name: "Sam" };
@@ -192,5 +202,22 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
   immich.add(`${today}T12:20:00`, { ...here, spot: cafe, people: [grandma, sam] });
   immich.add(`${today}T13:10:00`, { ...here, spot: cafe, type: "VIDEO" });
   immich.add(`${today}T17:30:00`, { ...here, spot: [30.3005, -97.7201] });
-  console.log(`stand-in Immich on ${immich.url}, with four photos from ${today}`);
+  // Four years at home, with Riley there nearly always and Grandma now and then, and three trips.
+  const riley = { id: randomUUID(), name: "Riley" };
+  for (let days = 10; days < 1460; days += 5) immich.add(`${daysAgo(days)}T19:00:00`, { ...here, spot: cafe, people: days % 10 === 0 ? [riley] : [] });
+  for (let days = 33; days < 1460; days += 90) immich.add(`${daysAgo(days)}T15:00:00`, { ...here, spot: [30.3005, -97.7201], people: [grandma] });
+  const trips: [first: number, length: number, town: [string, string], spot: [number, number], people: FakePhoto["people"]][] = [
+    [200, 4, ["Chicago", "Illinois"], [41.8781, -87.6298], [grandma, sam]],
+    [700, 2, ["Denver", "Colorado"], [39.7392, -104.9903], [sam]],
+    [1101, 3, ["Chicago", "Illinois"], [41.8781, -87.6298], [riley]],
+  ];
+  for (const [first, length, town, spot, people] of trips) {
+    for (let day = 0; day < length; day++) {
+      for (const time of ["09:30", "13:00", "20:15"]) immich.add(`${daysAgo(first - day)}T${time}:00`, { ...here, town, spot, people: time === "13:00" ? people : [] });
+    }
+  }
+  // A picture somebody sent, and an old one that was scanned.
+  immich.add(`${daysAgo(300)}T12:00:00`, { ...here, people: [sam], camera: null });
+  immich.add("1962-07-01T12:00:00", { people: [grandma], camera: ["EPSON", "Perfection V600"] });
+  console.log(`stand-in Immich on ${immich.url}, with four photos from ${today} and the years before`);
 }

@@ -6,6 +6,7 @@ import { DAY_STATUSES } from "./days.ts";
 import { linkDetail, linkDetailProblems, linkRole, REACTIONS } from "./links.ts";
 import { listLine, listSuggests } from "./lists.ts";
 import { mediaKind, noteLocation, noteStatus } from "./notes.ts";
+import { PHOTOS_SOURCE, photoChoices } from "./photoHistory.ts";
 import { DETAIL_KINDS, detailName } from "./tags.ts";
 import { thingDataByKind, type ThingKind, thingKind, type WorkMedium } from "./things.ts";
 
@@ -356,13 +357,19 @@ export type ImportFormat = (typeof IMPORT_FORMATS)[number];
 /** The most one file may hold. Ten thousand books with reviews take less. */
 export const MAX_IMPORT_CHARS = 20_000_000;
 
-export const importRequest = z.strictObject({
-  format: z.enum(IMPORT_FORMATS),
-  filename: z.string().trim().min(1).max(200).optional(),
-  text: z.string().min(1).max(MAX_IMPORT_CHARS),
-  /** What you said about names that are in the log already, by their id in the file: which thing it is, or "new". */
-  decisions: z.record(z.string(), z.union([z.uuid().toLowerCase(), z.literal("new")])).default({}),
-});
+/** What you said about names that are in the log already, by their id in the file: which thing it is, or "new". */
+const decisions = z.record(z.string(), z.union([z.uuid().toLowerCase(), z.literal("new")])).default({});
+
+/** A file, or what you want from the photos the server has just looked through. */
+export const importRequest = z.discriminatedUnion("format", [
+  z.strictObject({
+    format: z.enum(IMPORT_FORMATS),
+    filename: z.string().trim().min(1).max(200).optional(),
+    text: z.string().min(1).max(MAX_IMPORT_CHARS),
+    decisions,
+  }),
+  z.strictObject({ format: z.literal(PHOTOS_SOURCE), choices: photoChoices, decisions }),
+]);
 export type ImportRequest = z.input<typeof importRequest>;
 
 export interface ImportCounts {

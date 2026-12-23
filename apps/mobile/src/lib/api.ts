@@ -29,6 +29,7 @@ import type {
   NoteUpload,
   NoteUploadResult,
   OldNote,
+  PhotoHistoryDTO,
   PhotoPersonChange,
   QuestionQueueDTO,
   ReadNote,
@@ -213,6 +214,10 @@ export const api = {
   knownNotes: (keys: string[]) => request<KnownNotesDTO>("POST", "/api/imports/notes/known", { keys }),
   /** Has the assistant read one of them. Nothing is saved. */
   readOldNote: (note: OldNote) => request<ReadNote>("POST", "/api/imports/notes/read", note, { within: OLD_NOTE_WITHIN_MS }),
+  /** How far looking through your years of photos is, and what was found from a year on. */
+  photoHistory: (from: number | null) => request<PhotoHistoryDTO>("GET", `/api/imports/photos${from === null ? "" : `?from=${from}`}`, undefined, { within: IMPORT_WITHIN_MS }),
+  /** Has the server read them, in the background. With `again` also when it did a moment ago. */
+  readPhotos: (again: boolean) => request<PhotoHistoryDTO>("POST", "/api/imports/photos", { again }, { within: IMPORT_WITHIN_MS }),
   undoImport: (id: string) => request<ImportUndoneDTO>("DELETE", `/api/imports/${id}`, undefined, { within: IMPORT_WITHIN_MS }),
   /** Safe to repeat: the server stores a note with the same id once. */
   putNote: (clientId: string, note: NoteUpload) => request<NoteUploadResult>("PUT", `/api/notes/${clientId}`, note),

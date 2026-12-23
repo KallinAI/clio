@@ -74,7 +74,7 @@ function Line(props: { item: TaggedDTO; name: string; rest: string[]; open: bool
       onPress={props.onPress}
       style={styles.line}
       accessibilityRole="button"
-      accessibilityState={{ expanded: open }}
+      aria-expanded={open}
       accessibilityLabel={[`${open ? "Close" : "Open"} ${name}`, ...rest, date].join(". ")}
     >
       <View style={styles.words}>

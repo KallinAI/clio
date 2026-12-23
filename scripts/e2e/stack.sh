@@ -25,7 +25,7 @@ export TRANSCRIBE_URL=http://127.0.0.1:8794/v1
 # Notes are filled in by a stand-in that knows a few fixed words (see fake-model.mjs).
 export MODEL_URL=http://127.0.0.1:8795/v1
 export MODEL_NAME=stand-in
-# Photos come from a stand-in Immich with a few made-up ones from today. Connect it with the key "stand-in-key".
+# Photos come from a stand-in Immich with a few made-up ones from today and from years before. Connect it with the key "stand-in-key".
 export IMMICH_URL=http://127.0.0.1:8796
 # So does a calendar. Connect it with http://127.0.0.1:8797/private-stand-in/basic.ics
 export CALENDAR_LOCAL_HOSTS=127.0.0.1:8797

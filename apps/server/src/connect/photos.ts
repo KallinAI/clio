@@ -6,7 +6,7 @@ import { entries, entryPhotos, things } from "../db/schema.ts";
 import type { NamedThing } from "../things.ts";
 import { type Connect, knownFaces, openImmich } from "./connections.ts";
 import { type ImmichImage, type ImmichPhoto, ImmichProblem } from "./immich.ts";
-import { distance, groupStops, type Point, type Stop } from "./stops.ts";
+import { distance, groupStops, mostCommon, type Point, type Stop } from "./stops.ts";
 
 /** Every function here is scoped to one owner. Nothing reads across accounts. */
 
@@ -106,6 +106,12 @@ export function placesAt(spot: Point, mine: readonly (ThingSummary & { data: Rec
     .map(({ thing }) => summary(thing));
 }
 
+/** The one saved place you were most likely at. Home and work say nothing about a day, and are nobody else's place either. */
+export function placeRightAt(spot: Point, mine: readonly (ThingSummary & { data: Record<string, unknown> })[]): string | null {
+  const nearest = placesAt(spot, mine)[0]?.id;
+  return nearest && mine.find(({ id }) => id === nearest)?.data.routine !== true ? nearest : null;
+}
+
 /** Everyone recognized at a stop, whoever is in most of its photos first. */
 function peopleIn(stop: Stop): { id: string; name: string }[] {
   const seen = new Map<string, { id: string; name: string; times: number }>();
@@ -134,14 +140,8 @@ function goingBy(name: string, persons: readonly NamedThing[]): ThingSummary[] {
 }
 
 /** You are in every entry already. Immich has you down under your own account's name, or part of it. */
-function isYou(name: string, accountName: string | null): boolean {
+export function isYou(name: string, accountName: string | null): boolean {
   const own = words(accountName ?? "");
   const theirs = words(name);
   return theirs.length > 0 && theirs.every((word) => own.includes(word));
-}
-
-function mostCommon(values: (string | null)[]): string | null {
-  const counts = new Map<string, number>();
-  for (const value of values) if (value !== null) counts.set(value, (counts.get(value) ?? 0) + 1);
-  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }

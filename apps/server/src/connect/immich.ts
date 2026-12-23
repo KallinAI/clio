@@ -1,5 +1,6 @@
 import { IMMICH_PERMISSIONS, type PhotoRef } from "@clio/schema";
 import { z } from "zod";
+import { townAt, townName } from "./cities.ts";
 
 /**
  * Reading from an Immich server with one person's key. Built against the
@@ -17,11 +18,19 @@ export class ImmichProblem extends Error {
   }
 }
 
+/** A town with what it is in. */
+export interface Town {
+  name: string;
+  region: string | null;
+  country: string | null;
+}
+
 export interface ImmichPhoto extends PhotoRef {
   /** When it was taken as the clock read there, without a timezone: "2026-12-21T18:04:11". */
   takenLocal: string;
   /** The town, like "Austin, Texas". */
   area: string | null;
+  town: Town | null;
   /** People recognized in it who have a name in Immich. */
   people: { id: string; name: string }[];
 }
@@ -36,6 +45,11 @@ export interface Immich {
   check(key: string): Promise<{ userId: string; name: string }>;
   /** Your own photos and videos from one date, as the date was where they were taken, oldest first. */
   photosOn(key: string, userId: string, date: string): Promise<ImmichPhoto[]>;
+  /**
+   * All your photos and videos from before a moment that a camera took and that say who or where.
+   * Takes minutes for a large library, so `onRead` is told now and then how many were looked at.
+   */
+  history(key: string, userId: string, before: Date, onRead: (count: number) => void): Promise<ImmichPhoto[]>;
   /** A small or a screen-sized version of a photo. Null when it is not there, or not yours to see. */
   image(key: string, photoId: string, size: "small" | "large"): Promise<ImmichImage | null>;
 }
@@ -44,6 +58,10 @@ const ANSWER_WITHIN_MS = 10_000;
 const PAGE_SIZE = 500;
 /** More than anyone takes in a day. Stops a run of pages that never ends. */
 const MAX_PAGES = 8;
+/** The same for a whole library: a million photos. */
+const MAX_HISTORY_PAGES = 2000;
+/** Nobody is looking at a page that waits for these, so a busy server gets its time. */
+const HISTORY_ANSWER_WITHIN_MS = 60_000;
 const HOUR = 3_600_000;
 
 const AWAY = "Immich did not answer. Your photos show up here once it does.";
@@ -68,24 +86,37 @@ const asset = z.object({
       city: z.string().nullish(),
       state: z.string().nullish(),
       country: z.string().nullish(),
+      make: z.string().nullish(),
+      model: z.string().nullish(),
     })
     .nullish(),
   people: z.array(z.object({ id: z.uuid(), name: z.string(), isHidden: z.boolean().nullish() })).nullish(),
 });
+type Asset = z.infer<typeof asset>;
 const found = z.object({ assets: z.object({ items: z.array(asset), nextCursor: z.string().nullish() }) });
 
 /** A key that can only look. Immich names what a key may do "thing.action". */
 const onlyLooks = (permission: string) => /\.(read|view|statistics)$/.test(permission);
 
-function areaOf(exif: z.infer<typeof asset>["exifInfo"]): string | null {
-  const parts = [exif?.city, exif?.state ?? exif?.country].map((part) => part?.trim()).filter((part) => part);
-  return parts.length > 0 ? [...new Set(parts)].join(", ") : null;
+/** Where there is no town around it, it is somewhere in this. */
+const largerOf = (exif: Asset["exifInfo"]) => (exif?.state ?? exif?.country)?.trim() || null;
+
+/** As Immich names it from its map. */
+function townOf(exif: Asset["exifInfo"]): Town | null {
+  const [name, region, country] = [exif?.city, exif?.state, exif?.country].map((part) => part?.trim() || null);
+  return name ? { name, region: region ?? null, country: country ?? null } : null;
 }
 
-function toPhoto(item: z.infer<typeof asset>): ImmichPhoto {
+/** Pictures from messages and downloads have lost what a camera writes into a photo, and say nothing about where you were. */
+const isFromCamera = ({ exifInfo }: Asset, { latitude }: ImmichPhoto) => Boolean(exifInfo?.make?.trim() || exifInfo?.model?.trim() || latitude !== null);
+
+function toPhoto(item: Asset): ImmichPhoto {
   const { latitude, longitude } = item.exifInfo ?? {};
   // Cameras without a fix write 0, 0, which is in the sea off Ghana.
   const located = typeof latitude === "number" && typeof longitude === "number" && !(latitude === 0 && longitude === 0);
+  const called = townOf(item.exifInfo);
+  const town = located ? townAt({ latitude, longitude }, called) : null;
+  const near = town ?? called;
   return {
     id: item.id.toLowerCase(),
     kind: item.type === "VIDEO" ? "video" : "photo",
@@ -93,7 +124,8 @@ function toPhoto(item: z.infer<typeof asset>): ImmichPhoto {
     takenLocal: item.localDateTime.slice(0, 19),
     latitude: located ? latitude : null,
     longitude: located ? longitude : null,
-    area: areaOf(item.exifInfo),
+    area: near ? townName(near) : largerOf(item.exifInfo),
+    town,
     people: (item.people ?? [])
       .filter((person) => !person.isHidden && person.name.trim() !== "")
       .map((person) => ({ id: person.id.toLowerCase(), name: person.name.trim() })),
@@ -103,7 +135,7 @@ function toPhoto(item: z.infer<typeof asset>): ImmichPhoto {
 export function createImmich(address: string): Immich {
   const base = `${address.replace(/\/+$/, "").replace(/\/api$/, "")}/api`;
 
-  async function ask(key: string | null, method: "GET" | "POST", path: string, body?: unknown): Promise<Response> {
+  async function ask(key: string | null, method: "GET" | "POST", path: string, body?: unknown, within = ANSWER_WITHIN_MS): Promise<Response> {
     try {
       return await fetch(`${base}${path}`, {
         method,
@@ -114,7 +146,7 @@ export function createImmich(address: string): Immich {
         body: body === undefined ? undefined : JSON.stringify(body),
         // Immich has no reason to send the key anywhere else.
         redirect: "error",
-        signal: AbortSignal.timeout(ANSWER_WITHIN_MS),
+        signal: AbortSignal.timeout(within),
       });
     } catch {
       throw new ImmichProblem("away", AWAY);
@@ -132,6 +164,30 @@ export function createImmich(address: string): Immich {
       throw new ImmichProblem("unexpected", UNEXPECTED);
     }
     return parsed.data;
+  }
+
+  /** Your own photos and videos from a stretch of time, oldest first, a page at a time. */
+  async function* timeline(key: string, userId: string, takenAt: { gte?: string; lt: string }, { most, within }: { most: number; within: number }) {
+    const filter = {
+      takenAt,
+      type: { in: ["IMAGE", "VIDEO"] },
+      // What you see on Immich's own timeline: nothing archived, hidden or locked, and nothing thrown away.
+      visibility: { eq: "timeline" },
+      trashedAt: { eq: null },
+    };
+    let cursor: string | null | undefined;
+    for (let page = 0; page < most; page++) {
+      const body = { filter, orderBy: { field: "fileCreatedAt", direction: "asc" }, size: PAGE_SIZE, withExif: true, withPeople: true, ...(cursor ? { cursor } : {}) };
+      const { assets } = await read(found, await ask(key, "POST", "/search/metadata", body, within));
+      yield {
+        count: assets.items.length,
+        // A partner's shared photos come along in a search, and say nothing about where you were.
+        // A screenshot is something you looked at on the phone, not something that happened.
+        items: assets.items.filter((item) => item.ownerId === userId && !item.isTrashed && !/^screenshot/i.test(item.originalFileName)),
+      };
+      cursor = assets.nextCursor;
+      if (!cursor) return;
+    }
   }
 
   return {
@@ -161,37 +217,27 @@ export function createImmich(address: string): Immich {
       // Immich searches by the moment a photo was taken. Somewhere on earth this date begins 14 hours
       // before it does in London, and somewhere it ends 12 hours after. The rest is sorted out below.
       const midnight = Date.parse(`${date}T00:00:00Z`);
-      const filter = {
-        takenAt: { gte: new Date(midnight - 14 * HOUR).toISOString(), lt: new Date(midnight + 36 * HOUR).toISOString() },
-        type: { in: ["IMAGE", "VIDEO"] },
-        // What you see on Immich's own timeline: nothing archived, hidden or locked, and nothing thrown away.
-        visibility: { eq: "timeline" },
-        trashedAt: { eq: null },
-      };
+      const takenAt = { gte: new Date(midnight - 14 * HOUR).toISOString(), lt: new Date(midnight + 36 * HOUR).toISOString() };
       const photos: ImmichPhoto[] = [];
-      let cursor: string | null | undefined;
-      for (let page = 0; page < MAX_PAGES; page++) {
-        const response = await ask(key, "POST", "/search/metadata", {
-          filter,
-          orderBy: { field: "fileCreatedAt", direction: "asc" },
-          size: PAGE_SIZE,
-          withExif: true,
-          withPeople: true,
-          ...(cursor ? { cursor } : {}),
-        });
-        const { assets } = await read(found, response);
-        for (const item of assets.items) {
-          // A partner's shared photos come along in a search, and say nothing about where you were.
-          if (item.ownerId !== userId || item.isTrashed) continue;
-          if (item.localDateTime.slice(0, 10) !== date) continue;
-          // Something you looked at on the phone, not something that happened.
-          if (/^screenshot/i.test(item.originalFileName)) continue;
-          photos.push(toPhoto(item));
-        }
-        cursor = assets.nextCursor;
-        if (!cursor) break;
+      for await (const { items } of timeline(key, userId, takenAt, { most: MAX_PAGES, within: ANSWER_WITHIN_MS })) {
+        photos.push(...items.filter((item) => item.localDateTime.slice(0, 10) === date).map(toPhoto));
       }
       return photos;
+    },
+
+    async history(key, userId, before, onRead) {
+      // By id, because a photo that arrives meanwhile can move another onto the next page.
+      const photos = new Map<string, ImmichPhoto>();
+      let count = 0;
+      for await (const page of timeline(key, userId, { lt: before.toISOString() }, { most: MAX_HISTORY_PAGES, within: HISTORY_ANSWER_WITHIN_MS })) {
+        for (const item of page.items) {
+          const photo = toPhoto(item);
+          if (isFromCamera(item, photo) && (photo.latitude !== null || photo.people.length > 0)) photos.set(photo.id, photo);
+        }
+        count += page.count;
+        onRead(count);
+      }
+      return [...photos.values()];
     },
 
     async image(key, photoId, size) {

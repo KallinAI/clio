@@ -71,7 +71,8 @@ export function ListItem(props: Props) {
             disabled={busy}
             hitSlop={10}
             accessibilityRole="checkbox"
-            accessibilityState={{ checked: done !== null, disabled: busy }}
+            aria-checked={done !== null}
+            aria-disabled={busy}
             accessibilityLabel={done ? `Put ${thing.name} back` : `Tick off ${thing.name}`}
             style={done ? styles.ticked : styles.tick}
           >
@@ -100,7 +101,7 @@ export function ListItem(props: Props) {
           hitSlop={10}
           style={styles.more}
           accessibilityRole="button"
-          accessibilityState={{ expanded: open }}
+          aria-expanded={open}
           accessibilityLabel={open ? `Close the choices for ${thing.name}` : `Change ${thing.name} on this list`}
         >
           <Text style={styles.dots}>{open ? "×" : "⋯"}</Text>

@@ -41,6 +41,15 @@ const spaced = (key: string) => {
 };
 const plain = (value: unknown) => (Array.isArray(value) ? value.join(", ") : value === true ? "yes" : value === false ? "no" : String(value));
 
+/** What an entry without a title is about: "Chicago, with Grandma and Sam". Null when it points at nothing. */
+export function inShort(links: readonly { role: LinkRole; name: string }[]): string | null {
+  const its = (role: LinkRole) => links.filter((link) => link.role === role).map(({ name }) => name);
+  const together = (names: readonly string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+  const did = links.filter(({ role }) => role !== "at" && role !== "with").map(({ role, name }) => `${ROLES[role]} ${name}`);
+  const said = [its("at").join(", "), its("with").length > 0 ? `with ${together(its("with"))}` : "", ...did].filter((part) => part !== "").join(", ");
+  return said === "" ? null : said.charAt(0).toUpperCase() + said.slice(1);
+}
+
 export function saidIn(type: ImportConflict["type"], record: Record<string, unknown>, nameOf: (fileId: string) => string): Map<string, string> {
   const said: [string, string | undefined][] = [];
   if (type === "thing") {

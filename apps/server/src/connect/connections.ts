@@ -7,6 +7,7 @@ import { createVault, type Vault } from "../secrets.ts";
 import { type Calendars, createCalendars } from "./calendars.ts";
 import { createFeedReader } from "./feed.ts";
 import { createImmich, type Immich } from "./immich.ts";
+import { createLibraries, type Libraries } from "./library.ts";
 
 /** Every function here is scoped to one owner. Nothing reads or writes across accounts. */
 
@@ -14,6 +15,8 @@ import { createImmich, type Immich } from "./immich.ts";
 export interface Connect {
   /** Null when this server has no Immich address. */
   immich: Immich | null;
+  /** Whole photo libraries, read to look through years of them. */
+  libraries: Libraries;
   calendars: Calendars;
   vault: Vault;
 }
@@ -21,6 +24,7 @@ export interface Connect {
 export function createConnect(env: Env): Connect {
   return {
     immich: env.IMMICH_URL ? createImmich(env.IMMICH_URL) : null,
+    libraries: createLibraries(),
     calendars: createCalendars(createFeedReader(env.CALENDAR_LOCAL_HOSTS)),
     vault: createVault(env.AUTH_SECRET),
   };
@@ -36,7 +40,7 @@ export class ConnectionProblem extends Error {
 }
 
 /** The name `thing_ids` keeps Immich's recognized people under. */
-const IMMICH_PERSON = "immich_person";
+export const IMMICH_PERSON = "immich_person";
 
 const contextOf = (ownerId: string) => `immich:${ownerId}`;
 export const calendarContext = (ownerId: string) => `calendar:${ownerId}`;
@@ -113,6 +117,8 @@ export async function readConnections(db: Db, connect: Connect, ownerId: string)
 export async function connectImmich(db: Db, connect: Connect, ownerId: string, key: string): Promise<void> {
   if (!connect.immich) throw new ConnectionProblem(409, "This server has not been told where Immich is.");
   const { userId, name } = await connect.immich.check(key);
+  // It may be someone else's account, with other photos.
+  connect.libraries.forget(ownerId);
   const secret = connect.vault.seal(key, contextOf(ownerId));
   await db.transaction(async (tx) => {
     const [before] = await tx
@@ -127,7 +133,8 @@ export async function connectImmich(db: Db, connect: Connect, ownerId: string, k
 }
 
 /** Forgets the key. Entries keep the photos they point at, and who is who stays for the next time. */
-export async function disconnectImmich(db: Db, ownerId: string): Promise<void> {
+export async function disconnectImmich(db: Db, connect: Connect, ownerId: string): Promise<void> {
+  connect.libraries.forget(ownerId);
   await db
     .delete(connectorAccounts)
     .where(and(eq(connectorAccounts.ownerId, ownerId), eq(connectorAccounts.connector, "immich")));

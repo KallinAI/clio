@@ -1,4 +1,4 @@
-import { type ImportBatchDTO, type ImportUndoneDTO, PASTED_SOURCE } from "@clio/schema";
+import { type ImportBatchDTO, type ImportUndoneDTO, PASTED_SOURCE, PHOTOS_SOURCE } from "@clio/schema";
 import { and, desc, eq, inArray, isNotNull, like, notExists, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Db, DbOrTx } from "../db/client.ts";
@@ -43,7 +43,7 @@ const untouched = (row: typeof days | typeof entries | typeof lists | typeof lis
 export async function undoImport(db: Db, ownerId: string, batchId: string): Promise<ImportUndoneDTO | null> {
   return db.transaction(async (tx) => {
     const [batch] = await tx
-      .select({ id: importBatches.id })
+      .select({ id: importBatches.id, source: importBatches.source })
       .from(importBatches)
       .where(and(eq(importBatches.id, batchId), eq(importBatches.ownerId, ownerId)))
       .for("update");
@@ -88,6 +88,16 @@ export async function undoImport(db: Db, ownerId: string, batchId: string): Prom
       )
       .returning({ id: lists.id });
     removed.lists = goneLists.length;
+
+    // Whose face it was is asked again when the photos are looked through the next time.
+    if (batch.source === PHOTOS_SOURCE) {
+      await tx.execute(sql`
+        delete from ${thingIds} using ${importRecords}
+        where ${importRecords.batchId} = ${batchId} and ${importRecords.type} = 'thing' and not ${importRecords.made}
+          and ${thingIds.thingId} = ${importRecords.targetId} and ${thingIds.source} = 'immich_person'
+          and ${importRecords.record} -> 'ids' -> 'immich_person' ? ${thingIds.externalId}
+      `);
+    }
 
     // Dishes first: a place stays as long as one of its dishes does.
     const dish = alias(things, "dish");

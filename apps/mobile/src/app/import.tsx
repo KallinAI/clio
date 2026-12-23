@@ -1,4 +1,4 @@
-import { type DatedNote, type ImportBatchDTO, type ImportFormat, type ImportReport, type ImportUndoneDTO, inYear, pastedFile, readPasted, splitDated } from "@clio/schema";
+import { type DatedNote, type ImportBatchDTO, type ImportFormat, type ImportReport, type ImportRequest, type ImportUndoneDTO, inYear, pastedFile, PHOTOS_SOURCE, readPasted, splitDated } from "@clio/schema";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Stack, useRouter } from "expo-router";
 import * as Crypto from "expo-crypto";
@@ -8,6 +8,7 @@ import { BigButton } from "@/capture/ui";
 import { DatedNotes, WhichYear } from "@/components/DatedNotes";
 import { ImportLook } from "@/components/ImportLook";
 import { PastedLists } from "@/components/PastedLists";
+import { choicesOf, PhotoHistory, PhotosCard, type Turned } from "@/components/PhotoHistory";
 import { Field, TextLink } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { dateOf, formatDate, today } from "@/lib/format";
@@ -36,6 +37,14 @@ interface Pasted {
   notes: ReviewedNote[];
 }
 
+/** Your years of photos, and what you want from them. */
+interface FromPhotos {
+  id: string;
+  /** The year to start with. Null for the one the server thinks best. */
+  from: number | null;
+  turned: Turned;
+}
+
 /** All of it as it is now, as a file. Null as long as something is not clear yet. */
 function fileOf({ id, lists, undated, notes }: Pasted): Picked | null {
   const taken = lists.filter(({ skip }) => !skip);
@@ -45,13 +54,16 @@ function fileOf({ id, lists, undated, notes }: Pasted): Picked | null {
   return { id, format: "clio", file: { name: pastedName(lists, daysName(notes)), text: pastedFile(taken, days) } };
 }
 
+/** How often to look how far reading the photos is. */
+const PROGRESS_MS = 1000;
+
 /** How long what was read out of a note is kept, for when you go back to the note and read it again. */
 const HOUR_MS = 3_600_000;
 
 /**
- * Bringing in old records, from a file or a pasted note: look first, answer what
- * is unclear, then import. Any of it can be undone. And the way out: everything
- * in the log as one file.
+ * Bringing in old records, from a file, a pasted note or your photos: look
+ * first, answer what is unclear, then import. Any of it can be undone. And the
+ * way out: everything in the log as one file.
  */
 export default function ImportScreen() {
   const theme = useTheme();
@@ -63,6 +75,7 @@ export default function ImportScreen() {
   const [fromFile, setFromFile] = useState<Picked | null>(null);
   const [note, setNote] = useState("");
   const [pasted, setPasted] = useState<Pasted | null>(null);
+  const [photos, setPhotos] = useState<FromPhotos | null>(null);
   /** The run that is reading days right now. Another one, or none, and it stops. */
   const run = useRef<object | null>(null);
   const [reading, setReading] = useState(false);
@@ -76,15 +89,37 @@ export default function ImportScreen() {
 
   // Nothing can be put on a list that fills itself.
   const mine = useQuery({ queryKey: ["log", "lists"], queryFn: api.lists, enabled: canPickFile, select: (lists) => lists.filter(({ tag }) => tag === null) });
+  const connections = useQuery({ queryKey: ["connections"], queryFn: api.connections, enabled: canPickFile });
+  const from = photos?.from ?? null;
+  const history = useQuery({
+    queryKey: ["import", "photos", from],
+    queryFn: () => api.photoHistory(from),
+    enabled: photos !== null && done === null,
+    placeholderData: keepPreviousData,
+    refetchInterval: (query) => (query.state.data?.state === "reading" ? PROGRESS_MS : false),
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+  });
+  const readPhotos = useMutation({
+    mutationFn: (again: boolean) => api.readPhotos(again),
+    onSuccess: (state) => {
+      client.removeQueries({ queryKey: ["import", "photos"], type: "inactive" });
+      setPhotos((now) => now && { ...now, from: null });
+      client.setQueryData(["import", "photos", null], state);
+    },
+  });
+  const choices = photos && history.data?.found ? choicesOf(history.data.found, photos.turned) : null;
+
   const picked = pasted ? fileOf(pasted) : fromFile;
-  const sent = picked && { format: picked.format, filename: picked.file.name || undefined, text: picked.file.text };
-  // What you put right in a pasted note changes what comes in. A file stays as it is, and can be large.
-  const version = pasted && (picked?.file.text ?? null);
+  const sent: ImportRequest | null = photos ? choices && { format: PHOTOS_SOURCE, choices } : picked && { format: picked.format, filename: picked.file.name || undefined, text: picked.file.text };
+  const id = photos?.id ?? picked?.id ?? "";
+  // What you put right in a pasted note or pick from your photos changes what comes in. A file stays as it is, and can be large.
+  const version = photos ? choices : pasted && (picked?.file.text ?? null);
   const look = useQuery({
-    queryKey: ["import", picked?.id, said, version],
+    queryKey: ["import", id, said, version],
     queryFn: () => (sent ? api.lookAtImport({ ...sent, decisions: said }) : Promise.reject(new Error("Pick a file first."))),
-    enabled: picked !== null && done === null,
-    placeholderData: (before, query) => (query?.queryKey[1] === picked?.id ? keepPreviousData(before) : undefined),
+    enabled: sent !== null && done === null,
+    placeholderData: (before, query) => (query?.queryKey[1] === id ? keepPreviousData(before) : undefined),
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,
   });
@@ -98,7 +133,7 @@ export default function ImportScreen() {
       } else {
         // Something got into the log in the meantime, and there is a question about it now.
         setSaid(decisions);
-        client.setQueryData(["import", picked?.id, decisions, version], report);
+        client.setQueryData(["import", id, decisions, version], report);
       }
     },
   });
@@ -180,11 +215,21 @@ export default function ImportScreen() {
     // The button is under a long note, and what was read begins at the top.
     page.current?.scrollTo({ y: 0, animated: false });
   }
+  function lookAtPhotos() {
+    bring.reset();
+    setProblem(null);
+    setSaid({});
+    setDone(null);
+    setPhotos({ id: Crypto.randomUUID(), from: null, turned: {} });
+    readPhotos.mutate(false);
+    page.current?.scrollTo({ y: 0, animated: false });
+  }
   function startOver() {
     stopReading();
     bring.reset();
     setFromFile(null);
     setPasted(null);
+    setPhotos(null);
     setDone(null);
     setProblem(null);
   }
@@ -195,7 +240,7 @@ export default function ImportScreen() {
       <Stack.Screen options={{ title: "Import and export" }} />
       {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}
 
-      {picked === null && pasted === null ? (
+      {picked === null && pasted === null && photos === null ? (
         <>
           <Text style={styles.muted}>Bring in what you kept somewhere else. You see what would come in before anything is saved, and an import can be undone.</Text>
           {canPickFile ? (
@@ -232,6 +277,7 @@ export default function ImportScreen() {
                 />
                 <BigButton label="Read it" onPress={read} disabled={note.trim() === "" || mine.isPending} />
               </View>
+              {connections.data?.immich.available ? <PhotosCard isConnected={connections.data.immich.connected} onStart={lookAtPhotos} /> : null}
               <View style={styles.card}>
                 <Text style={styles.heading}>A Clio export, or a file like it</Text>
                 <Text style={styles.text}>What you downloaded below, to bring back what is gone from your log. Or records from anywhere else, one on each line. The project's PLAN.md describes the format.</Text>
@@ -256,9 +302,28 @@ export default function ImportScreen() {
       ) : (
         <>
           <View style={styles.row}>
-            <Text style={[styles.muted, styles.grow]}>{!pasted ? picked?.file.name : reading ? "Your note is being read. You can put things right already." : "This is how your note was read. Put right what is not, then import it below."}</Text>
-            <TextLink label={pasted ? "Back to the note" : "Pick another file"} onPress={startOver} disabled={bring.isPending} />
+            <Text style={[styles.muted, styles.grow]}>
+              {photos
+                ? "Pick who and what counts. The rest stays in Immich, and can come in another time."
+                : !pasted
+                  ? picked?.file.name
+                  : reading
+                    ? "Your note is being read. You can put things right already."
+                    : "This is how your note was read. Put right what is not, then import it below."}
+            </Text>
+            <TextLink label={photos ? "Back" : pasted ? "Back to the note" : "Pick another file"} onPress={startOver} disabled={bring.isPending} />
           </View>
+          {photos ? (
+            <PhotoHistory
+              history={readPhotos.isPending ? undefined : history.data}
+              problem={readPhotos.error?.message ?? history.error?.message ?? null}
+              turned={photos.turned}
+              onTurn={(change) => setPhotos({ ...photos, turned: { ...photos.turned, ...change } })}
+              onFrom={(year) => setPhotos({ ...photos, from: year })}
+              onRead={(again) => readPhotos.mutate(again)}
+            />
+          ) : null}
+          {photos && history.data?.found && !choices ? <Text style={styles.text}>Nothing is picked, so there is nothing to import.</Text> : null}
           {pasted && pasted.lists.length > 0 ? <PastedLists lists={pasted.lists} mine={mine.data ?? []} onChange={(lists) => setPasted((now) => now && { ...now, lists })} /> : null}
           {pasted?.undated[0] ? (
             <WhichYear
@@ -283,19 +348,20 @@ export default function ImportScreen() {
             />
           ) : null}
           {pasted && !picked && !reading ? <Text style={styles.text}>{unclear(pasted)}</Text> : null}
-          {picked && look.isPending ? <ActivityIndicator color={theme.muted} accessibilityLabel="Looking through the file" /> : null}
+          {sent && look.isPending ? <ActivityIndicator color={theme.muted} accessibilityLabel="Looking through the file" /> : null}
           {look.error ? (
             <View style={styles.card}>
               <Text style={styles.problem}>{look.error.message}</Text>
-              <TextLink label="Try again" onPress={() => void look.refetch()} />
+              {/* The server keeps the photos it read only for a while, and may have to read them again. */}
+              <TextLink label="Try again" onPress={() => (photos ? readPhotos.mutate(false) : void look.refetch())} />
             </View>
           ) : null}
-          {picked && report ? (
+          {sent && report ? (
             <ImportLook
               report={report}
               said={said}
               onSay={(id, what) => setSaid({ ...said, [id]: what })}
-              onImport={(decisions) => bring.mutate({ id: picked.id, decisions })}
+              onImport={(decisions) => bring.mutate({ id, decisions })}
               busy={bring.isPending}
               problem={bring.error?.message ?? null}
             />

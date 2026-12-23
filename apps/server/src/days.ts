@@ -4,6 +4,7 @@ import {
   type DaySummaryDTO,
   type DayStatus,
   formatEntryDate,
+  localDay,
 } from "@clio/schema";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { openQuestions } from "./assist/clarify.ts";
@@ -127,6 +128,21 @@ export async function setDayStatus(db: Db, ownerId: string, date: string, change
     .insert(days)
     .values({ ownerId, day: date, status: change.status, reviewedAt })
     .onConflictDoUpdate({ target: [days.ownerId, days.day], set: { status: change.status, reviewedAt, updatedAt: sql`now()` } });
+}
+
+/**
+ * The day you began to keep this log: when the first note, day or entry was
+ * made in it, whatever day that was about. What came in from elsewhere does
+ * not count. Null when it was not used yet.
+ */
+export async function logSince(db: Db, ownerId: string): Promise<string | null> {
+  const { rows } = await db.execute<{ since: string | null }>(sql`
+    select to_char(least(
+      (select min(created_at)::date from days where owner_id = ${ownerId}),
+      (select min(created_at)::date from entries where owner_id = ${ownerId} and source in ('manual', 'note', 'session'))
+    ), 'YYYY-MM-DD') as "since"`);
+  const [note] = await db.select({ at: notes.capturedAt, timezone: notes.timezone }).from(notes).where(eq(notes.ownerId, ownerId)).orderBy(asc(notes.capturedAt)).limit(1);
+  return [rows[0]?.since ?? [], note ? localDay(note.at, note.timezone) : []].flat().sort()[0] ?? null;
 }
 
 /** Days that have anything to them: notes, entries, a narration, or a decision. Newest first. */

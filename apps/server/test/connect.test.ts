@@ -406,6 +406,7 @@ describe("stops", () => {
     takenAt: `2026-12-20T${time}:00.000Z`,
     takenLocal: `2026-12-20T${time}:00`,
     area: null,
+    town: null,
     people: [],
   });
   const sizes = (...photos: ReturnType<typeof taken>[]) => groupStops(photos).map((stop) => stop.photos.length);

@@ -386,7 +386,7 @@ Importers, each of which converts a source into this format:
 | Goodreads | Its library export file | Built |
 | Lists pasted from your notes | One thing on each line, read by rules; you put it right before import | Built |
 | Dated notes, pasted | Rules find the dates, a model reads what is said about each, and you put it right before import | Built |
-| Immich history | Faces and GPS suggest past entries, including visits from before the app existed | Planned |
+| Immich history | Who you were with and which towns you were in, from faces and GPS, for the years before your log begins | Built |
 | Google Timeline | The export made on the phone | Planned |
 
 ## 8. Connectors
@@ -942,6 +942,7 @@ How well it does, scored as before:
 | 207 the rules were made with, before there were any | 182 | 64 of 80 | 3 | 89 of 95 | 11 |
 | The same, with the rules | 203 | 79 of 80 | 2 | 103 of 103 | 1 |
 | 121 others kept apart, tried once | 108 | 49 of 56 | 1 | 51 of 53 | 4 |
+| Those 121 with what was learned from them, so no longer unseen | 113 | 53 of 56 | 0 | 57 of 59 | 3 |
 
 ### Phase 5: backfill
 
@@ -1021,7 +1022,19 @@ Export, built 2026-12-22. What was settled while building it:
 - A day you told about comes back too, unless the log has something for that day already.
 - It is there without a browser as well: `pnpm --filter @clio/server log:export`, and the same inside the container.
 
-A queue of old photos to write about, asked for on 2026-12-22 and **not built yet**. It builds on the Immich history pass, which reads the years of photos and puts who and where in the log:
+Years of photos from Immich, built 2026-12-23. What was settled while building it:
+
+- One button on the Import page has the server look through all your photos, in the background. Then the page says who is in them and which towns away from home they were taken in, with how many days each, and you pick who and what counts. What you pick comes in like any other import, with a look first and one undo.
+- One entry for each day and place: "Chicago, with Grandma and Sam", with up to 24 of its photos. Rules alone make them, no model.
+- Being at home is no news. Where you lived, and when you moved, is worked out from the photos: the town where most of a year's days are. Only what is more than 50 km from there counts as being away.
+- Someone who is there on more than 100 days is not picked at first, because each of those days would be an entry of little worth.
+- Only photos a camera of yours took. Pictures from messages, screenshots and photos others share with you are left out. Years in which no photo says where it was taken are often scans, so they are left out to begin with.
+- Only the days before your log begins, and only what it does not say about a day already. So with more faces named in Immich you can look again, and only what is new comes in. What you deleted stays away.
+- A name in Immich that could be someone in your log is asked about once, and from then on Clio knows the face on the photos of any day.
+- Immich names a photo after the nearest town on its map, whatever its size: Times Square is "Weehawken, New Jersey" there, and central Tokyo "Sakuragaokachō". So Clio has a list of 2,238 cities with how far each reaches, made from GeoNames, and photos taken inside one get its name. 29 well-known spots around the world are the test for it.
+- Tried against a real Immich 3.4.2 with 200 made-up photos of six years, with a move, three trips and scans.
+
+A queue of old photos to write about, asked for on 2026-12-22 and **not built yet**. It builds on the years of photos above:
 
 - Once photos are in, they wait in a queue in groups. An album you made in Immich is a group already. The rest is grouped by when and where it was taken, as on the day page.
 - You see one group at a time, with its date, the place, and who Immich recognizes. You type or say a few words about it.
@@ -1129,6 +1142,7 @@ Privacy:
 - [Google Maps Timeline on device](https://support.google.com/maps/answer/14169818)
 - [Gemini API terms](https://ai.google.dev/terms)
 - [Immich API key permissions](https://immich.app/docs/api/get-api-key)
+- [GeoNames](https://www.geonames.org), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), fetched 2026-12-23
 - [Open Library APIs](https://openlibrary.org/developers/api) and [covers](https://openlibrary.org/dev/docs/api/covers), checked 2026-12-22
 - [TVmaze API](https://www.tvmaze.com/api), checked 2026-12-22
 - [TMDB API terms of use](https://www.themoviedb.org/api-terms-of-use), checked 2026-12-22

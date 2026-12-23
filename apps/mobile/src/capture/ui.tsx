@@ -20,7 +20,8 @@ export function BigButton(props: {
       disabled={inactive}
       accessibilityRole="button"
       accessibilityLabel={props.accessibilityLabel ?? props.label}
-      accessibilityState={{ disabled: Boolean(inactive), busy: Boolean(props.busy) }}
+      aria-disabled={Boolean(inactive)}
+      aria-busy={Boolean(props.busy)}
       style={({ pressed }) => ({
         backgroundColor: props.quiet ? "transparent" : theme.accent,
         borderRadius: 14,

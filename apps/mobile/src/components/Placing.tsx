@@ -221,7 +221,7 @@ const One = ({ item, onPress, busy, styles }: { item: ListItemDTO; onPress: () =
     disabled={busy}
     accessibilityRole="button"
     accessibilityLabel={`${item.thing.name} was better`}
-    accessibilityState={{ disabled: busy }}
+    aria-disabled={busy}
     style={({ pressed }) => (pressed || busy ? styles.onePressed : styles.one)}
   >
     <Text style={styles.name}>{item.thing.name}</Text>

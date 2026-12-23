@@ -27,6 +27,7 @@ import {
   noteStatus,
   noteUpload,
   oldNote,
+  photoHistoryStart,
   photoPersonChange,
   type QuestionQueueDTO,
   suggestStart,
@@ -67,6 +68,7 @@ import { collectLog } from "./export/log.ts";
 import { zipOf } from "./export/zip.ts";
 import { knownNotes, listImports, undoImport } from "./import/batches.ts";
 import { importRecordsOf, readImport } from "./import/load.ts";
+import { photoHistory, photoRecords, readPhotoHistory } from "./import/photos.ts";
 import { addItem, changeItem, deleteList, getList, leaveOut, listLists, removeItem, saveList } from "./lists.ts";
 import { LookupProblem } from "./lookup/catalogs.ts";
 import type { Lookup } from "./lookup/lookup.ts";
@@ -111,6 +113,18 @@ const UPDATE_APP = "Clio works differently now: notes are in your log right away
 export function createApp({ db, auth, env, connect, lookup, onRecordingStored, assistant, onNoteWaiting }: AppDeps) {
   const app = new Hono();
   const assisted = Boolean(assistant);
+
+  /** What was sent to be imported, read into records: a file, or what you want from your photos. */
+  async function readImportRequest(c: Context<Vars>) {
+    const sent: unknown = await c.req.json().catch(() => null);
+    const body = importRequest.safeParse(sent);
+    if (!body.success) return { problem: "That file cannot be read. Pick the one you exported, as it is.", status: 400 as const };
+    if (hasNul(sent)) return { problem: "That does not look like a text file. Pick the one you exported, as it is.", status: 400 as const };
+    const { decisions } = body.data;
+    if (body.data.format !== "immich") return { parsed: readImport(body.data.format, body.data.text), decisions, filename: body.data.filename };
+    const parsed = await photoRecords(db, connect, c.get("user").id, body.data.choices, decisions);
+    return parsed ? { parsed, decisions, filename: undefined } : { problem: "Your photos are not at hand any more. Look through them again.", status: 409 as const };
+  }
 
   // Browser protections for a page that is on the internet: no framing by other sites,
   // no guessing of file types, HTTPS only once seen over HTTPS.
@@ -601,8 +615,19 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, a
     .get("/imports", async (c) => c.json(await listImports(db, c.get("user").id)))
     .post("/imports/look", async (c) => {
       const body = await readImportRequest(c);
-      if ("problem" in body) return c.json({ error: body.problem }, 400);
+      if ("problem" in body) return c.json({ error: body.problem }, body.status);
       return c.json(await importRecordsOf(db, c.get("user").id, body.parsed, { dryRun: true, decisions: body.decisions }));
+    })
+    // The years of photos in Immich. They are read in the background, and the app looks now and then how far that is.
+    .get("/imports/photos", async (c) => {
+      const from = c.req.query("from") ?? "";
+      return c.json(await photoHistory(db, connect, c.get("user").id, /^\d{4}$/.test(from) ? Number(from) : null));
+    })
+    .post("/imports/photos", async (c) => {
+      const body = photoHistoryStart.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: "Your photos could not be read. Try again." }, 400);
+      await readPhotoHistory(db, connect, c.get("user").id, body.data.again);
+      return c.json(await photoHistory(db, connect, c.get("user").id, null));
     })
     // The dated parts of a pasted note. The app takes the note apart, asks which parts came in before, and has the others read one by one.
     .post("/imports/notes/known", async (c) => {
@@ -630,7 +655,7 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, a
       const id = anId.safeParse(c.req.param("id"));
       if (!id.success) return c.json({ error: "Bad id" }, 400);
       const body = await readImportRequest(c);
-      if ("problem" in body) return c.json({ error: body.problem }, 400);
+      if ("problem" in body) return c.json({ error: body.problem }, body.status);
       const { parsed, decisions, filename } = body;
       return c.json(await importRecordsOf(db, c.get("user").id, parsed, { batchId: id.data, decisions, filename }));
     })
@@ -655,7 +680,7 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, a
       return c.json(await readConnections(db, connect, c.get("user").id));
     })
     .delete("/connections/immich", async (c) => {
-      await disconnectImmich(db, c.get("user").id);
+      await disconnectImmich(db, connect, c.get("user").id);
       return c.json(await readConnections(db, connect, c.get("user").id));
     })
     // A calendar is connected with its secret address, which is treated like a key.
@@ -732,16 +757,6 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, a
   }
 
   return app;
-}
-
-/** A file that was sent to be imported, read into records. */
-async function readImportRequest(c: Context) {
-  const sent: unknown = await c.req.json().catch(() => null);
-  const body = importRequest.safeParse(sent);
-  if (!body.success) return { problem: "That file cannot be read. Pick the one you exported, as it is." };
-  if (hasNul(sent)) return { problem: "That does not look like a text file. Pick the one you exported, as it is." };
-  const { format, text, decisions, filename } = body.data;
-  return { parsed: readImport(format, text), decisions, filename };
 }
 
 /** True when any text in what was sent holds the NUL character. */

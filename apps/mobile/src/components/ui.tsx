@@ -18,7 +18,7 @@ export function TextLink(props: {
       hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={props.accessibilityLabel ?? props.label}
-      accessibilityState={{ disabled: Boolean(props.disabled) }}
+      aria-disabled={Boolean(props.disabled)}
     >
       <Text
         style={{
@@ -34,6 +34,9 @@ export function TextLink(props: {
   );
 }
 
+/** Has a screen reader say whether a button is the one picked. A browser and a phone have different words for that. */
+const isPicked = (is: boolean) => (Platform.OS === "web" ? { "aria-pressed": is } : { "aria-selected": is });
+
 /** A rounded choice. Filled in when it is the one picked. */
 export function Chip(props: { label: string; selected?: boolean; onPress: () => void; accessibilityLabel?: string }) {
   const theme = useTheme();
@@ -42,7 +45,7 @@ export function Chip(props: { label: string; selected?: boolean; onPress: () => 
       onPress={props.onPress}
       accessibilityRole="button"
       accessibilityLabel={props.accessibilityLabel ?? props.label}
-      accessibilityState={{ selected: Boolean(props.selected) }}
+      {...isPicked(Boolean(props.selected))}
       style={({ pressed }) => ({
         backgroundColor: props.selected ? theme.accent : theme.chip,
         borderRadius: 999,

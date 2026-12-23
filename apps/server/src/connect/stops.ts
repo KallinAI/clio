@@ -76,3 +76,10 @@ export function groupStops(photos: readonly ImmichPhoto[]): Stop[] {
   }
   return stops;
 }
+
+/** What there is most of, and of two that are even the first one. */
+export function mostCommon(values: readonly (string | null)[]): string | null {
+  const counts = new Map<string, number>();
+  for (const value of values) if (value !== null) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}

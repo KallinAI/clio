@@ -30,7 +30,7 @@ const norm = (text: string) => text.trim().toLowerCase();
 export function hintOf({ kind, data }: { kind: ThingKind; data: Record<string, unknown> }, placeName: string | null): string | null {
   const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
   if (kind === "person") return text(data.relationship);
-  if (kind === "place") return text(data.city) ?? text(data.address);
+  if (kind === "place") return text(data.city) ?? text(data.address) ?? text(data.region) ?? text(data.country);
   if (kind === "dish") return placeName && `at ${placeName}`;
   return [text(data.medium), typeof data.year === "number" ? String(data.year) : null].filter(Boolean).join(", ") || null;
 }

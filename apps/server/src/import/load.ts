@@ -15,6 +15,7 @@ import {
   parseImportText,
   parsePartialDate,
   PASTED_SOURCE,
+  PHOTOS_SOURCE,
   ROLE_TARGET_KINDS,
   type ThingKind,
   UNKNOWN_DATE,
@@ -50,7 +51,7 @@ import { settleNotes } from "../placing.ts";
 import { recordsNow } from "../export/log.ts";
 import { hintOf, KIND_WORDS, type NamedThing, sameNameThings, tagTargets } from "../things.ts";
 import { readGoodreads } from "./goodreads.ts";
-import { saidIn } from "./said.ts";
+import { inShort, saidIn } from "./said.ts";
 import { type MyTag, tagsOf } from "./tags.ts";
 
 /**
@@ -62,6 +63,9 @@ import { type MyTag, tagsOf } from "./tags.ts";
  * An export of a log (source "clio") names everything by the ids it had there,
  * and keeps them where it can. So whatever has the id of something in the log is
  * that very thing, and what was deleted since comes back.
+ *
+ * What the photos in Immich showed (source "immich", made by photos.ts) points
+ * at people and places the log has by their ids in it.
  */
 
 export interface ImportOptions {
@@ -190,6 +194,10 @@ async function insertDays(tx: DbOrTx, rows: (typeof days.$inferInsert)[]): Promi
 // What is in the log already
 // ---------------------------------------------------------------------------
 
+const FROM_AFAR = ["call", "video", "message"];
+/** `whatItSays` for a row of entry_links called l. */
+const WHAT_IT_SAYS = `case when l.detail ->> 'medium' in (${FROM_AFAR.map((medium) => `'${medium}'`).join(", ")}) then 'reached' else l.role end || ' ' || l.thing_id`;
+
 type RecordType = (typeof importRecords.$inferSelect)["type"];
 const recordKey = (type: RecordType, sourceId: string) => `${type}\u0000${sourceId}`;
 /** Something on a list is known again by what it is. Plain words are what they say. */
@@ -285,11 +293,13 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, parsed: Pars
   // What you did, whenever that was. Having begun a book is not having read it.
   const did = hasUndated
     ? await tx
-        .select({ id: entries.id, links: sql<string[]>`array_agg(${entryLinks.role} || ' ' || ${entryLinks.thingId})`, details: DETAILS })
+        .select({
+          id: entries.id,
+          links: sql<string[]>`array(select ${sql.raw(WHAT_IT_SAYS)} from entry_links l where l.entry_id = entries.id and coalesce(l.detail ->> 'progress', '') not in ('started', 'continued'))`,
+          details: DETAILS,
+        })
         .from(entries)
-        .innerJoin(entryLinks, eq(entryLinks.entryId, entries.id))
-        .where(and(eq(entries.ownerId, ownerId), eq(entries.status, "confirmed"), sql`coalesce(${entryLinks.detail} ->> 'progress', '') not in ('started', 'continued')`))
-        .groupBy(entries.id)
+        .where(and(eq(entries.ownerId, ownerId), eq(entries.status, "confirmed")))
     : [];
 
   const exported = source === EXPORT_SOURCE ? await readForExport(tx, ownerId, parsed, listsById) : null;
@@ -308,7 +318,7 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, parsed: Pars
 }
 
 /** What an entry says, a piece each, so that two can be compared. The tables are named, because a query of one table writes its columns without. */
-const LINKS = sql<string[]>`array(select l.role || ' ' || l.thing_id from entry_links l where l.entry_id = entries.id)`;
+const LINKS = sql<string[]>`array(select ${sql.raw(WHAT_IT_SAYS)} from entry_links l where l.entry_id = entries.id)`;
 const DETAILS = sql<string[]>`array(select v.detail_id || ' ' || coalesce(v.thing_id::text, lower(v.words)) from tagging_values v where v.target_type = 'entry' and v.target_id = entries.id)`;
 
 /** What only an export asks for. */
@@ -367,6 +377,10 @@ const isId = (id: string) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.tes
 // Working out what comes in
 // ---------------------------------------------------------------------------
 
+/** What a link comes to, to find the same thing done on the same day. A call with someone is not seeing them. */
+const whatItSays = ({ role, thingId, detail }: { role: string; thingId: string; detail?: { medium?: string } | undefined }) =>
+  `${FROM_AFAR.includes(detail?.medium ?? "") ? "reached" : role} ${thingId}`;
+
 type New<T extends PgTable, K extends keyof T["$inferInsert"]> = Omit<T["$inferInsert"], K>;
 
 interface Rows {
@@ -397,6 +411,7 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
   const { errors, inserted, skipped, matched, candidates, settled, conflicts } = report;
   /** Notes are written by hand: they call someone by the first name, and say one thing about a book here and another there. */
   const byHand = report.source === PASTED_SOURCE;
+  const fromPhotos = report.source === PHOTOS_SOURCE;
   const { exported } = log;
   const rows: Rows = {
     things: [],
@@ -436,7 +451,7 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     const here = resolved.get(fileId);
     if (here || names.has(fileId)) return here;
     // Something an earlier file of this source brought in.
-    return log.byId.get(recorded("thing", fileId)?.targetId ?? "");
+    return log.byId.get(recorded("thing", fileId)?.targetId ?? (fromPhotos ? fileId : ""));
   };
   const nameOf = (fileId: string) => names.get(fileId) ?? lookUp(fileId)?.name ?? fileId;
   /** Whoever goes by exactly this name, in the file first and then in the log. Nobody, when that could be two. An export says so itself. */
@@ -529,8 +544,9 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     }
 
     const exact = sameNameThings(log.things, { kind: record.kind, name: record.name, aliases: record.aliases, placeId }).filter((thing) => !isItself(thing));
-    const isShort = byHand && exact.length === 0 && (record.kind === "person" || record.kind === "place");
-    const namesakes = isShort ? nearNames(log.things, { kind: record.kind, name: record.name, placeId }) : exact;
+    // "Sam" may be anyone who begins like that, also next to one who goes by it.
+    const mayBeShort = ((byHand && record.kind === "place") || ((byHand || fromPhotos) && record.kind === "person")) && !exact.some(({ name }) => norm(name) === norm(record.name));
+    const namesakes = mayBeShort ? [...exact, ...nearNames(log.things, { kind: record.kind, name: record.name, placeId }).filter((thing) => !exact.includes(thing) && !isItself(thing))] : exact;
     let decided = options.decisions?.[record.id] ?? null;
     if (decided && decided !== "new" && log.byId.get(decided)?.kind !== record.kind) {
       errors.push({ line, message: `"${record.name}" was said to be something that is not a ${KIND_WORDS[record.kind]} in your log` });
@@ -555,6 +571,8 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     const same = decided && decided !== "new" ? log.byId.get(decided) : undefined;
     if (same) {
       isOne(same);
+      // Now that you said whose face it is, a day's photos know it too.
+      if (fromPhotos) rows.thingIds.push(...outsideIds.map((outside) => ({ thingId: same.id, ...outside })));
       continue;
     }
 
@@ -574,7 +592,7 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
 
   /** What each entry of the file is in the log. */
   const entryIds = new Map<string, string>();
-  const fresh: { day: string | null; date: string; title: string | null }[] = [];
+  const fresh: { day: string | null; date: string; title: string | null; links: Rows["links"] }[] = [];
   // The ones without a date come after the others, because they add nothing to one that says when.
   const isUndated = ({ record }: (typeof parsed.entries)[number]) => record.date === UNKNOWN_DATE;
   for (const { line, record } of [...parsed.entries.filter((one) => !isUndated(one)), ...parsed.entries.filter(isUndated)]) {
@@ -623,7 +641,7 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     const isFromHere = (record.fromNotes ?? []).some((id) => exported?.notes.has(id)) || (record.fromFiles ?? []).some((id) => exported?.files.has(id));
     // A note that is only a photo stays where it was exported, and there is nothing else to its entry.
     if (exported && !title && !body && links.length === 0 && !record.tags?.length && !record.photos?.length && !record.events?.length && !isFromHere) continue;
-    const its = links.map(({ role, thingId }) => `${role} ${thingId}`);
+    const its = links.map(whatItSays);
     const hasIts = (entry: { links: string[]; details: string[] }) => its.every((link) => entry.links.includes(link)) && [...said.keys()].every((detail) => entry.details.includes(detail));
     /** One that is about nothing goes by its words, and without any by its tags. */
     const isAlike = (entry: { title: string | null; body: string | null; tags: string[] }) =>
@@ -632,7 +650,9 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     const already =
       log.sameDays.get(`${when.datePrecision} ${when.day}`)?.find((entry) => !isItself(entry) && hasIts(entry) && (its.length > 0 || isAlike(entry))) ??
       (when.day === null && its.length > 0 ? log.did.find((entry) => !isItself(entry) && hasIts(entry)) : undefined);
-    remember("entry", record.id, record, already?.id ?? entryId, !already);
+    // The entry has its photos, and which ones they were is nothing to compare later.
+    const { photos: _, ...withoutPhotos } = record;
+    remember("entry", record.id, fromPhotos ? withoutPhotos : record, already?.id ?? entryId, !already);
     entryIds.set(record.id, already?.id ?? entryId);
     if (already) {
       skipped.entries += 1;
@@ -649,20 +669,21 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     if (record.tags) rows.entryTags.push({ id: entryId, names: tagsHere(record.tags) });
     rows.values.push(...said.values());
     inserted.entries += 1;
-    fresh.push({ day: when.day, date: record.date, title });
+    fresh.push({ day: when.day, date: record.date, title, links });
     // In an export, two that say the same are two that were written down.
     if (exported) continue;
     const finished = links.filter(({ detail }) => detail?.progress !== "started" && detail?.progress !== "continued");
-    log.did.push({ id: entryId, links: finished.map(({ role, thingId }) => `${role} ${thingId}`), details: [...said.keys()] });
+    log.did.push({ id: entryId, links: finished.map(whatItSays), details: [...said.keys()] });
   }
   if (fresh.length > 0) {
+    const calledHere = (id: string) => (log.byId.get(id) ?? rows.things.find((thing) => thing.id === id))?.name ?? "";
     const dated = fresh.flatMap(({ day, ...one }) => (day === null ? [] : [{ day, ...one }])).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
     const undated = fresh.filter(({ day }) => day === null);
     const [newest, oldest] = [dated[0], dated.at(-1)];
     report.entries = {
       dated: newest && oldest ? { first: oldest.date, last: newest.date } : null,
       undated: undated.length,
-      latest: [...dated, ...undated].slice(0, LATEST).map(({ date, title }) => ({ date, title })),
+      latest: [...dated, ...undated].slice(0, LATEST).map(({ date, title, links }) => ({ date, title: title ?? inShort(links.map(({ role, thingId }) => ({ role, name: calledHere(thingId) }))) })),
     };
   }
 
@@ -827,7 +848,7 @@ function likelyOne(record: ImportThing, namesakes: readonly MyThing[]): string |
       if (known && !theirs.some((word) => his.includes(word))) return [];
       if (known) return [{ mine, sure: true }];
     }
-    for (const key of record.kind === "place" ? ["city", "country"] : record.kind === "person" ? ["birthday"] : []) {
+    for (const key of record.kind === "place" ? ["city", "region", "country"] : record.kind === "person" ? ["birthday"] : []) {
       if (both(key, mine.data) && text(data[key]) !== text(mine.data[key])) return [];
     }
     // Known by the same first name only is not much to go on.
