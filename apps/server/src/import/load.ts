@@ -186,7 +186,7 @@ async function insertDays(tx: DbOrTx, rows: (typeof days.$inferInsert)[]): Promi
       .values(some.map((row) => ({ ...row, reviewedAt: row.status === "reviewed" || row.status === "skipped" ? sql`now()` : null })))
       .onConflictDoUpdate({
         target: [days.ownerId, days.day],
-        set: { id: theNew("id"), status: theNew("status"), reviewedAt: theNew("reviewed_at"), journal: theNew("journal"), createdAt: theNew("created_at"), updatedAt: theNew("updated_at") },
+        set: { id: theNew("id"), status: theNew("status"), reviewedAt: theNew("reviewed_at"), journal: theNew("journal"), tripSettled: sql`${days.tripSettled} or ${theNew("trip_settled")}`, createdAt: theNew("created_at"), updatedAt: theNew("updated_at") },
         setWhere: sql`${days.status} = 'open' and coalesce(${days.journal}, '') = ''`,
       });
   }
@@ -550,8 +550,8 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
 
     const exact = sameNameThings(log.things, { kind: record.kind, name: record.name, aliases: record.aliases, placeId }).filter((thing) => !isItself(thing));
     // "Sam" may be anyone who begins like that, also next to one who goes by it.
-    // What you call a place in your Timeline is written by hand too. Its towns are not.
-    const isPlaceByHand = record.kind === "place" && (byHand || (fromTimeline && data.category !== "city"));
+    // What you call a place in your Timeline is written by hand too. A town goes by its whole name.
+    const isPlaceByHand = record.kind === "place" && data.category !== "city" && (byHand || fromTimeline);
     const mayBeShort = (isPlaceByHand || ((byHand || fromPhotos) && record.kind === "person")) && !exact.some(({ name }) => norm(name) === norm(record.name));
     const namesakes = mayBeShort ? [...exact, ...nearNames(log.things, { kind: record.kind, name: record.name, placeId }).filter((thing) => !exact.includes(thing) && !isItself(thing))] : exact;
     let decided = options.decisions?.[record.id] ?? null;
@@ -792,7 +792,7 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
   for (const { line, record } of parsed.days) {
     if (knownBefore("day", record.id, record, { line, name: record.id })) continue;
     const id = randomUUID();
-    rows.days.push({ id, day: record.id, status: record.status, journal: record.told ?? null });
+    rows.days.push({ id, day: record.id, status: record.status, journal: record.told ?? null, tripSettled: record.tripSettled ?? false });
     remember("day", record.id, record, id, true);
     inserted.days += 1;
   }

@@ -1,4 +1,5 @@
 import type { EntryDTO, LogDTO } from "@clio/schema";
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { goOver } from "../src/assist/night.ts";
 import { tagsInUse } from "../src/assist/known.ts";
@@ -37,6 +38,19 @@ describe("tags from what a note says", () => {
     expect((await day("2025-01-08")).entries[0]?.tags).toEqual(["garden", "home"]);
     // From now on it is one of the tags there are, with what it was for.
     expect((await tagsInUse(ctx.db, ownerId)).find(({ name }) => name === "garden")?.before).toEqual(["Planted garlic #garden"]);
+  });
+
+  it("are not crowded out by those of many trips", async () => {
+    const save = (date: string, title: string, tag: string) => send("PUT", `/api/entries/${randomUUID()}`, { date, title, tags: [tag] }, 201);
+    for (let trip = 1; trip <= 42; trip += 1) for (const date of ["2019-01-01", "2019-01-02"]) await save(date, "Away", `Trip ${trip} 2019`);
+    await save("2019-01-03", "Fixed the oboe", "oboe");
+    const names = async () => (await tagsInUse(ctx.db, ownerId)).map(({ name }) => name);
+    expect(await names()).toContain("oboe");
+    expect((await names()).filter((name) => name.startsWith("Trip"))).toEqual([]);
+    // One that says more is there for that, and one you said the purpose of is like any other.
+    await send("PUT", "/api/tags/Trip%201%202019", { details: [{ id: randomUUID(), name: "Who drove", kind: "person" }] });
+    await send("PUT", "/api/tags/Trip%202%202019", { about: "the summer up north" });
+    expect((await names()).filter((name) => name.startsWith("Trip"))).toEqual(["Trip 1 2019", "Trip 2 2019"]);
   });
 });
 

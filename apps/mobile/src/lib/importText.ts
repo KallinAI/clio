@@ -35,7 +35,7 @@ export function comesIn(report: ImportReport): string[] {
     ...lists.flatMap(({ name, made, tag, added }) =>
       added > 0 ? [`${added} on ${made ? "a new list" : "your list"}, “${name}”`] : !made ? [] : [tag === null ? `An empty list, “${name}”` : `A list that fills itself with everything tagged #${tag}, “${name}”`],
     ),
-    ...(inserted.days > 0 ? [`${plural(inserted.days, "day", "days")}, with what you told and whether you were done with ${inserted.days === 1 ? "it" : "them"}`] : []),
+    ...(inserted.days > 0 ? [`${plural(inserted.days, "day", "days")}, with what you told about ${inserted.days === 1 ? "it" : "them"}`] : []),
   ];
 }
 

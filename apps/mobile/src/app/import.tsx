@@ -11,6 +11,7 @@ import type { Turned } from "@/components/Offers";
 import { PastedLists } from "@/components/PastedLists";
 import { choicesOf, PhotoHistory, PhotosCard } from "@/components/PhotoHistory";
 import { type SpotNames, TimelineCard, timelineChoicesOf, TimelineFound } from "@/components/TimelineFound";
+import { TripsFound } from "@/components/TripsFound";
 import { Field, TextLink } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { dateOf, formatDate, today } from "@/lib/format";
@@ -338,15 +339,18 @@ export default function ImportScreen() {
           {problem ? <Text style={styles.problem}>{problem}</Text> : null}
         </>
       ) : done ? (
-        <Done
-          report={done}
-          ofPhotos={photos !== null}
-          onAnother={() => {
-            setNote("");
-            startOver();
-          }}
-          theme={theme}
-        />
+        <>
+          <Done
+            report={done}
+            ofPhotos={photos !== null}
+            onAnother={() => {
+              setNote("");
+              startOver();
+            }}
+            theme={theme}
+          />
+          <TripsFound />
+        </>
       ) : (
         <>
           <View style={styles.row}>

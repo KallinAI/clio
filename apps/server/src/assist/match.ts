@@ -26,6 +26,8 @@ export interface KnownThing extends NamedThing {
   located: boolean;
   /** Whether a work is a film, a book and so on, when the log says. */
   medium: WorkMedium | null;
+  /** Whether a place is a whole town, when the log says what it is. */
+  isTown?: boolean;
 }
 
 export { literally };
@@ -165,6 +167,8 @@ export interface BuiltLink {
   candidates: KnownThing[] | null;
   /** None of those has quite that name. */
   nearly?: true;
+  /** A whole town, and no place where a dinner was. */
+  isTown?: true;
 }
 
 function kindOf(link: ExtractedLink, name: string, mine: readonly KnownThing[]): ThingKind | null {
@@ -207,14 +211,16 @@ export function buildLinks(
   const built: BuiltLink[] = [];
   const taken = new Set<string>();
 
-  function add(link: CheckedLink, position: number, placeId: string | null): BuiltLink | null {
+  function add(link: CheckedLink, position: number, placeId: string | null): void {
     const name = clean(link.name).slice(0, 200);
-    if (!name) return null;
+    if (!name) return;
     const kind = kindOf(link, name, mine);
-    if (!kind) return null;
+    if (!kind) return;
     const want = { kind, name, placeId: kind === "dish" ? placeId : null };
     const key = nameKey(want);
-    const resolution = resolveName(mine, want, decided[key]);
+    // Denver is not the Denver Biscuit Company, however near the names are.
+    const resolution = resolveName(link.isTown ? sameNameThings(mine, want) : mine, want, decided[key]);
+    const isTown = resolution.type === "known" ? (resolution.thing.isTown ?? link.isTown ?? false) : (link.isTown ?? false);
     const thing: ProposalLinkDTO["thing"] =
       resolution.type === "known"
         ? { id: resolution.thing.id, kind, name: resolution.thing.name }
@@ -223,29 +229,34 @@ export function buildLinks(
             kind,
             name,
             fresh: {
-              data: kind === "work" ? { medium: link.workMedium ?? LIKELY_MEDIUM[link.role] ?? "other" } : {},
+              data: kind === "work" ? { medium: link.workMedium ?? LIKELY_MEDIUM[link.role] ?? "other" } : isTown ? { category: "city" } : {},
               allowSameName: resolution.type === "new" && resolution.sameNameOk,
             },
           };
     const same = `${link.role}:${thing.id}`;
-    if (taken.has(same)) return null;
+    if (taken.has(same)) return;
     taken.add(same);
     const result: BuiltLink = {
       link: { role: link.role, detail: detailOf(link, extras.get(position)), thing, ...(link.fromPhotos ? { fromPhotos: true as const } : {}), ...(link.fromCalendar ? { fromCalendar: true as const } : {}) },
       position,
       key,
       candidates: resolution.type === "unsure" ? resolution.candidates : null,
+      ...(isTown ? { isTown: true as const } : {}),
     };
     built.push(result);
-    return result;
   }
 
-  // The place first: a dish is its name together with its place, so the dishes need to know it.
-  const placeAt = entry.links.findIndex((link) => link.role === "at");
-  const placeLink = placeAt >= 0 ? entry.links[placeAt] : undefined;
-  const place = placeLink ? add(placeLink, placeAt, null) : null;
+  // The places first: a dish is its name together with its place, so the dishes need to know it.
+  const isPlace = (link: CheckedLink) => link.role === "at";
   entry.links.forEach((link, position) => {
-    if (position !== placeAt) add(link, position, place?.link.thing.id ?? null);
+    if (isPlace(link)) add(link, position, null);
+  });
+  const placeId = placeIn(built)?.link.thing.id ?? null;
+  entry.links.forEach((link, position) => {
+    if (!isPlace(link)) add(link, position, placeId);
   });
   return built.sort((a, b) => a.position - b.position);
 }
+
+/** Where a dinner was: a place, and not the town around it. */
+export const placeIn = (links: readonly BuiltLink[]): BuiltLink | undefined => links.find(({ link, isTown }) => link.role === "at" && !isTown);

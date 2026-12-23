@@ -38,7 +38,7 @@ const startersIn = (own: readonly OwnTag[]) =>
   });
 const isStarter = ({ name }: OwnTag) => TAG_STARTERS.some((one) => norm(one.name) === norm(name));
 /** "Japan 2018": what is over takes nothing new. */
-const isOver = ({ name }: OwnTag) => /\b(?:19|20)\d\d\b/.test(name);
+export const isOver = ({ name }: Pick<OwnTag, "name">) => /\b(?:19|20)\d\d\b/.test(name);
 /** The tags that nobody but them has, which are known by what they were used for. */
 const byUse = (own: readonly OwnTag[]) => own.filter((tag) => isOpen(tag) && !isStarter(tag) && !isOver(tag));
 
@@ -197,7 +197,11 @@ const HINTS: Record<string, RegExp | RegExp[]> = {
   work: /\b(?:my (?:boss|manager)|meetings|colleagues?|co-?workers?|promotion|the job in|job offer|deadline|(?:got|was|been) (?:laid off|fired)|gave (?:my )?notice|(?:night|graveyard|late|early|double|closing|opening) shift)\b/i,
   health: /\b(?:doctor|dentist|clinic|surgery|fever|flu|migraine|headache|prescription|antibiotics|stitches|sprained|sore throat)\b/i,
   exercise: /\b(?:(?:to|at) the gym|swam|laps|yoga|hiked|hiking|workout|worked out|kayak\p{L}*|skied|skiing|pickleball|tennis)\b/iu,
-  travel: /\b(?:our flight|my flight|flew|hotel|airbnb|landed|(?:road|weekend|friends?|family|girls['’]?|guys['’]?|ski|beach|camping|fishing) trip|unpacked)\b/i,
+  travel: [
+    /\b(?:our flight|my flight|flew|hotel|airbnb|landed|(?:road|weekend|friends?|family|girls['’]?|guys['’]?|ski|beach|camping|fishing) trip|unpacked)\b/i,
+    // "Drove up to Duluth", "took the train to Milwaukee", but not "drove to Mom's".
+    /\b(?:[Dd]rove|[Tt]ook (?:the|a) (?:\p{Ll}+ )?(?:train|bus|ferry|boat|plane)) (?:(?:up|down|over|out|all the way) )?to (?:the )?(?!(?:Mom|Mum|Dad|Grandma|Grandpa)(?!\p{L}))\p{Lu}\p{L}+(?![\p{L}'’])/u,
+  ],
   home: /\b(?:landlord|plumber|electrician|furnace|radiator|water heater|leak\p{L}*|movers|(?:help(?:ed)? me|started|been|finished) pack(?:ing)?|the lease|boxes|the lobby|the laundry room|the stairwell|doorman|smoke (?:alarm|detector)|the super)\b/iu,
   car: /\b(?:mechanic|oil change|tires?|transmission|brakes|(?:my|our) car|the car (?:is|was|needs|broke|wouldn['’]?t|won['’]?t))\b/i,
   money: /\b(?:taxes|a loan|mortgage|refund)\b/i,
@@ -345,14 +349,16 @@ export async function whichTags(
     return its && !SOUNDS_LIKE[norm(its.name)]?.(words) ? [{ words, tag: its.name }] : [];
   });
   const first = said.filter(({ tag }, at) => said.findIndex((one) => one.tag === tag) === at);
-  const missed = hinted(text).flatMap(({ words, tag }) => {
-    const its = known.find(({ name }) => norm(name) === tag);
-    return its && !first.some((one) => one.tag === its.name) ? [{ words, tag: its.name }] : [];
-  });
-  const found = [...first, ...missed];
   const mine = byUse(own).filter(({ name }, at) => at < OFTEN || first.some(({ tag }) => tag === name));
   const fitting = mine.length > 0 ? await ask(fitRequest(text, mine), fittingTags).catch(orNothing) : null;
   const fits = new Map(mine.map(({ name }, at) => [name, fitting?.reply.tags.find(({ number }) => number === at + 1)]));
+  /** "Drove up to Duluth" that has a tag "trip" of theirs needs no "travel" besides. */
+  const isCovered = (words: string) => first.some((one) => fits.has(one.tag) && fits.get(one.tag)?.fits !== false && close(one.words).includes(close(words)));
+  const missed = hinted(text).flatMap(({ words, tag }) => {
+    const its = known.find(({ name }) => norm(name) === tag);
+    return its && !first.some((one) => one.tag === its.name) && !isCovered(words) ? [{ words, tag: its.name }] : [];
+  });
+  const found = [...first, ...missed];
   const unsure = [...(needsSecondLook(text) ? first.filter(({ tag }) => STATEMENT[norm(tag)] !== undefined && !plain.some((one) => one.tag === tag)) : []), ...missed];
   const looked = unsure.length > 0 ? await ask(secondLook(text, unsure, aboutPhotos), saidWhen).catch(orNothing) : null;
   const wrong = new Set(

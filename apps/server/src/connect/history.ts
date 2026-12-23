@@ -12,7 +12,7 @@ import { distance, groupStops, middle, mostCommon, type Point, pointOf } from ".
 /** Towns this close together on one day are one: a suburb, or the airport. */
 export const ONE_TOWN_M = 30_000;
 /** Within this distance of where you lived you were not away. */
-const AT_HOME_M = 50_000;
+export const AT_HOME_M = 50_000;
 /** You lived where most of a year's days with photos are, when there are at least this many of them there. */
 const LIVED_DAYS = 10;
 /** With fewer photos than this in a town you only passed through it, when there are more from another one that day. */

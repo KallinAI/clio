@@ -18,9 +18,12 @@ interface City extends Point {
 const square = (latitude: number, longitude: number) => `${Math.floor(latitude)} ${((Math.floor(longitude) + 540) % 360) - 180}`;
 
 const squares = new Map<string, City[]>();
+const names = new Set<string>();
+const fullName = ({ name, region, country }: Town) => [name, region, country].join("|");
 for (const line of BIG_CITIES.trim().split("\n")) {
   const [name = "", region, country, latitude, longitude, reach] = line.split("|");
   const city: City = { town: { name, region: region || null, country: country || null }, latitude: Number(latitude), longitude: Number(longitude), reach: Number(reach) * 1000 };
+  names.add(fullName(city.town));
   for (const up of [-1, 0, 1]) {
     for (const across of [-1, 0, 1]) {
       const key = square(city.latitude + up, city.longitude + across);
@@ -31,6 +34,8 @@ for (const line of BIG_CITIES.trim().split("\n")) {
 
 /** "Chicago, Illinois". */
 export const townName = ({ name, region, country }: Town) => [...new Set([name, region ?? country].filter((part) => part !== null))].join(", ");
+
+export const isBigCity = (town: Town) => names.has(fullName(town));
 
 /** The town a photo was taken in: the big city that reaches this far, or else what Immich calls it. */
 export function townAt(spot: Point, called: Town | null): Town | null {

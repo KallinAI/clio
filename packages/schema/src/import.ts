@@ -210,6 +210,8 @@ export const importDay = z.strictObject({
   status: z.enum(DAY_STATUSES),
   /** Exactly as you left it. */
   told: z.string().min(1).optional(),
+  /** You said whether it was part of a trip, so Clio does not ask again. */
+  tripSettled: z.literal(true).optional(),
 });
 
 /** Export: a quick note, with its photos and recordings. It is not read back in. */

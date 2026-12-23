@@ -140,8 +140,11 @@ export const deleteTag = (db: Db, ownerId: string, name: string): Promise<boolea
  * Its notes remember it instead: the tag is on, or off, however often Clio reads
  * them. Only when a note has other entries without the tag, there is no telling
  * them apart once it is read again, and then the ones you tagged are yours.
+ *
+ * What a trip is called says nothing about any other day. So a tag that is made
+ * for one is left to you, and is gone again when that is taken back.
  */
-export const tagEntries = (db: Db, ownerId: string, called: string, { entries: ids, on }: z.output<typeof tagMany>): Promise<TagManyDTO | null> =>
+export const tagEntries = (db: DbOrTx, ownerId: string, called: string, { entries: ids, on }: z.output<typeof tagMany>, { isTrip = false } = {}): Promise<TagManyDTO | null> =>
   db.transaction(async (tx) => {
     const notesOf = (entryIds: readonly string[]) => tx.select({ id: entrySources.noteId }).from(entrySources).where(and(isOneOf(entrySources.entryId, entryIds), isNotNull(entrySources.noteId)));
     // The notes first, like everything else that changes their entries.
@@ -166,11 +169,13 @@ export const tagEntries = (db: Db, ownerId: string, called: string, { entries: i
       await changes(changed, sql`true`);
       // Someone Clio made for a detail of it goes along.
       await dropUnused(tx, ownerId, before);
+      if (isTrip && there) await dropMadeForTrip(tx, there.id);
       return { name, changed };
     }
 
     if (!there && !tagName.safeParse(called).success) throw new SaveProblem(400, "A tag has no comma in it, and no # in front.");
     const tag = there ?? (await tagNamed(tx, ownerId, called));
+    if (!there && isTrip) await tx.update(tags).set({ byHand: true, updatedAt: sql`${tags.updatedAt}` }).where(eq(tags.id, tag.id));
     const put = await tx
       .insert(taggings)
       .values(mine.map((targetId) => ({ tagId: tag.id, targetType: "entry" as const, targetId })))
@@ -187,6 +192,15 @@ export const tagEntries = (db: Db, ownerId: string, called: string, { entries: i
     await changes(changed, sql`not exists (select 1 from ${entrySources} as its where its.entry_id = ${entries.id} and its.note_id is not null and not ${ofThese})`);
     return { name: tag.name, changed };
   });
+
+/** Only while nothing has it, nothing is made of it, and nobody said more about it. */
+async function dropMadeForTrip(tx: DbOrTx, tagId: string): Promise<void> {
+  await tx.execute(sql`
+    delete from tags as t
+    where t.id = ${tagId} and t.updated_at = t.created_at
+      and not exists (select 1 from taggings where tag_id = t.id)
+      and not exists (select 1 from lists where tag_id = t.id)`);
+}
 
 async function changeDetails(tx: DbOrTx, tagId: string, details: NonNullable<z.output<typeof tagSave>["details"]>): Promise<void> {
   const before = await tx.select().from(tagDetails).where(eq(tagDetails.tagId, tagId)).for("update");

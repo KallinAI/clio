@@ -248,7 +248,7 @@ const NO_DISH = /^(?:(?:\p{L}+|\d+)[\s-]+)?(?:courses?|food|meals?|dinner|lunch|
 /** "Good wine pairing" is wine, and "short ribs from the New York Times" are short ribs. */
 const dishName = (name: string) => name.replace(PRAISE_AHEAD, "").replace(PORTION, "").replace(/(?<=\p{L})\s+from\s+.*$/iu, "").replace(/\s+pairing$/i, "").replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
 /** Names in a note without capitals get theirs. */
-const withCapitals = (name: string) => (/\p{Lu}/u.test(name) ? name : name.replace(/(?<![\p{L}'’])\p{Ll}(?=\p{L}{2})/gu, (letter) => letter.toUpperCase()));
+export const withCapitals = (name: string) => (/\p{Lu}/u.test(name) ? name : name.replace(/(?<![\p{L}'’])\p{Ll}(?=\p{L}{2})/gu, (letter) => letter.toUpperCase()));
 
 /** "The Overstory" where the note has it so within a sentence, even when the model left the first word out. */
 function withThe(name: string, told: string): string {

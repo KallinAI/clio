@@ -1,0 +1,1 @@
+ALTER TABLE "days" ADD COLUMN "trip_settled" boolean DEFAULT false NOT NULL;

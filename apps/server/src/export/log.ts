@@ -132,7 +132,7 @@ function recordsOf(log: Awaited<ReturnType<typeof readLog>>, files: ReadonlyMap<
       }),
     );
   }
-  for (const { day, status, journal } of log.days) records.push(withoutEmpty<ImportDay>({ type: "day", id: day, status, told: journal ?? undefined }));
+  for (const { day, status, journal, tripSettled } of log.days) records.push(withoutEmpty<ImportDay>({ type: "day", id: day, status, told: journal ?? undefined, tripSettled: tripSettled || undefined }));
   for (const entry of log.entries) {
     records.push(
       withoutEmpty<ImportEntry>({
@@ -257,9 +257,9 @@ async function readLog(tx: DbOrTx, ownerId: string) {
     .orderBy(asc(entrySources.noteId), asc(entrySources.mediaId));
 
   const myDays = await tx
-    .select({ day: days.day, status: days.status, journal: days.journal })
+    .select({ day: days.day, status: days.status, journal: days.journal, tripSettled: days.tripSettled })
     .from(days)
-    .where(and(eq(days.ownerId, ownerId), or(ne(days.status, "open"), and(isNotNull(days.journal), ne(days.journal, "")))))
+    .where(and(eq(days.ownerId, ownerId), or(ne(days.status, "open"), and(isNotNull(days.journal), ne(days.journal, "")), days.tripSettled)))
     .orderBy(asc(days.day));
   const myNotes = await tx.select().from(notes).where(eq(notes.ownerId, ownerId)).orderBy(asc(notes.capturedAt), asc(notes.id));
   const files = await tx

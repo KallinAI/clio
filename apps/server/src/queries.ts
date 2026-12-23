@@ -184,6 +184,9 @@ export async function valuesOf(db: DbOrTx, entryIds: readonly string[], tag?: st
   return found;
 }
 
+/** A photo of an entry, the way the app gets it. */
+export const photoRefOf = ({ immichId, kind, takenAt, lat, lng }: typeof entryPhotos.$inferSelect): PhotoRef => ({ id: immichId, kind, takenAt: takenAt.toISOString(), latitude: lat, longitude: lng });
+
 /** Turns entry rows into what the app reads: each with its links, tags and sources, in the order given. */
 export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow[]): Promise<EntryDTO[]> {
   if (rows.length === 0) return [];
@@ -250,7 +253,7 @@ export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow
   const photosByEntry = new Map<string, PhotoRef[]>();
   for (const p of photoRows) {
     const list = photosByEntry.get(p.entryId) ?? [];
-    list.push({ id: p.immichId, kind: p.kind, takenAt: p.takenAt.toISOString(), latitude: p.lat, longitude: p.lng });
+    list.push(photoRefOf(p));
     photosByEntry.set(p.entryId, list);
   }
 

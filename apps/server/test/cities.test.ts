@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BIG_CITIES } from "../src/connect/bigCities.ts";
 import { townAt } from "../src/connect/cities.ts";
-import { openTowns } from "../src/connect/towns.ts";
+import { openTowns, townsCalled } from "../src/connect/towns.ts";
 import { SPOTS } from "./spots.ts";
 
 describe("the town of a photo", () => {
@@ -39,6 +39,12 @@ describe("the town of any spot on the map", () => {
     expect(named).toEqual(SPOTS.map(([spot, , , , town]) => [spot, town]));
   });
 
+  it("is never only a part of one", async () => {
+    // Sunnyside is a part of Flagstaff, and there are towns called Sunnyside elsewhere.
+    const towns = await openTowns();
+    expect(towns({ latitude: 35.21, longitude: -111.618 }).town?.name).toBe("Flagstaff");
+  });
+
   it("comes with the clock there, also where there is no town", async () => {
     const towns = await openTowns();
     const zone = (latitude: number, longitude: number) => towns({ latitude, longitude }).timezone;
@@ -59,5 +65,36 @@ describe("the town of any spot on the map", () => {
   it("is found across the line where the date changes", async () => {
     // The only town close enough to it, at 179.1 degrees west.
     expect((await openTowns())({ latitude: 66.323, longitude: 179.999 }).town?.name).toBe("Egvekinot");
+  });
+});
+
+describe("what the name of a town can mean", () => {
+  const called = async (name: string) => (await townsCalled([name])).get(name) ?? [];
+  const known = async (name: string) => (await called(name)).filter(({ isWellKnown }) => isWellKnown).map(({ region, country }) => region ?? country);
+
+  it("is any town of that name, however it is spelled", async () => {
+    const regions = async (name: string) => (await called(name)).map(({ region }) => region);
+    expect(await regions("Duluth")).toEqual(expect.arrayContaining(["Minnesota", "Georgia"]));
+    expect(await regions("St. Paul")).toContain("Minnesota");
+    expect(await regions("sao paulo")).toContain("São Paulo");
+    expect(await regions("NYC")).toContain("New York");
+    expect(await called("Nowhere in particular")).toEqual([]);
+  });
+
+  it("is well known for a big city, a country, a state, and a region with many towns", async () => {
+    expect(await known("Tuscany")).toEqual(["Tuscany"]);
+    expect(await known("Georgia")).toEqual(["Georgia", "Georgia"]);
+    // Portland is a parish in Jamaica too, Savannah a region in Ghana, and The Valley one in Anguilla.
+    expect(await known("Portland")).toEqual(["Oregon"]);
+    expect(await known("Savannah")).toEqual([]);
+    expect(await known("the valley")).toEqual([]);
+  });
+
+  it("can be a part of another town", async () => {
+    const pilsen = await called("Pilsen");
+    expect(pilsen.filter(({ isPart }) => isPart).map(({ region, isWellKnown }) => [region, isWellKnown])).toEqual([["Illinois", false]]);
+    expect(pilsen.filter(({ isPart }) => !isPart).map(({ country }) => country)).toEqual(["Czechia"]);
+    // Next to the town of its name there is nothing to say about it.
+    expect((await called("Evanston")).filter(({ isPart, region }) => isPart && region === "Illinois")).toEqual([]);
   });
 });

@@ -12,7 +12,7 @@ import { tieDetails } from "./details.ts";
 import { askGaps, askMedium, askWhich, type Doubt, keepDoubts, oftenWith, placesAround } from "./doubts.ts";
 import { BLANK } from "./fromPhotos.ts";
 import { filledOf, knownThings, listsOf, namesInLog, tagsInUse } from "./known.ts";
-import { type BuiltLink, buildLinks, freshId, type KnownThing, nearlyCalled, norm, resolveName } from "./match.ts";
+import { type BuiltLink, buildLinks, freshId, type KnownThing, nearlyCalled, norm, placeIn, resolveName } from "./match.ts";
 import { seeToLists } from "./onLists.ts";
 import { type Assistant, AssistantProblem } from "./provider.ts";
 import { type NotePart, type NoteReading, readNote } from "./readNote.ts";
@@ -34,9 +34,11 @@ type NoteRow = typeof notes.$inferSelect;
  * Goes up by one when notes are read noticeably better than before. Recent ones
  * are then read again, as long as nobody has changed what came of them.
  */
-export const READING_VERSION = 6;
-/** Version 6 is better at nothing but the details of tags, so what this one read is only read again where there are any. */
-const BEFORE_DETAILS = 5;
+export const READING_VERSION = 7;
+/** Version 6 is better at nothing but the details of tags, and 7 at the towns you were in, so what the ones before read is only read again where there may be any. */
+const [BEFORE_DETAILS, BEFORE_TOWNS] = [5, 6];
+/** "in Denver", "to Lisbon", "home from Boston", "Chicago to Madison". */
+const MAY_NAME_TOWN = "\\m([Ii]n|[Tt]o|[Ff]rom|[Aa]round|[Tt]hrough|[Vv]isit(ed|ing)?|[Ee]xplor(ed|ing)|[Ll]eaving|[Ll]eft|[Rr]eached)\\s+(the\\s+|downtown\\s+|old\\s+)?[[:upper:]]";
 /** How far back that goes, in days. What stands in the log for longer has been seen. */
 const READ_AGAIN_DAYS = 14;
 
@@ -46,7 +48,7 @@ export const MOST_TRIES = 3;
 const CLAIM_MS = 8 * 60_000;
 
 /** A link the way the names in it are matched to the log. */
-const asChecked = ({ role, kind, name, medium, detail }: ReadLink): CheckedEntry["links"][number] => ({
+const asChecked = ({ role, kind, name, medium, detail, isTown }: ReadLink): CheckedEntry["links"][number] => ({
   ...BLANK,
   role,
   kind,
@@ -57,6 +59,7 @@ const asChecked = ({ role, kind, name, medium, detail }: ReadLink): CheckedEntry
   progress: detail.progress ?? null,
   season: detail.season ?? null,
   episodes: detail.episodes ?? null,
+  ...(isTown ? { isTown } : {}),
 });
 
 /** Whoever you name about old photos was there with you, unless your words say otherwise. */
@@ -68,7 +71,7 @@ const wasThere = (part: NotePart): NotePart => ({
 /** One part of a note as an entry to save, and what it leaves to ask about names. */
 function drafted(note: NoteRow, entryId: string, { title, body, tags, details }: NotePart, built: readonly BuiltLink[], mine: readonly KnownThing[], decided: Record<string, string>) {
   const doubts: Doubt[] = [];
-  const at = built.find(({ link }) => link.role === "at");
+  const at = placeIn(built);
   const placeId = at?.link.thing.id ?? null;
   const isHeld = Boolean(at?.candidates);
   const sure = built.filter(({ link, candidates }) => !candidates && !(isHeld && link.thing.kind === "dish"));
@@ -140,10 +143,10 @@ async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteRead
     const entryId = its[shown ? 0 : at]?.id ?? freshId(noteId, `entry|${at + 1}`);
     const entry: CheckedEntry = { title: part.title ?? "", body: part.body, tags: [], notes: [], photos: [], links: part.links.map(asChecked) };
     const links = buildLinks(noteId, entry, mine, decided);
-    const placeId = links.find(({ link }) => link.role === "at")?.link.thing.id ?? null;
+    const placeId = placeIn(links)?.link.thing.id ?? null;
     const built = links.map((one): BuiltLink => {
       const { fresh, kind, name } = one.link.thing;
-      if (!fresh || fresh.allowSameName || one.candidates) return one;
+      if (!fresh || fresh.allowSameName || one.candidates || one.isTown) return one;
       const nearly = nearlyCalled(mine, { kind, name, placeId: kind === "dish" ? placeId : null });
       return nearly.length > 0 ? { ...one, candidates: nearly, nearly: true } : one;
     });
@@ -181,10 +184,12 @@ export async function readBetter(db: DbOrTx): Promise<number> {
     update notes as n set read_state = 'waiting', read_attempts = 0, read_next_at = null, read_error = null
     where n.read_state = 'done' and n.read_version < ${READING_VERSION} and n.status = 'used' and n.day >= current_date - ${READ_AGAIN_DAYS}::int
       and exists (
-        select 1 from entry_sources as s
-        where s.note_id = n.id and (n.read_version < ${BEFORE_DETAILS} or exists (
-          select 1 from taggings as g join tag_details as d on d.tag_id = g.tag_id where g.target_type = 'entry' and g.target_id = s.entry_id
-        ))
+        select 1 from entry_sources as s join entries as e on e.id = s.entry_id
+        where s.note_id = n.id and (
+          n.read_version < ${BEFORE_DETAILS}
+          or (n.read_version <= ${BEFORE_DETAILS} and exists (select 1 from taggings as g join tag_details as d on d.tag_id = g.tag_id where g.target_type = 'entry' and g.target_id = s.entry_id))
+          or (n.read_version <= ${BEFORE_TOWNS} and concat_ws(' ', e.title, e.body) ~ ${MAY_NAME_TOWN})
+        )
       )
       and not exists (
         select 1 from entry_sources as s join entries as e on e.id = s.entry_id

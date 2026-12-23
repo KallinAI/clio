@@ -5,6 +5,7 @@ import { asked, entries, listItems, notes } from "../db/schema.ts";
 import { saveEntry } from "../entries.ts";
 import { dropEntries, dropUnused, isUntouched, thingsIn } from "../placing.ts";
 import { hydrateEntries } from "../queries.ts";
+import { townIds } from "../things.ts";
 import { asSave, MOST_QUESTIONS, moveDishes, type Save } from "./change.ts";
 import { fullest } from "./details.ts";
 import { knownThings } from "./known.ts";
@@ -63,11 +64,11 @@ const mainOf = (all: readonly Part[]): Part | undefined =>
   all.find(({ entry, byClio }) => entry.title && !byClio) ?? all.find(({ entry }) => entry.title && entry.links.length > 0) ?? all.find(({ entry }) => entry.title) ?? all[0];
 
 /** Whether an entry says by now what is asked about it. */
-function isSettled({ kind, about }: Pick<typeof asked.$inferSelect, "kind" | "about">, links: Save["links"], joined: readonly string[]): boolean {
+function isSettled({ kind, about }: Pick<typeof asked.$inferSelect, "kind" | "about">, links: Save["links"], joined: readonly string[], towns: ReadonlySet<string>): boolean {
   const its = (thingId: string) => links.filter((link) => link.thingId === thingId);
   const thingIds = about.thingIds ?? [];
   if (kind === "who") return links.some(({ role }) => role === "with");
-  if (kind === "where") return links.some(({ role }) => role === "at");
+  if (kind === "where") return links.some(({ role, thingId }) => role === "at" && !towns.has(thingId));
   if (kind === "medium") return thingIds.every((id) => its(id).every(({ role, detail }) => role !== "with" || (detail.medium && detail.medium !== "unknown")));
   if (kind === "reaction") return thingIds.some((id) => its(id).length === 0 || its(id).some(({ detail }) => detail.reaction));
   return kind === "same" && joined.includes(about.same?.entryId ?? "");
@@ -115,7 +116,8 @@ export async function joinEntries(tx: DbOrTx, ownerId: string, entryIds: readonl
     tagValues: said.filter(isBest).slice(0, 100),
   };
   // "Short rib is unreal" did not say where. Now it does.
-  const places = save.links.filter(({ role }) => role === "at").map(({ thingId }) => thingId);
+  const towns = await townIds(tx, ownerId);
+  const places = save.links.filter(({ role, thingId }) => role === "at" && !towns.has(thingId)).map(({ thingId }) => thingId);
   if (places.length === 1 && places[0]) {
     await moveDishes(tx, ownerId, save, places[0], await knownThings(tx, ownerId));
     save.links = once(save.links);
@@ -133,7 +135,7 @@ export async function joinEntries(tx: DbOrTx, ownerId: string, entryIds: readonl
   if (rows.some(({ untouched }) => !untouched)) await tx.update(entries).set({ clioAt: null }).where(eq(entries.id, main.id));
 
   const open = await tx.select().from(asked).where(and(eq(asked.entryId, main.id), eq(asked.state, "open"))).orderBy(asc(asked.position), asc(asked.createdAt), asc(asked.id));
-  const left = open.filter((one, at) => !isSettled(one, save.links, ids) && open.findIndex(({ text }) => text === one.text) === at);
+  const left = open.filter((one, at) => !isSettled(one, save.links, ids, towns) && open.findIndex(({ text }) => text === one.text) === at);
   const needless = open.filter((one) => !left.slice(0, MOST_QUESTIONS).includes(one)).map(({ id }) => id);
   if (needless.length > 0) await tx.delete(asked).where(inArray(asked.id, needless));
   return main.id;

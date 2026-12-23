@@ -41,6 +41,8 @@ import {
   thingChange,
   thingKind,
   timelineLook,
+  tripAnswers,
+  tripsAsked,
 } from "@clio/schema";
 import { type Context, Hono } from "hono";
 import { cors } from "hono/cors";
@@ -88,6 +90,7 @@ import type { Shares } from "./share/shares.ts";
 import { changeTag, deleteTag, getTag, listTags, tagEntries } from "./tags.ts";
 import { changeThing, SaveProblem } from "./things.ts";
 import { retryTranscript } from "./transcribe.ts";
+import { answerTrips, findTrips } from "./trips/trips.ts";
 
 interface AppDeps {
   db: Db;
@@ -294,6 +297,21 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       const date = c.req.query("date") ?? "";
       if (!isDay(date)) return c.json({ error: "Expected a date like 2026-12-21" }, 400);
       return c.json(await onThisDay(db, c.get("user").id, date));
+    })
+    // Trips that Clio found, and what you say about them.
+    .get("/trips", async (c) => {
+      const asked = tripsAsked.safeParse(c.req.query());
+      if (!asked.success) return c.json({ error: "Expected dates like 2026-12-21" }, 400);
+      return c.json(await findTrips(db, c.get("user").id, asked.data));
+    })
+    .post("/trips", async (c) => {
+      const body = tripAnswers.safeParse(await c.req.json().catch(() => null));
+      if (!body.success || body.data.answers.some(({ tag }) => tag !== undefined && hasNul(tag))) return c.json({ error: "Expected a trip, with a tag for its entries or without. A tag has no comma in it, and no # in front." }, 400);
+      try {
+        return c.json(await answerTrips(db, c.get("user").id, body.data.answers));
+      } catch (error) {
+        return refused(c, error);
+      }
     })
     // Tags, with what each is for and says more about.
     .get("/tags", async (c) => c.json(await listTags(db, c.get("user").id)))

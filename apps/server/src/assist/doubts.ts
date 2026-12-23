@@ -4,7 +4,7 @@ import { distance, SAME_SPOT_M } from "../connect/stops.ts";
 import type { DbOrTx } from "../db/client.ts";
 import { asked, type AskedAbout, entries, entryLinks, things } from "../db/schema.ts";
 import { MOST_QUESTIONS } from "./change.ts";
-import type { BuiltLink, KnownThing } from "./match.ts";
+import { type BuiltLink, type KnownThing, placeIn } from "./match.ts";
 import type { NotePart } from "./readNote.ts";
 
 /**
@@ -80,16 +80,18 @@ function askWho({ entryId, part, links }: Filled, often: readonly KnownThing[]):
   const roles = links.map(({ link }) => link.role);
   const isOuting = roles.some((role) => role === "at" || role === "ate" || role === "drank") || MEAL.test(part.words);
   if (!isOuting || roles.includes("with") || roles.includes("mentioned") || !WE.test(part.words) || COMPANY.test(part.words)) return [];
-  const place = links.find(({ link }) => link.role === "at")?.link.thing.name;
+  const place = placeIn(links)?.link.thing.name;
+  const town = links.find(({ link }) => link.role === "at")?.link.thing.name;
   const meal = MEAL.exec(part.words)?.[1]?.toLowerCase();
-  const text = place ? `Who were you with at ${place}?` : meal ? `Who was the ${meal} with?` : "Who were you with?";
+  const text = place ? `Who were you with at ${place}?` : meal ? `Who was the ${meal} with?` : town ? `Who were you with in ${town}?` : "Who were you with?";
   return [{ kind: "who", entryId, text, choices: [...often.map((person) => ({ value: person.id, label: person.name })), NOBODY], about: {} }];
 }
 
 /** How something was that you had, saw or read for the first time, when the note says nothing of the sort. */
 function askReaction({ entryId, part, links }: Filled): Doubt[] {
   if (links.some(({ link }) => link.detail.reaction)) return [];
-  const fresh = links.map(({ link }) => link).filter(({ thing }) => thing.fresh);
+  // "How was Denver?" asks for more than an answer to tap.
+  const fresh = links.filter(({ isTown }) => !isTown).map(({ link }) => link).filter(({ thing }) => thing.fresh);
   const work = fresh.find(({ role, detail }) => (role === "watched" || role === "read" || role === "played" || role === "listened") && (!detail.progress || detail.progress === "finished"));
   const hadSomething = links.some(({ link }) => link.role === "ate" || link.role === "drank") || MEAL.test(part.words);
   const place = hadSomething ? fresh.find(({ role }) => role === "at") : undefined;

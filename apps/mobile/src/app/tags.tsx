@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { TagForm } from "@/components/TagForm";
+import { TripsFound } from "@/components/TripsFound";
 import { TextLink } from "@/components/ui";
 import { api } from "@/lib/api";
 import { norm } from "@/lib/draftThing";
@@ -67,6 +68,7 @@ export default function TagsScreen() {
         ) : tags.data ? (
           <BigButton label="Make a tag" onPress={() => setMaking(true)} quiet={shown.length > 0} />
         ) : null}
+        <TripsFound />
 
         {shown.length > 0 ? (
           <View style={styles.card}>

@@ -62,6 +62,12 @@ export function sameNameThings<T extends NamedThing>(
   );
 }
 
+/** Which of your places are whole towns. */
+export async function townIds(db: DbOrTx, ownerId: string): Promise<Set<string>> {
+  const mine = await db.select({ id: things.id }).from(things).where(and(eq(things.ownerId, ownerId), eq(things.kind, "place"), sql`${things.data} ->> 'category' = 'city'`));
+  return new Set(mine.map(({ id }) => id));
+}
+
 /** Which of your places a town is: the one of that name, unless something says that it is another one, or no town. */
 export function townAmong<T extends NamedThing & { data: Record<string, unknown> }>(mine: readonly T[], town: { name: string; region: string | null; country: string | null }): T | undefined {
   const said = (value: unknown) => (typeof value === "string" ? norm(value) : "");

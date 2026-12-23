@@ -152,7 +152,7 @@ A place's name and coordinates come from you: the name from your words, the coor
 | `entry_photos` | Which photos in Immich an entry was built from | entry, the photo's id in Immich, when and where it was taken |
 | `entry_events` | Which calendar events an entry was built from | entry, the event's id, its title and start |
 | `photo_groups` | Old photos to write about, a group each | day, album or town, the photos and who is in them, `state` (waiting, done, skipped), the note that was written about them |
-| `days` | One row per date | `status` (open, reviewed, skipped, reopened), raw journal text, one-line summary |
+| `days` | One row per date | `status` (open, reviewed, skipped, reopened), raw journal text, one-line summary, whether you gave an answer about a trip on it |
 | `day_sessions` | Each time the assistant read a day: what it was given, its reply, the questions and your answers | day, `status` (running, done, failed), model used, what you told, reply, questions, exchange with the model |
 | `proposals` | The entries a run suggested | run, position in the reply, `status` (open, accepted, rejected). What a suggestion says is worked out from the run's reply each time it is shown |
 | `notes` | Quick notes | `client_id`, captured time, timezone, location (optional), text, `status` (inbox, used, dismissed) |
@@ -224,7 +224,7 @@ The share sheet and a quick-add notification come after the widget.
 Built, all but the photos and the calendar in the run at night. See phase 2, step 4.
 
 1. **In the log at once.** What you type, say or photograph is an entry as soon as it is sent, with your own words and the time.
-2. **Filled in.** A moment later Clio adds a title, who, where, what, how you liked it, and tags. A recording is turned into text first.
+2. **Filled in.** A moment later Clio adds a title, who, where, which town, what, how you liked it, and tags. A recording is turned into text first.
 3. **Gone over at night.** When the day is over, at four in the morning, Clio goes over all of it together. Notes about the same thing become one entry, which can be taken apart again. A name that was open is settled when the rest of the day says who was meant. Later it will also take who and where from the photos and the calendar when you did not say.
 4. **Your turn, if you want it.** An entry shows what Clio filled in. Change it, leave it, or put the entry back to just your words. What you changed, Clio leaves alone.
 
@@ -315,6 +315,14 @@ The latest answer about each two is stored, so order can be recomputed. Ranked l
 - **Text:** full-text search across entries, journal text and quick notes.
 - **Questions:** the model interprets the question and the database answers it from confirmed records, with links to the entries.
 - **Lists:** all three cover lists and their items, including things that are on a list but have never been logged.
+
+### Trips
+
+1. Clio looks for days away from home that follow each other, in all that the log says about where you were.
+2. Once you are home again, the start page offers the trip with a name, such as "Denver 2026", its photos and its days. Older ones are on a page of their own.
+3. One tap puts that tag on everything of those days. Give it another name first, or leave something out.
+
+A trip is nothing but a tag, so it has a page, can fill a list, and can be shared. Whatever Clio did not find, you make by picking the entries yourself.
 
 ### Sharing
 
@@ -1072,7 +1080,7 @@ In this order, each part live once it is done:
 
 1. A page made of a tag, a day or a memory, with a link of its own. Built 2026-12-23.
 2. Picking several entries in the log, by dates and one by one, to put a tag on all of them or to share them. This is how a trip or an album is made. Built 2026-12-23.
-3. Trips that Clio finds by itself: days away from home, offered as a tag with a name.
+3. Trips that Clio finds by itself: days away from home, offered as a tag with a name. Built 2026-12-23.
 4. More photos of those days from Immich, besides the ones your entries have.
 
 Done when:
@@ -1105,6 +1113,24 @@ Picking several entries, built 2026-12-23. What was settled while building it:
 - When one note has become several entries and only some of them got the tag, those are yours from then on. After another reading nobody could tell which of them it belongs to.
 - An entry from an import that got a tag stays when the import is undone. One from the photo import passes its tag on to the words you write about those photos later.
 - The server's part was broken on purpose in 47 places, one at a time. At first the tests missed 12 of them, among those a tag that was lost when an entry was taken apart. Now they notice each.
+
+Trips that Clio finds by itself, built 2026-12-23. What was settled while building it:
+
+- A trip is two days or more in a row away from home, with two entries or more. A day without a word about where you were does not end it, being home does.
+- Where home is comes out of the log as well: the town where something of yours is in many weeks of the half year around that day, so it moves when you do. The town you work in is home too, and so is everything within 50 km. Somewhere you go more than six times a year is no trip, unless you stay for five days.
+- Where you were comes from whatever says so: photos and Timeline imports, where a note was written, the place of an entry, and towns in your own words. Words alone are enough. "Flew to Denver", "breakfast tacos, day two" and "flew home" are a trip, in a log without a single place or location in it.
+- So a note now says which town you were in, which it never did: the model names the restaurant and overlooks the town around it. Rules find what stands in a sentence the way a town does and is on the list of all towns, and the model is only asked whether you were there. "Mom is still in Tucson" and "we should go to Lisbon" are not asked about. All 53 made-up notes come out right, and of 26 kept apart until the end 23 did.
+- A town is no restaurant. Nobody asks how Denver was, the food is not from there, and two notes are not about one thing because both are in Denver.
+- "The drive home" is said every evening. It ends a trip only when you had driven there, up to two days before. "Flew home" always does.
+- Many towns share a name. The one next door is meant when there is one, then the one everybody knows, and otherwise it stays open and only the name counts. "Tacos in Pilsen" is in Chicago for whoever lives there: the list of towns now has 6,007 neighborhoods that are called like a town elsewhere.
+- It is called after the town where most of it was, after the state or the country when that was in many towns, and after the year: "Duluth 2018", "Japan 2019". The month comes along when there are two of a name.
+- It is offered once it is over: on the start page for two weeks, on the page with your tags, and after an import that brought some in. All of them are on a page of their own, where you can give each another name, leave entries out, say that it was no trip, or tag them all in one go. Every answer can be taken back.
+- Nothing is kept of a trip but its tag, and for each of its days that you gave an answer. That is in an export too. What you never answer is worked out anew each time, a quarter of a second for twelve years.
+- A trip you have a tag for already is not offered.
+- The tag of a trip is left to you. "Drove up north again" is another trip, so Clio does not put "Up north" on it, and the model does not see such tags at all, or many years of them would crowd out your others. The page of the tag says so, and there you can change it.
+- Notes of the last two weeks that may name a town are read again once, where nobody changed the entry.
+- The real model read eight made-up stories, a few notes each. The five with a trip in them were found, the three without were left alone.
+- Broken on purpose in 111 places, one at a time. The tests missed 27 of them at first, and now they notice each.
 
 ### Phase 7: optional releases
 

@@ -24,5 +24,6 @@ export * from "./shares.ts";
 export * from "./tags.ts";
 export * from "./things.ts";
 export * from "./timeline.ts";
+export * from "./trips.ts";
 export * from "./writtenDates.ts";
 export * from "./zip.ts";

@@ -17,7 +17,7 @@ export interface Told {
   at: string | null;
   /** Its title and text. Empty for a photo without any. */
   words: string;
-  links: readonly { role: LinkRole; name: string; medium?: string | null | undefined }[];
+  links: readonly { role: LinkRole; name: string; medium?: string | null | undefined; isTown?: boolean }[];
   noteIds: readonly string[];
 }
 
@@ -67,6 +67,13 @@ const isTimeFor = (meal: number, { at }: Told) => {
 };
 const AFAR: readonly string[] = ["call", "video", "message"];
 const named = (told: Told, ...roles: LinkRole[]) => told.links.filter(({ role }) => roles.includes(role)).map(({ name }) => name);
+const placesIn = (told: Told) => told.links.filter(({ role, isTown }) => role === "at" && !isTown).map(({ name }) => name);
+const townsIn = (told: Told) => told.links.filter(({ isTown }) => isTown).map(({ name }) => name);
+/** Much happens in one town in a day. That it was there makes no two things one. */
+const besidesTowns = (a: Told, b: Told) => {
+  const towns = [...townsIn(a), ...townsIn(b)].flatMap(words);
+  return (word: string) => !towns.includes(word);
+};
 
 /** How long after one the other was sent, in hours. Null when that is not known. */
 function hoursBetween(a: Told, b: Told): number | null {
@@ -117,7 +124,7 @@ function isLaterWithThem(a: Told, b: Told): boolean {
   if (hours === null || hours < isAfter || meals.some((meal) => mealsIn(a).includes(meal) || isTimeFor(meal, a))) return false;
   const [mine = [], theirs = []] = [a, b].map((told) => named(told, "with", "mentioned").flatMap(words));
   const people = [...mine, ...theirs];
-  const others = (told: Told) => [...subjects(told.words), ...told.links.filter(({ role }) => role !== "with").flatMap(({ name }) => words(name))].filter((word) => !people.some((name) => isSameWord(name, word)));
+  const others = (told: Told) => [...subjects(told.words), ...told.links.filter(({ role }) => role !== "with").flatMap(({ name }) => words(name))].filter(besidesTowns(a, b)).filter((word) => !people.some((name) => isSameWord(name, word)));
   return shareWord(mine, theirs) && !shareWord(others(a), others(b));
 }
 
@@ -127,7 +134,7 @@ export function areTwoThings(a: Told, b: Told): boolean {
   if (a.noteIds.some((id) => b.noteIds.includes(id))) return true;
   const [mine, its] = [mealsIn(a), mealsIn(b)];
   if (mine.length > 0 && its.length > 0 && !mine.some((meal) => its.includes(meal))) return true;
-  if (differ(named(a, "at"), named(b, "at")) || differ(named(a, "watched", "read", "listened", "played"), named(b, "watched", "read", "listened", "played"))) return true;
+  if (differ(placesIn(a), placesIn(b)) || differ(townsIn(a), townsIn(b)) || differ(named(a, "watched", "read", "listened", "played"), named(b, "watched", "read", "listened", "played"))) return true;
   // A call about a dinner is not the dinner.
   if (isFromAfar(a) !== isFromAfar(b) && (isFromAfar(a) ? b : a).links.some(({ role }) => role !== "mentioned")) return true;
   return isOnceMore(a, b) || isLaterWithThem(a, b);
@@ -141,14 +148,17 @@ const OF_A_SHOW = /\b(?:episodes?|seasons?|(?:the|this|what a) (?:movie|film|sho
 function haveInCommon(a: Told, b: Told): boolean {
   if (mealsIn(a).some((meal) => mealsIn(b).includes(meal))) return true;
   if ((named(a, "read").length > 0 && OF_A_BOOK.test(b.words)) || (named(a, "watched").length > 0 && OF_A_SHOW.test(b.words))) return true;
-  const all = (told: Told) => [...subjects(told.words), ...told.links.flatMap(({ name }) => words(name)).filter((word) => !SMALL.has(word))];
+  const all = (told: Told) => [...subjects(told.words), ...told.links.flatMap(({ name }) => words(name)).filter((word) => !SMALL.has(word))].filter(besidesTowns(a, b));
   return shareWord(all(a), all(b));
 }
 
 /** "So full", "My ears are ringing": a few words right after it that tell of no new place, meal or meeting, and can only go on about it. */
 const goesOn = (before: Told, b: Told) => {
   const [hours, refers] = [hoursBetween(before, b), REFERS.test(b.words)];
-  return (hours === null || hours <= (refers ? 6 : 3)) && words(b.words).length <= 25 && b.links.every(({ role }) => (role !== "at" || refers) && (role !== "with" || !MEETS.test(b.words))) && mealsIn(b).length === 0;
+  // "Denver is freezing", right after "Landed in Denver". Two hours later you were out in it.
+  const here = (hours ?? 0) <= 1 ? townsIn(before) : [];
+  const isNew = ({ role, name, isTown }: Told["links"][number]) => (role === "at" ? !refers && !(isTown && here.includes(name)) : role === "with" && MEETS.test(b.words));
+  return (hours === null || hours <= (refers ? 6 : 3)) && words(b.words).length <= 25 && !b.links.some(isNew) && mealsIn(b).length === 0;
 };
 
 /** What the model put together, as far as the rules agree. `same` has the number of an earlier one for each, counted from 1. */

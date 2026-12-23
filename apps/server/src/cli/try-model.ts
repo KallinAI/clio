@@ -23,6 +23,7 @@ import { whichTags } from "../assist/tagging.ts";
 import { TRIAL_LONG_TAGS, TRIAL_MEANT_TAGS, TRIAL_TAGS, UNSEEN_LONG_TAGS, UNSEEN_MEANT_TAGS, UNSEEN_MEANT_WORDS, UNSEEN_TAGS, wrongInTags } from "../assist/tagTrial.ts";
 import { type Told, whichTogether } from "../assist/together.ts";
 import { TRIAL_TOGETHER, UNSEEN_TOGETHER, wrongInTogether } from "../assist/togetherTrial.ts";
+import { TRIAL_TOWNS, UNSEEN_TOWNS, wrongInTowns } from "../assist/townTrial.ts";
 import { checkWishes, linesThatAsk, wishRequest } from "../assist/wishes.ts";
 import { dayOf, PLAIN_LISTS, TRIAL_LISTS, TRIAL_WISHES, UNSEEN_WISHES, wrongWishes } from "../assist/wishTrial.ts";
 import { loadModelSettings } from "../env.ts";
@@ -46,6 +47,7 @@ import { loadModelSettings } from "../env.ts";
  *   --long        notes of a whole paragraph instead of days
  *   --other-days  notes that speak of another day as well, a plan or a memory
  *   --old-photos  what somebody writes about old photos
+ *   --towns       notes that speak of a town, and whether the writer was there that day
  *   --together    the notes of a day, and which of them are about the same thing
  *   --tags        notes, and what each gets tagged with
  *   --own-tags    the same with tags that somebody says the purpose of
@@ -60,8 +62,8 @@ const args = process.argv.slice(2);
 const overrides: Record<string, string> = {};
 const numbers = { "--times": 1, "--at-once": 1 };
 let show = false;
-type Other = "questions" | "lists" | "new-lists" | "filled" | "both" | "notes" | "long" | "other-days" | "old-photos" | "together" | "tags" | "own-tags" | "old-tags" | "details" | "tag-questions";
-const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--filled", "--both", "--notes", "--long", "--other-days", "--old-photos", "--together", "--tags", "--own-tags", "--old-tags", "--details", "--tag-questions"];
+type Other = "questions" | "lists" | "new-lists" | "filled" | "both" | "notes" | "long" | "other-days" | "old-photos" | "towns" | "together" | "tags" | "own-tags" | "old-tags" | "details" | "tag-questions";
+const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--filled", "--both", "--notes", "--long", "--other-days", "--old-photos", "--towns", "--together", "--tags", "--own-tags", "--old-tags", "--details", "--tag-questions"];
 let instead: Other | null = null;
 let unseen = false;
 let library = false;
@@ -77,7 +79,7 @@ for (let index = 0; index < args.length; index++) {
   else if (arg === "--only" && args[index + 1]) only = (args[++index] as string).toLowerCase();
   else if ((arg === "--times" || arg === "--at-once") && Number(args[index + 1]) >= 1) numbers[arg] = Math.floor(Number(args[++index]));
   else {
-    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--new-lists|--filled|--both|--notes|--long|--other-days|--old-photos|--together|--tags|--own-tags|--old-tags|--details|--tag-questions] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
+    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--new-lists|--filled|--both|--notes|--long|--other-days|--old-photos|--towns|--together|--tags|--own-tags|--old-tags|--details|--tag-questions] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
     process.exit(2);
   }
 }
@@ -116,6 +118,13 @@ if (instead === "old-photos") {
     return { got: parts, wrong: result.wrong };
   });
   console.log(`Of who, where and what was in them, ${right} of ${facts} came out right (${Math.round((100 * right) / Math.max(facts, 1))}%).`);
+  process.exit(0);
+}
+if (instead === "towns") {
+  await tryEach(unseen ? UNSEEN_TOWNS : TRIAL_TOWNS, "notes that speak of a town", (each) => each.text.replaceAll("\n", " / ").slice(0, 160), async (each) => {
+    const got = await readOldNote(assistant!, { date: "2026-12-10", text: each.text }, TRIAL_NAMES);
+    return { got: got.entries, wrong: wrongInTowns(got, each) };
+  });
   process.exit(0);
 }
 if (instead === "together") {

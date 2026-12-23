@@ -120,6 +120,8 @@ export interface CheckedLink extends ExtractedLink {
   fromPhotos?: true;
   /** You did not say it: the calendar did. */
   fromCalendar?: true;
+  /** A place that is a whole town. */
+  isTown?: true;
 }
 export interface CheckedEntry extends ExtractedEntry {
   /** The number of the calendar event it is about, if there is one. Missing in a reply from before calendars were read. */

@@ -7,7 +7,7 @@ import { hintOf } from "../things.ts";
 import type { FilledList } from "./filled.ts";
 import type { KnownThing } from "./match.ts";
 import type { DayMaterial } from "./prompt.ts";
-import type { OwnTag } from "./tagging.ts";
+import { isOver, type OwnTag } from "./tagging.ts";
 import type { OwnList } from "./wishDrafts.ts";
 
 /** What the log knows already, as far as reading a note needs it. */
@@ -38,6 +38,7 @@ export async function knownThings(db: DbOrTx, ownerId: string): Promise<KnownThi
     placeId: row.placeId,
     located: typeof row.data.latitude === "number" && typeof row.data.longitude === "number",
     medium: row.kind === "work" ? (text(row.data.medium) as WorkMedium | null) : null,
+    ...(row.kind === "place" && row.data.category !== undefined ? { isTown: row.data.category === "city" } : {}),
     hint: hintOf(row, row.placeName),
   }));
 }
@@ -63,7 +64,8 @@ const MOST_TAGS = 40;
  * The tags on entries, the most used first, each with what it is for, what it was
  * last used for and what it says more about. Where you had the say goes before
  * what Clio made of it. One you said the purpose of or gave details to counts
- * before anything has it. All that you said something of are among them.
+ * before anything has it. All that you said something of are among them. Those
+ * of trips are only there for their details, or they would crowd out the others.
  */
 export async function tagsInUse(db: DbOrTx, ownerId: string): Promise<OwnTag[]> {
   const rows = await db.execute<{ name: string; about: string | null; by_hand: boolean; before: string[] | null; details: NonNullable<OwnTag["details"]> }>(sql`
@@ -77,7 +79,7 @@ export async function tagsInUse(db: DbOrTx, ownerId: string): Promise<OwnTag[]> 
     order by count(e.id) desc, t.name`);
   const all = rows.rows.map(({ name, about, by_hand, before, details }) => ({ name, about, byHand: by_hand, before: before ?? [], details }));
   const isSaid = ({ about, byHand }: (typeof all)[number]) => about !== null || byHand;
-  return [...all.filter((tag) => !isSaid(tag)).slice(0, MOST_TAGS), ...all.filter(isSaid)];
+  return [...all.filter((tag) => !isSaid(tag) && (tag.details.length > 0 || !isOver(tag))).slice(0, MOST_TAGS), ...all.filter(isSaid)];
 }
 
 /** Your lists that fill themselves, each with its tag. */

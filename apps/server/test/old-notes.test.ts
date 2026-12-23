@@ -150,7 +150,8 @@ describe("reading a note of a whole paragraph", () => {
     // Nothing the two of them did that day.
     for (const text of ["Dana and I used to go there all the time", "Dana and I should go to Lisbon", "Dana and I want to see Dune"]) expect(said(await read(text, [form("Dana")]))).toEqual([]);
     // Two things, one after the other.
-    for (const text of ["It rained in Lisbon and I got soaked", "Watched Arrival and I cried", "Ate at Kasama and I spilled my drink", "Got a card for Dana and I wrote it on the train"]) expect(said(await read(text, [form("Today")]))).toEqual([]);
+    expect(said(await read("It rained in Lisbon and I got soaked", [form("Today")]))).toEqual(["at Lisbon"]);
+    for (const text of ["Watched Arrival and I cried", "Ate at Kasama and I spilled my drink", "Got a card for Dana and I wrote it on the train"]) expect(said(await read(text, [form("Today")]))).toEqual([]);
   });
 
   it("knows a film that was seen from a band that was, and what somebody only craves", async () => {
@@ -264,6 +265,8 @@ May 2019 - watched Chernobyl, wow`;
     broken: new AssistantProblem("The assistant did not answer.", { detail: "down" }),
     "Gave Mom": [form("Gave Mom a kettle", { people: ["Mom"], how: "in_person" })],
     "Uncle Ray": [form("A knife from Uncle Ray")],
+    "Second day in Lisbon": [form("Rain in Lisbon")],
+    "Third day in Lisbon": [form("Rain in Lisbon")],
   }, {
     "Gave Mom": [{ words: "Gave Mom a kettle for Christmas", tag: "gift", details: { "What it is": ["a kettle"], From: ["me"], To: ["Mom"], Occasion: ["Christmas"] } }],
     "Uncle Ray": [{ words: "Uncle Ray sent me a knife", tag: "gift", details: { "What it is": ["a knife"], From: ["Uncle Ray"], To: ["me"] } }],
@@ -371,6 +374,19 @@ May 2019 - watched Chernobyl, wow`;
     ]);
     expect(await look(await fileOf("12/25/17 - Gave Mom a kettle for Christmas"))).toMatchObject({ conflicts: [], inserted: { entries: 0 } });
     expect(await json<ImportUndoneDTO>(t.app.request(`/api/imports/${batch}`, { method: "DELETE", headers: auth() }))).toMatchObject({ removed: { things: 1, entries: 2, tags: 3 }, kept: [] });
+  });
+
+  it("bring the town you were in as one, and never ask whether it is a place that is called after it", async () => {
+    const [bakery, note] = [randomUUID(), randomUUID()];
+    await bring(bakery, '{"type":"header","format":1,"source":"places"}\n{"type":"thing","id":"b","kind":"place","name":"Lisbon Bakery"}');
+    const text = await fileOf("6/2/19 - Second day in Lisbon, it rained all day");
+    expect(await bring(note, text)).toMatchObject({ ok: true, candidates: [], inserted: { things: 1, entries: 1 } });
+    const places = await json<ThingDTO[]>(t.get("/api/things?kind=place", auth()));
+    expect(places.find(({ name }) => name === "Lisbon")?.data).toMatchObject({ category: "city" });
+    // The next note about it means the same town.
+    const again = await look(await fileOf("6/3/19 - Third day in Lisbon, it rained all day"));
+    expect(again).toMatchObject({ candidates: [], inserted: { things: 0, entries: 1 } });
+    for (const id of [note, bakery]) expect(await json<ImportUndoneDTO>(t.app.request(`/api/imports/${id}`, { method: "DELETE", headers: auth() }))).toMatchObject({ kept: [] });
   });
 
   it("say nothing to another account", async () => {

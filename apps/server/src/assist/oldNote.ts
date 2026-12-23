@@ -10,6 +10,7 @@ import { addsTo, alike, tidyReply } from "./reply.ts";
 import type { OwnTag } from "./tagging.ts";
 import { detailParts, tagParts, tagsIn } from "./tagParts.ts";
 import { notThatDay } from "./thatDay.ts";
+import { townsSaid } from "./townsSaid.ts";
 
 /**
  * Has a model read one part of an old note: a few words about a day, often in
@@ -105,10 +106,11 @@ export const toldIn = (text: string, aboutPhotos = false) =>
 const KIND_OF: Partial<Record<LinkRole, ThingKind>> = { with: "person", at: "place", ate: "dish", drank: "dish", watched: "work", read: "work", listened: "work", played: "work" };
 const knownAs = (kind: ReadDetail["kind"], log: LogNames): Named[] => (kind === "person" ? log.people : kind === "place" ? log.places : []);
 
-function linkOf(link: ExtractedLink, told: string, log: LogNames): ReadLink | null {
+function linkOf(link: ExtractedLink, told: string, log: LogNames, isTown: boolean): ReadLink | null {
   const kind = KIND_OF[link.role];
   if (!kind) return null;
-  const known = knownAs(kind, log);
+  // Denver is not the Denver Biscuit Company, however near the names are.
+  const known = knownAs(kind, log).filter((thing) => !isTown || namesOf(thing).some((name) => norm(name) === norm(link.name)));
   // "The diner" is not Joe's Diner, and "Mom's" is where Mom is.
   const isNoName = kind === "person" ? isCrowd(link.name) : kind === "place" && (isSomewhere(link.name, told) || homeOf(link.name, log).length > 0);
   if (isNoName && !known.some((thing) => namesOf(thing).some((name) => norm(name) === norm(link.name)))) return null;
@@ -119,7 +121,14 @@ function linkOf(link: ExtractedLink, told: string, log: LogNames): ReadLink | nu
   if (kind === "work" && link.progress) detail.progress = link.progress;
   if (kind === "work" && link.season) detail.season = link.season;
   if (kind === "work" && link.episodes) detail.episodes = link.episodes;
-  return { role: link.role, kind, name: mine.length === 1 && mine[0] ? mine[0].name : link.name.trim().slice(0, 200), medium: kind === "work" ? (link.workMedium ?? "other") : null, detail };
+  return {
+    role: link.role,
+    kind,
+    name: mine.length === 1 && mine[0] ? mine[0].name : link.name.trim().slice(0, 200),
+    medium: kind === "work" ? (link.workMedium ?? "other") : null,
+    detail,
+    ...(isTown ? { isTown: true as const } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -179,7 +188,18 @@ export async function readParts(
   const links = found.flatMap((entry) => entry.links);
   const unsure = aboutPhotos ? overlookedIn(told, log, links).map((name): ExtractedLink => ({ ...BLANK, role: "with", name, medium: "in_person" })) : [];
   found[0]?.links.push(...unsure);
-  const other = await notThatDay(assistant, text, [...links, ...unsure], transcript, { aboutPhotos, unsure });
+  // Where old photos were taken is known from them.
+  const said = aboutPhotos ? [] : await townsSaid(told, [...people.flatMap(namesOf), ...links.filter(({ role }) => role === "with").map(({ name }) => name)]);
+  const isTown = ({ role, name }: ExtractedLink) => role === "at" && said.some((town) => norm(town.name) === norm(name));
+  const towns = said
+    .filter(({ name }) => !links.some((link) => isTown(link) && norm(link.name) === norm(name)))
+    .map(({ name, ...its }) => ({ ...its, link: { ...BLANK, role: "at" as const, name } }));
+  const other = await notThatDay(assistant, text, [...links, ...unsure], transcript, {
+    aboutPhotos,
+    unsure,
+    towns: towns.map(({ link }) => link),
+    onTheWay: towns.filter(({ isOnTheWay }) => isOnTheWay).map(({ link }) => link),
+  });
   const left = found.map((entry, at) => {
     const [links, setAside] = [entry.links.filter((link) => !other.has(link)), entry.links.filter((link) => other.has(link))];
     return { ...entry, links, setAside: setAside.filter(({ role }) => role === "with").map(({ name }) => name), at, wasElsewhen: links.length === 0 && setAside.length > 0 };
@@ -187,14 +207,19 @@ export async function readParts(
   // A memory or a plan is no entry of its own, as long as there is another to hold its words.
   const thatDay = left.filter(({ wasElsewhen }) => !wasElsewhen);
   const entries = thatDay.length > 0 ? thatDay : left.slice(0, 1);
+  const wereIn = towns.filter(({ link }) => !other.has(link));
+  // "It rained in Lisbon": nothing but where that was.
+  if (entries.length === 0 && wereIn.length > 0) entries.push({ title: reply.entries[0]?.title ?? "", body: null, tags: [], notes: [], photos: [], links: [], setAside: [], at: 0, wasElsewhen: false });
   const shares = shareOut(text, entries);
+  // After the restaurant that is in it, so that one stays where it was.
+  for (const { link, sentence } of wereIn) entries[Math.max(0, shares.findIndex((words) => writtenOut(words).includes(sentence)))]?.links.push(link);
   return {
     title: reply.entries[0]?.title.trim().slice(0, 300) || null,
     parts: entries.map((entry, at) => ({
       title: entry.title,
       words: shares[at] ?? "",
       adds: addsTo(shares[at] ?? "", entry.title, entry.links),
-      links: entry.links.flatMap((link) => linkOf(link, told, log) ?? []),
+      links: entry.links.flatMap((link) => linkOf(link, told, log, isTown(link)) ?? []),
       where: questions.find((question) => question.entry === entry.at + 1)?.text ?? null,
       setAside: entry.setAside,
     })),

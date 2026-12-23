@@ -127,11 +127,11 @@ export function pastedFile(lists: readonly PastedList[], notes: readonly NoteEnt
   }
 
   for (const { id, date, title, body, tags, details, links } of notes) {
-    // A dish is its name together with its place, the same as when it is written by hand.
-    const where = links.find(({ role }) => role === "at")?.name;
+    // A dish is its name together with its place, the same as when it is written by hand. A whole town is no such place.
+    const where = links.find(({ role, isTown }) => role === "at" && !isTown)?.name;
     const place = where && put("place", where);
-    const its = links.map(({ role, kind, name, medium, detail }) => {
-      const about = kind === "work" ? { sort: { kind, medium: medium ?? "other" } } : kind === "dish" && where ? { at: where, data: { place } } : {};
+    const its = links.map(({ role, kind, name, medium, detail, isTown }) => {
+      const about = kind === "work" ? { sort: { kind, medium: medium ?? "other" } } : kind === "dish" && where ? { at: where, data: { place } } : isTown ? { data: { category: "city" } } : {};
       // How you were with someone always has to be said, if only that nobody knows.
       return clean({ thing: put(kind, name, about), role, detail: role === "with" ? { ...detail, medium: detail.medium ?? "unknown" } : detail });
     });

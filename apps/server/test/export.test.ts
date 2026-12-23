@@ -162,6 +162,8 @@ beforeAll(async () => {
   await say("2026-12-19", "Two coffees");
   await mark("2026-12-16", "reviewed");
   await mark("2026-12-16", "open");
+  // And two that were no trip.
+  await me.send("POST", "/api/trips", { answers: [{ from: "2026-12-18", to: "2026-12-19", on: true }] });
 
   // Somebody else on the same server.
   const somebody = randomUUID();
@@ -229,7 +231,8 @@ describe("an export", () => {
     expect(one(gifts)).toEqual({ type: "list", id: gifts, name: "Gifts", description: "Given and got", tag: "gift" });
     expect(all.filter(({ type }) => type === "day")).toEqual([
       { type: "day", id: "2026-12-17", status: "skipped" },
-      { type: "day", id: "2026-12-19", status: "open", told: "Two coffees" },
+      { type: "day", id: "2026-12-18", status: "open", tripSettled: true },
+      { type: "day", id: "2026-12-19", status: "open", told: "Two coffees", tripSettled: true },
       { type: "day", id: "2026-12-20", status: "reviewed", told: "  Dinner at Joe's with Sam.\n\nThe short rib!  " },
     ]);
     expect(one(noteId)).toMatchObject({
@@ -281,7 +284,7 @@ describe("an export", () => {
     expect(await textInZip(zip, "log.jsonl")).toBe(text);
     expect(await textInZip(zip, "2026-12-20 19.04.11.jpg")).toBe(new TextDecoder().decode(picture));
     const about = (await textInZip(zip, "READ ME.txt")) ?? "";
-    for (const line of ["  12 entries", "  9 people, places, dishes and titles", "  6 tags", "  5 lists", "  3 days you told about or finished", "  2 quick notes", "  1 photo or recording from your quick notes", "1 file is not in here"]) expect(about).toContain(line);
+    for (const line of ["  12 entries", "  9 people, places, dishes and titles", "  6 tags", "  5 lists", "  4 days you told something about", "  2 quick notes", "  1 photo or recording from your quick notes", "1 file is not in here"]) expect(about).toContain(line);
   });
 
   it("needs a login", async () => {
@@ -303,7 +306,7 @@ describe("an export", () => {
 describe("an export that is imported", () => {
   it("adds nothing to the log it is from", async () => {
     const report = await me.look(text);
-    expect(report).toMatchObject({ ok: true, errors: [], candidates: [], conflicts: [], notes: 0, inserted: { things: 0, entries: 0, lists: 0, items: 0, days: 0, tags: 0 }, skipped: { things: 9, entries: 12, lists: 5, items: 9, days: 3, tags: 6 } });
+    expect(report).toMatchObject({ ok: true, errors: [], candidates: [], conflicts: [], notes: 0, inserted: { things: 0, entries: 0, lists: 0, items: 0, days: 0, tags: 0 }, skipped: { things: 9, entries: 12, lists: 5, items: 9, days: 4, tags: 6 } });
     const batch = randomUUID();
     await me.bring(text, batch);
     expect(await me.exported()).toBe(text);
@@ -315,7 +318,7 @@ describe("an export that is imported", () => {
     const again = await person(there, "me@example.com");
     const empty = await again.exported();
     const look = await again.look(text);
-    expect(look).toMatchObject({ ok: true, candidates: [], conflicts: [], notes: 2, inserted: { things: 9, entries: 12, lists: 5, items: 9, days: 3, tags: 6 } });
+    expect(look).toMatchObject({ ok: true, candidates: [], conflicts: [], notes: 2, inserted: { things: 9, entries: 12, lists: 5, items: 9, days: 4, tags: 6 } });
     const batch = randomUUID();
     const report = await again.bring(text, batch);
     expect(report).toMatchObject({ ok: true, inserted: look.inserted });
@@ -352,7 +355,7 @@ describe("an export that is imported", () => {
     await again.send("PUT", "/api/days/2026-12-19/journal", { text: "Two coffees, and cake" });
     await again.entry({ date: "2026-12-22", title: "Lunch at Joe's", links: [{ thingId: joes, role: "at" }] });
     const { removed, kept } = await again.undo(batch);
-    expect(removed).toMatchObject({ entries: 12, days: 2, things: 8, tags: 6 });
+    expect(removed).toMatchObject({ entries: 12, days: 3, things: 8, tags: 6 });
     expect(kept).toEqual([
       { type: "day", id: expect.any(String), name: "2026-12-19" },
       { type: "thing", id: joes, name: "Joe's" },
@@ -403,7 +406,7 @@ describe("an export that is imported", () => {
     const before = await me.exported();
     const batch = randomUUID();
     const report = await other.bring(text, batch);
-    expect(report).toMatchObject({ ok: true, notes: 2, inserted: { things: 9, entries: 12, lists: 5, items: 9, days: 3, tags: 6 } });
+    expect(report).toMatchObject({ ok: true, notes: 2, inserted: { things: 9, entries: 12, lists: 5, items: 9, days: 4, tags: 6 } });
     expect(await me.exported()).toBe(before);
     const its = await other.exported();
     expect(its).not.toContain(dune);
@@ -454,9 +457,9 @@ describe("an export that is imported", () => {
     await mine.send("PUT", "/api/days/2026-12-20/journal", { text: "" });
     expect(await there.db.select({ day: days.day }).from(days).where(eq(days.ownerId, mine.id))).toHaveLength(1);
     const batch = randomUUID();
-    expect((await mine.bring(text, batch)).inserted.days).toBe(3);
+    expect((await mine.bring(text, batch)).inserted.days).toBe(4);
     expect((await mine.get<DayDTO>("/api/days/2026-12-20")).journal).toContain("The short rib!");
-    expect((await mine.undo(batch)).removed.days).toBe(3);
+    expect((await mine.undo(batch)).removed.days).toBe(4);
   });
 });
 

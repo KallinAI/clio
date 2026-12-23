@@ -626,6 +626,8 @@ export const days = pgTable(
     journal: text("journal"),
     /** When Clio last went over the whole day, after it ended. Whatever changes in its notes after this makes it do so again. */
     goneOverAt: timestamp("gone_over_at", { withTimezone: true }),
+    /** You said that it was part of a trip, or that it was not, so it is not offered as one again. */
+    tripSettled: boolean("trip_settled").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

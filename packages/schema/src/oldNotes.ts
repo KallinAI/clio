@@ -73,6 +73,8 @@ export interface ReadLink {
   /** Only for a film, a book and the like: which of those it is. */
   medium: WorkMedium | null;
   detail: LinkDetail;
+  /** A place that is a whole town: "Flew to Denver". */
+  isTown?: true;
 }
 
 /** What a note says for one detail of a tag: a few words, or a name. Who or what that is in the log is not known yet. */

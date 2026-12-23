@@ -44,16 +44,17 @@ const BY: Record<string, (name: string) => string> = {
 };
 const DID: Partial<Record<ExtractedLink["role"], string>> = { with: "was with", at: "was at", ate: "ate", drank: "drank", watched: "watched", read: "read", listened: "listened to", played: "played" };
 
-function statementOf({ role, name, medium }: ExtractedLink, aboutPhotos: boolean): string {
+function statementOf({ role, name, medium }: ExtractedLink, aboutPhotos: boolean, isTown: boolean): string {
   if (aboutPhotos && role === "with") return `${name} was there.`;
+  if (isTown) return `The writer was in ${name}.`;
   const afar = role === "with" && medium ? BY[medium] : undefined;
   return afar ? afar(name) : `The writer ${DID[role] ?? role} ${name}.`;
 }
 
-export const whenRequest = (text: string, links: readonly ExtractedLink[], aboutPhotos = false): AssistantRequest => ({
+export const whenRequest = (text: string, links: readonly ExtractedLink[], aboutPhotos = false, towns: readonly ExtractedLink[] = []): AssistantRequest => ({
   shape: "when",
   instructions: aboutPhotos ? LOOKING_BACK : INSTRUCTIONS,
-  text: `<note>\n${text}\n</note>\n<statements>\n${links.map((link, at) => `${at + 1}. ${statementOf(link, aboutPhotos)}`).join("\n")}\n</statements>`,
+  text: `<note>\n${text}\n</note>\n<statements>\n${links.map((link, at) => `${at + 1}. ${statementOf(link, aboutPhotos, towns.includes(link))}`).join("\n")}\n</statements>`,
 });
 
 /** "I promised him a hot dog", "he's flying in for it": the very words it goes by speak of something still to come. */
@@ -117,27 +118,32 @@ export function isElsewhen({ role, medium, name }: Pick<ExtractedLink, "role" | 
 /**
  * Which of the things found in a note belong to another day, or to somebody
  * else. None, when nothing can be made of the answer. `unsure` is who the words
- * about old photos only name: they need the answer to say that they were there.
+ * about old photos only name, and `towns` what the note speaks of like one:
+ * those need the answer to say that they were there, or that you were. Of the
+ * towns `onTheWay` it is enough that the answer has them on no other day.
  */
 export async function notThatDay(
   assistant: Assistant,
   text: string,
   links: readonly ExtractedLink[],
   transcript: StoredExchange[] = [],
-  { aboutPhotos = false, unsure = [] }: { aboutPhotos?: boolean; unsure?: readonly ExtractedLink[] } = {},
+  { aboutPhotos = false, unsure = [], towns = [], onTheWay = [] }: { aboutPhotos?: boolean; unsure?: readonly ExtractedLink[]; towns?: readonly ExtractedLink[]; onTheWay?: readonly ExtractedLink[] } = {},
 ): Promise<Set<ExtractedLink>> {
-  if (links.length === 0 || (unsure.length === 0 && !mayBeElsewhen(text))) return new Set();
+  // A note about nothing but its own day is only asked about its towns.
+  const all = unsure.length > 0 || mayBeElsewhen(text) ? [...links, ...towns] : towns;
+  if (all.length === 0) return new Set();
   const answer = await asker(assistant, transcript)
-    .ask(whenRequest(text, links, aboutPhotos), saidWhen)
+    .ask(whenRequest(text, all, aboutPhotos, towns), saidWhen)
     .catch((problem: AssistantProblem) => {
       if (!problem.invalid) throw problem;
       return null;
     });
   const statements = answer?.reply.statements ?? [];
   return new Set(
-    links.filter((link, at) => {
+    all.filter((link, at) => {
       const said = statements.find(({ number }) => number === at + 1);
-      if (!said) return unsure.includes(link);
+      if (!said) return unsure.includes(link) || towns.includes(link);
+      if (said.when === "never" && onTheWay.includes(link)) return false;
       if (aboutPhotos) return said.when !== "today" && !(said.when === "before" && !unsure.includes(link) && OUR_HABIT.test(said.words));
       if (isElsewhen(link, said, text)) return true;
       if (said.when !== "today" || link.role !== "with" || placeOf(link.name, said.words) >= 0) return false;

@@ -116,8 +116,9 @@ describe("what a note is tagged with", () => {
     for (const text of ["Made soup and watched the rain", "Quiet night. We made pancakes.", "Baking all afternoon"]) expect(await asks(text), text).toBe(cooked);
     for (const text of ["Dad made soup", "Half asleep in front of a baking show", "Made a mess of it"]) expect(await asks(text), text).toBeNull();
     expect(await asks("Another night shift behind me")).toBe("1. There was something at the writer's job.");
-    expect(await asks("Weekend trip with Mike and Tom")).toBe("1. The writer was away on a trip, or booked one.");
-    expect(await asks("Tripped over the cat")).toBeNull();
+    const away = "1. The writer was away on a trip, or booked one.";
+    for (const text of ["Weekend trip with Mike and Tom", "Drove up to Duluth after work", "Took the night train to Milwaukee", "took a bus down to the Dells"]) expect(await asks(text), text).toBe(away);
+    for (const text of ["Tripped over the cat", "Drove to Mom's", "Drove to work", "Took the bus to the office", "Rode to Montrose Beach and back"]) expect(await asks(text), text).toBeNull();
   });
 
   it("takes what was only just before for what the note is about", async () => {
@@ -221,6 +222,14 @@ describe("what a note is tagged with", () => {
     expect(asked.map(({ shape }) => shape)).toEqual(["tags", "when"]);
     expect((await tags(text, [], [], { holiday: "before" })).got).toEqual([]);
     expect((await tags(text, [], [], { holiday: null })).got).toEqual([]);
+    // What a tag of your own is on for needs none of the usual ones besides.
+    const [drive, trip] = ["Drove up to Duluth for the weekend, dentist first", [{ name: "trip", before: ["Two days in Omaha"] }]];
+    const drove = { words: "Drove up to Duluth for the weekend", tag: "trip" };
+    expect((await tags(drive, [drove], trip, { trip: "today", doctor: "today" }, ["trip"])).got).toEqual(["trip", "health"]);
+    expect((await tags(drive, [drove], trip, { trip: "today", doctor: "today" }, [])).got).toEqual(["health", "travel"]);
+    // There is no town called Mom.
+    expect((await tags("Took the train to Milwaukee for the day", [], [], { trip: "today" })).got).toEqual(["travel"]);
+    expect((await tags("Drove to Mom and Dad's for Sunday dinner", [], [], { trip: "today" })).got).toEqual([]);
   });
 
   it("knows a present that the note calls one, whatever the model makes of it", async () => {

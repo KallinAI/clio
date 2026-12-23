@@ -28,12 +28,16 @@ export const lined = {
   details: new Map<string, Record<string, string[]> | AssistantProblem>(),
   /** Asked which entries of a day are about the same thing: the beginning of a note, and that of the earlier one it goes with. */
   together: new Map<string, string>(),
+  /** Asked when something was, by a name in the statement. Null when it leaves that one out. */
+  when: new Map<string, "never" | null>(),
 };
 /** Whoever is named here only comes up in a note, as part of another day. */
 export const elsewhen = new Set<string>();
 export const read: string[] = [];
 /** What it was given each time it was asked what belongs together. */
 export const asks: string[][] = [];
+/** The statements it was asked about. */
+export const stated: string[] = [];
 let gate: Promise<void> | null = null;
 /** Holds every answer back until the function this gives you is called. */
 export function holdModel(): () => void {
@@ -59,8 +63,19 @@ export const assistant: Assistant = {
     }
     if (shape === "when") {
       const lines = /<statements>\n([\s\S]*?)\n<\/statements>/.exec(text)?.[1]?.split("\n") ?? [];
+      stated.push(...lines);
       const { statements } = allThatDay(text);
-      return { value: { statements: statements.map((one, at) => ([...elsewhen].some((name) => lines[at]?.includes(name)) ? { ...one, when: "before" } : one)) }, model: null, usage: null };
+      const its = (all: Iterable<string>, at: number) => [...all].find((name) => lines[at]?.includes(name));
+      return {
+        value: {
+          statements: statements.flatMap((one, at) => {
+            const when = lined.when.get(its(lined.when.keys(), at) ?? "");
+            return when === null ? [] : [{ ...one, when: when ?? (its(elsewhen, at) === undefined ? one.when : "before") }];
+          }),
+        },
+        model: null,
+        usage: null,
+      };
     }
     if (shape === "tags") {
       const told = text.replace(/<\/?note>/g, "").trim();
@@ -128,9 +143,11 @@ beforeEach(() => {
   lined.tags.clear();
   lined.details.clear();
   lined.together.clear();
+  lined.when.clear();
   elsewhen.clear();
   read.length = 0;
   asks.length = 0;
+  stated.length = 0;
   gate = null;
 });
 

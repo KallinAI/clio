@@ -5,6 +5,7 @@ import type { Db, DbOrTx } from "../db/client.ts";
 import { asked, days, entries, notes } from "../db/schema.ts";
 import { isUntouched } from "../placing.ts";
 import { hydrateEntries } from "../queries.ts";
+import { townIds } from "../things.ts";
 import { answerFromDay } from "./clarify.ts";
 import { keepDoubts } from "./doubts.ts";
 import { joinEntries } from "./join.ts";
@@ -61,6 +62,7 @@ async function entriesOfDay(db: DbOrTx, ownerId: string, day: string): Promise<D
     .orderBy(sql`(select min(n.captured_at) from entry_sources as s join notes as n on n.id = s.note_id where s.entry_id = ${entries.id})`, asc(entries.createdAt), asc(entries.sourceId), asc(entries.id));
   const its = await hydrateEntries(db, ownerId, rows.map(({ row }) => row));
   const noteIds = its.flatMap(({ sources }) => sources.notes.map(({ id }) => id));
+  const towns = await townIds(db, ownerId);
   const left = noteIds.length === 0 ? [] : await db.select({ id: notes.id }).from(notes).where(and(inArray(notes.id, noteIds), sql`(${notes.alone} or ${notes.readState} = 'off')`));
   return its.map((entry, at) => {
     const time = clockOf(entry, day);
@@ -72,7 +74,7 @@ async function entriesOfDay(db: DbOrTx, ownerId: string, day: string): Promise<D
       at: time,
       hour: time ? hour + minute / 60 : null,
       words: [entry.title, entry.body].filter(Boolean).join("\n"),
-      links: entry.links.map(({ role, thing, detail }) => ({ role, name: thing.name, medium: detail.medium })),
+      links: entry.links.map(({ role, thing, detail }) => ({ role, name: thing.name, medium: detail.medium, isTown: towns.has(thing.id) })),
       noteIds: entry.sources.notes.map(({ id }) => id),
       untouched: rows[at]?.untouched ?? false,
       alone: entry.sources.notes.some(({ id }) => left.some((one) => one.id === id)),

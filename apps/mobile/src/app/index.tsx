@@ -9,6 +9,7 @@ import { EntryCard } from "@/components/EntryCard";
 import { ListRows } from "@/components/ListRows";
 import { OldPhotos } from "@/components/OldPhotos";
 import { ShareLink } from "@/components/ShareLink";
+import { RecentTrip } from "@/components/TripsFound";
 import { Chip } from "@/components/ui";
 import { Unsent } from "@/components/Unsent";
 import { api } from "@/lib/api";
@@ -114,6 +115,8 @@ export default function HomeScreen() {
       <Questions theme={theme} />
 
       <Days />
+
+      <RecentTrip />
 
       <OldPhotos />
 

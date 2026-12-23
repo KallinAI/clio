@@ -28,7 +28,7 @@ export function PickEntries({ entries, all, picks, onPick }: { entries: EntryDTO
           </View>
           <View style={styles.card}>
             {its.map((entry, index) => (
-              <Line key={entry.id} entry={entry} isIn={picks.has(entry.id)} divided={index > 0} onPress={() => onPick([entry.id], !picks.has(entry.id))} styles={styles} />
+              <PickLine key={entry.id} {...lineOf(entry)} isIn={picks.has(entry.id)} divided={index > 0} onPress={() => onPick([entry.id], !picks.has(entry.id))} />
             ))}
           </View>
         </View>
@@ -44,8 +44,9 @@ function AllOf({ ids, label, none, of, picks, onPick }: { ids: readonly string[]
   return <TextLink label={areIn ? none : label} onPress={() => onPick(ids, !areIn)} accessibilityLabel={of && `Pick ${areIn ? "none" : `all ${ids.length}`} of ${of}`} />;
 }
 
-function Line({ entry, isIn, divided, onPress, styles }: { entry: EntryDTO; isIn: boolean; divided: boolean; onPress: () => void; styles: ReturnType<typeof makeStyles> }) {
-  const { name, rest } = lineOf(entry);
+/** An entry to tick, by how it starts and what else tells it from the others. */
+export function PickLine({ name, rest, isIn, divided, onPress }: { name: string; rest: string[]; isIn: boolean; divided: boolean; onPress: () => void }) {
+  const styles = makeStyles(useTheme());
   return (
     <Pressable onPress={onPress} style={divided ? styles.lineDivided : styles.line} accessibilityRole="checkbox" aria-checked={isIn} accessibilityLabel={[name.slice(0, 120), ...rest].join(". ")}>
       <View style={isIn ? styles.ticked : styles.tick}>{isIn ? <Text style={styles.check}>✓</Text> : null}</View>

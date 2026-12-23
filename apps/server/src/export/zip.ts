@@ -39,7 +39,7 @@ const COUNTED: { type: ImportRecord["type"]; one: string; many: string }[] = [
   { type: "thing", one: "person, place, dish or title", many: "people, places, dishes and titles" },
   { type: "tag", one: "tag", many: "tags" },
   { type: "list", one: "list", many: "lists" },
-  { type: "day", one: "day you told about or finished", many: "days you told about or finished" },
+  { type: "day", one: "day you told something about", many: "days you told something about" },
   { type: "note", one: "quick note", many: "quick notes" },
 ];
 

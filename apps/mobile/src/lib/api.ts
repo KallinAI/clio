@@ -53,6 +53,10 @@ import type {
   ThingDTO,
   ThingPageDTO,
   Timeline,
+  TripAnswers,
+  TripDTO,
+  TripsAnsweredDTO,
+  TripsAsked,
   WorkMedium,
 } from "@clio/schema";
 import { Platform } from "react-native";
@@ -143,7 +147,7 @@ function request<T>(method: string, path: string, body?: unknown, { within = ANS
 }
 
 /** What is asked for, as it stands in an address. What is left out or empty asks for nothing. */
-const asParams = (query: LogQuery) => new URLSearchParams(Object.entries(query).flatMap(([name, value]) => (value === undefined || value === "" ? [] : [[name, String(value)]])));
+const asParams = (query: LogQuery | TripsAsked) => new URLSearchParams(Object.entries(query).flatMap(([name, value]) => (value === undefined || value === "" ? [] : [[name, String(value)]])));
 
 export const api = {
   things: () => request<ThingDTO[]>("GET", "/api/things"),
@@ -196,6 +200,10 @@ export const api = {
   /** Safe to repeat: the app makes up the ids, so the same save never makes anything twice. */
   saveEntry: (id: string, entry: EntrySave) => request<EntryDTO>("PUT", `/api/entries/${id}`, entry),
   deleteEntry: (id: string) => request<{ ok: true }>("DELETE", `/api/entries/${id}`),
+  /** The trips in the log that you have not said anything about, the last one first. */
+  trips: (asked: TripsAsked) => request<TripDTO[]>("GET", `/api/trips?${asParams(asked)}`),
+  /** Puts a tag on them, says that they were none, or takes that back. */
+  answerTrips: (answers: TripAnswers) => request<TripsAnsweredDTO>("POST", "/api/trips", answers),
   /** The pages you shared, and whether this server can share any. */
   shares: () => request<SharesDTO>("GET", "/api/shares"),
   /** What there is to put on a page. */

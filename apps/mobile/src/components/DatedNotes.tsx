@@ -295,7 +295,7 @@ function EntryForm({ entry, onDone, onCancel, theme }: { entry: ReviewedEntry; o
         <View key={at} style={styles.group}>
           <View style={styles.row}>
             <View style={styles.grow}>
-              <Field label={labelOf(link)} value={link.name} onChangeText={(name) => setLink(at, { ...link, name })} maxLength={200} />
+              <Field label={labelOf(link)} value={link.name} onChangeText={(name) => setLink(at, { ...link, name, isTown: undefined })} maxLength={200} />
             </View>
             <TextLink label="Take out" onPress={() => setLinks(links.filter((_, index) => index !== at))} accessibilityLabel={`Take out ${link.name || "this"}`} />
           </View>

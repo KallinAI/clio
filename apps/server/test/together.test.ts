@@ -7,7 +7,7 @@ import { type Assistant, AssistantProblem } from "../src/assist/provider.ts";
 /** Which notes of a day are about the same thing: a model says so, and these rules have the last word. */
 
 let count = 0;
-/** "19:05", "At Joe's with Dana", "with Dana", "at Joe's". A call is "with Dana :call". */
+/** "19:05", "At Joe's with Dana", "with Dana", "at Joe's". A call is "with Dana :call", and a whole town "in Denver". */
 function told(at: string | null, words: string, ...links: string[]): Told {
   count += 1;
   return {
@@ -16,7 +16,7 @@ function told(at: string | null, words: string, ...links: string[]): Told {
     noteIds: [String(count)],
     links: links.map((link) => {
       const [, role = "with", name = "", medium] = /^(\S+) (.*?)(?: :(\w+))?$/.exec(link) ?? [];
-      return { role: role as LinkRole, name, medium: medium ?? (role === "with" ? "in_person" : null) };
+      return { role: (role === "in" ? "at" : role) as LinkRole, name, medium: medium ?? (role === "with" ? "in_person" : null), isTown: role === "in" };
     }),
   };
 }
@@ -59,6 +59,19 @@ describe("what goes together", () => {
   it("is not the same once more", () => {
     expect(areTwoThings(told("11:00", "Called mom", "with Mom :call"), told("16:00", "Called mom again", "with Mom :call"))).toBe(true);
     expect(areTwoThings(told("20:00", "Ramen at Umi", "at Umi"), told("20:30", "Ramen again, please", "ate Ramen"))).toBe(false);
+  });
+
+  it("is not all that happens in one town", () => {
+    // Joe's is in Duluth, so these are no two places. Denver and Boulder are.
+    expect(areTwoThings(told("19:05", "At Joe's with Dana", "with Dana", "at Joe's"), told("22:10", "Dinner in Duluth was so good", "in Duluth"))).toBe(false);
+    expect(areTwoThings(told("14:00", "Landed in Denver", "in Denver"), told("15:30", "Boulder is lovely", "in Boulder"))).toBe(true);
+    // What both have is the town, or Dana and the town.
+    const flight = told("09:10", "Flew to Denver with Dana", "with Dana", "in Denver");
+    expect(sortOut([flight, told("19:00", "Steaks in Denver with Theo", "with Theo", "in Denver", "ate Steak")], [null, 1])).toEqual({ groups: [], unsure: [] });
+    expect(sortOut([flight, told("19:00", "Dinner in Denver with Dana", "with Dana", "in Denver")], [null, 1])).toEqual({ groups: [], unsure: [] });
+    expect(sortOut([flight, told("11:30", "Walked around Denver in the rain", "in Denver")], [null, 1])).toEqual({ groups: [], unsure: [[0, 1]] });
+    // A few words right after it go on about it, also when they say again where that is.
+    expect(sortOut([flight, told("09:40", "Denver is freezing", "in Denver")], [null, 1]).groups).toEqual([[0, 1]]);
   });
 
   it("is never two parts of one note", () => {

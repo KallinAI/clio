@@ -11,7 +11,7 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Progress
 
-Last updated 2026-12-23. Phases 0 to 5 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. Sharing is under way: the entries of a trip can be picked in the log and shared as a page with a link. The pages wait for the owner to say yes to a public address.
+Last updated 2026-12-23. Phases 0 to 5 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. Trips are under way: Clio finds them by itself, from photos, a Timeline or just your words, and puts a tag on all of one with a tap. What has a tag can be shared as a page with a link, once the owner says yes to a public address for those.
 
 | Phase | Status | Still open |
 |---|---|---|
@@ -21,7 +21,7 @@ Last updated 2026-12-23. Phases 0 to 5 are built and running on the server, and 
 | 3. Browse and search: pages, questions, covers | Built | Covers for films, which need a catalog |
 | 4. Lists and rankings | Built | |
 | 5. Bringing in old records | Built | The owner's own old notes, photos and Timeline |
-| 6. Sharing trips and albums | **Under way** | Trips Clio finds by itself, more photos of those days |
+| 6. Sharing trips and albums | **Under way** | More photos of those days from Immich. A public address for shared pages |
 | 7. Extras: iPhone, Jellyfin, Audiobookshelf and others | Not started | Optional, one at a time |
 
 What the first real day asked for, in this order:
@@ -55,7 +55,7 @@ Phase 6, part by part:
 
 - [x] A page with a link of its own, made of a tag, a day or a memory, for people without a login. You choose the photos and the words, and it can be taken down. Switched off on the server until the owner says yes to its public address
 - [x] Picking several entries in the log, to put a tag on all of them or to share them. This is how a trip or an album is made
-- [ ] Trips that Clio finds by itself, from the days away from home
+- [x] Trips that Clio finds by itself, from the days away from home, each offered with a name. For that a note now also says which town you were in: "Flew to Denver" is Denver
 - [ ] More photos of those days from Immich, besides the ones the entries have
 
 Waiting on the owner:
@@ -77,6 +77,7 @@ During the day:
 - Quick capture on Android: a typed note, a photo or a voice note, from the app, a home screen widget, a quick-add notification, or the share button of another app
 - Voice notes turned into text on your own machine
 - Every note is an entry in your log at once, in your own words. A moment later Clio has filled in who, where, what and how you liked it, and says that it did. One tap says it is right, another goes back to just your words
+- "Drove up to Duluth" knows the town you were in, and "Mom is still in Tucson" knows that you were not
 - Tags come from what a note says: "Got Mom a blanket" is a gift and "Oil change, $60" is about the car, with no # to type. The ones you use yourself come first, a plain dinner gets none, and one tap takes a wrong one off for good
 - A tag of your own, by saying what it is for: "dreams I had at night", or "presents I gave, not the ones I got". Clio goes by that from then on. Any tag can also be left to you alone
 
@@ -97,7 +98,8 @@ Looking back:
 
 - A page per person, place, dish, book and film, with the last time and everything logged about it
 - The whole log by month, narrowed down by kind, by tag and by days, written like "Nov 3 to 14, 2018", and searched by any word in it. Typing a name shows when you last saw them, were there or had it, and how you liked it
-- Picking several entries, a whole month or everything a search finds, and putting one tag on all of them. That is how a trip or an album is made. One tap takes it back
+- Trips that Clio finds by itself: days away from home that follow each other, out of your photos, your Timeline, or nothing but your words. "Flew to Denver" on Friday and "flew home" on Sunday are enough. Once you are back it offers a name, like "Denver 2026", and one tap puts that tag on everything of those days. You can give it another name, leave something out, or say that it was no trip
+- Picking several entries, a whole month or everything a search finds, and putting one tag on all of them. That is how you make a trip or an album yourself. One tap takes it back
 - Questions in plain language: "When did I last see Grandma?", "What did I eat at Joe's?", "What's on my reading list that Sam recommended?" The answer always comes from your log and your lists, with what it rests on
 - Questions about what a tag says more about: "What did I give Mom last year?", "Who gave me the teapot?", "How much was the last oil change?" This works for tags and details of your own too
 - What happened on this day in earlier years
