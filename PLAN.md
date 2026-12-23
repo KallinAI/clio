@@ -723,7 +723,7 @@ Looking titles up, built 2026-12-22. What was settled while building it:
 - Adding to a list from a thing's page, a search result or a lookup, without needing an entry. Adding by saying so in a note.
 - Making a new list by saying so, with the first things on it, and plain words on a list. Asked for and built on 2026-12-22.
 - Tags worked out from your notes, with no # needed. Asked for and built on 2026-12-22.
-- Tags with details, and lists that fill themselves from a tag. Asked for on 2026-12-22 in place of a phase for gifts. Built on 2026-12-23, and filled in by Clio from a note since the same day, as well as started and added to by saying so. Questions about them are next.
+- Tags with details, and lists that fill themselves from a tag. Asked for on 2026-12-22 in place of a phase for gifts. Built on 2026-12-23, and filled in by Clio from a note since the same day, as well as started and added to by saying so, and asked about.
 - Filtering and searching inside a list, and list items in the main search and in plain-language questions.
 - The tick-off offer when a logged entry matches an item.
 - Reaction and comparison flow that gives an approximate position and refines it later.
@@ -895,9 +895,25 @@ Saying what a tag is for, built 2026-12-23:
 - Of 32 notes kept apart, the first way had 26 right, with 6 tags too many. The new way was tried once on those and four long ones: none of these tags went where it does not belong, and 19 of 23 were found. What it misses is mostly said in passing, like an owl in the middle of a weekend at a cabin.
 - What was logged before is not looked at again. That is the point about older entries under "Not built yet" above.
 
+Questions about the details, built 2026-12-23:
+
+- "What did I give Mom last year?", "Who gave me the teapot?" and "How much was the last oil change?" are answered from what entries say for the details of a tag. It works for every tag that has details and is on an entry, going by their names.
+- Rules say whether a question may be about such a tag, so every other question is as quick as before. The model then says which tag, what the question says for its details and which of them is the answer. Rules hold that against the question, and look it up. The model writes no answer.
+- Who gave and who got is taken from the words around a name, because the small model mixes them up. A gift that does not say from whom may have been from you, so "What did I give Mom?" shows it too.
+- "For Christmas" is what a gift was for, in any year. "Last Christmas" is the weeks around it.
+- When nothing with the tag says a word of the question, such as "a lamp", the answer says so and shows what fits the rest. If something else in the log says it, that is the answer.
+- A question that it does not take for one of these is asked of the whole log, as before.
+
+How well it does, scored as before:
+
+| Questions | Read right |
+|---|---|
+| 33 kept apart from the first rules, tried once | 25 |
+| 30 more kept apart from the next ones, tried once | 26 |
+| All of those, and the 39 the rules were first written for, since then | 99 of 102 |
+
 Still to build:
 
-- Questions that do not speak of the list: "What did Sam give me for my birthday?" The answer comes from the entries, as always.
 - The import format and the export have the details too, so old gifts can come in from notes or a file. Until then an export has the tag of an entry and not what it says for its details.
 
 ### Phase 5: backfill

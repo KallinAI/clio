@@ -1,6 +1,8 @@
 import { type AnswerDTO, type AskRequest, type ContactMedium, type Deed, type EntryDTO, type InShort, type LinkRole, type ThingHit, type ThingKind, type ThingSummary, UNKNOWN_DATE, type WorkMedium } from "@clio/schema";
 import { and, asc, countDistinct, eq, exists, inArray, or, type SQL, sql } from "drizzle-orm";
 import { answerFromLists } from "./answerLists.ts";
+import { answerFromTag, tagsToAsk } from "./answerTags.ts";
+import { readAskedTag, saysAll } from "./assist/askedTags.ts";
 import { words } from "./assist/match.ts";
 import type { Assistant } from "./assist/provider.ts";
 import { type Asked, type NamedInLog, readQuestion, within } from "./assist/question.ts";
@@ -14,7 +16,8 @@ import { entriesSaying, entriesTagged, lookFor } from "./search.ts";
  * Answers a question about the log. A model reads the question and says what to
  * look for (`assist/question.ts`). From there on it is fixed rules and the
  * database, over confirmed entries only, so an answer is always something the
- * log says. A question about lists is answered from those (`answerLists.ts`).
+ * log says. A question about lists is answered from those (`answerLists.ts`),
+ * and one about what a tag says more about from its details (`answerTags.ts`).
  * A question is not kept anywhere.
  */
 
@@ -178,20 +181,29 @@ const summary = ({ id, kind, name }: ThingSummary): ThingSummary => ({ id, kind,
 
 /** Fails with an AssistantProblem when the question cannot be read. */
 export async function answerAsked(db: Db, assistant: Assistant, ownerId: string, { question, today }: AskRequest): Promise<AnswerDTO> {
-  const [log, lists] = await Promise.all([namesInLog(db, ownerId), listLists(db, ownerId)]);
+  const [log, lists, tags] = await Promise.all([namesInLog(db, ownerId), listLists(db, ownerId), tagsToAsk(db, ownerId)]);
   const reading = await readQuestion(assistant, { question, today, log, lists });
-  return answerReading(db, ownerId, reading, log, today);
+  const about = await readAskedTag(assistant, question, tags, reading);
+  const tagged = about && (await answerFromTag(db, ownerId, about, reading, (kind, name) => goingBy(log, { kind, name }), today));
+  if (tagged && tagged.missing.length === 0) return tagged.answer;
+  const usual = await answerReading(db, ownerId, reading, log, today);
+  // Nothing that has the tag says "lamp". An entry without it may, and then that is the one.
+  const isElsewhere = usual.total > 0 && tagged?.missing.every((said) => saysAll(usual.asked.words.join(" "), said));
+  return tagged && !isElsewhere ? tagged.answer : usual;
+}
+
+/** Whoever or whatever in the log goes by a name in a question. */
+function goingBy(log: readonly LogName[], asked: { name: string; kind: ThingKind }): LogName[] {
+  const own = words(asked.name);
+  const goBy = (fits: (other: string[]) => boolean) => log.filter((thing) => thing.kind === asked.kind && [thing.name, ...thing.aliases].some((other) => fits(words(other))));
+  // "The Road" is not also "On the Road", and home is not also the Home Depot. A first name can be anyone who has it.
+  const exactly = asked.kind === "work" || asked.kind === "place" ? goBy((other) => within(own, other) && within(other, own)) : [];
+  return exactly.length > 0 ? exactly : goBy((other) => within(own, other));
 }
 
 /** The part without a model: the same reading always gets the same answer. */
 export async function answerReading(db: Db, ownerId: string, reading: Asked, log: readonly LogName[], today: string): Promise<AnswerDTO> {
-  const names: Name[] = reading.names.map((asked) => {
-    const own = words(asked.name);
-    const goBy = (fits: (other: string[]) => boolean) => log.filter((thing) => thing.kind === asked.kind && [thing.name, ...thing.aliases].some((other) => fits(words(other))));
-    // "The Road" is not also "On the Road", and home is not also the Home Depot. A first name can be anyone who has it.
-    const exactly = asked.kind === "work" || asked.kind === "place" ? goBy((other) => within(own, other) && within(other, own)) : [];
-    return { ...asked, things: exactly.length > 0 ? exactly : goBy((other) => within(own, other)) };
-  });
+  const names: Name[] = reading.names.map((asked) => ({ ...asked, things: goingBy(log, asked) }));
   const onLists = reading.lists && (await answerFromLists(db, ownerId, reading, reading.lists, names));
   if (onLists && "inShort" in onLists) return onLists;
   // You start a book once, so when you started it is the first time you read it, whether or not you said so then.

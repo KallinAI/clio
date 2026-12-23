@@ -193,5 +193,13 @@ export const saidDetails = z.object({ details: z.array(z.object({ detail: z.stri
 /** What a note is about: what happened, and the numbers of what fits that among the things it was given to pick from. */
 export const noteAbout = z.object({ happened: z.string(), about: z.array(z.number().int()) });
 
+/** What a question about something tagged is after: which of the things it was given it is about, what it says for the details, and the one that is the answer. */
+export const askedOfTag = z.object({
+  asks: z.string(),
+  about: z.number().int(),
+  known: z.array(z.object({ detail: z.string(), said: z.string() })),
+  wanted: z.string().nullable(),
+});
+
 /** Whether tags of somebody's own belong on a note, after saying what each is for and what the note tells of. */
 export const fittingTags = z.object({ tags: z.array(z.object({ number: z.number().int(), for: z.string(), tells: z.string(), fits: z.boolean() })) });

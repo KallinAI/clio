@@ -1,4 +1,4 @@
-import { askedReading, extractedList, extractedNote, extraction, fittingTags, noteAbout, notedTags, notesTogether, saidDetails, saidWhen, wishExtraction } from "@clio/schema";
+import { askedOfTag, askedReading, extractedList, extractedNote, extraction, fittingTags, noteAbout, notedTags, notesTogether, saidDetails, saidWhen, wishExtraction } from "@clio/schema";
 import type { ModelSettings } from "../env.ts";
 import { anthropicAssistant } from "./anthropic.ts";
 import { openAiStyleAssistant } from "./openai.ts";
@@ -10,7 +10,7 @@ import { openAiStyleAssistant } from "./openai.ts";
  * and what it says for the details of a tag, and which notes of a day are about
  * the same thing.
  */
-export const SHAPES = { day: extraction, lists: wishExtraction, newList: extractedList, question: askedReading, note: extractedNote, when: saidWhen, tags: notedTags, fits: fittingTags, about: noteAbout, details: saidDetails, together: notesTogether } as const;
+export const SHAPES = { day: extraction, lists: wishExtraction, newList: extractedList, question: askedReading, note: extractedNote, when: saidWhen, tags: notedTags, fits: fittingTags, about: noteAbout, tagQuestion: askedOfTag, details: saidDetails, together: notesTogether } as const;
 
 /** What a model is asked, already written out as text. */
 export interface AssistantRequest {
@@ -27,6 +27,11 @@ export interface AssistantRequest {
 const DAY_SORRY = {
   declined: "The assistant would not read this day. You can still write the entries by hand.",
   tooMuch: "There was too much in this day for the assistant to answer in one go. Try with a shorter text.",
+};
+
+const QUESTION_SORRY = {
+  declined: "The assistant would not take this question. Searching for a name or a word still works.",
+  tooMuch: "The assistant got lost in this question. Try it shorter, or search for a name.",
 };
 
 const NOTE_SORRY = {
@@ -46,10 +51,8 @@ export const SORRY: Record<AssistantRequest["shape"], { declined: string; tooMuc
   about: NOTE_SORRY,
   details: NOTE_SORRY,
   together: DAY_SORRY,
-  question: {
-    declined: "The assistant would not take this question. Searching for a name or a word still works.",
-    tooMuch: "The assistant got lost in this question. Try it shorter, or search for a name.",
-  },
+  question: QUESTION_SORRY,
+  tagQuestion: QUESTION_SORRY,
 };
 
 export interface AssistantReply {

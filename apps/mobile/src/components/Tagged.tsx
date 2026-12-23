@@ -1,4 +1,4 @@
-import { type TaggedDTO, taggedLine, type TagPageDTO } from "@clio/schema";
+import { type TagDetailDTO, type TaggedDTO, taggedLine, type TagPageDTO } from "@clio/schema";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
@@ -27,13 +27,10 @@ export function Tagged({ tag }: { tag: TagPageDTO }) {
   const styles = makeStyles(theme);
   const [typed, setTyped] = useState("");
   const [picked, setPicked] = useState<Facet[]>([]);
-  const [open, setOpen] = useState<string | null>(null);
-  const [all, setAll] = useState(false);
 
   const lines = tag.items.map((item) => ({ item, traits: traitsOf(item), ...taggedLine(item, tag.details) }));
   const several = lines.length >= SEVERAL;
   const fitting = several ? lines.filter(({ item, traits, name, rest }) => hasAll(traits, picked) && saysAll([name, ...rest, item.title, item.body, formatDate(item.date)], typed)) : lines;
-  const shown = all ? fitting : fitting.slice(0, FIRST_LINES);
 
   if (lines.length === 0 && tag.things.length === 0) {
     return <Text style={styles.muted}>Nothing has the tag #{tag.name} yet. Whatever gets it is here by itself.</Text>;
@@ -41,20 +38,30 @@ export function Tagged({ tag }: { tag: TagPageDTO }) {
   return (
     <>
       {several ? <Narrow typed={typed} onType={setTyped} groups={groupFacets(lines.map(({ traits }) => traits))} picked={picked} onPick={(facet) => setPicked(toggled(picked, facet))} /> : null}
-      {shown.length > 0 ? (
-        <View style={styles.card}>
-          {shown.map(({ item, name, rest }, index) => (
-            <View key={item.id} style={index > 0 ? styles.divided : null}>
-              <Line item={item} name={name} rest={rest} open={open === item.id} onPress={() => setOpen(open === item.id ? null : item.id)} styles={styles} />
-              {open === item.id ? <Opened id={item.id} theme={theme} /> : null}
-            </View>
-          ))}
-        </View>
-      ) : lines.length > 0 ? (
-        <Text style={styles.muted}>Nothing here fits that.</Text>
-      ) : null}
-      {shown.length < fitting.length ? <TextLink label={`Show all ${fitting.length}`} onPress={() => setAll(true)} /> : null}
+      {fitting.length > 0 ? <TaggedLines items={fitting.map(({ item }) => item)} details={tag.details} /> : lines.length > 0 ? <Text style={styles.muted}>Nothing here fits that.</Text> : null}
       {tag.things.length > 0 && typed.trim() === "" && picked.length === 0 ? <ThingRows things={tag.things} /> : null}
+    </>
+  );
+}
+
+/** Entries with a tag, one line each. A line opens the whole entry in place. */
+export function TaggedLines({ items, details, atFirst = FIRST_LINES }: { items: TaggedDTO[]; details: TagDetailDTO[]; atFirst?: number }) {
+  const theme = useTheme();
+  const styles = makeStyles(theme);
+  const [open, setOpen] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+  const shown = all ? items : items.slice(0, atFirst);
+  return (
+    <>
+      <View style={styles.card}>
+        {shown.map((item, index) => (
+          <View key={item.id} style={index > 0 ? styles.divided : null}>
+            <Line item={item} {...taggedLine(item, details)} open={open === item.id} onPress={() => setOpen(open === item.id ? null : item.id)} styles={styles} />
+            {open === item.id ? <Opened id={item.id} theme={theme} /> : null}
+          </View>
+        ))}
+      </View>
+      {shown.length < items.length ? <TextLink label={`Show all ${items.length}`} onPress={() => setAll(true)} /> : null}
     </>
   );
 }

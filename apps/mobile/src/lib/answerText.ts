@@ -1,4 +1,4 @@
-import type { AnswerDTO, AskedReading, Deed, EntryDTO, FoundOnList, FromLists, PlaceData, Progress, Reaction, WorkMedium } from "@clio/schema";
+import { type AnswerDTO, type AskedReading, type Deed, type EntryDTO, type FoundOnList, type FromLists, type FromTag, type PlaceData, type Progress, type Reaction, taggedLine, UNKNOWN_DATE, valueText, type WorkMedium } from "@clio/schema";
 import { dateOf, eitherOf, formatDate, formatDay, listed, NOT_ALL_OF_IT, plural } from "./format";
 
 /** Putting an answer about the log into words. */
@@ -170,6 +170,49 @@ export function lookedFor({ did, names, workMedium, reaction, progress, from, to
 }
 
 const quoted = (names: readonly string[]) => names.map((name) => `“${name}”`);
+
+const startingBig = (words: string) => `${words[0]?.toUpperCase() ?? ""}${words.slice(1)}`;
+/** Whoever writes is "me" in an entry, and "you" to an answer. */
+const toYou = (said: string) => (/^me$/i.test(said) ? "you" : /^us$/i.test(said) ? "you, together" : said);
+/** So many can be said in one line. Of more, the first ones are, and how many there are besides. */
+const SAID = 3;
+
+/** The answer to a question about what a tag says more about: "Dana Whitfield", for who the teapot is from. */
+export function headlineFromTag({ tag, after, wanted, only, details, unsaid, found, total }: FromTag, today: string): Headline {
+  const [latest] = found;
+  if (!latest) return { answer: NONE_WRITTEN.entries };
+  const { name } = taggedLine(latest, details);
+  const dated = latest.date !== UNKNOWN_DATE;
+  if (unsaid.length > 0) return { answer: `Nothing with #${tag} says ${eitherOf(quoted(unsaid))}`, under: `${total === 1 ? "This entry fits" : `These ${total} entries fit`} the rest of the question.` };
+
+  switch (after) {
+    case "what": {
+      const said = found.flatMap(({ values }) => values.filter((value) => value.name === wanted).map((value) => toYou(valueText(value))));
+      const all = said.filter((one, at) => said.findIndex((other) => other.toLowerCase() === one.toLowerCase()) === at);
+      if (all.length === 0) return { answer: "Your log doesn't say", under: `Nothing is filled in for “${wanted}” ${total === 1 ? "there" : `in these ${total} entries`}.` };
+      const answer = startingBig(all.length > SAID + 1 ? `${all.slice(0, SAID).join(", ")} and ${all.length - SAID} more` : listed(all));
+      // What it is called says itself what it is. "$64" does not, so that is said over it, and what it is of under it.
+      const isName = wanted === details[0]?.name;
+      const when = dated ? `${formatDate(latest.date)}, ${ago(latest.date, today)}` : "Your log doesn't say when.";
+      const under = total > 1 ? `${total} entries, the newest first` : isName ? when : dated ? `${name}, ${formatDate(latest.date)}` : name;
+      return { ...(isName ? {} : { over: wanted ?? "" }), answer, under };
+    }
+    case "when": {
+      const over = total === 1 && only === null ? name : only === "first" ? "First time" : "Last time";
+      return dated ? { over, answer: inFull(latest.date), under: `${ago(latest.date, today)}${total > 1 ? `, and ${total} times in all` : ""}` } : { over, answer: "Your log doesn't say when" };
+    }
+    case "whether":
+      return { answer: "Yes", under: total === 1 ? (dated ? `${name}, ${formatDate(latest.date)}` : name) : `${total} times${dated ? `, the last on ${formatDate(latest.date)}` : ""}` };
+    case "count":
+      return { answer: String(total), under: `${total === 1 ? "Entry" : "Entries"} with the tag #${tag}` };
+    case "all":
+      return { answer: plural(total, "entry", "entries") };
+  }
+}
+
+/** How such a question was understood: "Looked for: #gift · From: Dana Whitfield · To: me · Jan 1, 2025 to Dec 31, 2025". */
+export const lookedInTag = ({ asked: { from, to } }: AnswerDTO, { tag, known, besides, only }: FromTag): string =>
+  `Looked for: ${[`#${tag}`, ...known.map(({ detail, said }) => `${detail}: ${said}`), ...quoted(besides), only && `only the ${only}`, spanned(from, to)].filter(Boolean).join(" · ")}`;
 
 /** What was found on lists, counted by what it is: "3 books", "2 restaurants", "5 things". */
 function countedOnLists(found: readonly FoundOnList[], total: number): string {

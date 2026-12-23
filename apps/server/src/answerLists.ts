@@ -93,7 +93,7 @@ const says = (row: Row, wanted: readonly string[]) => {
 };
 
 /** Whether a date at whatever precision it is known lies in a span. */
-const isWithin = (date: string, from: string | null, to: string | null) => date !== UNKNOWN_DATE && (!from || date >= from.slice(0, date.length)) && (!to || date <= to.slice(0, date.length));
+export const isWithin = (date: string, from: string | null, to: string | null) => date !== UNKNOWN_DATE && (!from || date >= from.slice(0, date.length)) && (!to || date <= to.slice(0, date.length));
 
 /** What the entries themselves can say better than a list of them: those with one of these tags, and with these words in them. */
 export interface InTheLog {

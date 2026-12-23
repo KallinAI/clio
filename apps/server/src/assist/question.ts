@@ -197,7 +197,7 @@ const ASKING = new Set([
 ]);
 
 /** Words for when something was. A name or a word to look for is never one of these. */
-const WHEN =
+export const WHEN =
   /\b(\d{4}|january|february|march|april|may \d|in may|last may|this may|june|july|august|september|october|november|december|(mon|tues|wednes|thurs|fri|satur|sun)days?|today|yesterday|tonight|(this|last|past|next|previous) (few |couple of )?(night|week|weekend|month|year|spring|summer|fall|autumn|winter|decade)s?|spring|summer|autumn|winter|weekend|since|before|ago|recently|lately|halloween|thanksgiving|christmas|new year|fourth of july|valentine|holidays?)\b/i;
 
 const SAID: [RegExp, Deed][] = [

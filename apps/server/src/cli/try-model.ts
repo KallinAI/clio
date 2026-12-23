@@ -1,4 +1,5 @@
 import { type CheckedReply, extractedList, wishExtraction } from "@clio/schema";
+import { readAskedTag } from "../assist/askedTags.ts";
 import { readDetails } from "../assist/details.ts";
 import { TRIAL_DETAILS, UNSEEN_DETAILS, wrongInDetails } from "../assist/detailTrial.ts";
 import { FILLED_LISTS, TRIAL_FILLED, UNSEEN_FILLED, wrongInFilled } from "../assist/filledTrial.ts";
@@ -15,6 +16,7 @@ import { readDay } from "../assist/read.ts";
 import { TRIAL_MIXED, UNSEEN_MIXED, wrongInMixed } from "../assist/mixedTrial.ts";
 import { readNote } from "../assist/readNote.ts";
 import { TRIAL_DAYS as ALL_DAYS, type TrialDay } from "../assist/trial.ts";
+import { TAG_LOG, TAGS_ASKED, TRIAL_TAG_QUESTIONS, UNSEEN_TAG_QUESTIONS, wrongInTagQuestion } from "../assist/tagQuestionTrial.ts";
 import { whichTags } from "../assist/tagging.ts";
 import { TRIAL_LONG_TAGS, TRIAL_MEANT_TAGS, TRIAL_TAGS, UNSEEN_LONG_TAGS, UNSEEN_MEANT_TAGS, UNSEEN_MEANT_WORDS, UNSEEN_TAGS, wrongInTags } from "../assist/tagTrial.ts";
 import { type Told, whichTogether } from "../assist/together.ts";
@@ -45,6 +47,7 @@ import { loadModelSettings } from "../env.ts";
  *   --tags        notes, and what each gets tagged with
  *   --own-tags    the same with tags that somebody says the purpose of
  *   --details     notes that have a tag, and what each says for the details of it
+ *   --tag-questions  questions about such details, and some that only sound like it
  *   --unseen      with one of those: the ones kept apart
  *   --library     the questions with a whole library in the log and questions about it, or the sentences with the lists that come with one
  */
@@ -53,8 +56,8 @@ const args = process.argv.slice(2);
 const overrides: Record<string, string> = {};
 const numbers = { "--times": 1, "--at-once": 1 };
 let show = false;
-type Other = "questions" | "lists" | "new-lists" | "filled" | "both" | "notes" | "long" | "other-days" | "together" | "tags" | "own-tags" | "details";
-const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--filled", "--both", "--notes", "--long", "--other-days", "--together", "--tags", "--own-tags", "--details"];
+type Other = "questions" | "lists" | "new-lists" | "filled" | "both" | "notes" | "long" | "other-days" | "together" | "tags" | "own-tags" | "details" | "tag-questions";
+const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--filled", "--both", "--notes", "--long", "--other-days", "--together", "--tags", "--own-tags", "--details", "--tag-questions"];
 let instead: Other | null = null;
 let unseen = false;
 let library = false;
@@ -70,7 +73,7 @@ for (let index = 0; index < args.length; index++) {
   else if (arg === "--only" && args[index + 1]) only = (args[++index] as string).toLowerCase();
   else if ((arg === "--times" || arg === "--at-once") && Number(args[index + 1]) >= 1) numbers[arg] = Math.floor(Number(args[++index]));
   else {
-    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--new-lists|--filled|--both|--notes|--long|--other-days|--together|--tags|--own-tags|--details] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
+    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--new-lists|--filled|--both|--notes|--long|--other-days|--together|--tags|--own-tags|--details|--tag-questions] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
     process.exit(2);
   }
 }
@@ -130,6 +133,14 @@ if (instead === "tags" || instead === "own-tags") {
     return { got, wrong: [...wrong.missed.map((tag) => `missed: ${tag}`), ...wrong.extra.map((tag) => `one too many: ${tag} (${got.find((one) => one.tag === tag)?.words})`)] };
   });
   console.log(`${found} of ${wanted} tags were found, and ${extra} were put on that do not belong.`);
+  process.exit(0);
+}
+if (instead === "tag-questions") {
+  await tryEach(unseen ? UNSEEN_TAG_QUESTIONS : TRIAL_TAG_QUESTIONS, "questions about the details of a tag", (each) => each.question, async (each) => {
+    const reading = await readQuestion(assistant!, { question: each.question, today: TRIAL_TODAY, log: TAG_LOG, lists: TRIAL_LISTS });
+    const got = await readAskedTag(assistant!, each.question, TAGS_ASKED, reading);
+    return { got, wrong: wrongInTagQuestion(got, each, TRIAL_TODAY) };
+  });
   process.exit(0);
 }
 if (instead === "details") {

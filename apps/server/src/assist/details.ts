@@ -25,7 +25,7 @@ export interface SaidDetail {
   words: string;
 }
 
-const KIND_OF_ANSWER: Record<DetailKind, string> = { words: "in a few words", person: "who, by name", place: "the name of the place", dish: "what was eaten or drunk", work: "the title, as the note has it" };
+export const KIND_OF_ANSWER: Record<DetailKind, string> = { words: "in a few words", person: "who, by name", place: "the name of the place", dish: "what was eaten or drunk", work: "the title, as the note has it" };
 
 const INSTRUCTIONS = `Someone writes short notes about their day and tags them. Each tag has a few details. Fill in what a note says for each detail of its tag.
 
@@ -109,17 +109,20 @@ function isIn(said: string, text: string): boolean {
 export const fullest = (all: readonly string[]): string[] =>
   all.filter((said, at) => !all.some((other, index) => (norm(other) === norm(said) ? index < at : words(other).length > words(said).length && isIn(said, other))));
 
+/** One answer of a model for a detail, the way it is kept, or null when the text does not say it. */
+export function heldAgainst(said: string, kind: DetailKind, text: string): string | null {
+  const own = kind === "words" ? withoutWho(bare(said, kind), text) : bare(said, kind);
+  if (ME.test(own) || ME.test(said.trim())) return kind === "person" ? "me" : null;
+  if (WE.test(own)) return kind === "person" ? "us" : null;
+  if (own === "" || NOTHING.test(own) || IS_SENTENCE.test(own) || words(own).length > MOST_WORDS) return null;
+  return isIn(own, text) ? own.slice(0, 300) : null;
+}
+
 /** Holds what a model says against the note. */
 export function checkDetails(found: readonly { detail: string; said: readonly string[] }[], text: string, tag: TagWithDetails): SaidDetail[] {
   const all = tag.details.flatMap(({ name, kind }) => {
     const its = found.filter(({ detail }) => norm(detail) === norm(name)).flatMap(({ said }) => said);
-    const kept = its.flatMap(apart).flatMap((said) => {
-      const own = kind === "words" ? withoutWho(bare(said, kind), text) : bare(said, kind);
-      if (ME.test(own) || ME.test(said.trim())) return kind === "person" ? ["me"] : [];
-      if (WE.test(own)) return kind === "person" ? ["us"] : [];
-      if (own === "" || NOTHING.test(own) || IS_SENTENCE.test(own) || words(own).length > MOST_WORDS) return [];
-      return isIn(own, text) ? [own.slice(0, 300)] : [];
-    });
+    const kept = its.flatMap(apart).flatMap((said) => heldAgainst(said, kind, text) ?? []);
     return fullest(kept).slice(0, MOST_SAID).map((said) => ({ tag: tag.name, detail: name, kind, words: said }));
   });
   // Nobody is at both ends: "the necklace for our anniversary" is from me, and to somebody it does not name.

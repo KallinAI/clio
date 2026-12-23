@@ -3,6 +3,7 @@ import type { EntryDTO, ThingSummary } from "./api.ts";
 import { PROGRESS, type Reaction, REACTIONS } from "./links.ts";
 import type { ListDTO, ListItemDTO } from "./lists.ts";
 import type { ThingHit } from "./log.ts";
+import type { TagDetailDTO, TaggedDTO } from "./tags.ts";
 import { THING_KINDS, WORK_MEDIA } from "./things.ts";
 
 /**
@@ -101,6 +102,29 @@ export interface FromLists {
   total: number;
 }
 
+/** The answer to a question about what a tag says more about, such as who a gift is from. */
+export interface FromTag {
+  tag: string;
+  /** What entries say for a detail, when that was, whether it was, how often, or all of them. */
+  after: "what" | "when" | "whether" | "count" | "all";
+  /** The detail that is the answer, for "what". */
+  wanted: string | null;
+  /** Only the latest one was asked for, or the first. */
+  only: "last" | "first" | null;
+  /** The details the tag has, in their order. */
+  details: TagDetailDTO[];
+  /** What the question says for them, and "me" or "us" for whoever asks. */
+  known: { detail: string; said: string }[];
+  /** What else was looked for, which no detail is for: where it was, or a word in it. */
+  besides: string[];
+  /** Words in the question that no entry with the tag says. What was found is without them. */
+  unsaid: string[];
+  /** The entries that fit, newest first. As many as are worth showing. */
+  found: TaggedDTO[];
+  /** How many fit in all. */
+  total: number;
+}
+
 export interface AnswerDTO {
   inShort: InShort;
   /** How the question was understood, so that a wrong reading shows. */
@@ -126,4 +150,6 @@ export interface AnswerDTO {
   thingTotal: number;
   /** Set for a question about your lists. The answer rests on these then, and not on entries. `things` has them too, for an app that does not know this. */
   fromLists?: FromLists;
+  /** Set for a question about the details of a tag. `entries` has the same ones, for an app that does not know this. */
+  fromTag?: FromTag;
 }
