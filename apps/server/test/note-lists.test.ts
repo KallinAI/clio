@@ -156,6 +156,22 @@ describe("plain words in a note", () => {
     expect(await on("Shopping list")).toEqual(['"Bread"', '"Milk"', '"Eggs"']);
   });
 
+  it("come off again one note at a time, and the list goes with the last of them", async () => {
+    const date = "2026-07-11";
+    await make("To read", { suggests: { kind: "work", medium: "book" } });
+    lined.notes.set("Had lunch", [form("Lunch with Dana", { people: ["Dana"], how: "in_person" })]);
+    lined.lists.set("milk", words("Shopping list", "milk", "eggs"));
+    lined.lists.set("matches", words("Shopping list", "matches"));
+    const first = await write(date, "Had lunch with Dana and put milk and eggs on the shopping list");
+    const second = await write(date, "Add matches to the shopping list");
+    expect(await on("Shopping list")).toEqual(['"Matches"', '"Milk"', '"Eggs"']);
+    await send("POST", `/api/notes/${second.id}/own-words`);
+    expect(await on("Shopping list")).toEqual(['"Milk"', '"Eggs"']);
+    await send("POST", `/api/notes/${first.id}/own-words`);
+    expect(await on("Shopping list")).toBeUndefined();
+    expect((await day(date)).entries).toHaveLength(2);
+  });
+
   it("are asked about once, all of them, when another list may be meant", async () => {
     const date = "2026-07-03";
     await make("Groceries");
