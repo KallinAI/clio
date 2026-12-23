@@ -28,7 +28,7 @@ type NoteRow = typeof notes.$inferSelect;
  * Goes up by one when notes are read noticeably better than before. Recent ones
  * are then read again, as long as nobody has changed what came of them.
  */
-export const READING_VERSION = 2;
+export const READING_VERSION = 3;
 /** How far back that goes, in days. What stands in the log for longer has been seen. */
 const READ_AGAIN_DAYS = 14;
 

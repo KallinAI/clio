@@ -111,6 +111,14 @@ describe("reading a note of a whole paragraph", () => {
     ]);
   });
 
+  it("does not take someone in a film for a film", async () => {
+    const film = (name: string, some: object = {}) => ({ name, what: "movie" as const, progress: null, reaction: null, ...some });
+    const text = "Saw The Lighthouse at last. Willem Dafoe acted circles around everybody. Robert Pattinson's accent took me a while. It was too long for me.";
+    expect(said(await read(text, [form("The Lighthouse", { works: [film("The Lighthouse")] }), form("Willem Dafoe", { works: [film("Willem Dafoe")] }), form("Robert Pattinson", { works: [film("Robert Pattinson")] })]))).toEqual(["watched The Lighthouse"]);
+    // What a film is called can be a name too, and films are played.
+    expect(said(await read("Watched Amadeus again. They played the long version.", [form("Amadeus", { works: [film("Amadeus")] })]))).toEqual(["watched Amadeus"]);
+  });
+
   it("goes by the note for how far you got with a book", async () => {
     const text = "I'm giving up on Infinite Jest, again. I started Project Hail Mary instead.";
     expect(said(await read(text, [form("Reading", { works: [book("Infinite Jest", { progress: "continued" }), book("Project Hail Mary", { progress: "continued" })] })]))).toEqual(["read Infinite Jest abandoned", "read Project Hail Mary started"]);

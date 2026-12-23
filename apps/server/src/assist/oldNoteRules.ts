@@ -35,6 +35,9 @@ const TALK_AFTER = /^["'”’]?\s*(?:trailers?|posters?|soundtrack|tickets|merc
 const THEIRS = /\b(?:he|she|they)(?:['’]s|['’]re|['’]ll| is| are| was| were| will)?\s+(?:\w+ly |now |also |still |just |must |should |wants? to |wanted to |has to |have to |needs? to |might |going to |plans? to )*(?:(?:re-?)?read(?:ing|s)?|watch(?:ing|es|ed)?|see|saw|play(?:ing|s|ed)?|listen(?:ing|s|ed)?(?: to)?|finish(?:ed)?|start(?:ed)?|loves?|hates?|into|obsessed with)\b[^.;!?]*$/i;
 const DID_IT = /^(?:(?:i|we|so|then|finally|and)\s+)*(?:saw|watched|read|finished|started|loved|tried|played|heard)\s+(?:it|both|them)\b/i;
 
+/** "Olivia Colman acted circles around everyone": somebody in it, and not what it is called. */
+const ACTS = /^(?:\s+(?:\p{L}+ly |also |just |really )*(?:acted|acts|starred|stars (?:as|in)|directed|directs|narrated|narrates|sang|sings|(?:played|plays) (?:the|an?|her|his|him)\b(?! (?:first|second|last|third) ))|['’]s?\s+(?:performance|acting|voice|accent|character|cameo)\b)/iu;
+
 /** "Best show this year" and "That movie we saw": words about something, and not what it is called. */
 const NO_TITLE = /^(?:(?:the |my |our )?(?:best|worst|greatest|funniest|saddest|weirdest)|that|this|another|some)\s+(?:\p{Ll}+ )*(?:show|movie|film|book|game|song|album|concert|podcast|episode|series|thing)s?(?:\s+(?:\p{Ll}+|I|\d+))*$/iu;
 const PLAYED = /\b(?:play(?:ed|ing)|rules|rounds?|won|lost|winn(?:er|ing)|losing|game night|came in (?:first|second|third|last))\b/i;
@@ -49,6 +52,7 @@ function isDone(name: string, told: string, people: readonly string[], what: Wor
   return all.some(({ before, its, after, next }) => {
     // "Brought her lilies": where names have capitals, a title without any is none.
     if (!/[\p{Lu}\d]/u.test(its) && !/["'“‘]\s*$/.test(before) && (capitals || /\b(?:an?|some|the most)\s+(?:\p{Ll}+\s+)?$/u.test(before))) return false;
+    if (ACTS.test(after)) return false;
     if (DID_IT.test(next)) return true;
     // "Sam brought Catan and explained the rules": a game on the table, and not a present.
     if (what === "game" && /\bbrought\b[^.;!?]*$/i.test(before) && PLAYED.test(told)) return true;
