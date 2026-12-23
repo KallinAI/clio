@@ -23,6 +23,17 @@ const OWN = {
   "book club": "Book club at Priya's, nobody had finished it",
   dream: "I had to take an exam and had no shoes on",
   running: "Slow 5k in the rain",
+  birthday: "Dinner at Joe's with Grandma",
+  "date night": "Dinner at Luna Rossa with Dana, two hours over one dessert",
+  "work trip": "Two nights in Denver with the team",
+  kids: "Took Leo and Mia to the zoo, the otters won",
+  neighbors: "Lou borrowed the ladder again",
+  "best of the year": "Finished Babel. I want to start over right away.",
+  coffee: "The Ethiopian beans from Metric, best cup in weeks",
+  choir: "Rehearsal ran long, we still can't do the second verse",
+  thanks: "Dana drove me to the airport at five in the morning",
+  camping: "The tent leaked and we slept in the car",
+  chess: "Lost to Omar in nineteen moves",
 };
 const own = (...names: (keyof typeof OWN)[]) => Object.fromEntries(names.map((name) => [name, OWN[name]]));
 
@@ -128,6 +139,20 @@ export const TRIAL_TAGS: TrialTags[] = [
   note("Grandpa's funeral. Everyone wore something yellow because he hated black.", ["news"]),
   note("The jazz trio at the wine bar was louder than the wine was good", ["concert"]),
 
+  // Tags of one's own. What was tagged before says what a tag is for, and the same place or person alone is no reason for it.
+  note("Short rib at Joe's with Priya, as good as ever", [], own("birthday")),
+  note("Theo turned forty and we sang very badly", ["birthday", "?party"], own("birthday", "garden")),
+  note("Lunch at Luna Rossa with my parents, Dad sent the fish back", [], own("date night", "birthday")),
+  note("Just the two of us tonight, candles and everything. Dana made her risotto.", ["date night"], own("date night", "birthday")),
+  note("Dana is back from Denver with a cold", ["?health"], own("work trip", "date night")),
+  note("Flew to Austin with Karen for the client meeting, back tomorrow night", ["work trip", "?trip", "?work", "?travel"], own("work trip", "trip")),
+  note("Leo lost his first tooth, in an apple", ["?kids", "?health", "?news"], own("kids", "neighbors")),
+  note("Fixed the ladder, one of the steps was loose", ["?home"], own("neighbors", "garden")),
+  note("Lou's band rehearsed until eleven again, I know every song by now", ["neighbors"], own("neighbors", "kids")),
+  note("Started Babel again, still on chapter one", [], own("best of the year", "book club")),
+  note("Pulled weeds for two hours and found the trowel I lost in June", ["garden", "?home"], own("garden", "dream", "kids")),
+  note("Dinner with Grandma, she had the soup and half of my fries", [], own("birthday", "kids", "garden")),
+
   // The building somebody lives in, and others.
   note("The laundry room flooded again and there's a sign that says SORRY in three languages", ["home"]),
   note("The smoke detector started chirping at four in the morning, and of course it's the one over the stairs", ["home"]),
@@ -162,6 +187,18 @@ export const UNSEEN_TAGS: TrialTags[] = [
   note("Picked apples with the kids from next door. We have enough for a year."),
   note("Spent the day at the DMV, which is to say in a plastic chair. Number B212. They wanted a document that I had left on the kitchen table, so I drove back for it and took a new number. The woman at the window had the same birthday as me.", ["?car"]),
   note("Omar and I went through the photos from Portugal tonight and picked forty for the album. I'd forgotten about the goat. We ordered pizza and argued about which sunset was the good one.", ["?travel"]),
+
+  // Tags of one's own, kept apart until there was a second look for them.
+  note("Beat Omar for the first time, and he asked for a rematch right away", ["chess"], own("chess", "coffee")),
+  note("Ramen with Omar, he thinks the place has gone downhill", [], own("chess", "coffee")),
+  note("The concert went well and the altos were actually on time", ["choir", "?concert"], own("choir", "camping")),
+  note("Picked Dana up from the airport", ["?travel", "?car"], own("thanks", "choir")),
+  note("Marcus fixed my laptop and wouldn't take anything for it", ["thanks"], own("thanks", "chess")),
+  note("New beans from the place on Halsted, too sour for me", ["coffee"], own("coffee", "camping")),
+  note("Coffee with Priya, we talked about her sister the whole time", ["?coffee"], own("coffee", "thanks")),
+  note("Two nights at the state park, and a raccoon ate our bread", ["camping", "?travel"], own("camping", "kids")),
+  note("Slept in the car while Dana drove", ["?travel"], own("camping", "date night")),
+  note("Dinner at Joe's with Grandma, she told me about her first job", [], own("birthday", "date night")),
 ];
 
 /** The notes of a whole paragraph that are there already, each with its right tags. */

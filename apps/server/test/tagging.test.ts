@@ -7,7 +7,7 @@ import { type OwnTag, whichTags } from "../src/assist/tagging.ts";
 
 type Answer = { words: string; tag: string }[] | AssistantProblem;
 /** `when` is what the second look says about the statements it is given, by a word in them. */
-async function tags(text: string, answer: Answer = [], own: OwnTag[] = [], when: Record<string, SaidWhen["when"] | null> = {}) {
+async function tags(text: string, answer: Answer = [], own: OwnTag[] = [], when: Record<string, SaidWhen["when"] | null> = {}, fits: string[] | null = []) {
   const asked: AssistantRequest[] = [];
   const assistant: Assistant = {
     provider: "test",
@@ -19,6 +19,10 @@ async function tags(text: string, answer: Answer = [], own: OwnTag[] = [], when:
         const lines = /<statements>\n([\s\S]*?)\n<\/statements>/.exec(request.text)?.[1]?.split("\n") ?? [];
         const statements = lines.map((line, at) => ({ number: at + 1, words: "", when: Object.entries(when).find(([word]) => line.includes(word))?.[1] ?? "never" }));
         return { value: { statements }, model: null, usage: null };
+      }
+      if (request.shape === "fits") {
+        if (fits === null) throw new AssistantProblem("Unreadable.", { invalid: true });
+        return { value: { tags: [...request.text.matchAll(/^(\d+)\. ([^,\n]+)/gm)].map(([, number, name = ""]) => ({ number: Number(number), for: "", tells: "", fits: fits.includes(name) })) }, model: null, usage: null };
       }
       return { value: { tags: answer }, model: null, usage: null };
     },
@@ -83,8 +87,20 @@ describe("what a note is tagged with", () => {
     expect((await tags(long, found, [], { pet: "today", trip: "later" })).got).toEqual(["pet"]);
     // Booking one is something done that day.
     expect((await tags(long, [{ words: "Booked the cabin for May", tag: "travel" }], [], { trip: "later" })).got).toEqual(["travel"]);
-    // Your own kind of tag has no statement that could be held against the note.
-    expect((await tags(long, [{ words: "We sat on the porch", tag: "porch" }], [{ name: "porch", before: [] }])).got).toEqual(["porch"]);
+  });
+
+  it("asks whether a tag of your own fits, going by what it was used for", async () => {
+    const own = [{ name: "garden", before: ["The tomatoes are in the ground"] }, { name: "birthday", before: ["Dinner at Joe's with Grandma"] }];
+    const { asked, got } = await tags("Short rib at Joe's", [{ words: "at Joe's", tag: "birthday" }], own, {}, []);
+    expect(got).toEqual([]);
+    expect(asked.map(({ shape }) => shape)).toEqual(["tags", "fits"]);
+    expect(asked[1]?.text).toContain(`2. birthday, on the note "Dinner at Joe's with Grandma"`);
+    expect((await tags("Theo turned forty", [{ words: "turned forty", tag: "birthday" }], own, {}, ["birthday"])).got).toEqual(["birthday"]);
+    // The first look may not have thought of it. Yours come before the usual ones.
+    expect((await tags("Theo turned forty, so we got him a kite", [{ words: "got him a kite", tag: "gift" }], own, {}, ["birthday"])).got).toEqual(["birthday", "gift"]);
+    expect((await tags("Pulled weeds", [], own, {}, null)).got).toEqual([]);
+    // The usual ones are known, however often you used them.
+    expect((await tags("Got Dana a lamp", [{ words: "Got Dana a lamp", tag: "gift" }], [{ name: "gift", before: ["A kite for Leo"] }])).asked.map(({ shape }) => shape)).toEqual(["tags"]);
   });
 
   it("asks about a word the first look read past, and leaves the tag off unless the answer is yes", async () => {

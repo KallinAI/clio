@@ -59,6 +59,11 @@ export const assistant: Assistant = {
       const told = text.replace(/<\/?note>/g, "").trim();
       return { value: { tags: [...lined.tags].flatMap(([start, tags]) => (told.includes(start) ? tags.map((tag) => ({ words: start, tag })) : [])) }, model: null, usage: null };
     }
+    if (shape === "fits") {
+      const told = /<note>\n([\s\S]*?)\n<\/note>/.exec(text)?.[1] ?? "";
+      const wanted = [...lined.tags].flatMap(([start, tags]) => (told.includes(start) ? tags : []));
+      return { value: { tags: [...text.matchAll(/^(\d+)\. ([^,\n]+)/gm)].map(([, number, name = ""]) => ({ number: Number(number), for: name, tells: told, fits: wanted.includes(name) })) }, model: null, usage: null };
+    }
     if (shape === "together") {
       const told = [...text.matchAll(/^(\d+)\. (?:\d\d:\d\d )?(.*)$/gm)].map(([, number, words = ""]) => ({ number: Number(number), words }));
       const same = (words: string) => told.find((one) => [...lined.together].some(([start, earlier]) => words.startsWith(start) && one.words.startsWith(earlier)))?.number ?? null;

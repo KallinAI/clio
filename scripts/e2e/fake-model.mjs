@@ -149,6 +149,9 @@ function tagged(text) {
   return { tags: TAGS.flatMap(([tag, word]) => sentences.filter((sentence) => word.test(sentence)).slice(0, 1).map((words) => ({ words, tag }))) };
 }
 
+/** A tag of one's own belongs on a note that has the word. */
+const fitting = (text) => ({ tags: section(text, "tags").split("\n").filter(Boolean).map((line, at) => ({ number: at + 1, for: line, tells: section(text, "note"), fits: section(text, "note").toLowerCase().includes((/^\d+\. ([^,]+)/.exec(line)?.[1] ?? line).toLowerCase()) })) });
+
 const reading = (extra) => ({ want: "list", show: "entries", did: "anything", names: [], workMedium: null, reaction: null, progress: null, from: null, to: null, words: [], ...extra });
 const named = (kind, name) => ({ kind, name });
 
@@ -193,17 +196,17 @@ createServer((req, res) => {
     const day = body.messages?.find((message) => message.role === "user")?.content ?? "";
     seen.push({ system, day, format: body.response_format?.type ?? null });
     const shape = body.response_format?.json_schema?.name;
-    const told = section(day, { question: "question", lists: "lines", note: "note", when: "note", tags: "note" }[shape] ?? "narration");
+    const told = section(day, { question: "question", lists: "lines", note: "note", when: "note", tags: "note", fits: "note" }[shape] ?? "narration");
     if (/MODEL DOWN/.test(told)) {
       res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "stand-in model is down" }));
       return;
     }
-    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(shape === "question" ? readQuestion(day) : shape === "lists" ? wanted(day) : shape === "note" ? readNote(day) : shape === "when" ? whenWas(day) : shape === "together" ? together(day) : shape === "tags" ? tagged(day) : read(day));
+    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(shape === "question" ? readQuestion(day) : shape === "lists" ? wanted(day) : shape === "note" ? readNote(day) : shape === "when" ? whenWas(day) : shape === "together" ? together(day) : shape === "tags" ? tagged(day) : shape === "fits" ? fitting(day) : read(day));
     const answer = () =>
       res
         .writeHead(200, { "content-type": "application/json" })
         .end(JSON.stringify({ model: "stand-in", usage: { prompt_tokens: 0, completion_tokens: 0 }, choices: [{ finish_reason: "stop", message: { role: "assistant", content } }] }));
     // A note has many parts, and a real model takes about a second for each.
-    setTimeout(answer, /MODEL SLOW/.test(told) ? 8000 : shape === "note" ? 400 : ["when", "together", "tags"].includes(shape) ? 100 : 1200);
+    setTimeout(answer, /MODEL SLOW/.test(told) ? 8000 : shape === "note" ? 400 : ["when", "together", "tags", "fits"].includes(shape) ? 100 : 1200);
   });
 }).listen(port, "127.0.0.1", () => console.log(`fake model service on http://127.0.0.1:${port}`));

@@ -1,4 +1,4 @@
-import { type NotedTag, notedTags, type SaidWhen, saidWhen, TAG_STARTERS } from "@clio/schema";
+import { fittingTags, type NotedTag, notedTags, type SaidWhen, saidWhen, TAG_STARTERS } from "@clio/schema";
 import type { StoredExchange } from "../db/schema.ts";
 import { norm, SMALL, words } from "./match.ts";
 import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
@@ -56,7 +56,25 @@ export function tagRequest(text: string, tags: readonly OwnTag[]): AssistantRequ
 }
 
 // ---------------------------------------------------------------------------
-// The second look, for long notes
+// The second look, for tags of one's own
+// ---------------------------------------------------------------------------
+
+const FITS = `Someone writes short notes about their day and puts tags on them, words of their own, to find all of one kind later. After a note come some of their tags, numbered, each with a note that has it already. Say for each tag whether it belongs on the new note too.
+
+It belongs when the note tells of the same kind of thing. The same person, place or book alone is no reason. First say in a few words what the tag is for, as "for", then what the new note tells of, as "tells", and then whether the tag "fits".`;
+
+/** So many of the tags somebody uses most are asked about for every note. The first look seldom thinks of them. */
+const OFTEN = 6;
+
+/** "birthday" was on a dinner at Joe's, and the next lunch at Joe's is no birthday. */
+export const fitRequest = (text: string, tags: readonly OwnTag[]): AssistantRequest => ({
+  shape: "fits",
+  instructions: FITS,
+  text: `<note>\n${text}\n</note>\n<tags>\n${tags.map(({ name, before }, at) => `${at + 1}. ${name}${before[0] ? `, on the note "${before[0]}"` : ""}`).join("\n")}\n</tags>`,
+});
+
+// ---------------------------------------------------------------------------
+// The second look, for the usual tags on long notes
 // ---------------------------------------------------------------------------
 
 /** A note this long speaks of more than one thing, and "the summer we worked at the marina" is from another time altogether. */
@@ -109,7 +127,7 @@ const HINTS: Record<string, RegExp> = {
   exercise: /\b(?:(?:to|at) the gym|swam|laps|yoga|hiked|hiking|workout|worked out|kayak\p{L}*|skied|skiing|pickleball|tennis)\b/iu,
   travel: /\b(?:our flight|my flight|flew|hotel|airbnb|landed|road trip|unpacked)\b/i,
   home: /\b(?:landlord|plumber|electrician|furnace|radiator|water heater|leak\p{L}*|movers|(?:help(?:ed)? me|started|been|finished) pack(?:ing)?|the lease|boxes|the lobby|the laundry room|the stairwell|doorman|smoke (?:alarm|detector)|the super)\b/iu,
-  car: /\b(?:mechanic|oil change|tires?|transmission|brakes|the car)\b/i,
+  car: /\b(?:mechanic|oil change|tires?|transmission|brakes|(?:my|our) car|the car (?:is|was|needs|broke|wouldn['’]?t|won['’]?t))\b/i,
   money: /\b(?:taxes|a loan|mortgage|refund)\b/i,
   pet: /\b(?:puppy|kitten|litter box|leash|the dog park)\b/i,
   cooking: /\b(?:baked|recipe|dough|from scratch|cooked)\b/i,
@@ -219,7 +237,10 @@ export async function whichTags(assistant: Assistant, text: string, own: readonl
   const first = said.filter(({ tag }, at) => said.findIndex((one) => one.tag === tag) === at);
   const missed = hinted(text).filter(({ tag }) => !first.some((one) => norm(one.tag) === tag)).map(({ words, tag }) => ({ words, tag: known.find(({ name }) => norm(name) === tag)?.name ?? tag }));
   const found = [...first, ...missed];
-  // What somebody tags with in their own way has no statement to hold against the note.
+  const usual = own.filter((tag) => !isStarter(tag) && !isOver(tag));
+  const mine = usual.filter(({ name }, at) => at < OFTEN || first.some(({ tag }) => tag === name));
+  const fitting = mine.length > 0 ? await ask(fitRequest(text, mine), fittingTags).catch(orNothing) : null;
+  const fits = new Map(mine.map(({ name }, at) => [name, fitting?.reply.tags.find(({ number }) => number === at + 1)]));
   const unsure = [...(needsSecondLook(text) ? first.filter(({ tag }) => STATEMENT[norm(tag)] !== undefined && !plain.some((one) => one.tag === tag)) : []), ...missed];
   const looked = unsure.length > 0 ? await ask(secondLook(text, unsure), saidWhen).catch(orNothing) : null;
   const wrong = new Set(
@@ -228,5 +249,6 @@ export async function whichTags(assistant: Assistant, text: string, own: readonl
       return its !== undefined ? !holds(one, its) : missed.includes(one);
     }),
   );
-  return found.filter((one) => !wrong.has(one)).slice(0, MOST_TAGS);
+  const theirs = [...fits].flatMap(([tag, its]) => (its?.fits && !first.some((one) => one.tag === tag) ? [{ words: its.tells, tag }] : []));
+  return [...found.filter((one) => fits.get(one.tag)?.fits !== false && !wrong.has(one)), ...theirs].sort((a, b) => Number(fits.has(b.tag)) - Number(fits.has(a.tag))).slice(0, MOST_TAGS);
 }

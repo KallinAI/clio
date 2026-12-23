@@ -807,10 +807,12 @@ How well it does, on made-up notes with their right tags written down before any
 | 26 short notes kept apart, tried once | 25 | 18 of 18 | 1 |
 | 24 long notes kept apart, tried once, with the first way of asking | 15 | 6 of 9 | 7 |
 | 20 other long notes kept apart, tried once, with the second look | 16 | 9 of 14 | 0 |
-| All 199 with the rules as they are now | 185 | 110 of 120 | 6 |
+| 10 notes about tags of one's own kept apart, tried once | 6 | 2 of 5 | 1 |
+| All of these and the ones the rules were made with, 221 notes, as it is now | 206 | 120 of 130 | 5 |
 
 - In a long note the model took what somebody else did, or a memory, for what the day was about. So a long note is held against its tags once more, the way it is done for people: "The writer cooked or baked something" was true today, earlier, later or never. Only then did long notes come out right.
 - The other way round, it reads past things in a long note. Words that nearly always mean one of the tags ("recital", "the mechanic", "Halloween") are asked about in the same second look.
+- A tag of your own is only known by what you used it for, and that misled it: "birthday" had been on a dinner at Joe's, so the next lunch at Joe's got it too. Now the model says what the tag is for and what the note tells of before it says whether they fit, for the six you use most. Of the ten in the table, nine are right since.
 - When in doubt there is no tag. A missing one is less trouble than a wrong one.
 
 Not built yet:

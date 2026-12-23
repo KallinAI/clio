@@ -35,3 +35,6 @@ export const tagOff = z.object({ tag: z.string().trim().min(1).max(200) });
 /** The tags a model finds a note to be about, each with the words of the note that say so. */
 export const notedTags = z.object({ tags: z.array(z.object({ words: z.string(), tag: z.string() })) });
 export type NotedTag = z.infer<typeof notedTags>["tags"][number];
+
+/** Whether tags of somebody's own belong on a note, after saying what each is for and what the note tells of. */
+export const fittingTags = z.object({ tags: z.array(z.object({ number: z.number().int(), for: z.string(), tells: z.string(), fits: z.boolean() })) });
