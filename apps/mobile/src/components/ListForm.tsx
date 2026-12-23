@@ -93,7 +93,7 @@ export function ListForm(props: { list?: ListDTO; onSaved: (page: ListPageDTO) =
       {problem ? <Text style={styles.problem}>{problem}</Text> : null}
       {confirming ? (
         <View style={styles.question}>
-          <Text style={styles.body}>Delete this list? What is on it stays in your log.</Text>
+          <Text style={styles.body}>Delete this list? The people, places, dishes and titles on it stay in your log. What is only words on it is gone.</Text>
           <View style={styles.actions}>
             <TextLink label="Yes, delete it" danger onPress={() => remove.mutate()} disabled={busy} />
             <TextLink label="Keep it" onPress={() => setConfirming(false)} disabled={busy} />

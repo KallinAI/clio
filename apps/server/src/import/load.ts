@@ -3,10 +3,10 @@ import { isDeepStrictEqual } from "node:util";
 import {
   EXPORT_SOURCE,
   type ImportCandidate,
-  type ImportConflict,
   type ImportCounts,
   type ImportedList,
   type ImportFormat,
+  type ImportItem,
   type ImportReport,
   type ImportThing,
   parseEntryDate,
@@ -118,7 +118,7 @@ export async function importRecordsOf(db: Db, ownerId: string, parsed: ParsedImp
     await insertAll(tx, listItems, rows.items);
     await insertAll(tx, comparisons, rows.comparisons);
     await insertDays(tx, rows.days.map((row) => ({ ...row, ownerId })));
-    await settleNotes(tx, ownerId, [...new Set([...rows.sources, ...rows.items].flatMap(({ noteId }) => noteId ?? []))], "place");
+    await settleNotes(tx, ownerId, [...new Set([...rows.sources, ...rows.items, ...rows.lists].flatMap(({ noteId }) => noteId ?? []))], "place");
     await tagTargets(tx, ownerId, "thing", rows.thingTags);
     await tagTargets(tx, ownerId, "entry", rows.entryTags);
     const records = rows.records.map((row) => ({ ...row, batchId, ownerId, source }));
@@ -184,7 +184,10 @@ async function insertDays(tx: DbOrTx, rows: (typeof days.$inferInsert)[]): Promi
 
 type RecordType = (typeof importRecords.$inferSelect)["type"];
 const recordKey = (type: RecordType, sourceId: string) => `${type}\u0000${sourceId}`;
-const itemKey = (list: string, thing: string) => JSON.stringify([list, thing]);
+/** Something on a list is known again by what it is. Plain words are what they say. */
+const itemKey = (list: string, { thing, line }: Pick<ImportItem, "thing" | "line">) => JSON.stringify(thing === undefined ? [list, null, line?.toLowerCase()] : [list, thing]);
+/** What is on a list of the log: a thing by its id, plain words by what they say. */
+const onList = (thingId: string | null | undefined, line: string | null | undefined) => thingId ?? `line ${line?.toLowerCase()}`;
 
 interface MyThing extends NamedThing {
   data: Record<string, unknown>;
@@ -194,7 +197,7 @@ interface MyList {
   id: string;
   name: string;
   ranked: boolean;
-  /** What is on it, by thing. */
+  /** The items on it, by `onList`. */
   items: Map<string, string>;
   /** The place of the last one. */
   last: number;
@@ -224,16 +227,16 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, parsed: Pars
     .from(importRecords)
     .where(and(eq(importRecords.ownerId, ownerId), eq(importRecords.source, source)));
   const listRows = await tx
-    .select({ id: lists.id, name: lists.name, ranked: lists.ranked, itemId: listItems.id, thingId: listItems.thingId, position: listItems.position })
+    .select({ id: lists.id, name: lists.name, ranked: lists.ranked, itemId: listItems.id, thingId: listItems.thingId, line: listItems.line, position: listItems.position })
     .from(lists)
     .leftJoin(listItems, eq(listItems.listId, lists.id))
     .where(eq(lists.ownerId, ownerId));
   const listsById = new Map<string, MyList>();
-  for (const { id, name, ranked, itemId, thingId, position } of listRows) {
+  for (const { id, name, ranked, itemId, thingId, line, position } of listRows) {
     const list = listsById.get(id) ?? { id, name, ranked, items: new Map(), last: 0, made: false };
-    if (itemId && thingId && position !== null) {
+    if (itemId && position !== null) {
       list.last = list.items.size > 0 ? Math.max(list.last, position) : position;
-      list.items.set(thingId, itemId);
+      list.items.set(onList(thingId, line), itemId);
     }
     listsById.set(id, list);
   }
@@ -292,7 +295,7 @@ async function readForExport(tx: DbOrTx, ownerId: string, parsed: ParsedImport, 
       // An empty one is written without any.
       const { items = [], ...itself } = record;
       put("list", record.id, itself, record.id);
-      for (const item of items) put("item", itemKey(record.id, item.thing), item, listsById.get(record.id)?.items.get(item.thing) ?? "");
+      for (const item of items) put("item", itemKey(record.id, item), item, listsById.get(record.id)?.items.get(onList(item.thing, item.line)) ?? "");
     } else if (record.type === "day") put("day", record.id, record, myDays.get(record.id) ?? "");
     else if (record.type === "thing" || record.type === "entry") put(record.type, record.id, record, record.id);
   }
@@ -307,7 +310,7 @@ async function readForExport(tx: DbOrTx, ownerId: string, parsed: ParsedImport, 
   const noted = [
     ...parsed.notes.map(({ record }) => record.id),
     ...parsed.entries.flatMap(({ record }) => record.fromNotes ?? []),
-    ...parsed.lists.flatMap(({ record }) => record.items.flatMap(({ fromNote }) => fromNote ?? [])),
+    ...parsed.lists.flatMap(({ record }) => [record, ...record.items].flatMap(({ fromNote }) => fromNote ?? [])),
   ];
   const myNotes = await tx.select({ id: notes.id }).from(notes).where(and(eq(notes.ownerId, ownerId), sql`${notes.id} = ${some(noted)}`));
   const filed = parsed.entries.flatMap(({ record }) => record.fromFiles ?? []);
@@ -600,6 +603,7 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
           ticksOff: record.ticksOff ?? false,
           suggests: record.suggests ?? null,
           leaveOut: [...new Set((record.leaveOut ?? []).flatMap((fileId) => lookUp(fileId)?.id ?? []))],
+          noteId: record.fromNote !== undefined && exported?.notes.has(record.fromNote) ? record.fromNote : null,
         });
         inserted.lists += 1;
         rows.comparisons.push(...answersOf(list.id, record.better ?? [], (fileId) => lookUp(fileId)?.id));
@@ -611,19 +615,20 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     const went: ImportedList = { name: list.name, made: list.made, added: 0, there: 0, gone: 0 };
     const inFile = new Set<string>();
     items.forEach((item, at) => {
-      const thing = lookUp(item.thing);
+      const thing = item.thing === undefined ? null : lookUp(item.thing);
       const friend = item.suggestedBy === undefined ? null : lookUp(item.suggestedBy);
-      if (!thing) errors.push({ line, message: `items.${at}: nothing with id "${item.thing}"` });
+      if (thing === undefined) errors.push({ line, message: `items.${at}: nothing with id "${item.thing}"` });
       if (friend !== null && friend?.kind !== "person") errors.push({ line, message: `items.${at}.suggestedBy: no person with id "${item.suggestedBy}"` });
-      if (!thing || (friend !== null && friend?.kind !== "person")) return;
+      if (thing === undefined || (friend !== null && friend?.kind !== "person")) return;
 
-      const sourceId = itemKey(record.id, item.thing);
+      const sourceId = itemKey(record.id, item);
       inFile.add(sourceId);
-      if (knownBefore("item", sourceId, item, { line, name: `${thing.name} on ${list.name}` })) {
+      if (knownBefore("item", sourceId, item, { line, name: `${thing?.name ?? item.line} on ${list.name}` })) {
         went.there += 1;
         return;
       }
-      const there = list.items.get(thing.id);
+      const what = onList(thing?.id, item.line);
+      const there = list.items.get(what);
       if (there) {
         skipped.items += 1;
         went.there += 1;
@@ -634,11 +639,12 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
       const done = item.done === undefined ? null : parsePartialDate(item.done);
       const doneBy = done && item.doneBy !== undefined ? entryIds.get(item.doneBy) : undefined;
       list.last += 1;
-      list.items.set(thing.id, id);
+      list.items.set(what, id);
       rows.items.push({
         id,
         listId: list.id,
-        thingId: thing.id,
+        thingId: thing?.id ?? null,
+        line: thing ? null : (item.line ?? null),
         position: list.last,
         note: item.note ?? null,
         suggestedBy: friend?.id ?? null,

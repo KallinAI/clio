@@ -284,6 +284,8 @@ export function tidyReply(reply: Extraction, material: DayMaterial): CheckedRepl
     let body = entry.body?.trim() ? entry.body.trim() : null;
     const links: ExtractedLink[] = [];
     for (const link of entry.links.filter((candidate) => isName(candidate.name)).slice(0, 40).map(settleKind)) {
+      // Coffee that was said to be eaten and drunk was only drunk, and once.
+      if (links.some((other) => other.role === link.role && norm(other.name) === norm(link.name))) continue;
       const verdict = judge(link, material, { said, saved, shown });
       if (verdict.as === "written") {
         links.push(link);

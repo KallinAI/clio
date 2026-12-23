@@ -117,8 +117,8 @@ export type EntrySave = z.input<typeof entrySave>;
 export interface DayNoteDTO extends NoteDTO {
   /** From when days were closed by hand. Always false. */
   late: boolean;
-  /** Entries built from this note, and with `list` the lists it put something on, with what that is and the id it has there. */
-  usedIn: { id: string; title: string | null; date: string; list?: true; thing?: ThingSummary; item?: string }[];
+  /** Entries built from this note, and with `list` the lists it put something on, with what that is and the id it has there, or with `made` the one it asked for. */
+  usedIn: { id: string; title: string | null; date: string; list?: true; made?: true; thing?: ThingSummary; item?: string }[];
 }
 
 export interface DayDTO {

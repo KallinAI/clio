@@ -1,14 +1,16 @@
-import { type CheckedEntry, entrySave, type NoteDTO, type ReadLink } from "@clio/schema";
+import { type CheckedEntry, entrySave, type ReadLink } from "@clio/schema";
 import { and, eq, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { asked, notes } from "../db/schema.ts";
 import { saveEntry } from "../entries.ts";
 import { dropEntries, dropUnused, entriesOfNote, partOf, thingsIn, wordsOfNote } from "../placing.ts";
 import { SaveProblem } from "../things.ts";
-import { answerFromDay, applyAnswers, askGaps, askMedium, askWhich, type Doubt, decisions, keepDoubts, oftenWith, placesAround, putOnList } from "./clarify.ts";
+import { answerFromDay, applyAnswers, decisions } from "./clarify.ts";
+import { askGaps, askMedium, askWhich, type Doubt, keepDoubts, oftenWith, placesAround } from "./doubts.ts";
 import { BLANK } from "./fromPhotos.ts";
 import { knownThings, listsOf, namesInLog, tagsInUse } from "./known.ts";
 import { type BuiltLink, buildLinks, freshId, nearlyCalled, norm, resolveName } from "./match.ts";
+import { seeToLists } from "./onLists.ts";
 import { type Assistant, AssistantProblem } from "./provider.ts";
 import { type NotePart, type NoteReading, readNote } from "./readNote.ts";
 import { withStarters } from "./wishDrafts.ts";
@@ -28,7 +30,7 @@ type NoteRow = typeof notes.$inferSelect;
  * Goes up by one when notes are read noticeably better than before. Recent ones
  * are then read again, as long as nobody has changed what came of them.
  */
-export const READING_VERSION = 4;
+export const READING_VERSION = 5;
 /** How far back that goes, in days. What stands in the log for longer has been seen. */
 const READ_AGAIN_DAYS = 14;
 
@@ -89,7 +91,8 @@ function drafted(note: NoteRow, entryId: string, { title, body, tags }: NotePart
 }
 
 /** Makes entries of a note the way it was read, in place of the one in its own words. */
-async function apply(tx: DbOrTx, note: NoteRow, { parts, wishes }: NoteReading): Promise<void> {
+async function apply(tx: DbOrTx, note: NoteRow, reading: NoteReading): Promise<void> {
+  const { parts } = reading;
   const { ownerId, id: noteId } = note;
   const its = await entriesOfNote(tx, noteId);
   // You were quicker, or it is part of an entry with other notes: that stays as it is.
@@ -98,20 +101,16 @@ async function apply(tx: DbOrTx, note: NoteRow, { parts, wishes }: NoteReading):
   const before = await thingsIn(tx, its.map(({ id }) => id));
   // What it asked for on a list was seen to the first time. You may have taken it off again since.
   const isAgain = note.readVersion > 0;
-  await tx.delete(asked).where(and(eq(asked.noteId, noteId), eq(asked.state, "open"), isAgain ? sql`not ${asked.about} ?| array['wish', 'item']` : undefined));
+  await tx.delete(asked).where(and(eq(asked.noteId, noteId), eq(asked.state, "open"), isAgain ? sql`not ${asked.about} ?| array['wish', 'wishes', 'make', 'item']` : undefined));
   if (isAgain && parts.length === 0) return;
 
-  const first = its[0]?.id ?? null;
   const doubts: Doubt[] = [];
-  let added = 0;
-  for (const wish of isAgain ? [] : wishes) {
-    const put = await putOnList(tx, ownerId, noteId, wish, { decided, entryId: first, onlyList: parts.length === 0 });
-    doubts.push(...put.doubts);
-    if (put.added) added += 1;
-  }
+  const asking = { ownerId, noteId, entryId: its[0]?.id ?? null, onlyList: parts.length === 0 || reading.onlyList };
+  const seen = isAgain ? null : await seeToLists(tx, asking, reading, decided);
+  doubts.push(...(seen?.doubts ?? []));
   if (parts.length === 0) {
     // Nothing in it but what is on a list now. As long as something is not, it stays an entry.
-    if (added > 0 && added === wishes.length) await dropEntries(tx, its.map(({ id }) => id));
+    if (seen?.done) await dropEntries(tx, its.map(({ id }) => id));
     await keepDoubts(tx, ownerId, noteId, doubts);
     return;
   }

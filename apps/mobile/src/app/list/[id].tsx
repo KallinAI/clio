@@ -1,4 +1,4 @@
-import { belongsOn, type ListItemDTO, type ListPageDTO, type SameNameProblem, THING_KINDS, UNKNOWN_DATE } from "@clio/schema";
+import { belongsOn, type ListItemAdd, type ListItemDTO, type ListPageDTO, type SameNameProblem, THING_KINDS, UNKNOWN_DATE } from "@clio/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -62,6 +62,9 @@ export default function ListScreen() {
   );
 }
 
+/** Whether questions can find out where something goes. Plain words are moved by hand, and nothing is compared with them. */
+const canBePlaced = (list: ListPageDTO, item: ListItemDTO) => ranksByAsking(list) && item.line === null && list.items.some(({ id, line }) => id !== item.id && line === null);
+
 /** A change to the list, and which thing on it that is about, to say there when it did not work. */
 interface Change {
   item?: string;
@@ -100,30 +103,30 @@ function List({ list, theme, onGrow, onDeleted }: { list: ListPageDTO; theme: Th
   });
   const problemOf = (item: string | undefined) => (change.error && change.variables.item === item ? change.error.message : null);
 
-  function add(thing: DraftThing) {
+  function put(name: string, what: ListItemAdd, onSameName?: (about: SameNameProblem["sameName"]) => void) {
     const item = Crypto.randomUUID();
-    const send = () => api.addToList(list.id, item, { thingId: thing.id, newThings: thing.fresh ? [toNewThing(thing)] : [] });
     setAsked(null);
     change.mutate(
-      { send },
+      { send: () => api.addToList(list.id, item, what) },
       {
         onSuccess: (page) => {
           const its = page.items.find(({ id }) => id === item);
-          if (its && ranksByAsking(page) && page.items.length > 1) {
+          if (its && canBePlaced(page, its)) {
             // Where it goes is the next question, and the box to type in would be in its way.
             setAdding(false);
             setAdded(null);
             setPlacing({ item: its, start: "found", added: true });
-          } else setAdded({ item, name: thing.name, count: (added?.count ?? 0) + 1 });
+          } else setAdded({ item, name, count: (added?.count ?? 0) + 1 });
         },
         onError: (error) => {
-          if (!(error instanceof ApiError && error.sameName)) return;
-          setAsked({ thing, about: error.sameName });
+          if (!(onSameName && error instanceof ApiError && error.sameName)) return;
+          onSameName(error.sameName);
           change.reset();
         },
       },
     );
   }
+  const add = (thing: DraftThing) => put(thing.name, { thingId: thing.id, newThings: thing.fresh ? [toNewThing(thing)] : [] }, (about) => setAsked({ thing, about }));
 
   /** A place that is settled becomes a question again, about how you found it first when that is not known. */
   function place(item: ListItemDTO) {
@@ -180,7 +183,7 @@ function List({ list, theme, onGrow, onDeleted }: { list: ListPageDTO; theme: Th
           rank={list.ranked && movable ? left.indexOf(item) + 1 : null}
           covers={covers}
           onTick={list.ticksOff ? () => tick(item) : undefined}
-          onPlace={ranksByAsking(list) && list.items.length > 1 ? () => place(item) : undefined}
+          onPlace={canBePlaced(list, item) ? () => place(item) : undefined}
           moves={movable ? movesOf(index) : []}
           things={things.data ?? []}
           open={openItem === item.id}
@@ -219,6 +222,7 @@ function List({ list, theme, onGrow, onDeleted }: { list: ListPageDTO; theme: Th
           taken={new Set(list.items.map(({ thing }) => thing.id))}
           takenNote="Already on this list"
           onPick={add}
+          onWords={(line) => put(line, { line })}
           onCancel={() => {
             setAdding(false);
             setAsked(null);

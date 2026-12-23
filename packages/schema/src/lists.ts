@@ -98,23 +98,35 @@ const found = z.strictObject({
   entryId: id.optional(),
 });
 
+/** Plain words on a list, for something the log has no use for: "Passport", "Wool blanket for Mom". */
+export const listLine = z.string().trim().min(1).max(300);
+
 /** Puts something on a list. The app makes up the item's id, so the same request can be sent again. */
-export const listItemAdd = z.strictObject({
-  thingId: id,
-  /** Whatever this needs that is not in the log yet: the thing itself, the place a new dish belongs to, whoever suggested it. */
-  newThings: z.array(newThing).max(3).default([]),
-  note: z.string().trim().max(2000).nullish(),
-  suggestedBy: id.nullish(),
-  done: done.nullish(),
-  /** Gives it a place on a ranked list right away. Without this it goes to the end. */
-  found: found.optional(),
-  /** The quick note that asked for it. It counts as used from then on. */
-  noteId: id.optional(),
-});
+export const listItemAdd = z
+  .strictObject({
+    thingId: id.optional(),
+    /** Plain words instead of a thing. */
+    line: listLine.optional(),
+    /** Whatever this needs that is not in the log yet: the thing itself, the place a new dish belongs to, whoever suggested it. */
+    newThings: z.array(newThing).max(3).default([]),
+    note: z.string().trim().max(2000).nullish(),
+    suggestedBy: id.nullish(),
+    done: done.nullish(),
+    /** Gives it a place on a ranked list right away. Without this it goes to the end. */
+    found: found.optional(),
+    /** The quick note that asked for it. It counts as used from then on. */
+    noteId: id.optional(),
+  })
+  .superRefine((item, ctx) => {
+    if ((item.thingId === undefined) === (item.line === undefined)) ctx.addIssue({ code: "custom", path: ["thingId"], message: "Either something in the log or plain words" });
+    if (item.line !== undefined && item.found) ctx.addIssue({ code: "custom", path: ["found"], message: "Only for something in the log" });
+  });
 export type ListItemAdd = z.input<typeof listItemAdd>;
 
 /** Changes only what is mentioned. */
 export const listItemChange = z.strictObject({
+  /** The words of a plain line, put right. */
+  line: listLine.optional(),
   note: z.string().trim().max(2000).nullable().optional(),
   suggestedBy: id.nullable().optional(),
   newThings: z.array(newThing).max(1).default([]),
@@ -176,7 +188,13 @@ export interface ListDTO {
 
 export interface ListItemDTO {
   id: string;
-  /** With the last time it came up, as in a search. */
+  /** Set when it is only plain words. Nothing in the log stands behind it then. */
+  line: string | null;
+  /**
+   * With the last time it came up, as in a search. For plain words this stands
+   * in with the words as its name and the item's id, for an app that does not
+   * know `line`. It has no page of its own.
+   */
   thing: ThingHit;
   /** The facts about it, to narrow the list down by. */
   data: Record<string, unknown>;

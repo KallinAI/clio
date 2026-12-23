@@ -9,7 +9,7 @@ import { placeTold } from "../src/notes.ts";
 import { placeWaiting } from "../src/placing.ts";
 import { transcribeNext } from "../src/transcribe.ts";
 import { BASE_URL } from "./helpers.ts";
-import { answer, assistant, asks, at, cookie, ctx, day, elsewhen, form, get, holdModel, known, labels, lined, listsNow, names, other, ownerId, plain, read, said, send, valueOf, work, write } from "./note-bench.ts";
+import { answer, assistant, at, cookie, ctx, day, elsewhen, form, get, holdModel, known, labels, lined, listsNow, names, other, ownerId, plain, read, said, send, valueOf, work, write } from "./note-bench.ts";
 
 /** A note is an entry from the moment it arrives. Clio fills in the rest, and asks about what it is not sure of. */
 
@@ -430,15 +430,18 @@ describe("a note that wants something on a list", () => {
     const view = await day(date);
     expect(view.entries).toMatchObject([{ title: "Put Kasama on the date night list" }]);
     expect(view.asked).toMatchObject([{ kind: "list", text: 'Which list does "Kasama" go on?', entryId: view.entries[0]?.id }]);
-    expect(labels(view.asked[0])).toEqual(["To read", "Not on a list"]);
+    // Nobody reads a restaurant.
+    expect(labels(view.asked[0])).toEqual(['A new one, "Date night"', "Not on a list"]);
     await answer(view.asked[0], "none");
     expect((await day(date)).entries).toHaveLength(1);
 
+    await send<ListPageDTO>("PUT", `/api/lists/${randomUUID()}`, { name: "Dinner somewhere", ticksOff: true, suggests: { kind: "place" } });
     await write("2026-04-04", "Put Kasama on the date night list");
     const [again] = (await day("2026-04-04")).asked;
-    await answer(again, valueOf(again, "To read"));
+    expect(labels(again)).toEqual(["Dinner somewhere", 'A new one, "Date night"', "Not on a list"]);
+    await answer(again, valueOf(again, "Dinner somewhere"));
     // It is on a list now and says nothing else, so it is no entry.
-    expect(await day("2026-04-04")).toMatchObject({ entries: [], asked: [], notes: [{ status: "used", usedIn: [{ title: "To read" }] }] });
+    expect(await day("2026-04-04")).toMatchObject({ entries: [], asked: [], notes: [{ status: "used", usedIn: [{ title: "Dinner somewhere" }] }] });
   });
 
   it("goes with what it asked for once that is off the list, and can be put back", async () => {

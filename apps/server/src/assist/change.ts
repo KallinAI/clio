@@ -1,4 +1,4 @@
-import type { EntryDTO, entrySave, LinkRole, newThing, ThingKind } from "@clio/schema";
+import type { EntryDTO, entrySave, newThing, ThingKind } from "@clio/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db, DbOrTx } from "../db/client.ts";

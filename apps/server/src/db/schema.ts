@@ -16,6 +16,7 @@ import {
   SESSION_STATUSES,
   THING_KINDS,
   TRANSCRIPT_STATES,
+  type AskedList,
   type CheckedReply,
   type CheckedWish,
   type EventRef,
@@ -362,6 +363,8 @@ export const lists = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::uuid[]`),
+    /** The note that asked for it. */
+    noteId: uuid("note_id").references(() => notes.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -375,9 +378,10 @@ export const listItems = pgTable(
     listId: uuid("list_id")
       .notNull()
       .references(() => lists.id, { onDelete: "cascade" }),
-    thingId: uuid("thing_id")
-      .notNull()
-      .references(() => things.id),
+    /** Null for plain words, which are in `line`. */
+    thingId: uuid("thing_id").references(() => things.id),
+    /** Something the log has no use for, such as "Passport" on a packing list. */
+    line: text("line"),
     /** Smaller goes first. Only the order means something, not the numbers. */
     position: integer("position").notNull(),
     note: text("note"),
@@ -406,6 +410,8 @@ export const listItems = pgTable(
   },
   (t) => [
     uniqueIndex("list_items_once_idx").on(t.listId, t.thingId),
+    uniqueIndex("list_items_line_idx").on(t.listId, sql`lower(${t.line})`),
+    check("list_items_what_check", sql`(${t.thingId} is null) <> (${t.line} is null)`),
     index("list_items_thing_idx").on(t.thingId),
     index("list_items_done_entry_idx").on(t.doneEntryId),
     check("list_items_done_check", sql`(${t.doneOn} is null) = (${t.donePrecision} is null) and (${t.doneEntryId} is null or ${t.doneOn} is not null)`),
@@ -648,6 +654,10 @@ export interface AskedAbout {
   /** Something wanted on a list, and whether the note says nothing else. */
   wish?: CheckedWish;
   onlyList?: true;
+  /** Several things wanted on one list that is not there. */
+  wishes?: CheckedWish[];
+  /** The list to make when the answer is "make". */
+  make?: AskedList;
   /** What is on a list already, where the name is of who suggested it. */
   item?: { listId: string; itemId: string };
   /** The earlier entry it may be one with, and the notes behind that one. */

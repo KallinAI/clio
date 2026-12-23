@@ -28,6 +28,7 @@ export interface AskedDTO {
   date: string;
   /** Null when it is only about a list. */
   entryId: string | null;
+  noteId: string;
   /** The note it comes from, in your own words. */
   words: string;
 }

@@ -18,11 +18,13 @@ export function withStarters(own: readonly KnownList[]): KnownList[] {
 }
 
 export type BuiltWish = Pick<WishDTO, "thing" | "list" | "suggestedBy">;
+/** Something the log can hold, and not just words. */
+export type ThingWish = CheckedWish & { kind: ThingKind };
 
 const labelled = (things: readonly KnownThing[]) => things.slice(0, 6).map(({ id, name, hint }) => ({ id, label: hint ? `${name} (${hint})` : name }));
 
 /** What there is in the log by this name. A book is not the film of the same name, and a work nobody said the kind of may be either. */
-function thingWished(sessionId: string, { name, kind, workMedium }: CheckedWish, list: KnownList | null, mine: readonly KnownThing[]): WishThing {
+function thingWished(sessionId: string, { name, kind, workMedium }: ThingWish, list: KnownList | null, mine: readonly KnownThing[]): WishThing {
   const mayBe = (thing: KnownThing) => kind !== "work" || !workMedium || !thing.medium || thing.medium === "other" || likelyWith(workMedium).includes(thing.medium);
   const goesBy = (thing: KnownThing) => [thing.name, ...thing.aliases].some((other) => words(other).join(" ") === words(name).join(" "));
   // A dish is known by its place, which a wish hardly ever has, so any of that name may be meant.
@@ -37,7 +39,7 @@ function thingWished(sessionId: string, { name, kind, workMedium }: CheckedWish,
   return { id: freshId(sessionId, `wish|${nameKey({ kind, name, placeId: null })}|${workMedium ?? ""}`), kind, name, fresh: { data, allowSameName }, choices: labelled(exact.length > 0 ? exact : near) };
 }
 
-function whoWished(sessionId: string, name: string, mine: readonly KnownThing[], decided: Record<string, string>): WishThing {
+export function whoWished(sessionId: string, name: string, mine: readonly KnownThing[], decided: Record<string, string>): WishThing {
   const want = { kind: "person" as ThingKind, name, placeId: null };
   const key = nameKey(want);
   const found = resolveName(mine, want, decided[key]);
@@ -48,7 +50,7 @@ function whoWished(sessionId: string, name: string, mine: readonly KnownThing[],
 }
 
 /** `decided` holds your answers about whom a name in this day means. */
-export function buildWish(sessionId: string, wish: CheckedWish, mine: readonly KnownThing[], own: readonly OwnList[], decided: Record<string, string>): BuiltWish {
+export function buildWish(sessionId: string, wish: ThingWish, mine: readonly KnownThing[], own: readonly OwnList[], decided: Record<string, string>): BuiltWish {
   const called = (list: { name: string }) => norm(list.name) === norm(wish.list ?? "");
   const list = own.find(called) ?? null;
   const starter = list ? undefined : LIST_STARTERS.find(called);

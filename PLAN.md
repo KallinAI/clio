@@ -188,8 +188,8 @@ Dates carry their own precision: `2014`, `2014-06` and `2014-06-21` are all vali
 
 | Table | Holds | Key fields |
 |---|---|---|
-| `lists` | Any named collection of things | name, description, `ranked`, `ticks_off`, optional kind it suggests when adding (person, place, work, dish, and a medium or category within that) |
-| `list_items` | One thing on one list | thing, position, whether the position is provisional, when it got it, how you found it when no entry says, note, who suggested it (optional person), added date, done date and the entry that completed it |
+| `lists` | Any named collection of things | name, description, `ranked`, `ticks_off`, optional kind it suggests when adding (person, place, work, dish, and a medium or category within that), the note that asked for it |
+| `list_items` | One thing on one list, or a line of plain words | thing or line, position, whether the position is provisional, when it got it, how you found it when no entry says, note, who suggested it (optional person), added date, done date and the entry that completed it |
 | `comparisons` | The "which was better" answers, the latest about each two | winner, loser, list |
 | `collections`, `collection_entries` | Trips and albums | kind, name, date range |
 | `shares` | Published snapshots | token, title, what it was built from, published, expiry, revoked |
@@ -267,9 +267,10 @@ One kind of list covers every use. A list is a name plus things, and two switche
 | Ticks off | Items are things still to do, and get ticked when done: "To watch", "To read", "Restaurants to try" | Items simply belong: "Favorite books", "Gift ideas for Mom's kitchen" |
 
 - **Any kind of thing:** movies, shows, books, albums, games, restaurants and other places, dishes, people. A list may suggest one kind so that adding looks up the right source (Open Library for a book, TVmaze for a show, your own places for a restaurant), but it never refuses another kind.
+- **Plain words:** milk, a passport or a wool blanket go on a list as they are. They are on that list and nowhere else, with no page of their own.
 - **No entry needed:** a movie you have not watched or a restaurant you have not visited becomes a thing the moment it goes on a list. Nothing is logged for it until it happens.
 - **Adding:** from a thing's page, from any search result, from a lookup by title or name, by sharing a link into the app, or by saying so in a note ("add Dune to my watch list"), which puts it there.
-- **Making one by saying so:** "start a list of ramen places to try, with Kasama and Wasabi on it" proposes the whole list, and one yes makes it. Not built yet, see phase 4.
+- **Making one by saying so:** "start a list of ramen places to try: Kasama, Wasabi" makes it, with both on it, from any note or from the box on the Lists page. One tap takes it back. "We should make a list of hikes" is only a thought, so that is asked about.
 - **Who suggested it:** an item can name the person who recommended it and carry a note.
 - **Ticking off:** when an entry matches an item on a ticks-off list (watched the film, read the book, ate at the restaurant), the day offers to tick it, and then asks for a reaction, which can place it on a ranked favorites list. Nothing is ticked silently, and a ticked item keeps its date and a link to the entry.
 - **Searching a list:** type to filter by name, and narrow by kind, medium, tag, creator, year, city or category of place, who suggested it, and done or not done. "Restaurants to try in Chicago" and "comedies on my watch list" are both one filter away.
@@ -352,7 +353,7 @@ Rules:
 - A `with` link must state its medium.
 - An entry says when it was, as `date`: a day, a month, a year, or `"unknown"`. Leaving it out is a mistake.
 - A thing may have `tags`, like an entry.
-- A list item is either a thing's `id` or an object with `thing` and optional `note`, `suggestedBy`, `done`, `reaction` and `added` (the day it was put there). A list may hold things of any kind. Its items may come in over several imports, and a list you have by the same name gets them after its own.
+- A list item is either a thing's `id` or an object with `thing` and optional `note`, `suggestedBy`, `done`, `reaction` and `added` (the day it was put there). Plain words have `line` in place of `thing`: `{"line":"Passport"}`. A list may hold things of any kind. Its items may come in over several imports, and a list you have by the same name gets them after its own.
 - Unknown fields are rejected with the line number. A file with any mistake in it changes nothing.
 - A dry run reports what would change without changing it.
 - Every import is a batch. Undo removes what the batch inserted; a record edited or used since the import is reported, not removed.
@@ -363,7 +364,7 @@ What only an export says, under the source `clio`. Another source can leave all 
 
 - The ids are the log's own. Importing one keeps them where they are free, so a record whose id is in the log is that very thing, and one you deleted since comes back.
 - An entry also has `written` (the moment it was written down), `photos` and `events` (what it was built from in Immich and the calendar), and `fromNotes` and `fromFiles` (the quick notes it was built from).
-- A thing on a list also has `doneBy` and `notBy` (the entries that did it, and the ones you said did not), `guess` (on a ranked list, its place is not settled) and `fromNote`. A list also has `leaveOut` (things you did not want on it) and `better` (which of two was better, in the order you said so).
+- A thing on a list also has `doneBy` and `notBy` (the entries that did it, and the ones you said did not), `guess` (on a ranked list, its place is not settled) and `fromNote`. A list also has `fromNote` (the note that asked for it), `leaveOut` (things you did not want on it) and `better` (which of two was better, in the order you said so).
 - `{"type":"day","id":"2026-12-20","status":"reviewed","told":"..."}` is what you told about a day and whether you are done with it.
 - `{"type":"note",...}` is a quick note with its files. Notes are there to be read and are not imported.
 
@@ -716,7 +717,7 @@ Looking titles up, built 2026-12-22. What was settled while building it:
 
 - Generic lists as described in section 6: any kind of thing, ranked or not, ticking off or not, with reordering by hand. Favorites, "To watch", "To read" and "Restaurants to try" are all the same feature.
 - Adding to a list from a thing's page, a search result or a lookup, without needing an entry. Adding by saying so in a note.
-- Making a new list by saying so, with the first things on it. Asked for on 2026-12-22, not built yet.
+- Making a new list by saying so, with the first things on it, and plain words on a list. Asked for and built on 2026-12-22.
 - Tags worked out from your notes, with no # needed. Asked for and built on 2026-12-22.
 - Tags with details, and lists that fill themselves from a tag. Asked for on 2026-12-22 in place of a phase for gifts, not built yet.
 - Filtering and searching inside a list, and list items in the main search and in plain-language questions.
@@ -732,7 +733,7 @@ Done when:
 - A film that has never been logged is added to "To watch" from a title lookup, and a restaurant to "Restaurants to try" by name.
 - Searching the film's title from the main search shows it and the list it is on. Inside "Restaurants to try", filtering by a city shows only that city's places.
 - Logging that you watched the film offers to tick it off, and the ticked item links to that entry.
-- "Start a list of ramen places to try, with Kasama and Wasabi on it" makes that list with both on it after one yes, from a quick note and from the Lists page. Saying more about it later adds to the same list.
+- "Start a list of ramen places to try, with Kasama and Wasabi on it" makes that list with both on it, from a quick note and from the Lists page, and one tap takes it back. Saying more about it later adds to the same list.
 - "Got Mom a blanket for Christmas", typed as a quick note with no #, becomes an entry tagged as a gift to Mom for Christmas with nothing more to do. A plain dinner gets no tag.
 - "What did I give Mom last year?" has an answer, and the list of gifts can be narrowed to Mom, to Christmas and to a year. A second tag, with other details, works the same way with no change to the app.
 
@@ -781,14 +782,30 @@ Asking about lists, built 2026-12-22. What was settled while building it:
 - A list that does not exist is said not to exist. A word that nothing on the list says, like "vegetarian", is left out, and the answer says that too.
 - The rules were tried on questions they had not been written for, made up by the small model itself: four sets, each scored once before the rules learned from it. 20 of 27 were read right, then 27 of 39, 29 of 33 and 37 of 40.
 
-Making a list by saying so, asked for on 2026-12-22 and **not built yet**:
+Making a list by saying so, asked for and built on 2026-12-22:
 
-- Today a new list is made by hand on the Lists page. "Add Dune to my watch list" works for the lists you have, and only the usual ones (to watch, to read, restaurants to try, and favorites of each) are offered along when they are missing. Any other list you name and do not have is asked about.
-- What you say is read as a whole: the name of the list, whether its things get ticked off or have an order, and what goes on it to begin with.
-- It works from a quick note, from what you told about a day, and from a box on the Lists page, which answers right away instead of in the evening.
-- The whole list is shown first and made with one yes. Anything on it can be put right or left out. A name that is in the log already is asked about, as everywhere else.
-- When you have a list by that name, the new things go on it. There is never a second one.
-- A list should then also take plain lines, like things to pack or a wool blanket on "Gift ideas". Today it holds only people, places, dishes and works.
+- "Start a list of ramen places to try: Kasama, Wasabi" makes the list at once, with both on it. The first plan was to show it and wait for a yes. That went with the rest of the yeses in phase 2, step 4: it is there, the day and the Lists page say so, and "Undo" or "Just my words" takes it back.
+- "We should make a list of hikes" is only a thought. The list is made after a yes.
+- It works from any note, and from a box on the Lists page that answers in a second or two. What you say there about your day goes in the log all the same.
+- What you say is read as a whole: the name of the list, whether its things get ticked off or have an order, and what goes on it to begin with. A name that is in the log already is asked about, as everywhere else.
+- When you have a list by that name, or by nearly that name ("Austin packing list" for "Packing for Austin"), the new things go on it. There is never a second one.
+- "Add milk and eggs to the shopping list" starts the list if there is none. When another list could be meant, it asks which.
+- A list takes plain words now: things to pack, to buy, or a wool blanket on "Gift ideas". They are found by the search and in questions about the list, and are ticked off like the rest. Wanted again after that, they go back on.
+- A note that says nothing but this is no entry, so the day is not full of milk.
+- Many notes say two things in one breath: "Had lunch with Sam at Joe's and put Dune on my watch list". Read whole, the model had you watch Dune, or lost the lunch. Rules now part such a sentence, and the model gets each half by itself.
+- By hand works as before.
+
+How well it does, on made-up notes with their right answers written down before any rule. The ones kept apart were scored once before anything was learned from them:
+
+| | Kept apart, the first time | All of them now |
+|---|---|---|
+| Something on a list | 22 of 24 | 51 of 51 |
+| A new list | 16 of 18 | 45 of 46 |
+| Both what happened and a list, in one breath | 14 of 16 | 34 of 34 |
+
+- Before the sentences were parted, 5 of 18 notes that say both came out right.
+- A rule decides that a note asks for a new list, not the model. It is right on all of the made-up ones and stays quiet on the 300 other notes and questions in the tests.
+- What it does not do yet: take something off a list by saying so, or tick it off ("got the milk").
 
 Tags worked out from your notes, asked for and built on 2026-12-22. In the owner's words: "I want to just be able to type my notes and have them automatically categorized."
 

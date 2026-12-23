@@ -36,21 +36,29 @@ export function FoundOnLists({ from }: { from: FromLists }) {
               {found.map((one, index) => {
                 const { item, rank } = one;
                 const lines = [aboutItem(item), item.suggestedBy ? `Suggested by ${item.suggestedBy.name}` : null, dated(one)].filter(Boolean);
+                // One style, not a list: a link passes its child's style on in a way that breaks a list in the browser.
+                const style = index > 0 ? styles.rowDivided : styles.row;
+                const shows = (
+                  <>
+                    {rank === null ? null : <Text style={styles.rank}>{rank}</Text>}
+                    {covers && item.line === null && item.thing.kind === "work" ? <Cover cover={item.thing.cover} width={40} /> : null}
+                    <View style={styles.words}>
+                      <Text style={styles.name}>{item.thing.name}</Text>
+                      {lines.length > 0 ? <Text style={styles.muted}>{lines.join(" · ")}</Text> : null}
+                      {item.note ? <Text style={styles.note}>{item.note}</Text> : null}
+                    </View>
+                  </>
+                );
+                // Plain words have no page to open.
+                if (item.line !== null) return <View key={item.id} style={style}>{shows}</View>;
                 return (
                   <Link key={item.id} href={{ pathname: "/thing/[id]", params: { id: item.thing.id } }} asChild>
                     <Pressable
-                      // One style, not a list: a link passes its child's style on in a way that breaks a list in the browser.
-                      style={index > 0 ? styles.rowDivided : styles.row}
+                      style={style}
                       accessibilityRole="link"
                       accessibilityLabel={`Open ${item.thing.name}. ${[rank === null ? null : `Number ${rank}`, ...lines].filter(Boolean).join(". ")}`}
                     >
-                      {rank === null ? null : <Text style={styles.rank}>{rank}</Text>}
-                      {covers && item.thing.kind === "work" ? <Cover cover={item.thing.cover} width={40} /> : null}
-                      <View style={styles.words}>
-                        <Text style={styles.name}>{item.thing.name}</Text>
-                        <Text style={styles.muted}>{lines.join(" · ")}</Text>
-                        {item.note ? <Text style={styles.note}>{item.note}</Text> : null}
-                      </View>
+                      {shows}
                     </Pressable>
                   </Link>
                 );

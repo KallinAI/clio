@@ -131,7 +131,8 @@ function recordsOf(log: Awaited<ReturnType<typeof readLog>>, files: ReadonlyMap<
         suggests: list.suggests ?? undefined,
         items: (log.items.get(list.id) ?? []).map((item) =>
           withoutEmpty<ImportItem>({
-            thing: item.thingId,
+            thing: item.thingId ?? undefined,
+            line: item.line ?? undefined,
             note: item.note ?? undefined,
             suggestedBy: item.suggestedBy ?? undefined,
             done: item.doneOn && item.donePrecision ? formatPartialDate(item.doneOn, item.donePrecision) : undefined,
@@ -145,6 +146,7 @@ function recordsOf(log: Awaited<ReturnType<typeof readLog>>, files: ReadonlyMap<
         ),
         leaveOut: list.leaveOut.filter((id) => thingsHere.has(id)),
         better: (log.answers.get(list.id) ?? []).map(({ winnerId, loserId }): [string, string] => [winnerId, loserId]),
+        fromNote: list.noteId ?? undefined,
       }),
     );
   }
@@ -230,13 +232,14 @@ async function readLog(tx: DbOrTx, ownerId: string) {
     .orderBy(asc(notes.capturedAt), asc(notes.id), asc(media.position), asc(media.id));
 
   const myLists = await tx
-    .select({ id: lists.id, name: lists.name, description: lists.description, ranked: lists.ranked, ticksOff: lists.ticksOff, suggests: lists.suggests, leaveOut: lists.leaveOut })
+    .select({ id: lists.id, name: lists.name, description: lists.description, ranked: lists.ranked, ticksOff: lists.ticksOff, suggests: lists.suggests, leaveOut: lists.leaveOut, noteId: lists.noteId })
     .from(lists)
     .where(eq(lists.ownerId, ownerId));
   const items = await tx
     .select({
       listId: listItems.listId,
       thingId: listItems.thingId,
+      line: listItems.line,
       note: listItems.note,
       suggestedBy: listItems.suggestedBy,
       noteId: listItems.noteId,

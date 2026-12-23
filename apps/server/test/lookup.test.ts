@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import type { EntryDTO, EntrySave, FoundWork, LogDTO, LookupHit, SameNameProblem, ThingDTO, ThingPageDTO } from "@clio/schema";
+import type { EntryDTO, EntrySave, FoundWork, LogDTO, LookupHit, SameNameProblem, ThingPageDTO } from "@clio/schema";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sameTitle } from "../src/lookup/catalogs.ts";
 import { createUser } from "../src/users.ts";

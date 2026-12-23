@@ -131,6 +131,32 @@ describe("reading a note of a whole paragraph", () => {
     expect(said(await read("Stuck at the airport. Played cards with two brothers from Omaha.", [form("Playing cards", { people: ["two brothers from Omaha"], how: "in_person" })]))).toEqual([]);
   });
 
+  it("knows who did it together with you, and whose name only stands before the next thing", async () => {
+    const arrival = [{ name: "Arrival", what: "movie" as const, progress: null, reaction: null }];
+    expect(said(await read("Dana and I watched Arrival", [form("Watched Arrival", { works: arrival })]))).toEqual(["with Dana Whitfield in_person", "watched Arrival"]);
+    expect(said(await read("dana and i watched arrival", [form("Watched arrival", { works: [{ ...arrival[0]!, name: "arrival" }] })]))).toEqual(["with Dana Whitfield in_person", "watched arrival"]);
+    expect(said(await read("Long day. Me and Marcus went to the pool.", [form("The pool")]))).toEqual(["with Marcus in_person"]);
+    expect(said(await read("Priya, Omar and I finally tried the noodle bar.", [form("The noodle bar")])).sort()).toEqual(["with Omar in_person", "with Priya in_person"]);
+    // Nothing the two of them did that day.
+    for (const text of ["Dana and I used to go there all the time", "Dana and I should go to Lisbon", "Dana and I want to see Dune"]) expect(said(await read(text, [form("Dana")]))).toEqual([]);
+    // Two things, one after the other.
+    for (const text of ["It rained in Lisbon and I got soaked", "Watched Arrival and I cried", "Ate at Kasama and I spilled my drink", "Got a card for Dana and I wrote it on the train"]) expect(said(await read(text, [form("Today")]))).toEqual([]);
+  });
+
+  it("knows a film that was seen from a band that was, and what somebody only craves", async () => {
+    const album = (name: string) => ({ name, what: "album" as const, progress: null, reaction: null });
+    expect(said(await read("Saw Sinners tonight!", [form("Saw Sinners", { works: [album("Sinners")] })]))).toEqual(["watched Sinners"]);
+    expect(said(await read("Watched Whiplash", [form("Whiplash", { works: [album("Whiplash")] })]))).toEqual(["watched Whiplash"]);
+    expect(said(await read("Saw Big Thief tonight, what a band", [form("Big Thief", { works: [album("Big Thief")] })]))).toEqual(["listened Big Thief"]);
+    expect(said(await read("Saw Big Thief at the Riviera", [form("Big Thief", { place: { name: "Riviera", reaction: null }, works: [album("Big Thief")] })]))).toEqual(["at Riviera", "listened Big Thief"]);
+    expect(said(await read("I'm craving tacos", [form("Craving tacos", { ate: plain("tacos") })]))).toEqual([]);
+    expect(said(await read("Had been craving tacos, so I got tacos", [form("Tacos", { ate: plain("tacos") })]))).toEqual(["ate Tacos"]);
+  });
+
+  it("does not count a coffee twice that is said to be eaten and drunk", async () => {
+    expect(said(await read("Coffee with Dana", [form("Coffee with Dana", { people: ["Dana"], how: "in_person", ate: plain("Coffee"), drank: plain("coffee") })]))).toEqual(["with Dana Whitfield in_person", "drank Coffee"]);
+  });
+
   it("finds whose birthday it was, and the parents who are named later on", async () => {
     expect(said(await read("Leo turned five today! Grandma fell asleep in the garden chair.", [form("Leo's birthday")]))).toEqual(["with Leo in_person", "with Grandma Jo in_person"]);
     expect(said(await read("Took my parents to dinner. They brought Dad the wrong steak. Mom was a good sport.", [form("Dinner with my parents", { people: ["my parents"], how: "in_person" })]))).toEqual(["with Mom in_person", "with Dad in_person"]);

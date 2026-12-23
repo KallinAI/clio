@@ -9,7 +9,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { openQuestions } from "./assist/clarify.ts";
 import type { Db } from "./db/client.ts";
 import { days, entries, entrySources, listItems, lists, notes, things } from "./db/schema.ts";
-import { rankOffers, tickOffers } from "./lists.ts";
+import { lineAsThing, rankOffers, tickOffers } from "./lists.ts";
 import { mediaForNotes, toNoteDTO } from "./notes.ts";
 import { hydrateEntries } from "./queries.ts";
 
@@ -68,12 +68,16 @@ export async function getDay(db: Db, ownerId: string, date: string, assistant = 
   const wishedRows =
     noteIds.length > 0
       ? await db
-          .select({ noteId: listItems.noteId, item: listItems.id, id: lists.id, title: lists.name, thing: { id: things.id, kind: things.kind, name: things.name } })
+          .select({ noteId: listItems.noteId, item: listItems.id, line: listItems.line, id: lists.id, title: lists.name, thing: { id: things.id, kind: things.kind, name: things.name } })
           .from(listItems)
           .innerJoin(lists, eq(lists.id, listItems.listId))
-          .innerJoin(things, eq(things.id, listItems.thingId))
+          .leftJoin(things, eq(things.id, listItems.thingId))
           .where(and(eq(lists.ownerId, ownerId), inArray(listItems.noteId, noteIds)))
-          .orderBy(asc(listItems.createdAt), asc(listItems.id))
+          .orderBy(asc(lists.createdAt), asc(lists.id), asc(listItems.position), asc(listItems.id))
+      : [];
+  const madeRows =
+    noteIds.length > 0
+      ? await db.select({ noteId: lists.noteId, id: lists.id, title: lists.name }).from(lists).where(and(eq(lists.ownerId, ownerId), inArray(lists.noteId, noteIds))).orderBy(asc(lists.name))
       : [];
 
   const entryRows = await db
@@ -93,7 +97,8 @@ export async function getDay(db: Db, ownerId: string, date: string, assistant = 
         late: false,
         usedIn: [
           ...usedRows.filter(({ noteId }) => noteId === note.id).map(({ id, title, day, precision }) => ({ id, title, date: formatEntryDate(day, precision) })),
-          ...wishedRows.filter(({ noteId }) => noteId === note.id).map(({ id, title, thing, item }) => ({ id, title, date, list: true as const, thing, item })),
+          ...madeRows.filter(({ noteId }) => noteId === note.id).map(({ id, title }) => ({ id, title, date, list: true as const, made: true as const })),
+          ...wishedRows.filter(({ noteId }) => noteId === note.id).map(({ id, title, thing, item, line }) => ({ id, title, date, list: true as const, thing: thing ?? lineAsThing(item, line), item })),
         ],
       };
     }),

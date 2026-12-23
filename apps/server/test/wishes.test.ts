@@ -4,10 +4,10 @@ import type { KnownThing } from "../src/assist/match.ts";
 import type { DayMaterial } from "../src/assist/prompt.ts";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/assist/provider.ts";
 import { readDay } from "../src/assist/read.ts";
-import { buildWish, withStarters } from "../src/assist/wishDrafts.ts";
+import { buildWish, type ThingWish, withStarters } from "../src/assist/wishDrafts.ts";
 import { checkWishes, linesThatAsk, withoutWishes } from "../src/assist/wishes.ts";
 import { LIBRARY_LISTS } from "../src/assist/libraryTrial.ts";
-import { dayOf, TRIAL_LISTS } from "../src/assist/wishTrial.ts";
+import { dayOf, PLAIN_LISTS, TRIAL_LISTS } from "../src/assist/wishTrial.ts";
 
 const wish = (name: string, more: Partial<ExtractedWish> = {}): ExtractedWish => ({ line: 1, name, list: null, kind: "work", workMedium: null, suggestedBy: null, ...more });
 const kept = (told: string, ...found: ExtractedWish[]) => {
@@ -68,9 +68,46 @@ describe("what a model picked out of them", () => {
     expect(withStarters(LIBRARY_LISTS.filter(({ name }) => name === "Reading now")).map(({ name }) => name)).toContain("To read");
   });
 
-  it("is asked about when they name a list there is not, and left out when that is for shopping", () => {
-    expect(kept("Add Catan to my board games list.", wish("Catan", { workMedium: "game" }))).toMatchObject([{ name: "Catan", list: null, workMedium: "game" }]);
-    expect(kept("Add milk to the shopping list.", wish("Milk", { kind: "dish" }))).toEqual([]);
+  it("says what they call a list there is not", () => {
+    expect(kept("Add Catan to my board games list.", wish("Catan", { workMedium: "game" }))).toMatchObject([{ name: "Catan", list: null, called: "Board games", kind: "work", workMedium: "game" }]);
+    expect(kept("Add milk to the shopping list.", wish("Milk", { kind: "dish" }))).toMatchObject([{ name: "Milk", list: null, called: "Shopping list", kind: "other" }]);
+    // Nobody keeps these in here.
+    expect(kept("Put my name on the waiting list at the daycare.", wish("My name", { kind: "other" }))).toEqual([]);
+    expect(kept("Put the turkey in the oven.", wish("Turkey", { kind: "other" }))).toEqual([]);
+  });
+
+  it("can be plain words, on a list that they name", () => {
+    const on = (told: string, ...found: ExtractedWish[]) => {
+      const material = dayOf(told, PLAIN_LISTS);
+      return checkWishes(found, linesThatAsk(material), material).map(({ name, list, kind }) => [name, list, kind].join(" / "));
+    };
+    const other = (name: string, list: string | null = null) => wish(name, { kind: "other", list });
+    expect(on("add a wool blanket for Mom to gift ideas", other("wool blanket"))).toEqual(["Wool blanket for Mom / Gift ideas / other"]);
+    expect(on("add coffee to groceries", wish("coffee", { kind: "dish" }))).toEqual(["Coffee / Groceries / other"]);
+    expect(on("Oh and sunscreen for the packing list", other("sunscreen", "Groceries"))).toEqual(["Sunscreen / Packing for Austin / other"]);
+    // Even a book, on a list of presents. On one for books it is a book, whatever the model makes of it.
+    expect(on("Add Babel to the gift ideas", wish("Babel", { workMedium: "book", list: "To read" }))).toEqual(["Babel / Gift ideas / other"]);
+    expect(on("Add Babel to my reading list", other("Babel"))).toEqual(["Babel / To read / work"]);
+    // They need it, and did not speak of a list.
+    expect(on("Need to get milk.", other("milk", "Groceries"))).toEqual([]);
+    // There is a list for a trip, and it is another trip.
+    expect(on("Put the tent on the camping packing list", other("tent", "Packing for Austin"))).toEqual(["Tent /  / other"]);
+    expect(on("Dinner on my date ideas list: Kasama", wish("Kasama", { kind: "place" }))).toEqual(["Kasama /  / place"]);
+  });
+
+  it("is there by the words alone, when it is said outright and the model leaves it out as shopping", () => {
+    const names = (told: string) => {
+      const material = dayOf(told, PLAIN_LISTS);
+      return checkWishes([], linesThatAsk(material), material).map(({ name }) => name);
+    };
+    expect(names("add milk, eggs and that good bread to the grocery list please")).toEqual(["Milk", "Eggs", "That good bread"]);
+    expect(names("We should put sunscreen on the packing list.")).toEqual(["Sunscreen"]);
+    expect(names("groceries: oat milk, bananas & dish soap")).toEqual(["Oat milk", "Bananas", "Dish soap"]);
+    expect(names("add milk to the shopping list")).toEqual(["Milk"]);
+    // What goes on it was said first, and "it" points there.
+    expect(kept("Walked past Little Goat, looks good, need to try it.", wish("Little Goat", { kind: "place" })).map(({ name }) => name)).toEqual(["Little Goat"]);
+    expect(kept("Saw a trailer for Mickey 17, that one goes on the watch list.", wish("Mickey 17")).map(({ name }) => name)).toEqual(["Mickey 17"]);
+    for (const told of ["Dana put milk on the grocery list.", "Did you add milk to the grocery list?", "We're out of coffee, add it to the groceries", "Add Dune to my watch list."]) expect(names(told), told).toEqual([]);
   });
 
   it("has to be in the sentence, by its name alone", () => {
@@ -117,9 +154,20 @@ describe("the rest of the day", () => {
     expect(rest("Sam recommended Dune. Put it on my watch list.", ["Dune"]).journal).toBe("");
   });
 
-  it("keeps a sentence in which something happened too", () => {
-    const told = "Had coffee with Sam, who says I should watch Dune.";
-    expect(rest(told, ["Dune"]).journal).toBe(told);
+  it("keeps what happened of a sentence that says both", () => {
+    expect(rest("Had coffee with Sam, who says I should watch Dune.", ["Dune"]).journal).toBe("Had coffee with Sam.");
+  });
+
+  it("does not take what goes on a list, or what the list is called, for something that happened", () => {
+    for (const [told, ...names] of [
+      ["Add Breakfast at Tiffany's to my watch list.", "Breakfast at Tiffany's"], ["Add coffee to the shopping list.", "Coffee"], ["Add coffee and milk to the shopping list.", "Coffee", "Milk"],
+      ["Put chips on the birthday party list.", "Chips"], ["The Party goes on my watch list.", "The Party"], ["Dinner ideas list: tacos.", "Tacos"],
+    ] as [string, ...string[]][]) expect(rest(told, names).journal, told).toBe("");
+    // Something did happen here, whatever it has in common with what is wanted.
+    for (const [told, name, left] of [
+      ["Dinner with Sam, and add Dinner Rush to my watch list.", "Dinner Rush", "Dinner with Sam."], ["Had coffee with Dana, add coffee to the shopping list.", "Coffee", "Had coffee with Dana."],
+      ["Coffee with Dana, and add coffee to the shopping list.", "Coffee", "Coffee with Dana."], ["At the party Priya said to put The Party on my watch list.", "The Party", "At the party Priya said to."],
+    ] as [string, string, string][]) expect(rest(told, [name]).journal, told).toBe(left);
   });
 
   it("keeps a sentence that nothing came of", () => {
@@ -184,7 +232,7 @@ describe("reading a day", () => {
 
 describe("a wish as it is offered", () => {
   const known = (id: string, kind: KnownThing["kind"], name: string, more: Partial<KnownThing> = {}): KnownThing => ({ id, kind, name, aliases: [], placeId: null, hint: null, located: false, medium: null, ...more });
-  const checked = (name: string, more: Partial<CheckedWish> = {}): CheckedWish => ({ name, list: "To watch", kind: "work", workMedium: "movie", suggestedBy: null, notes: [], ...more });
+  const checked = (name: string, more: Partial<ThingWish> = {}): ThingWish => ({ name, list: "To watch", kind: "work", workMedium: "movie", suggestedBy: null, notes: [], ...more });
   const own = [{ id: "list-1", ...TRIAL_LISTS[0]! }];
   const RUN = "0f6b7a52-7d1c-4f0e-9a43-0d6f8a1b2c3d";
 

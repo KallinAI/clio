@@ -18,7 +18,9 @@
 //   "MODEL GARBAGE"    answers with text that is not the shape asked for
 //   "MODEL SLOW"       takes eight seconds
 //
-// Asked what goes on a list, it knows the titles in `titles` below, and that "Sam says" is a suggestion of Sam's.
+// Asked what goes on a list, it knows the titles in `titles` and the plain words in `plain` below, and that
+// "Sam says" is a suggestion of Sam's. Asked about a new list, it takes what comes after "list of" or "list for"
+// as its name, and what comes after a colon as what goes on it.
 //
 // Given a part of an old note, it finds whoever is named after "with" or "called", Joe's with the
 // short rib, and a film after "watched". Anything else becomes an entry with nobody in it.
@@ -97,13 +99,22 @@ function read(day) {
 /** What it takes for something to put on a list when it is named: what it is, and which sort of work. */
 const titles = [["Dune", "work", "movie"], ["Babel", "work", "book"], ["Medium Raw", "work", "book"], ["Catan", "work", "game"], ["Kasama", "place", null]];
 
+/** Nothing for the log: things to buy or to pack. */
+const plain = ["milk", "eggs", "coffee", "passport", "charger", "socks"].map((name) => [name, "other", null]);
+
 function wanted(text) {
   const items = section(text, "lines").split("\n").flatMap((said, index) =>
-    titles
-      .filter(([name]) => said.includes(name))
+    [...titles.filter(([name]) => said.includes(name)), ...plain.filter(([name]) => said.toLowerCase().split(/\W+/).includes(name))]
       .map(([name, kind, workMedium]) => ({ line: index + 1, name, list: null, kind, workMedium, suggestedBy: /(\p{Lu}\p{Ll}+) (says|recommended)/u.exec(said)?.[1] ?? null })),
   );
   return { items };
+}
+
+/** A new list: "a list of ramen places to try: Kasama, Wasabi", "a packing list for Austin: passport and charger". */
+function newList(said) {
+  const [, sort, about = "", its = ""] = /\blist\b/i.test(said) ? (/(?:\ba (?:new )?(?:(\w+) )?)?\blist (?:of|for|called) ([^:.\n]+)(?::\s*([^.\n]+))?/i.exec(said) ?? []) : [];
+  const holds = [[/ramen|restaurants?|tacos?/i, "restaurants"], [/books?|reads?/i, "books"], [/films?|movies?/i, "films_and_shows"]].find(([word]) => word.test(about))?.[1] ?? "something_else";
+  return { name: sort ? `${sort} for ${about.trim()}` : about.trim(), items: its.split(/,\s*(?:and\s+)?|\s+and\s+/).map((item) => item.trim()).filter(Boolean), holds };
 }
 
 /** A part of an old note, filled into the form the server asks for. */
@@ -196,12 +207,13 @@ createServer((req, res) => {
     const day = body.messages?.find((message) => message.role === "user")?.content ?? "";
     seen.push({ system, day, format: body.response_format?.type ?? null });
     const shape = body.response_format?.json_schema?.name;
-    const told = section(day, { question: "question", lists: "lines", note: "note", when: "note", tags: "note", fits: "note" }[shape] ?? "narration");
+    // What is said about a new list is sent just as it is.
+    const told = shape === "newList" ? day : section(day, { question: "question", lists: "lines", note: "note", when: "note", tags: "note", fits: "note" }[shape] ?? "narration");
     if (/MODEL DOWN/.test(told)) {
       res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "stand-in model is down" }));
       return;
     }
-    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(shape === "question" ? readQuestion(day) : shape === "lists" ? wanted(day) : shape === "note" ? readNote(day) : shape === "when" ? whenWas(day) : shape === "together" ? together(day) : shape === "tags" ? tagged(day) : shape === "fits" ? fitting(day) : read(day));
+    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(shape === "question" ? readQuestion(day) : shape === "lists" ? wanted(day) : shape === "newList" ? newList(day) : shape === "note" ? readNote(day) : shape === "when" ? whenWas(day) : shape === "together" ? together(day) : shape === "tags" ? tagged(day) : shape === "fits" ? fitting(day) : read(day));
     const answer = () =>
       res
         .writeHead(200, { "content-type": "application/json" })

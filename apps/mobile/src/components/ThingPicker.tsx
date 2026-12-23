@@ -36,11 +36,13 @@ export function ThingPicker(props: {
   /** Where this is. A dish is looked for and made there. */
   place?: DraftThing | null;
   onPick: (thing: DraftThing) => void;
+  /** Takes the words as they are, for what the log has no use for. Left out where only something in the log will do. */
+  onWords?: (words: string) => void;
   onCancel: () => void;
   cancelLabel?: string;
   onGrow?: MakeRoom | undefined;
 }) {
-  const { kinds, taken, place = null, likely = [], fits = () => true } = props;
+  const { kinds, taken, place = null, likely = [], fits = () => true, onWords } = props;
   const theme = useTheme();
   const styles = makeStyles(theme);
   const room = useRoomToType(props.onGrow);
@@ -113,6 +115,9 @@ export function ThingPicker(props: {
         placeholder="Type a name"
         placeholderTextColor={theme.muted}
         accessibilityLabel={props.prompt}
+        // Quick to go on with: "Passport", Enter, "Charger", Enter.
+        onSubmitEditing={() => (onWords && !main && q !== "" && !matches.some((thing) => norm(thing.name) === q) ? onWords(query.trim()) : undefined)}
+        submitBehavior="submit"
         autoFocus
         autoCorrect={false}
         maxLength={200}
@@ -146,9 +151,15 @@ export function ThingPicker(props: {
           <Text style={styles.resultNote}>{props.takenNote ?? "Already picked"}</Text>
         </View>
       ))}
-      {q !== "" && matches.length === 0 && there.length === 0 ? <Text style={styles.resultNote}>Nothing in your log by that name yet.</Text> : null}
+      {q !== "" && matches.length === 0 && there.length === 0 && !(onWords && !main) ? <Text style={styles.resultNote}>Nothing in your log by that name yet.</Text> : null}
       {q === "" && candidates.length === 0 ? <Text style={styles.resultNote}>Type a name to add the first one.</Text> : null}
 
+      {q !== "" && onWords && !main && !askingMedium ? (
+        <Pressable style={styles.result} onPress={() => onWords(query.trim())} accessibilityRole="button">
+          <Text style={styles.resultNew}>Add "{query.trim()}"</Text>
+          <Text style={styles.resultNote}>Just the words, for what your log has no use for.</Text>
+        </Pressable>
+      ) : null}
       {q === "" ? null : main === "work" || askingMedium ? (
         <View style={styles.options}>
           {lookUpAs.map((medium) =>
@@ -186,11 +197,12 @@ export function ThingPicker(props: {
       ) : null}
       {q !== "" && others.length > 0 && !askingMedium ? (
         <View style={styles.options}>
-          <Text style={styles.optionLabel}>{main ? "Or it is something else:" : `New: "${query.trim()}" is a…`}</Text>
+          <Text style={styles.optionLabel}>{main ? "Or it is something else:" : onWords ? "Or something for your log. It is a…" : `New: "${query.trim()}" is a…`}</Text>
           <View style={styles.chips}>
             {others.map((kind) => (
               <Chip key={kind} label={KIND_CHIPS[kind]} onPress={() => (kind === "work" ? setAskingMedium(true) : pickNew(kind))} />
             ))}
+            {main && onWords ? <Chip label="Just the words" onPress={() => onWords(query.trim())} /> : null}
           </View>
         </View>
       ) : null}

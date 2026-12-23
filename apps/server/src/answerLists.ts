@@ -40,8 +40,12 @@ interface Row extends FoundOnList {
 }
 
 /** Whether it is the sort of thing they ask for. What nobody said the sort of counts as what its list is for. */
-function isOfSort({ item: { thing, data }, list }: Row, sort: ListSuggests | null): boolean {
+function isOfSort({ item: { thing, line, data }, list }: Row, sort: ListSuggests | null): boolean {
   if (!sort) return true;
+  if (line !== null) {
+    const { suggests } = list;
+    return suggests?.kind === sort.kind && (!sort.medium || likelyWith(sort.medium).includes(suggests.medium ?? "other")) && (!sort.category || !suggests.category || suggests.category === sort.category);
+  }
   if (sort.kind !== thing.kind) return false;
   if (sort.medium) {
     const { medium } = data as Partial<WorkData>;

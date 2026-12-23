@@ -16,10 +16,10 @@ import {
   textInZip,
   type ThingPageDTO,
 } from "@clio/schema";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ZipFile } from "yazl";
-import { days, entries, notes, thingIds } from "../src/db/schema.ts";
+import { days, entries, lists, notes, thingIds } from "../src/db/schema.ts";
 import { collectLog, linesOf } from "../src/export/log.ts";
 import { zipOf } from "../src/export/zip.ts";
 import { createUser, findUserByEmail } from "../src/users.ts";
@@ -70,7 +70,7 @@ const records = (text: string) => text.trim().split("\n").map((line) => JSON.par
 const withoutNotes = (text: string) =>
   records(text)
     .filter(({ type }) => type !== "note")
-    .map(({ fromNotes: _notes, fromFiles: _files, ...record }) => ({
+    .map(({ fromNotes: _notes, fromNote: _asked, fromFiles: _files, ...record }) => ({
       ...record,
       ...(Array.isArray(record.items) ? { items: (record.items as Record<string, unknown>[]).map(({ fromNote: _note, ...item }) => item) } : {}),
     }));
@@ -86,6 +86,7 @@ let there: TestContext;
 let me: Person;
 let other: Person;
 let noteId = "";
+let packing = "";
 let text = "";
 let favorites = "";
 let toRead = "";
@@ -176,6 +177,12 @@ beforeAll(async () => {
   await me.put(page, { thingId: lear, done: { entryId: finished.id, date: "2026-12-12" } });
   await me.send("POST", `/api/lists/${favorites}/leave-out`, { thingId: babel });
   await me.list({ name: "Empty on purpose" });
+  // Plain words, one of them done.
+  page = await me.list({ name: "Packing", ticksOff: true });
+  await me.put(page, { line: "Passport", note: "In the blue folder" });
+  await me.put(page, { line: "Phone charger", suggestedBy: okafor, done: { date: "2026-12-21" } });
+  await here.db.update(lists).set({ noteId: note.id, updatedAt: sql`${lists.updatedAt}` }).where(eq(lists.id, page.id));
+  packing = page.id;
 
   // Days: one told about and done with, one skipped, one only told about, one opened again.
   const say = (date: string, journal: string) => me.send("PUT", `/api/days/${date}/journal`, { text: journal });
@@ -247,6 +254,14 @@ describe("an export", () => {
       { thing: babel, fromNote: noteId },
       { thing: emma, note: "For the club", suggestedBy: okafor, notBy: [expect.any(String)] },
     ]);
+    expect(one(packing)).toMatchObject({
+      name: "Packing",
+      fromNote: noteId,
+      items: [
+        { line: "Phone charger", suggestedBy: okafor, done: "2026-12-21" },
+        { line: "Passport", note: "In the blue folder" },
+      ],
+    });
     expect(one(favorites)).toMatchObject({ ranked: true, description: "Read more than once", leaveOut: [babel], better: [answer] });
   });
 
@@ -271,7 +286,7 @@ describe("an export", () => {
     expect(await textInZip(zip, "log.jsonl")).toBe(text);
     expect(await textInZip(zip, "2026-12-20 19.04.11.jpg")).toBe(new TextDecoder().decode(picture));
     const about = (await textInZip(zip, "READ ME.txt")) ?? "";
-    for (const line of ["  10 entries", "  9 people, places, dishes and titles", "  3 lists", "  3 days you told about or finished", "  2 quick notes", "  1 photo or recording from your quick notes", "1 file is not in here"]) expect(about).toContain(line);
+    for (const line of ["  10 entries", "  9 people, places, dishes and titles", "  4 lists", "  3 days you told about or finished", "  2 quick notes", "  1 photo or recording from your quick notes", "1 file is not in here"]) expect(about).toContain(line);
   });
 
   it("needs a login", async () => {
@@ -293,7 +308,7 @@ describe("an export", () => {
 describe("an export that is imported", () => {
   it("adds nothing to the log it is from", async () => {
     const report = await me.look(text);
-    expect(report).toMatchObject({ ok: true, errors: [], candidates: [], conflicts: [], notes: 0, inserted: { things: 0, entries: 0, lists: 0, items: 0, days: 0 }, skipped: { things: 9, entries: 10, lists: 3, items: 7, days: 3 } });
+    expect(report).toMatchObject({ ok: true, errors: [], candidates: [], conflicts: [], notes: 0, inserted: { things: 0, entries: 0, lists: 0, items: 0, days: 0 }, skipped: { things: 9, entries: 10, lists: 4, items: 9, days: 3 } });
     const batch = randomUUID();
     await me.bring(text, batch);
     expect(await me.exported()).toBe(text);
@@ -305,7 +320,7 @@ describe("an export that is imported", () => {
     const again = await person(there, "me@example.com");
     const empty = await again.exported();
     const look = await again.look(text);
-    expect(look).toMatchObject({ ok: true, candidates: [], conflicts: [], notes: 2, inserted: { things: 9, entries: 10, lists: 3, items: 7, days: 3 } });
+    expect(look).toMatchObject({ ok: true, candidates: [], conflicts: [], notes: 2, inserted: { things: 9, entries: 10, lists: 4, items: 9, days: 3 } });
     const batch = randomUUID();
     const report = await again.bring(text, batch);
     expect(report).toMatchObject({ ok: true, inserted: look.inserted });
@@ -389,7 +404,7 @@ describe("an export that is imported", () => {
     const before = await me.exported();
     const batch = randomUUID();
     const report = await other.bring(text, batch);
-    expect(report).toMatchObject({ ok: true, notes: 2, inserted: { things: 9, entries: 10, lists: 3, items: 7, days: 3 } });
+    expect(report).toMatchObject({ ok: true, notes: 2, inserted: { things: 9, entries: 10, lists: 4, items: 9, days: 3 } });
     expect(await me.exported()).toBe(before);
     const its = await other.exported();
     expect(its).not.toContain(dune);
@@ -410,12 +425,15 @@ describe("an export that is imported", () => {
     const list = await me.get<ListPageDTO>(`/api/lists/${toRead}`);
     await me.send("DELETE", `/api/lists/${toRead}/items/${list.items.find(({ thing }) => thing.name === "Babel")?.id}`);
     await me.send("DELETE", `/api/entries/${dinner}`);
+    await me.send("DELETE", `/api/lists/${packing}`);
     const statusOf = async () => (await here.db.select({ status: notes.status }).from(notes).where(eq(notes.id, noteId)))[0]?.status;
     expect(await statusOf()).toBe("dismissed");
     const batch = randomUUID();
-    expect(await me.bring(whole, batch)).toMatchObject({ inserted: { things: 0, entries: 1, items: 1 } });
+    expect(await me.bring(whole, batch)).toMatchObject({ inserted: { things: 0, entries: 1, lists: 1, items: 3 } });
     expect(await statusOf()).toBe("used");
-    expect(records(await me.exported()).find(({ id }) => id === dinner)).toMatchObject({ fromNotes: [noteId] });
+    const back = records(await me.exported());
+    expect(back.find(({ id }) => id === dinner)).toMatchObject({ fromNotes: [noteId] });
+    expect(back.find(({ id }) => id === packing)).toMatchObject({ fromNote: noteId });
     await me.undo(batch);
     expect(await statusOf()).toBe("dismissed");
   });

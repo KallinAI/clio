@@ -1,48 +1,54 @@
 import type { AskedDTO, DayNoteDTO } from "@clio/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
-import { plural } from "@/lib/format";
+import { listed, plural } from "@/lib/format";
+import { changesBy, type ListChange, namesOf } from "@/lib/lists";
 import { refreshLog } from "@/lib/refresh";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { Asked } from "./Asked";
+import { OnList } from "./OnList";
 import { TextLink } from "./ui";
 
-/** What the notes of a day are, apart from entries: something put on a list, or deleted. */
+/** What the notes of a day are, apart from entries: something put on a list, a new list, or deleted. */
 
-/** What went on a list because a note asked for it, with the way back, and what is still open about that. */
+const takeOff = async ({ list, items }: ListChange) => {
+  for (const item of items) await api.takeOffList(list.id, item.id);
+};
+
+/** What went on your lists because a note asked for it, with the way back, and what is still open about that. */
 export function PutOnLists({ notes, asked }: { notes: DayNoteDTO[]; asked: AskedDTO[] }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const client = useQueryClient();
-  const act = useMutation({ mutationFn: (what: () => Promise<unknown>) => what(), onSuccess: () => refreshLog(client) });
-  const put = notes.flatMap((note) =>
-    note.usedIn.flatMap(({ id, title, thing, item }) => (thing && item ? [{ list: { id, name: title ?? "a list" }, thing, item, note, alone: note.usedIn.every((use) => use.list) }] : [])),
-  );
-  if (put.length === 0 && asked.length === 0) return null;
+  // When only some of it worked, what is left is what should be on the page.
+  const act = useMutation({ mutationFn: (what: () => Promise<unknown>) => what(), onSettled: () => refreshLog(client) });
+  const did = notes.map((note) => ({ note, changes: changesBy(note), alone: note.usedIn.every((use) => use.list) })).filter(({ changes }) => changes.length > 0);
+  if (did.length === 0 && asked.length === 0) return null;
   return (
     <View style={styles.block}>
       <Text style={styles.heading}>Put on your lists</Text>
-      {put.map(({ list, thing, item, note, alone }) => (
-        <View key={item} style={styles.row}>
-          <Text style={styles.text}>
-            “{thing.name}” is on{" "}
-            <Link href={{ pathname: "/list/[id]", params: { id: list.id } }} style={styles.link}>
-              {list.name}
-            </Link>
-            .
-          </Text>
-          {/* A note that was only about the list becomes an entry again. One that says more keeps its entry. */}
-          <TextLink
-            label={alone ? "Just my words" : "Take it off"}
-            onPress={() => act.mutate(() => (alone ? api.justMyWords(note.id) : api.takeOffList(list.id, item)))}
-            disabled={act.isPending}
-            accessibilityLabel={alone ? `Take “${thing.name}” off ${list.name} and keep just my words` : `Take “${thing.name}” off ${list.name}`}
-          />
-        </View>
-      ))}
+      {/* A note that was only about lists becomes an entry again. One that says more keeps its entry, and a list you do not want is deleted on its own page. */}
+      {did.flatMap(({ note, changes, alone }) =>
+        alone
+          ? [
+              <View key={note.id} style={styles.row}>
+                <View style={styles.lines}>
+                  {changes.map((change) => (
+                    <OnList key={change.list.id} change={change} />
+                  ))}
+                </View>
+                <TextLink label="Just my words" onPress={() => act.mutate(() => api.justMyWords(note.id))} disabled={act.isPending} accessibilityLabel={`${undoing(changes)} and keep just my words`} />
+              </View>,
+            ]
+          : changes.map((change) => (
+              <View key={`${note.id} ${change.list.id}`} style={styles.row}>
+                <OnList change={change} />
+                {change.made ? null : <TextLink label={change.items.length > 1 ? "Take them off" : "Take it off"} onPress={() => act.mutate(() => takeOff(change))} disabled={act.isPending} accessibilityLabel={undoing([change])} />}
+              </View>
+            )),
+      )}
       {act.error ? <Text style={styles.problem}>{act.error.message}</Text> : null}
       {asked.map((question) => (
         <Asked key={question.id} questions={[question]} />
@@ -50,6 +56,9 @@ export function PutOnLists({ notes, asked }: { notes: DayNoteDTO[]; asked: Asked
     </View>
   );
 }
+
+const undoing = (changes: ListChange[]): string =>
+  `Take ${listed(changes.map(({ list, made, items }) => (made ? `the new list ${list.name} back` : `${namesOf(items)} off ${list.name}`)))}`;
 
 /** Notes you deleted, to put back. Nothing you jotted down is ever really gone. */
 export function DeletedNotes(props: { notes: DayNoteDTO[]; onPutBack: (id: string) => void; busy: boolean; problem: string | null }) {
@@ -85,9 +94,8 @@ function makeStyles(theme: Theme) {
     start: { alignItems: "flex-start" },
     heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
     row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md },
-    text: { color: theme.text, fontSize: 15, lineHeight: 22, flexShrink: 1 },
+    lines: { flexShrink: 1, gap: space.xs },
     muted: { color: theme.muted, fontSize: 15, lineHeight: 21, flexShrink: 1 },
-    link: { color: theme.accent, fontWeight: "600" },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
   });
 }

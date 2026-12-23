@@ -58,6 +58,9 @@ export function Placing(props: {
   const items = page.data?.items ?? [];
   const at = items.findIndex(({ id }) => id === itemId);
   const item = items[at];
+  /** What it can be moved past. Plain words have no place of their own to compare with. */
+  const above = items.slice(0, Math.max(at, 0)).findLast(({ line }) => line === null);
+  const below = items.slice(at + 1).find(({ line }) => line === null);
   const question = asked.at(-1);
   const answers = asked.length - 1;
   const next = item?.against.find((id) => !cannotSay.includes(id));
@@ -159,8 +162,8 @@ export function Placing(props: {
           </Text>
           <View style={styles.chips}>
             <Chip label="Keep it there" onPress={() => (busy ? undefined : answer.mutate({ keep: true }))} accessibilityLabel={`Keep ${thing.name} where it is`} />
-            {items[at - 1] ? <Chip label="Move it up" onPress={() => (busy ? undefined : compare("better", items[at - 1]))} accessibilityLabel={`Move ${thing.name} up`} /> : null}
-            {items[at + 1] ? <Chip label="Move it down" onPress={() => (busy ? undefined : compare("worse", items[at + 1]))} accessibilityLabel={`Move ${thing.name} down`} /> : null}
+            {above ? <Chip label="Move it up" onPress={() => (busy ? undefined : compare("better", above))} accessibilityLabel={`Move ${thing.name} up`} /> : null}
+            {below ? <Chip label="Move it down" onPress={() => (busy ? undefined : compare("worse", below))} accessibilityLabel={`Move ${thing.name} down`} /> : null}
           </View>
           <View style={styles.links}>
             <TextLink label="Later" onPress={leave} disabled={busy} />

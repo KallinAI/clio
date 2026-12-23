@@ -136,13 +136,23 @@ function seenIn(told: string, log: LogNames): { name: string; wasThere: boolean 
   const known = log.people.flatMap(namesOf).flatMap((name) => [name, name.split(" ")[0] ?? ""]).filter((name) => name.length > 2).map(literally);
   const who = [RELATIVE, ...known].join("|");
   const seen = new RegExp(`\\b(?:visit(?:ed|ing|s)?(?: (?:to|with|from))?|saw|met|with|called|call (?:with|from)|chat with)\\s+(${who})(?![\\p{L}'’])`, "giu");
+  const together = new RegExp(`${BEGINS}(?:(${who})\\s+(?:and|&)\\s+(?:i|me)|(?:i|me)\\s+(?:and|&)\\s+(${who}))\\s+${WE_DID}`, "giu");
   const did = new RegExp(`(?<![\\p{L}])(${who})\\s+(?:made|brought|cooked|baked|grilled|came|visited|hosted|joined|stopped by|dropped by|showed up|was there|were there|took (?:me|us)|picked (?:me|us) up|drove|fell asleep|danced|helped (?:me|us)|hugged)\\b`, "giu");
   return [
     ...[...told.matchAll(seen)].map(([, name = ""]) => ({ name, wasThere: false })),
     ...(WITH_PARENTS.test(told) ? [...told.matchAll(PARENT)].map(([name]) => ({ name, wasThere: true })) : []),
-    ...[...told.matchAll(did), ...told.matchAll(DOING), ...told.matchAll(TURNED)].flatMap(([, name = "", other]) => [name, ...(other ? [other] : [])]).map((name) => ({ name, wasThere: true })),
+    ...[...told.matchAll(did), ...told.matchAll(DOING), ...told.matchAll(TURNED), ...told.matchAll(together), ...told.matchAll(AND_I)].flatMap(([, ...names]) => names.filter(Boolean)).map((name) => ({ name, wasThere: true })),
   ];
 }
+/** What you do together with someone. Not what the two of you want, plan, or used to do. */
+export const WE_DID =
+  "(?:(?:just|both|finally|then|also|all|\\p{Ll}+ly)\\s+)*(?!(?:used|wanted|needed|planned|hoped|called|texted|emailed|messaged|talked|decided|agreed|loved|liked|hated)\\b)(?:\\p{Ll}{2,}ed|went|saw|had|met|ate|drank|made|did|got|took|drove|ran|sat|spent|came|read|flew|won|lost|built|caught|found|left|split|sang|swam|bought|biked|rode)(?![\\p{L}'’])";
+/** Where something new begins, so that "saw Dune and I had popcorn" is not about Dune and you. */
+const BEGINS = "(?:^|(?<=[.!?…;:,(\\n]\\s*|\\s[-–—]\\s+|\\b(?:when|while|then|so|where|after|before|because|since|but|that|today|tonight|yesterday|morning|afternoon|evening|night)\\s+))";
+/** "Watched Arrival and I cried" begins with a capital too. */
+const A_NAME = "(?!(?:\\p{L}+ed|Saw|Read|Ate|Made|Had|Got|Took|Met|Went|Did|Bought|Drove|Ran|Found|Lost|Won|Left|Drank|Heard|Work|School|Dinner|Lunch|Breakfast|Brunch|Coffee|Today|Tonight|Yesterday|\\p{L}+day)\\b)\\p{Lu}\\p{Ll}+(?:\\s\\p{Lu}\\p{Ll}+)?";
+/** "Sam and I watched Arrival", "me and Sarah went": whoever did it together with you. */
+const AND_I = new RegExp(`${BEGINS}(?:(${A_NAME})(?:(?:,\\s+|,?\\s+(?:and|&)\\s+)(${A_NAME}))?,?\\s+(?:and|&)\\s+(?:I|me)|(?:I|[Mm]e)\\s+(?:and|&)\\s+(${A_NAME}))\\s+${WE_DID}`, "gu");
 /** "Took my parents to Osteria Bella", with Mom and Dad named further on. */
 const WITH_PARENTS = /\b(?:with|took|brought|hosted|visited|visiting|saw|met|invited|drove) (?:my|our|both) parents\b|\b(?:my|our) parents (?:came|visited|were here|stayed|drove|flew|took|joined|are (?:here|visiting))\b/i;
 const PARENT = /(?<![\p{L}])(?:Mom|Mum|Dad|Mama|Papa)(?![\p{L}'’])/gu;
@@ -265,6 +275,19 @@ const DID: Record<WorkMedium, LinkRole> = { movie: "watched", tv: "watched", boo
 const IS_WHERE = /^\s+(?:joint|place|spot|restaurant|shop|truck|bar|house|town|counter)\b/i;
 const COFFEE = /\bcoffee\b(?!\s+(?:shop|table|place|house|machine|beans|bar))/i;
 
+/** "Craving tacos", "we ran out of coffee": nothing anybody had. */
+const NOT_HAD = /\b(?:craving|in the mood for|hungry for|starving for|dreaming (?:of|about)|out of|no more|allergic to|sick of)\s+(?:some |any |a |the |good |real )*$/i;
+
+const HEARD: ReadonlySet<WorkMedium> = new Set(["album", "song", "podcast"]);
+const LIVE = /\b(?:concerts?|gigs?|live|band|tour|encore|opener|opened for|set ?list|stage|sang|sing(?:s|ing)?|songs?|music|played|singer|venue|festival|orchestra|symphony|choir)\b/i;
+/** "Watched Sinners" and "Saw Sinners tonight" are of a film, unless the note has something of a concert. */
+function seenOr(what: WorkMedium, name: string, told: string, isOut: boolean): WorkMedium {
+  if (!HEARD.has(what)) return what;
+  const before = standsIn(told, name).map((stand) => stand.before);
+  const isWatched = before.some((words) => /\b(?:re)?watch(?:ed|ing)\s+(?:the )?$/i.test(words));
+  return isWatched || (!isOut && !LIVE.test(told) && before.some((words) => /\b(?:saw|seeing|went to see)\s+(?:the )?$/i.test(words))) ? "movie" : what;
+}
+
 const A_DREAM = /^\W*(?:\p{L}+\s+){0,4}(?:dream(?:t|ed)?|nightmare)\b/iu;
 
 /** The filled-in form as entries like those of a day, so that the rules for those go over them too. */
@@ -286,7 +309,7 @@ export function entriesOf({ entries }: ExtractedNote, told: string, log: LogName
     const people = [...entry.people.flatMap((names) => names.split(/\s*(?:,|&|\+|\band\b)\s*/)), ...hosts].map((name) => name.trim()).filter(Boolean);
     const [company, works] = [real([...new Set(people)].map((name) => ({ name }))), real(entry.works)];
     const there = company.filter(({ name }) => !onlySpokenOf(name, told) && !isNobody(name, told, log));
-    const done = works.filter(({ name, what }) => isDone(name, told, named, what));
+    const done = works.map((work) => ({ ...work, what: seenOr(work.what, work.name, told, entry.place !== null) })).filter(({ name, what }) => isDone(name, told, named, what));
     // "Pizza" in "Pizza Palace" was not on the table, and neither were the kids.
     const menu = place ? told.replace(new RegExp(literally(place.name), "giu"), " ") : told;
     const eaten = (some: typeof entry.ate) =>
@@ -294,7 +317,7 @@ export function entriesOf({ entries }: ExtractedNote, told: string, log: LogName
         .map((dish) => (place && dish.name !== place.name ? { ...dish, name: dish.name.replace(place.name, "").replace(/^[\s(]+|[\s)]+$/g, "") } : dish))
         .filter(({ name }) => {
           const stands = standsIn(told, name);
-          return words(name).length > 0 && !NO_DISH.test(name.trim()) && !words(name).some((word) => CROWD.has(word)) && (stands.length === 0 || standsIn(menu, name).length > 0) && !stands.some(({ before, after }) => IS_WHERE.test(after) || TALK_BEFORE.test(before));
+          return words(name).length > 0 && !NO_DISH.test(name.trim()) && !words(name).some((word) => CROWD.has(word)) && (stands.length === 0 || standsIn(menu, name).length > 0) && !stands.some(({ before, after }) => IS_WHERE.test(after) || TALK_BEFORE.test(before)) && !(stands.length > 0 && stands.every(({ before }) => NOT_HAD.test(before)));
         });
     const [ate, drank] = [eaten(entry.ate), eaten(entry.drank)];
     const others = [...there, ...done, ...ate, ...drank, ...(place ? [place] : [])].map(({ name }) => name);

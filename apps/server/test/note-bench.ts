@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AskedDTO, DayDTO, EntryDTO, ExtractedNote, ExtractedWish, ListDTO, NewThing, NoteDTO, NoteUploadResult, ThingDTO } from "@clio/schema";
+import type { AskedDTO, DayDTO, EntryDTO, ExtractedList, ExtractedNote, ExtractedWish, ListDTO, NewThing, NoteDTO, NoteUploadResult, ThingDTO } from "@clio/schema";
 import { afterAll, beforeAll, beforeEach, expect } from "vitest";
 import { type Assistant, AssistantProblem } from "../src/assist/provider.ts";
 import { createUser, findUserByEmail } from "../src/users.ts";
@@ -20,6 +20,8 @@ export const work = (name: string, what: Form["works"][number]["what"], some: Pa
 export const lined = {
   notes: new Map<string, Form[] | AssistantProblem>(),
   lists: new Map<string, Partial<ExtractedWish>[]>(),
+  /** The new list a note asks for, by some words of it. */
+  newLists: new Map<string, ExtractedList>(),
   /** What a note gets tagged with, by how its text begins. */
   tags: new Map<string, string[]>(),
   /** Asked which entries of a day are about the same thing: the beginning of a note, and that of the earlier one it goes with. */
@@ -49,6 +51,9 @@ export const assistant: Assistant = {
       const lines = /<lines>\n([\s\S]*?)\n<\/lines>/.exec(text)?.[1] ?? "";
       const items = [...lined.lists].find(([start]) => lines.includes(start))?.[1] ?? [];
       return { value: { items: items.map((item) => ({ line: 1, name: "", list: null, kind: "work", workMedium: null, suggestedBy: null, ...item })) }, model: null, usage: null };
+    }
+    if (shape === "newList") {
+      return { value: [...lined.newLists].find(([start]) => text.includes(start))?.[1] ?? { name: "", items: [], holds: "something_else" }, model: null, usage: null };
     }
     if (shape === "when") {
       const lines = /<statements>\n([\s\S]*?)\n<\/statements>/.exec(text)?.[1]?.split("\n") ?? [];
@@ -105,6 +110,7 @@ afterAll(() => ctx.cleanup());
 beforeEach(() => {
   lined.notes.clear();
   lined.lists.clear();
+  lined.newLists.clear();
   lined.tags.clear();
   lined.together.clear();
   elsewhen.clear();

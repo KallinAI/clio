@@ -4,7 +4,7 @@ import { eventRef, photoRef } from "./connections.ts";
 import { entryDate, isDay, partialDate } from "./dates.ts";
 import { DAY_STATUSES } from "./days.ts";
 import { linkDetail, linkDetailProblems, linkRole, REACTIONS } from "./links.ts";
-import { listSuggests } from "./lists.ts";
+import { listLine, listSuggests } from "./lists.ts";
 import { mediaKind, noteLocation, noteStatus } from "./notes.ts";
 import { thingDataByKind, type ThingKind, thingKind, type WorkMedium } from "./things.ts";
 
@@ -99,24 +99,30 @@ export const importEntry = z.strictObject({
 /** Something on a list. One that is only on it, with nothing else to say, is written as its id alone. */
 export const importItem = z.preprocess(
   (item) => (typeof item === "string" ? { thing: item } : item),
-  z.strictObject({
-    thing: recordId,
-    note: z.string().min(1).max(2000).optional(),
-    /** The person who suggested it. */
-    suggestedBy: recordId.optional(),
-    /** When it was ticked off, as exactly as that is known. */
-    done: partialDate.optional(),
-    reaction: z.enum(REACTIONS).optional(),
-    /** The day it was put on the list. */
-    added: aDay.optional(),
-    /** Export: the entry that did it, and the ones that did not, as you said when asked. */
-    doneBy: recordId.optional(),
-    notBy: z.array(recordId).optional(),
-    /** Export: on a ranked list, its place is only a guess. */
-    guess: z.literal(true).optional(),
-    /** Export: the quick note that asked for it. */
-    fromNote: recordId.optional(),
-  }),
+  z
+    .strictObject({
+      thing: recordId.optional(),
+      /** Plain words instead of a thing: "Passport" on a packing list. */
+      line: listLine.optional(),
+      note: z.string().min(1).max(2000).optional(),
+      /** The person who suggested it. */
+      suggestedBy: recordId.optional(),
+      /** When it was ticked off, as exactly as that is known. */
+      done: partialDate.optional(),
+      reaction: z.enum(REACTIONS).optional(),
+      /** The day it was put on the list. */
+      added: aDay.optional(),
+      /** Export: the entry that did it, and the ones that did not, as you said when asked. */
+      doneBy: recordId.optional(),
+      notBy: z.array(recordId).optional(),
+      /** Export: on a ranked list, its place is only a guess. */
+      guess: z.literal(true).optional(),
+      /** Export: the quick note that asked for it. */
+      fromNote: recordId.optional(),
+    })
+    .superRefine((item, ctx) => {
+      if ((item.thing === undefined) === (item.line === undefined)) ctx.addIssue({ code: "custom", message: "Either a thing or a line of plain words" });
+    }),
 );
 
 export const importList = z
@@ -134,12 +140,15 @@ export const importList = z
     leaveOut: z.array(recordId).optional(),
     /** Export: which of two was better, the better one first, in the order you said so. */
     better: z.array(z.tuple([recordId, recordId])).optional(),
+    /** Export: the quick note that asked for the list. */
+    fromNote: recordId.optional(),
   })
   .superRefine((list, ctx) => {
     const seen = new Set<string>();
-    list.items.forEach(({ thing }, at) => {
-      if (seen.has(thing)) ctx.addIssue({ code: "custom", path: ["items", at], message: `"${thing}" is on this list twice` });
-      seen.add(thing);
+    list.items.forEach(({ thing, line }, at) => {
+      const what = thing ?? `line ${line?.toLowerCase()}`;
+      if (seen.has(what)) ctx.addIssue({ code: "custom", path: ["items", at], message: `"${thing ?? line}" is on this list twice` });
+      seen.add(what);
     });
   });
 

@@ -233,6 +233,22 @@ describe("lists in a file", () => {
     expect(await problems('{"type":"list","id":"l","name":"L","items":[{"thing":"pl","stars":3}]}')).toHaveLength(1);
   });
 
+  it("can have plain words on them, known again by what they say", async () => {
+    const file = (items: string) => ['{"type":"header","format":1,"source":"packing"}', `{"type":"list","id":"l","name":"Packing","ticksOff":true,"items":[${items}]}`].join("\n");
+    const FIRST = file('{"line":"Passport","note":"Blue folder"},{"line":"Charger"}');
+    expect(await importText(t.db, mine, FIRST)).toMatchObject({ ok: true, inserted: { things: 0, lists: 1, items: 2 } });
+    expect((await page("Packing"))?.items).toMatchObject([{ line: "Passport", note: "Blue folder" }, { line: "Charger", note: null }]);
+    expect(await importText(t.db, mine, FIRST)).toMatchObject({ ok: true, inserted: { items: 0 }, skipped: { items: 2 }, conflicts: [] });
+    const later = await importText(t.db, mine, file('{"line":"passport","note":"Red folder"},{"line":"Socks"}'));
+    expect(later).toMatchObject({ ok: true, inserted: { items: 1 }, lists: [{ name: "Packing", made: false, added: 1, there: 1, gone: 1 }] });
+    expect(later.conflicts).toMatchObject([{ name: "passport on Packing", changes: [{ what: "Note", was: "Blue folder", is: "Red folder" }] }]);
+
+    const problems = async (items: string) => (await importText(t.db, mine, file(items))).errors.map(({ message }) => message);
+    expect(await problems('{"line":"Socks"},{"line":"SOCKS"}')).toEqual(['items.1: "SOCKS" is on this list twice']);
+    expect(await problems('{"note":"Nothing"}')).toHaveLength(1);
+    expect(await problems('{"thing":"w:a","line":"Both"}')).toHaveLength(1);
+  });
+
   it("stay away once you deleted them", async () => {
     const list = await page("Restaurants to try");
     await t.app.request(`/api/lists/${list?.id}`, { method: "DELETE", headers: { cookie, origin: "https://clio.test" } });

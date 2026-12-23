@@ -1,4 +1,6 @@
-import { type CheckedReply, wishExtraction } from "@clio/schema";
+import { type CheckedReply, extractedList, wishExtraction } from "@clio/schema";
+import { asksForList, checkList, listRequest, withoutList } from "../assist/newLists.ts";
+import { LISTS_THERE, TRIAL_NEW_LISTS, UNSEEN_NEW_LISTS, wrongNewList } from "../assist/newListTrial.ts";
 import { AssistantProblem, createAssistant } from "../assist/provider.ts";
 import { readQuestion } from "../assist/question.ts";
 import { LIBRARY_LISTS, LIBRARY_QUESTIONS, TRIAL_LIBRARY, UNSEEN_WITH_LIBRARY } from "../assist/libraryTrial.ts";
@@ -7,6 +9,7 @@ import { TRIAL_LONG_NOTES, TRIAL_OTHER_DAYS, UNSEEN_LONG_NOTES, UNSEEN_OTHER_DAY
 import { readOldNote } from "../assist/oldNote.ts";
 import { TRIAL_NAMES, TRIAL_OLD_NOTES, UNSEEN_OLD_NOTES, wrongInOldNote } from "../assist/oldNoteTrial.ts";
 import { readDay } from "../assist/read.ts";
+import { TRIAL_MIXED, UNSEEN_MIXED, wrongInMixed } from "../assist/mixedTrial.ts";
 import { readNote } from "../assist/readNote.ts";
 import { TRIAL_DAYS as ALL_DAYS, type TrialDay } from "../assist/trial.ts";
 import { whichTags } from "../assist/tagging.ts";
@@ -14,7 +17,7 @@ import { TRIAL_LONG_TAGS, TRIAL_TAGS, UNSEEN_LONG_TAGS, UNSEEN_TAGS, wrongInTags
 import { type Told, whichTogether } from "../assist/together.ts";
 import { TRIAL_TOGETHER, UNSEEN_TOGETHER, wrongInTogether } from "../assist/togetherTrial.ts";
 import { checkWishes, linesThatAsk, wishRequest } from "../assist/wishes.ts";
-import { dayOf, TRIAL_LISTS, TRIAL_WISHES, UNSEEN_WISHES, wrongWishes } from "../assist/wishTrial.ts";
+import { dayOf, PLAIN_LISTS, TRIAL_LISTS, TRIAL_WISHES, UNSEEN_WISHES, wrongWishes } from "../assist/wishTrial.ts";
 import { loadModelSettings } from "../env.ts";
 
 /**
@@ -29,6 +32,8 @@ import { loadModelSettings } from "../env.ts";
  *   --show        the whole of every reply
  *   --questions   questions about the log instead of days
  *   --lists       sentences that may ask for something on a list instead of days
+ *   --new-lists   notes that may ask for a new list
+ *   --both        notes that say what happened and what goes on a list in one breath
  *   --notes       parts of old notes instead of days
  *   --long        notes of a whole paragraph instead of days
  *   --other-days  notes that speak of another day as well, a plan or a memory
@@ -42,8 +47,8 @@ const args = process.argv.slice(2);
 const overrides: Record<string, string> = {};
 const numbers = { "--times": 1, "--at-once": 1 };
 let show = false;
-type Other = "questions" | "lists" | "notes" | "long" | "other-days" | "together" | "tags";
-const OTHERS: readonly string[] = ["--questions", "--lists", "--notes", "--long", "--other-days", "--together", "--tags"];
+type Other = "questions" | "lists" | "new-lists" | "both" | "notes" | "long" | "other-days" | "together" | "tags";
+const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--both", "--notes", "--long", "--other-days", "--together", "--tags"];
 let instead: Other | null = null;
 let unseen = false;
 let library = false;
@@ -59,7 +64,7 @@ for (let index = 0; index < args.length; index++) {
   else if (arg === "--only" && args[index + 1]) only = (args[++index] as string).toLowerCase();
   else if ((arg === "--times" || arg === "--at-once") && Number(args[index + 1]) >= 1) numbers[arg] = Math.floor(Number(args[++index]));
   else {
-    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--notes|--long|--other-days|--together|--tags] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
+    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--new-lists|--both|--notes|--long|--other-days|--together|--tags] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
     process.exit(2);
   }
 }
@@ -118,10 +123,31 @@ if (instead === "tags") {
   console.log(`${found} of ${wanted} tags were found, and ${extra} were put on that do not belong.`);
   process.exit(0);
 }
+if (instead === "both") {
+  let [facts, right] = [0, 0];
+  await tryEach(unseen ? UNSEEN_MIXED : TRIAL_MIXED, "notes about the day and a list", (each) => each.text, async (each) => {
+    const got = await readNote(assistant!, { date: "2026-12-10", text: each.text }, { ...TRIAL_NAMES, lists: PLAIN_LISTS, inUse: [] });
+    const result = wrongInMixed(got, each);
+    [facts, right] = [facts + result.facts, right + result.right];
+    return { got, wrong: result.wrong };
+  });
+  console.log(`Of who, where, what and what goes on a list, ${right} of ${facts} came out right (${Math.round((100 * right) / Math.max(facts, 1))}%).`);
+  process.exit(0);
+}
+if (instead === "new-lists") {
+  await tryEach(unseen ? UNSEEN_NEW_LISTS : TRIAL_NEW_LISTS, "notes that may ask for a new list", (each) => each.told, async (each) => {
+    const asks = asksForList(each.told, LISTS_THERE);
+    const found = asks ? extractedList.parse((await assistant!.extract(listRequest(asks))).value) : null;
+    const list = asks && found ? checkList(found, asks) : null;
+    const rest = asks && list ? withoutList(asks, each.told, list) : each.told;
+    return { got: { found, list, rest }, wrong: wrongNewList(list, rest, each) };
+  });
+  process.exit(0);
+}
 const lists = library ? LIBRARY_LISTS : TRIAL_LISTS;
 if (instead === "lists") {
   await tryEach(unseen ? UNSEEN_WISHES : TRIAL_WISHES, "sentences", (each) => each.told, async (each) => {
-    const material = { ...dayOf(each.told), lists };
+    const material = dayOf(each.told, each.lists ?? lists);
     const lines = linesThatAsk(material);
     const found = lines.length > 0 ? wishExtraction.parse((await assistant!.extract(wishRequest(lines, material.lists))).value).items : [];
     const wishes = checkWishes(found, lines, material);

@@ -1,7 +1,7 @@
 import { z } from "zod";
-import type { ListSave } from "./lists.ts";
+import type { ListSave, ListSuggests } from "./lists.ts";
 import { type LinkDetail, type LinkRole, linkRole, PROGRESS, REACTIONS } from "./links.ts";
-import { type ThingKind, thingKind, WORK_MEDIA } from "./things.ts";
+import { THING_KINDS, type ThingKind, thingKind, WORK_MEDIA } from "./things.ts";
 
 /** The most a narration can hold. Far more than anyone types about one day. */
 export const MAX_JOURNAL_LENGTH = 100_000;
@@ -68,7 +68,8 @@ export const extractedWish = z.object({
   name: z.string(),
   /** One of their lists, as it is called. Null when none fits. */
   list: z.string().nullable(),
-  kind: thingKind,
+  /** "other" for plain words: something to buy, to pack or to give. */
+  kind: z.enum([...THING_KINDS, "other"]),
   workMedium: z.enum(WORK_MEDIA).nullable(),
   /** Who told them about it. */
   suggestedBy: z.string().nullable(),
@@ -78,10 +79,37 @@ export type ExtractedWish = z.infer<typeof extractedWish>;
 /** A model's whole reply about the sentences of a day that ask for something on a list. */
 export const wishExtraction = z.object({ items: z.array(extractedWish) });
 
+/** What a list holds, in the words a model picks from. */
+export const LIST_HOLDS = ["films_and_shows", "books", "music", "podcasts", "games", "restaurants", "places", "food_and_drink", "people", "something_else"] as const;
+
+/** A new list someone asks for, as a model picks it out of what they said. */
+export const extractedList = z.object({
+  name: z.string(),
+  items: z.array(z.string()),
+  /** Last, once the items are written down. */
+  holds: z.enum(LIST_HOLDS),
+});
+export type ExtractedList = z.infer<typeof extractedList>;
+
 /** A wish after the server has checked it. */
 export interface CheckedWish extends Omit<ExtractedWish, "line"> {
   /** The numbers of the quick notes it is from. */
   notes: number[];
+  /** What they call the list, when there is none like it: "Shopping list". */
+  called?: string;
+}
+
+/** A new list a note asks for, after the server has checked it. */
+export interface AskedList {
+  name: string;
+  ranked: boolean;
+  ticksOff: boolean;
+  /** Null for one that holds plain words. */
+  suggests: ListSuggests | null;
+  /** In the order they were said. With `asWords` it is nothing for the log, whatever the list is for. */
+  items: { name: string; asWords: boolean }[];
+  /** They told Clio to make it. "We should make a list" is only asked about. */
+  outright: boolean;
 }
 
 /** A reply after the server has checked it and added what the photos and the calendar show. This is what is kept. */

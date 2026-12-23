@@ -12,9 +12,11 @@ import {
   parsePartialDate,
   type RankOfferDTO,
   type Reaction,
+  type ThingHit,
+  type ThingSummary,
   type TickOfferDTO,
 } from "@clio/schema";
-import { and, asc, desc, eq, inArray, ne, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, ne, or, type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import type { Db, DbOrTx } from "./db/client.ts";
@@ -34,6 +36,20 @@ const MOST_AGAINST = 4;
 
 /** The lists where you are asked what goes where. On one with things still to do, the order is only by hand. */
 const ranksByAsking = and(eq(lists.ranked, true), eq(lists.ticksOff, false));
+
+/** Stands in for a thing where a list has only words. */
+export const lineAsThing = (itemId: string, line: string | null): ThingSummary => ({ id: itemId, kind: "work", name: line ?? "" });
+const lineAsHit = (itemId: string, line: string | null): ThingHit => ({
+  ...lineAsThing(itemId, line),
+  place: null,
+  last: null,
+  times: 0,
+  reaction: null,
+  progress: null,
+  cover: null,
+  medium: null,
+  lists: [],
+});
 
 /** On a list that ticks off, what is done is counted by itself. Elsewhere being done means nothing. */
 const isDone = sql`(${lists.ticksOff} and ${listItems.doneOn} is not null)`;
@@ -222,7 +238,8 @@ async function toSettle(db: Db, ownerId: string, day: string): Promise<RankOffer
 
 /** A list in its order, with how you found each thing on it, and your answers about which was better, the latest first. */
 interface Order {
-  items: { itemId: string; id: string; reaction: Reaction | null }[];
+  /** Plain words have a place as well, but nothing is asked about them. Their `id` is that of the item. */
+  items: { itemId: string; id: string; reaction: Reaction | null; isLine: boolean }[];
   answers: { winner: string; loser: string }[];
 }
 
@@ -233,16 +250,23 @@ const answersOf = (db: DbOrTx, listId: string) =>
     .where(eq(comparisons.listId, listId))
     .orderBy(desc(comparisons.createdAt), desc(comparisons.id));
 
+const inOrder = ({ itemId, thingId }: { itemId: string; thingId: string | null }, reaction: Reaction | null): Order["items"][number] => ({
+  itemId,
+  id: thingId ?? itemId,
+  reaction,
+  isLine: thingId === null,
+});
+
 async function readOrder(db: DbOrTx, ownerId: string, listId: string): Promise<Order> {
   const rows = await db
-    .select({ itemId: listItems.id, id: listItems.thingId, reaction: listItems.reaction })
+    .select({ itemId: listItems.id, thingId: listItems.thingId, reaction: listItems.reaction })
     .from(listItems)
     .where(eq(listItems.listId, listId))
     .orderBy(asc(listItems.position), asc(listItems.id));
-  const ids = rows.map(({ id }) => id);
+  const ids = rows.flatMap(({ thingId }) => thingId ?? []);
   const hits = ids.length > 0 ? await thingHits(db, ownerId, { where: inArray(things.id, ids), limit: ids.length }) : [];
   const said = new Map(hits.map(({ id, reaction }) => [id, reaction]));
-  return { items: rows.map((row) => ({ ...row, reaction: said.get(row.id) ?? row.reaction })), answers: await answersOf(db, listId) };
+  return { items: rows.map((row) => inOrder(row, said.get(row.thingId ?? "") ?? row.reaction)), answers: await answersOf(db, listId) };
 }
 
 /** The places something can still take among the others, by how you found it and what you answered. */
@@ -257,7 +281,7 @@ function placesFor({ items, answers: all }: Order, thingId: string) {
 /** The items to compare something with, the most telling first. */
 function against(order: Order, thingId: string): string[] {
   const { others, range } = placesFor(order, thingId);
-  const itemOf = new Map(others.map(({ id, itemId }) => [id, itemId]));
+  const itemOf = new Map(others.filter(({ isLine }) => !isLine).map(({ id, itemId }) => [id, itemId]));
   return nextAgainst(others, range).flatMap((id) => itemOf.get(id) ?? []);
 }
 
@@ -278,7 +302,7 @@ export async function getList(db: Db, ownerId: string, listId: string): Promise<
       entryPrecision: entries.datePrecision,
     })
     .from(listItems)
-    .innerJoin(things, eq(things.id, listItems.thingId))
+    .leftJoin(things, eq(things.id, listItems.thingId))
     .leftJoin(friend, eq(friend.id, listItems.suggestedBy))
     .leftJoin(entries, eq(entries.id, listItems.doneEntryId))
     .where(eq(listItems.listId, listId))
@@ -286,7 +310,7 @@ export async function getList(db: Db, ownerId: string, listId: string): Promise<
     .limit(MOST_ITEMS);
   if (rows.length === 0) return { ...list, items: [] };
 
-  const thingIds = rows.map(({ item }) => item.thingId);
+  const thingIds = rows.flatMap(({ item }) => item.thingId ?? []);
   const asks = list.ranked && !list.ticksOff;
   const [hits, answers, maybe] = await Promise.all([
     thingHits(db, ownerId, { where: inArray(things.id, thingIds), limit: MOST_ITEMS }),
@@ -305,19 +329,21 @@ export async function getList(db: Db, ownerId: string, listId: string): Promise<
   ]);
   const hitOf = new Map(hits.map((hit) => [hit.id, hit]));
   const maybeOf = new Map(maybe.map((row) => [row.itemId, { date: formatEntryDate(row.day, row.precision), entryId: row.entryId }]));
-  const reactionTo = ({ thingId, reaction }: (typeof rows)[number]["item"]) => hitOf.get(thingId)?.reaction ?? reaction;
-  const order: Order = { items: rows.map(({ item }) => ({ itemId: item.id, id: item.thingId, reaction: reactionTo(item) })), answers };
+  const reactionTo = ({ thingId, reaction }: (typeof rows)[number]["item"]) => hitOf.get(thingId ?? "")?.reaction ?? reaction;
+  const order: Order = { items: rows.map(({ item }) => inOrder({ itemId: item.id, thingId: item.thingId }, reactionTo(item))), answers };
 
   const items = rows.flatMap(({ item, data, tags, friendId, friendName, entryDay, entryPrecision }): ListItemDTO[] => {
-    const thing = hitOf.get(item.thingId);
+    const { thingId, line } = item;
+    const thing = thingId === null ? lineAsHit(item.id, line) : hitOf.get(thingId);
     if (!thing) return [];
     // The entry may have been moved to another day since. One without a date says nothing about when, so what was put down then stays.
     const [on, precision] = entryDay && entryPrecision && entryPrecision !== "unknown" ? [entryDay, entryPrecision] : [item.doneOn, item.donePrecision];
     return [
       {
         id: item.id,
+        line,
         thing,
-        data,
+        data: data ?? {},
         tags,
         note: item.note,
         suggestedBy: friendId && friendName ? { id: friendId, kind: "person", name: friendName } : null,
@@ -325,15 +351,15 @@ export async function getList(db: Db, ownerId: string, listId: string): Promise<
         done: on && precision ? { date: formatPartialDate(on, precision), entryId: item.doneEntryId } : null,
         maybeDone: maybeOf.get(item.id) ?? null,
         reaction: reactionTo(item),
-        against: asks && item.provisional ? against(order, item.thingId).slice(0, MOST_AGAINST) : [],
+        against: asks && item.provisional && thingId ? against(order, thingId).slice(0, MOST_AGAINST) : [],
       },
     ];
   });
   return { ...list, items };
 }
 
-/** Saves a list's name and how it behaves. What is on it stays. The app makes up the id, so this can be sent again. */
-export async function saveList(db: DbOrTx, ownerId: string, listId: string, input: z.output<typeof listSave>): Promise<void> {
+/** Saves a list's name and how it behaves. What is on it stays. The app makes up the id, so this can be sent again. `noteId` is the note that asked for it. */
+export async function saveList(db: DbOrTx, ownerId: string, listId: string, input: z.output<typeof listSave>, noteId: string | null = null): Promise<void> {
   await db.transaction(async (tx) => {
     const [twin] = await tx
       .select({ name: lists.name })
@@ -347,7 +373,7 @@ export async function saveList(db: DbOrTx, ownerId: string, listId: string, inpu
       ticksOff: input.ticksOff,
       suggests: input.suggests ?? null,
     };
-    const made = await tx.insert(lists).values({ id: listId, ownerId, ...fields }).onConflictDoNothing({ target: lists.id }).returning({ id: lists.id });
+    const made = await tx.insert(lists).values({ id: listId, ownerId, noteId, ...fields }).onConflictDoNothing({ target: lists.id }).returning({ id: lists.id });
     if (made[0]) return;
     const changed = await tx
       .update(lists)
@@ -371,7 +397,7 @@ export async function leaveOut(db: Db, ownerId: string, listId: string, thingId:
 /** Deletes a list. What was on it stays in the log. */
 export async function deleteList(db: Db, ownerId: string, listId: string): Promise<boolean> {
   return db.transaction(async (tx) => {
-    const asking = await notesAsking(tx, ownerId, eq(listItems.listId, listId));
+    const asking = await notesAsking(tx, ownerId, eq(listItems.listId, listId), listId);
     const gone = await tx.delete(lists).where(and(eq(lists.id, listId), eq(lists.ownerId, ownerId))).returning({ id: lists.id });
     await settleNotes(tx, ownerId, asking, "dismiss");
     return gone.length > 0;
@@ -379,15 +405,17 @@ export async function deleteList(db: Db, ownerId: string, listId: string): Promi
 }
 
 /**
- * The notes that put something on a list. One that asked for nothing else has
- * nothing left to say once that is off again, and goes with it. The notes are
- * taken before the list, in the order that reading a note takes them too.
+ * The notes that put something on a list, or asked for the list itself. One
+ * that asked for nothing else has nothing left to say once that is gone, and
+ * goes with it. The notes are taken before the list, in the order that reading
+ * a note takes them too.
  */
-async function notesAsking(tx: DbOrTx, ownerId: string, items: SQL): Promise<string[]> {
+async function notesAsking(tx: DbOrTx, ownerId: string, items: SQL, listId?: string): Promise<string[]> {
+  const forItems = inArray(notes.id, tx.select({ id: listItems.noteId }).from(listItems).where(items));
   const rows = await tx
     .select({ id: notes.id })
     .from(notes)
-    .where(and(eq(notes.ownerId, ownerId), inArray(notes.id, tx.select({ id: listItems.noteId }).from(listItems).where(items))))
+    .where(and(eq(notes.ownerId, ownerId), listId ? or(forItems, inArray(notes.id, tx.select({ id: lists.noteId }).from(lists).where(eq(lists.id, listId)))) : forItems))
     .orderBy(asc(notes.id))
     .for("update");
   return rows.map(({ id }) => id);
@@ -402,6 +430,17 @@ async function lockList(tx: DbOrTx, ownerId: string, listId: string) {
     .for("update");
   if (!list) throw new SaveProblem(404, "No such list.");
   return list;
+}
+
+/** The same words are on a list once, whether by themselves or as the name of something. */
+async function checkLine(tx: DbOrTx, listId: string, itemId: string, line: string): Promise<void> {
+  const [there] = await tx
+    .select({ words: sql<string>`coalesce(${listItems.line}, ${things.name})` })
+    .from(listItems)
+    .leftJoin(things, eq(things.id, listItems.thingId))
+    .where(and(eq(listItems.listId, listId), ne(listItems.id, itemId), sql`lower(coalesce(${listItems.line}, ${things.name})) = lower(${line})`))
+    .limit(1);
+  if (there) throw new SaveProblem(409, `"${there.words}" is already on this list.`);
 }
 
 function checkFriend(byId: Map<string, NamedThing>, id: string | null | undefined): void {
@@ -507,20 +546,32 @@ export async function addItem(
   await db.transaction(async (tx) => {
     const list = await lockList(tx, ownerId, listId);
     const byId = await addThings(tx, ownerId, input.newThings, by);
-    const thing = byId.get(input.thingId);
-    if (!thing) throw new SaveProblem(400, "thingId: that is not in your log");
+    const { thingId = null, line = null } = input;
+    const thing = thingId === null ? null : byId.get(thingId);
+    if (thing === undefined) throw new SaveProblem(400, "thingId: that is not in your log");
     checkFriend(byId, input.suggestedBy);
-    const used = new Set([input.thingId, input.suggestedBy, ...input.newThings.map((one) => one.placeId)]);
+    const used = new Set([thingId, input.suggestedBy, ...input.newThings.map((one) => one.placeId)]);
     const unused = input.newThings.find((one) => !used.has(one.id));
     if (unused) throw new SaveProblem(400, `newThings: "${unused.name}" is not used here`);
 
     const [there] = await tx
       .select({ id: listItems.id })
       .from(listItems)
-      .where(and(eq(listItems.listId, listId), eq(listItems.thingId, input.thingId)));
+      .where(and(eq(listItems.listId, listId), or(eq(listItems.id, itemId), thingId === null ? undefined : eq(listItems.thingId, thingId))))
+      .orderBy(sql`${listItems.id} = ${itemId} desc`);
     // The same request again, because its answer got lost on the way.
     if (there?.id === itemId) return;
-    if (there) throw new SaveProblem(409, `"${thing.name}" is already on this list.`);
+    if (there) throw new SaveProblem(409, `"${thing?.name}" is already on this list.`);
+    let before: Partial<Pick<typeof listItems.$inferSelect, "note" | "suggestedBy">> = {};
+    if (line !== null) {
+      // Milk again: the one that was ticked off gives way to it.
+      const [done] = await tx
+        .delete(listItems)
+        .where(and(eq(listItems.listId, listId), sql`lower(${listItems.line}) = lower(${line})`, isNotNull(listItems.doneOn)))
+        .returning({ note: listItems.note, suggestedBy: listItems.suggestedBy });
+      before = done ?? {};
+      await checkLine(tx, listId, itemId, line);
+    }
 
     const position = list.ranked ? sql`coalesce(max(${listItems.position}), 0) + 1` : sql`coalesce(min(${listItems.position}), 0) - 1`;
     const [at] = await tx.select({ position: sql<number>`(${position})::int` }).from(listItems).where(eq(listItems.listId, listId));
@@ -529,18 +580,19 @@ export async function addItem(
       .values({
         id: itemId,
         listId,
-        thingId: input.thingId,
+        thingId,
+        line,
         position: at?.position ?? 0,
-        note: input.note || null,
-        suggestedBy: input.suggestedBy ?? null,
+        note: input.note || (before.note ?? null),
+        suggestedBy: input.suggestedBy ?? before.suggestedBy ?? null,
         noteId: input.noteId ? await useNote(tx, ownerId, input.noteId) : null,
         ...(await doneFields(tx, ownerId, input.done ?? null)),
       })
       .onConflictDoNothing({ target: listItems.id })
       .returning({ id: listItems.id });
     if (!made[0]) throw new SaveProblem(409, "That could not be saved. Please try again.");
-    if (input.found && list.asks) {
-      const item = { id: itemId, thingId: input.thingId };
+    if (input.found && list.asks && thingId !== null) {
+      const item = { id: itemId, thingId };
       await keepReaction(tx, ownerId, listId, item, input.found);
       await placeByAnswers(tx, ownerId, listId, item);
     }
@@ -556,7 +608,7 @@ async function useNote(tx: DbOrTx, ownerId: string, noteId: string): Promise<str
   return note.id;
 }
 
-/** Changes one thing on a list: its note, who suggested it, whether it is done, or its place in the order. */
+/** Changes one thing on a list: its words when it is only that, its note, who suggested it, whether it is done, or its place in the order. */
 export async function changeItem(db: DbOrTx, ownerId: string, listId: string, itemId: string, change: z.output<typeof listItemChange>): Promise<void> {
   await db.transaction(async (tx) => {
     const list = await lockList(tx, ownerId, listId);
@@ -574,7 +626,14 @@ export async function changeItem(db: DbOrTx, ownerId: string, listId: string, it
     }
     if (change.newThings.some((one) => one.id !== change.suggestedBy)) throw new SaveProblem(400, "newThings: only who suggested it can be new");
 
+    const { thingId } = item;
+    if (change.line !== undefined) {
+      if (thingId !== null) throw new SaveProblem(400, "line: this is something in your log, and its name is changed on its own page");
+      await checkLine(tx, listId, itemId, change.line);
+    }
+
     const fields = {
+      ...(change.line === undefined ? {} : { line: change.line }),
       ...(change.note === undefined ? {} : { note: change.note || null }),
       ...(change.suggestedBy === undefined ? {} : { suggestedBy: change.suggestedBy }),
       ...(change.done === undefined ? {} : await doneFields(tx, ownerId, change.done)),
@@ -595,14 +654,16 @@ export async function changeItem(db: DbOrTx, ownerId: string, listId: string, it
 
     if (found || compared || afresh) {
       if (!list.asks) throw new SaveProblem(409, "This list is not ranked any more.");
-      if (afresh) await forgetAnswers(tx, listId, item.thingId);
-      if (found) await keepReaction(tx, ownerId, listId, item, found);
+      if (thingId === null) throw new SaveProblem(400, "Plain words are moved by hand.");
+      const placed = { id: itemId, thingId };
+      if (afresh) await forgetAnswers(tx, listId, thingId);
+      if (found) await keepReaction(tx, ownerId, listId, placed, found);
       if (compared) {
         const [other] = await tx.select({ thingId: listItems.thingId }).from(listItems).where(and(eq(listItems.id, compared.with), eq(listItems.listId, listId)));
-        if (!other || compared.with === itemId) throw moved();
-        await forgetAnswers(tx, listId, item.thingId, [other.thingId]);
+        if (!other?.thingId || compared.with === itemId) throw moved();
+        await forgetAnswers(tx, listId, thingId, [other.thingId]);
         if (compared.was !== "same") {
-          const [winnerId, loserId] = compared.was === "better" ? [item.thingId, other.thingId] : [other.thingId, item.thingId];
+          const [winnerId, loserId] = compared.was === "better" ? [thingId, other.thingId] : [other.thingId, thingId];
           await tx.insert(comparisons).values({ listId, winnerId, loserId });
         }
       }
@@ -610,8 +671,8 @@ export async function changeItem(db: DbOrTx, ownerId: string, listId: string, it
         // Right after it, and that settles it.
         await moveTo(tx, listId, itemId, (others) => others.indexOf(compared.with) + 1);
         await markPlaced(tx, itemId, false);
-      } else if (compared && afresh) await placeByAnswers(tx, ownerId, listId, item, ({ from, to }) => (compared.was === "better" ? to : from));
-      else await placeByAnswers(tx, ownerId, listId, item, found || compared ? middleOf : null);
+      } else if (compared && afresh) await placeByAnswers(tx, ownerId, listId, placed, ({ from, to }) => (compared.was === "better" ? to : from));
+      else await placeByAnswers(tx, ownerId, listId, placed, found || compared ? middleOf : null);
     }
     if (change.keep) await markPlaced(tx, itemId, false);
     if (change.later) await tx.update(listItems).set({ placedAt: sql`now()` }).where(here);

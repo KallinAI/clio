@@ -48,9 +48,19 @@ export function ListItem(props: Props) {
   const { item, rank, onTick, open, run, busy } = props;
   const theme = useTheme();
   const styles = makeStyles(theme);
-  const { thing, maybeDone } = item;
+  const { line, thing, maybeDone } = item;
   const done = onTick ? item.done : null;
   const provisional = item.against.length > 0;
+  const about = aboutItem(item);
+  const words = (
+    <View style={styles.words}>
+      <Text style={done ? styles.nameDone : styles.name}>{thing.name}</Text>
+      {about ? <Text style={styles.muted}>{about}</Text> : null}
+      {item.note ? <Text style={styles.note}>{item.note}</Text> : null}
+      {item.suggestedBy ? <Text style={styles.muted}>Suggested by {item.suggestedBy.name}</Text> : null}
+      {done ? <Text style={styles.muted}>Done {formatDate(done.date)}</Text> : thing.times > 0 && !maybeDone ? <Text style={styles.muted}>{describeHit(thing)}</Text> : null}
+    </View>
+  );
 
   return (
     <View style={props.first ? styles.item : styles.itemDivided}>
@@ -74,18 +84,17 @@ export function ListItem(props: Props) {
             {rank}
           </Text>
         )}
-        <Link href={{ pathname: "/thing/[id]", params: { id: thing.id } }} asChild>
-          <Pressable style={styles.main} accessibilityRole="link" accessibilityLabel={`Open ${thing.name}. ${aboutItem(item)}`}>
-            {props.covers && thing.kind === "work" ? <Cover cover={thing.cover} width={40} /> : null}
-            <View style={styles.words}>
-              <Text style={done ? styles.nameDone : styles.name}>{thing.name}</Text>
-              <Text style={styles.muted}>{aboutItem(item)}</Text>
-              {item.note ? <Text style={styles.note}>{item.note}</Text> : null}
-              {item.suggestedBy ? <Text style={styles.muted}>Suggested by {item.suggestedBy.name}</Text> : null}
-              {done ? <Text style={styles.muted}>Done {formatDate(done.date)}</Text> : thing.times > 0 && !maybeDone ? <Text style={styles.muted}>{describeHit(thing)}</Text> : null}
-            </View>
-          </Pressable>
-        </Link>
+        {line === null ? (
+          <Link href={{ pathname: "/thing/[id]", params: { id: thing.id } }} asChild>
+            <Pressable style={styles.main} accessibilityRole="link" accessibilityLabel={`Open ${thing.name}. ${about}`}>
+              {props.covers && thing.kind === "work" ? <Cover cover={thing.cover} width={40} /> : null}
+              {words}
+            </Pressable>
+          </Link>
+        ) : (
+          // Plain words have no page. What can be done with them is all here.
+          <View style={styles.main}>{words}</View>
+        )}
         <Pressable
           onPress={() => props.onOpen(!open)}
           hitSlop={10}
@@ -135,11 +144,13 @@ function Choices({ listId, item, things, moves, run, busy, theme, ...props }: Pr
   const { thing, suggestedBy } = item;
   const known = thing.kind === "place" ? things.find(({ id }) => id === thing.id) : undefined;
   const itsCity = (item.data as PlaceData).city ?? "";
+  const [line, setLine] = useState(item.line ?? "");
   const [note, setNote] = useState(item.note ?? "");
   const [city, setCity] = useState(itsCity);
   const [asking, setAsking] = useState(false);
   const room = useRoomToType(props.onGrow);
   const newCity = known !== undefined && city.trim() !== itsCity;
+  const newLine = line.trim() !== "" && line.trim() !== (item.line ?? "");
 
   /** The note belongs to the list. The city belongs to the place, wherever that shows up. */
   async function save(): Promise<ListPageDTO> {
@@ -147,14 +158,15 @@ function Choices({ listId, item, things, moves, run, busy, theme, ...props }: Pr
       const { name, aliases, data } = known;
       await api.changeThing(known.id, { name, aliases, data: { ...data, city: city.trim() || undefined }, tags: item.tags });
     }
-    return api.changeListItem(listId, item.id, { note: note.trim() || null });
+    return api.changeListItem(listId, item.id, { ...(newLine ? { line: line.trim() } : {}), note: note.trim() || null });
   }
 
   return (
     <View ref={room.part} style={styles.choices}>
-      <Field label="Note" value={note} onChangeText={setNote} placeholder="Why it is on here, what to order" grow minHeight={46} maxLength={2000} {...room.box} />
+      {item.line === null ? null : <Field label="What it says" value={line} onChangeText={setLine} maxLength={300} {...room.box} />}
+      <Field label="Note" value={note} onChangeText={setNote} placeholder={item.line === null ? "Why it is on here, what to order" : "Anything to remember about it"} grow minHeight={46} maxLength={2000} {...room.box} />
       {known ? <Field label="City or town" value={city} onChangeText={setCity} maxLength={100} {...room.box} /> : null}
-      {newCity || note.trim() !== (item.note ?? "") ? (
+      {newCity || newLine || note.trim() !== (item.note ?? "") ? (
         <TextLink label="Save" onPress={() => run(save, () => props.onOpen(false))} disabled={busy} accessibilityLabel={`Save what you wrote about ${thing.name}`} />
       ) : null}
       {asking ? (

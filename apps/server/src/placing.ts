@@ -1,7 +1,7 @@
 import { asWritten } from "@clio/schema";
-import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, notExists, or, sql } from "drizzle-orm";
 import type { DbOrTx } from "./db/client.ts";
-import { asked, entries, entryLinks, entrySources, listItems, media, notes, taggings, things } from "./db/schema.ts";
+import { asked, entries, entryLinks, entrySources, listItems, lists, media, notes, taggings } from "./db/schema.ts";
 
 /**
  * A note is an entry from the moment it arrives, in its own words, and Clio
@@ -178,7 +178,11 @@ export async function justOwnWords(tx: DbOrTx, ownerId: string, noteId: string):
     .delete(listItems)
     .where(and(inArray(listItems.noteId, noteIds), sql`${listItems.updatedAt} = ${listItems.createdAt}`))
     .returning({ thingId: listItems.thingId, suggestedBy: listItems.suggestedBy });
-  const before = [...(await thingsIn(tx, joined.map(({ id }) => id))), ...wished.flatMap(({ thingId, suggestedBy }) => (suggestedBy ? [thingId, suggestedBy] : [thingId]))];
+  // A list it asked for goes too, unless you made it your own.
+  await tx
+    .delete(lists)
+    .where(and(inArray(lists.noteId, noteIds), sql`${lists.updatedAt} = ${lists.createdAt}`, notExists(tx.select({ id: listItems.id }).from(listItems).where(eq(listItems.listId, lists.id)))));
+  const before = [...(await thingsIn(tx, joined.map(({ id }) => id))), ...wished.flatMap(({ thingId, suggestedBy }) => [thingId, suggestedBy].filter((id) => id !== null))];
   await tx.delete(asked).where(inArray(asked.noteId, noteIds));
 
   for (const id of noteIds) {
@@ -276,8 +280,8 @@ export async function readAgain(tx: DbOrTx, ownerId: string, noteId: string): Pr
 }
 
 /**
- * Brings notes in line after entries or lists changed. One that is in an entry
- * or put something on a list is used. One that was taken out of its entry gets
+ * Brings notes in line after entries or lists changed. One that is in an entry,
+ * put something on a list or asked for a list is used. One that was taken out of its entry gets
  * its own again, and one whose entry was deleted is gone with it.
  */
 export async function settleNotes(tx: DbOrTx, ownerId: string, noteIds: readonly string[], left: "place" | "dismiss"): Promise<void> {
@@ -289,7 +293,8 @@ export async function settleNotes(tx: DbOrTx, ownerId: string, noteIds: readonly
     .innerJoin(entries, eq(entries.id, entrySources.entryId))
     .where(and(eq(entries.ownerId, ownerId), eq(entries.status, "confirmed"), inArray(entrySources.noteId, ids)));
   const askedFor = await tx.selectDistinct({ noteId: listItems.noteId }).from(listItems).where(inArray(listItems.noteId, ids));
-  const used = new Set([...usedRows, ...askedFor].map((row) => row.noteId));
+  const made = await tx.selectDistinct({ noteId: lists.noteId }).from(lists).where(inArray(lists.noteId, ids));
+  const used = new Set([...usedRows, ...askedFor, ...made].map((row) => row.noteId));
   const here = await tx.select({ id: notes.id, status: notes.status }).from(notes).where(and(eq(notes.ownerId, ownerId), inArray(notes.id, ids)));
   for (const { id, status } of here) {
     if (used.has(id)) {

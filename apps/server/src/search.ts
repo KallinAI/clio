@@ -1,9 +1,9 @@
 import type { EntryDTO, LogDTO, LogFiltersDTO, LogQuery, TextHit } from "@clio/schema";
-import { and, desc, eq, exists, isNotNull, ne, notInArray, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, exists, isNotNull, ne, notInArray, or, type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import { words } from "./assist/match.ts";
 import type { Db } from "./db/client.ts";
-import { days, entries, entryLinks, entryWords, lists, logWords, media, notes, taggings, tags, things } from "./db/schema.ts";
+import { days, entries, entryLinks, entryWords, listItems, lists, logWords, media, notes, taggings, tags, things } from "./db/schema.ts";
 import { listLists } from "./lists.ts";
 import { dishPlace, hydrateEntries, newestFirst, thingHits } from "./queries.ts";
 
@@ -107,6 +107,13 @@ function findNames(db: Db, ownerId: string, { kind }: LogQuery, look: Look | nul
   });
 }
 
+/** Lists that go by the words, or with plain words on them that say them. Whatever else is on a list is found by its own name. */
+function findLists(db: Db, ownerId: string, look: Look) {
+  const its = alias(listItems, "its");
+  const line = db.select({ id: its.id }).from(its).where(and(eq(its.listId, lists.id), says(its.line, look)));
+  return listLists(db, ownerId, or(says(sql`concat_ws(' ', ${lists.name}, ${lists.description})`, look), exists(line)));
+}
+
 /** Marks around the words found, as characters nobody types. */
 const [START, STOP] = ["\u0002", "\u0003"];
 const AROUND = `StartSel=${START}, StopSel=${STOP}, MaxFragments=1, MaxWords=26, MinWords=10`;
@@ -184,7 +191,7 @@ export async function searchLog(db: Db, ownerId: string, query: LogQuery): Promi
   const [found, names, named, texts] = await Promise.all([
     findEntries(db, ownerId, query, look),
     wantsNames ? findNames(db, ownerId, query, look) : [],
-    wantsNames && look && !query.kind ? listLists(db, ownerId, says(sql`concat_ws(' ', ${lists.name}, ${lists.description})`, look)) : [],
+    wantsNames && look && !query.kind ? findLists(db, ownerId, look) : [],
     firstPage && look && !query.kind && !query.tag ? findTexts(db, ownerId, look, query.year) : [],
   ]);
   return { ...found, things: names, lists: named, texts };

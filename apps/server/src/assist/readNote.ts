@@ -1,16 +1,18 @@
-import { type CheckedWish, type ReadLink, wishExtraction } from "@clio/schema";
+import { type AskedList, type CheckedWish, extractedList, type ReadLink, wishExtraction } from "@clio/schema";
+import type { ZodType } from "zod";
 import type { StoredExchange } from "../db/schema.ts";
 import { inOwnWords } from "../placing.ts";
 import { norm } from "./match.ts";
+import { asksForList, checkList, listRequest, withoutList } from "./newLists.ts";
 import { type LogNames, readParts, toldIn } from "./oldNote.ts";
 import type { DayMaterial } from "./prompt.ts";
-import type { Assistant, AssistantProblem } from "./provider.ts";
+import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
 import { asker } from "./read.ts";
 import { type OwnTag, partOfTag, whichTags } from "./tagging.ts";
 import { checkWishes, type KnownList, linesThatAsk, wishRequest, withoutWishes } from "./wishes.ts";
 
 /**
- * Has a model read a note of yours: first what it wants on a list, by itself,
+ * Has a model read a note of yours: first what it wants on your lists, by itself,
  * and then what happened, in the small form that old notes are read with. No
  * database. The words of an entry are always your own, and none of them get lost.
  */
@@ -33,6 +35,10 @@ export interface NoteReading {
   /** None when the note says nothing apart from what goes on a list. */
   parts: NotePart[];
   wishes: CheckedWish[];
+  /** A new list it asks for. */
+  list: AskedList | null;
+  /** It says nothing but that there should be such a list, so once there is one it has been seen to. */
+  onlyList: boolean;
 }
 
 /** The tags you wrote yourself, spelled the way you spell them elsewhere. */
@@ -46,24 +52,33 @@ export async function readNote(
   log: LogNames & { lists: KnownList[]; inUse: OwnTag[] },
   transcript: StoredExchange[] = [],
 ): Promise<NoteReading> {
-  const whole: DayMaterial = { date, journal: text, notes: [], photos: [], events: [], saved: [], turnedDown: [], asked: [], ...log };
-  let wishes: CheckedWish[] = [];
-  let rest = text;
-  const lines = linesThatAsk(whole);
-  if (lines.length > 0) {
-    // When nothing can be made of the answer, the note is read with everything in it, as if nobody had asked about lists.
-    const picked = await asker(assistant, transcript)
-      .ask(wishRequest(lines, log.lists), wishExtraction)
-      .catch((problem: AssistantProblem) => {
-        if (!problem.invalid) throw problem;
-        return null;
-      });
-    if (picked) {
-      wishes = checkWishes(picked.reply.items, lines, whole);
-      rest = withoutWishes(whole, lines, wishes).rest.journal;
-      if (rest === "" && wishes.length > 0) return { parts: [], wishes };
+  // When nothing can be made of an answer about lists, the note is read with everything in it, as if nobody had asked.
+  const askAbout = async <T>(request: AssistantRequest, form: ZodType<T>): Promise<T | null> => {
+    try {
+      return (await asker(assistant, transcript).ask(request, form)).reply;
+    } catch (problem) {
+      if (!(problem as AssistantProblem).invalid) throw problem;
+      return null;
     }
+  };
+  let rest = text;
+
+  const asks = asksForList(text, log.lists);
+  const wanted = asks && (await askAbout(listRequest(asks), extractedList));
+  const list = asks && wanted ? checkList(wanted, asks) : null;
+  if (asks && list) rest = withoutList(asks, text, list);
+  const onlyList = asks !== null && list !== null && withoutList({ ...asks, outright: true }, text, list) === "";
+
+  let wishes: CheckedWish[] = [];
+  const whole: DayMaterial = { date, journal: rest, notes: [], photos: [], events: [], saved: [], turnedDown: [], asked: [], ...log };
+  // What still speaks of the new list, like "we should make a list of films", wants nothing on another one.
+  const lines = linesThatAsk(whole).filter(({ sentences }) => !list || !sentences.includes(asks?.sentences[asks.at] ?? ""));
+  const picked = lines.length > 0 ? await askAbout(wishRequest(lines, log.lists), wishExtraction) : null;
+  if (picked) {
+    wishes = checkWishes(picked.items, lines, whole);
+    rest = withoutWishes(whole, lines, wishes).rest.journal;
   }
+  if (rest === "" && (list || wishes.length > 0)) return { parts: [], wishes, list, onlyList };
 
   const whatIs = (words: string, title: string | null, { links = [], where = null, setAside = [] }: Partial<Pick<NotePart, "links" | "where" | "setAside">> = {}): NotePart => {
     const own = inOwnWords(words);
@@ -83,5 +98,5 @@ export async function readNote(
     const isFilm = norm(tagged.tag) === "concert" && part?.links.some(({ role, name }) => role === "watched" && norm(tagged.words).includes(norm(name)));
     if (part && !isFilm && !part.tags.some((tag) => norm(tag) === norm(tagged.tag))) part.tags.push(tagged.tag);
   }
-  return { parts, wishes };
+  return { parts, wishes, list, onlyList };
 }

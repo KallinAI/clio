@@ -174,7 +174,8 @@ const quoted = (names: readonly string[]) => names.map((name) => `“${name}”`
 /** What was found on lists, counted by what it is: "3 books", "2 restaurants", "5 things". */
 function countedOnLists(found: readonly FoundOnList[], total: number): string {
   const sorts = new Set(
-    found.map(({ item: { thing, data } }) => {
+    found.map(({ item: { line, thing, data } }) => {
+      if (line !== null) return "thing,things";
       if (thing.kind === "work") return WORKS[thing.medium ?? "other"].join();
       if (thing.kind === "place") return (data as PlaceData).category === "restaurant" ? "restaurant,restaurants" : "place,places";
       return thing.kind === "dish" ? "dish,dishes" : "person,people";

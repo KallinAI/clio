@@ -7,8 +7,10 @@ import { ActivityIndicator, KeyboardAvoidingView, RefreshControl, ScrollView, St
 import { BigButton } from "@/capture/ui";
 import { ListForm } from "@/components/ListForm";
 import { ListRows } from "@/components/ListRows";
+import { TellLists } from "@/components/TellLists";
 import { Chip, TextLink } from "@/components/ui";
 import { api } from "@/lib/api";
+import { authClient } from "@/lib/auth";
 import { norm } from "@/lib/draftThing";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useHasBack } from "@/lib/useHasBack";
@@ -21,6 +23,9 @@ export default function ListsScreen() {
   const hasBack = useHasBack();
   const client = useQueryClient();
   const lists = useQuery({ queryKey: ["log", "lists"], queryFn: api.lists });
+  // Without a model nobody reads what is said, so then lists are made by hand.
+  const isRead = useQuery({ queryKey: ["log", "filters"], queryFn: api.logFilters }).data?.asks ?? false;
+  const userId = authClient.useSession().data?.user.id;
   const [making, setMaking] = useState(false);
   const [starting, setStarting] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -52,6 +57,7 @@ export default function ListsScreen() {
         refreshControl={<RefreshControl refreshing={lists.isRefetching && !lists.isPending} onRefresh={() => void lists.refetch()} tintColor={theme.muted} />}
       >
         {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}
+        {isRead && userId ? <TellLists key={userId} userId={userId} /> : null}
         {lists.isPending ? <ActivityIndicator color={theme.muted} style={styles.spinner} /> : null}
         {lists.error ? (
           <View style={styles.section}>
@@ -63,7 +69,7 @@ export default function ListsScreen() {
         {lists.data && lists.data.length > 0 ? <ListRows lists={lists.data} /> : null}
         {lists.data?.length === 0 ? (
           <Text style={styles.body}>
-            A list can hold anything: films to see, books to read, restaurants to try, or your favorites in order. Nothing on it has to be in your log yet.
+            A list can hold anything: films to see, places to try, your favorites in order, or just words, like what to pack. Nothing on it has to be in your log yet.
           </Text>
         ) : null}
 
@@ -76,7 +82,7 @@ export default function ListsScreen() {
             onCancel={() => setMaking(false)}
           />
         ) : lists.data ? (
-          <BigButton label="Make a list" onPress={() => setMaking(true)} quiet={lists.data.length > 0} />
+          <BigButton label={isRead ? "Make a list by hand" : "Make a list"} onPress={() => setMaking(true)} quiet={lists.data.length > 0} />
         ) : null}
 
         {!making && starters.length > 0 ? (

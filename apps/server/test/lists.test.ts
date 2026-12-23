@@ -317,6 +317,82 @@ describe("ticking off", () => {
   });
 });
 
+describe("plain words on a list", () => {
+  const addLine = async (list: { id: string }, line: string, more: Partial<ListItemAdd> = {}) => {
+    const page = await ok<ListPageDTO>(put(list, { line, ...more }));
+    const item = page.items.find((one) => one.line === line.trim());
+    if (!item) throw new Error(`${line} is not on the list`);
+    return item;
+  };
+
+  it("need nothing in the log, and leave nothing there", async () => {
+    const list = await newList({ name: "Packing", ticksOff: true });
+    await addLine(list, "Passport", { note: "In the blue folder" });
+    const charger = await addLine(list, "  Phone charger ");
+    await ok(change(list, charger.id, { done: { date: "2026-12-21" } }));
+    const page = await open(list);
+    expect(page).toMatchObject({ count: 1, done: 1 });
+    expect(page.items).toMatchObject([
+      { line: "Phone charger", done: { date: "2026-12-21", entryId: null }, maybeDone: null },
+      // An app that does not know plain words shows them as a name.
+      { line: "Passport", note: "In the blue folder", done: null, data: {}, tags: [], thing: { id: page.items[1]?.id, name: "Passport", times: 0, last: null, lists: [] } },
+    ]);
+    expect((await ok<ThingDTO[]>(ctx.get("/api/things", { cookie }))).some((thing) => thing.name === "Passport")).toBe(false);
+    expect((await search("passport")).things).toEqual([]);
+    await add(list, fresh("work", "A book for the train"));
+    expect((await open(list)).items.map(({ line }) => line)).toEqual([null, "Phone charger", "Passport"]);
+  });
+
+  it("are there once, whatever the capitals, and can be put right", async () => {
+    const list = await newList({ name: "Gift ideas" });
+    const item = randomUUID();
+    for (let i = 0; i < 2; i++) await ok(put(list, { line: "Wool blanket" }, item));
+    expect(await refusal(put(list, { line: "wool BLANKET" }))).toEqual({ status: 409, error: '"Wool blanket" is already on this list.' });
+    const book = await add(list, fresh("work", "The Gift of Rain"));
+    expect(await refusal(put(list, { line: "the gift of rain" }))).toMatchObject({ status: 409, error: '"The Gift of Rain" is already on this list.' });
+
+    expect(names(await ok<ListPageDTO>(change(list, item, { line: "Wool blanket for Mom", note: "The green one" })))).toEqual(["The Gift of Rain", "Wool blanket for Mom"]);
+    expect(names(await ok<ListPageDTO>(change(list, item, { line: "wool blanket for mom" })))).toEqual(["The Gift of Rain", "wool blanket for mom"]);
+    expect((await change(list, item, { line: "The gift of rain" })).status).toBe(409);
+    // What is in the log is called what it is called there.
+    expect((await change(list, book.id, { line: "Another title" })).status).toBe(400);
+    expect((await put(list, {})).status).toBe(400);
+    expect((await put(list, { line: "Both", thingId: book.thing.id })).status).toBe(400);
+    expect((await put(list, { line: "   " })).status).toBe(400);
+  });
+
+  it("have a place on a ranked list, and are never asked about", async () => {
+    const list = await newList({ name: "Best walks", ranked: true });
+    const [river, lake] = [await add(list, fresh("place", "River path"), { found: { reaction: "loved" } }), await add(list, fresh("place", "Lake loop"), { found: { reaction: "loved" } })];
+    const alley = await addLine(list, "The alley behind the bakery");
+    expect(names(await open(list)).at(-1)).toBe("The alley behind the bakery");
+    await ok(change(list, alley.id, { before: (await open(list)).items[0]?.id ?? null }));
+    const hill = await add(list, fresh("place", "Hill steps"), { found: { reaction: "loved" } });
+    const page = await open(list);
+    expect(page.items[0]).toMatchObject({ line: "The alley behind the bakery", against: [] });
+    const asked = page.items.find(({ id }) => id === hill.id)?.against ?? [];
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked).not.toContain(alley.id);
+    // Answers put things where they belong with the plain words in between.
+    const after = await ok<ListPageDTO>(change(list, hill.id, { compared: { with: river.id, was: "better" } }));
+    const at = (id: string) => after.items.findIndex((item) => item.id === id);
+    expect(at(hill.id)).toBeLessThan(at(river.id));
+    expect(after.items).toHaveLength(4);
+
+    expect((await change(list, alley.id, { found: { reaction: "loved" } })).status).toBe(400);
+    expect((await change(list, alley.id, { compared: { with: lake.id, was: "better" } })).status).toBe(400);
+    expect((await change(list, lake.id, { compared: { with: alley.id, was: "better" } })).status).toBe(409);
+    expect((await put(list, { line: "A stroll", found: { reaction: "loved" } })).status).toBe(400);
+  });
+
+  it("are found by the list they are on", async () => {
+    const list = await newList({ name: "For the cabin" });
+    await addLine(list, "Board games and candles");
+    expect((await search("candle")).lists.map(({ name }) => name)).toEqual(["For the cabin"]);
+    expect((await ok<LogDTO>(ctx.get("/api/log?q=candle", { cookie: otherCookie }))).lists).toEqual([]);
+  });
+});
+
 describe("lists in the search", () => {
   it("are found by name, and a title says which lists it is on", async () => {
     const list = await newList({ name: "Rainy day films", ticksOff: true, description: "For when it pours" });

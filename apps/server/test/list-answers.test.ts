@@ -159,3 +159,25 @@ describe("questions about lists", () => {
     expect(answer.asked.names).toEqual([{ name: "bob", things: [] }]);
   });
 });
+
+describe("questions about plain words on lists", () => {
+  beforeAll(async () => {
+    const packing = (await send("PUT", `/api/lists/${randomUUID()}`, { name: "Packing", ticksOff: true })) as ListPageDTO;
+    for (const line of ["Passport", "Phone charger"]) await send("PUT", `/api/lists/${packing.id}/items/${randomUUID()}`, { line });
+    const read = ((await (await ctx.get("/api/lists", { cookie })).json()) as ListPageDTO[]).find(({ name }) => name === "To read");
+    await send("PUT", `/api/lists/${read?.id}/items/${randomUUID()}`, { line: "The one about bees" });
+  });
+
+  it("finds them on their list, by what they say", async () => {
+    const all = await ask("What's on my packing list?");
+    expect(found(all)).toEqual(["Phone charger", "Passport"]);
+    expect(all.fromLists?.found.map(({ item }) => item.line)).toEqual(["Phone charger", "Passport"]);
+    expect(all.thingTotal).toBe(2);
+    expect(found(await ask("Is my passport on the packing list?", { words: ["passport"] }))).toEqual(["Passport"]);
+  });
+
+  it("takes them for what their list is mostly for", async () => {
+    expect(found(await ask("Which books are on my reading list?"))).toEqual(["The one about bees", "Babel", "Piranesi"]);
+    expect(found(await ask("Which books are on my lists?"))).not.toContain("Passport");
+  });
+});
