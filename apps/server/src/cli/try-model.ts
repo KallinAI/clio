@@ -16,7 +16,7 @@ import { TRIAL_MIXED, UNSEEN_MIXED, wrongInMixed } from "../assist/mixedTrial.ts
 import { readNote } from "../assist/readNote.ts";
 import { TRIAL_DAYS as ALL_DAYS, type TrialDay } from "../assist/trial.ts";
 import { whichTags } from "../assist/tagging.ts";
-import { TRIAL_LONG_TAGS, TRIAL_MEANT_TAGS, TRIAL_TAGS, UNSEEN_LONG_TAGS, UNSEEN_MEANT_TAGS, UNSEEN_TAGS, wrongInTags } from "../assist/tagTrial.ts";
+import { TRIAL_LONG_TAGS, TRIAL_MEANT_TAGS, TRIAL_TAGS, UNSEEN_LONG_TAGS, UNSEEN_MEANT_TAGS, UNSEEN_MEANT_WORDS, UNSEEN_TAGS, wrongInTags } from "../assist/tagTrial.ts";
 import { type Told, whichTogether } from "../assist/together.ts";
 import { TRIAL_TOGETHER, UNSEEN_TOGETHER, wrongInTogether } from "../assist/togetherTrial.ts";
 import { checkWishes, linesThatAsk, wishRequest } from "../assist/wishes.ts";
@@ -120,7 +120,7 @@ if (instead === "together") {
 if (instead === "tags" || instead === "own-tags") {
   let [wanted, found, extra] = [0, 0, 0];
   const usual = unseen ? [...UNSEEN_TAGS, ...UNSEEN_LONG_TAGS] : [...TRIAL_TAGS, ...TRIAL_LONG_TAGS];
-  await tryEach(instead === "tags" ? usual : unseen ? UNSEEN_MEANT_TAGS : TRIAL_MEANT_TAGS, "notes to tag", (each) => each.text, async (each) => {
+  await tryEach(instead === "tags" ? usual : unseen ? [...UNSEEN_MEANT_TAGS, ...UNSEEN_MEANT_WORDS] : TRIAL_MEANT_TAGS, "notes to tag", (each) => each.text, async (each) => {
     const { own = {}, about = {} } = each;
     const names = [...new Set([...Object.keys(own), ...Object.keys(about)])];
     const got = await whichTags(assistant!, each.text, names.map((name) => ({ name, about: about[name] ?? null, before: own[name] ? [own[name]] : [] })));

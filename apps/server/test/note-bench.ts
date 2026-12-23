@@ -71,6 +71,11 @@ export const assistant: Assistant = {
       const wanted = [...lined.tags].flatMap(([start, tags]) => (told.includes(start) ? tags : []));
       return { value: { tags: [...text.matchAll(/^(\d+)\. ([^,\n]+)/gm)].map(([, number, name = ""]) => ({ number: Number(number), for: name, tells: told, fits: wanted.includes(name) })) }, model: null, usage: null };
     }
+    if (shape === "about") {
+      const told = /<note>\n([\s\S]*?)\n<\/note>/.exec(text)?.[1] ?? "";
+      const wanted = [...lined.tags].flatMap(([start, tags]) => (told.includes(start) ? tags : []));
+      return { value: { happened: told, about: [...text.matchAll(/^(\d+)\. ([^,\n]+), for /gm)].flatMap(([, number, name = ""]) => (wanted.includes(name) ? [Number(number)] : [])) }, model: null, usage: null };
+    }
     if (shape === "details") {
       const its = [...lined.details].find(([start]) => text.includes(start))?.[1] ?? {};
       if (its instanceof AssistantProblem) throw its;

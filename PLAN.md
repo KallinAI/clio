@@ -887,11 +887,12 @@ Trying it turned up three mistakes with ordinary lists, all there since saying s
 
 Saying what a tag is for, built 2026-12-23:
 
-- A tag can say what it is for, in your own words, before anything has it. Clio then asks about it for every note, up to twelve tags at a time. What the words leave out never gets the tag: "presents I gave, not the ones I got".
+- A tag can say what it is for, in your own words, before anything has it. Clio then asks about it for every note, up to thirty such tags at once. What the words leave out never gets the tag: "presents I gave, not the ones I got".
 - That goes for the fifteen tags Clio knows as well. Once you say what "work" is to you, the usual rules for it no longer apply.
 - "Only me" leaves a tag to you, and Clio does not put it on any more. That is also how to be rid of one it knows and you do not want.
 - There is a page with all your tags. Making one, another name and deleting are there and on the page of the tag. Another name changes nothing else: what has the tag keeps it, a tag you took off a note stays off, and its list still fills itself. Deleting says first what it comes off, and which list goes with it.
-- On 20 made-up notes, 19 came out right, with all 15 tags found and one too many. Of 16 kept apart until it was built, 15 were right the first time, with all 10 tags found and one too many: "complaints", for what to bring up with the landlord, went on a rude waiter.
+- The first way of asking did not last a night. With a tag for "birds I saw, and where", the live server put it on "Chicken wings at Joe's". Asked whether a tag fits, the small model likes to say yes and goes by a word. Now it picks what a note is about, from your tags and a few everyday things such as a meal, work or errands, and chicken wings are a meal. The whole note decides that. Which entry of it gets the tag is only asked afterwards, because a sentence by itself is easily taken for something else.
+- Of 32 notes kept apart, the first way had 26 right, with 6 tags too many. The new way was tried once on those and four long ones: none of these tags went where it does not belong, and 19 of 23 were found. What it misses is mostly said in passing, like an owl in the middle of a weekend at a cabin.
 - What was logged before is not looked at again. That is the point about older entries under "Not built yet" above.
 
 Still to build:

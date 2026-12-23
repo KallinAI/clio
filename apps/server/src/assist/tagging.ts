@@ -1,4 +1,4 @@
-import { fittingTags, type NotedTag, notedTags, type SaidWhen, saidWhen, TAG_STARTERS } from "@clio/schema";
+import { fittingTags, noteAbout, type NotedTag, notedTags, type SaidWhen, saidWhen, TAG_STARTERS } from "@clio/schema";
 import type { StoredExchange } from "../db/schema.ts";
 import type { TagWithDetails } from "./details.ts";
 import { norm, SMALL, words } from "./match.ts";
@@ -10,15 +10,16 @@ import { asker } from "./read.ts";
  * "Got Mom a blanket" is a gift, and "on my way to work" is not about work. The
  * model picks from the tags there are and copies the words it goes by. In a
  * long note it takes what somebody else did, or a memory, for what the day was
- * about, so there it is asked once more. Rules have the last word.
+ * about, so there it is asked once more. Rules have the last word. What somebody
+ * says one of their tags is for is all that counts for it, and is asked by itself.
  */
 
 /** A tag of the log to pick from. */
 export interface OwnTag {
   name: string;
-  /** What it is for, in their own words, when they said so. Then nothing else is held against a note. */
+  /** What it is for, in their own words, when they said so. */
   about?: string | null;
-  /** Only they put it on, and it is never given here. */
+  /** Only they put it on. It is never given here. */
   byHand?: boolean;
   /** What was tagged with it before, in the words of an entry or two. */
   before: readonly string[];
@@ -26,16 +27,19 @@ export interface OwnTag {
   details?: TagWithDetails["details"];
 }
 
-/** The ones every log begins with, spelled the way they are in this one. Not one that they use for something of their own, or want to put on themselves. */
+/** They said nothing of it, so there is only its name to go by, and what has it. */
+const isOpen = ({ about, byHand }: OwnTag) => !about && !byHand;
+/** The ones every log begins with, spelled the way they are in this one. One that they use in a way of their own is not among them. */
 const startersIn = (own: readonly OwnTag[]) =>
   TAG_STARTERS.flatMap(({ name, about }) => {
     const its = own.find((one) => norm(one.name) === norm(name));
-    return its?.about || its?.byHand ? [] : [{ name: its?.name ?? name, about }];
+    return !its || isOpen(its) ? [{ name: its?.name ?? name, about }] : [];
   });
-const isStarter = ({ name, about }: OwnTag) => !about && TAG_STARTERS.some((one) => norm(one.name) === norm(name));
-/** "Japan 2018": what is over takes nothing new, unless they say what it is for. */
-const isOver = ({ name, about }: OwnTag) => !about && /\b(?:19|20)\d\d\b/.test(name);
-const isGiven = (tag: OwnTag) => !tag.byHand && !isOver(tag);
+const isStarter = ({ name }: OwnTag) => TAG_STARTERS.some((one) => norm(one.name) === norm(name));
+/** "Japan 2018": what is over takes nothing new. */
+const isOver = ({ name }: OwnTag) => /\b(?:19|20)\d\d\b/.test(name);
+/** The tags that nobody but them has, which are known by what they were used for. */
+const byUse = (own: readonly OwnTag[]) => own.filter((tag) => isOpen(tag) && !isStarter(tag) && !isOver(tag));
 
 const INSTRUCTIONS = `Someone writes short notes about their day. You tag a note, so that they can find all of one kind later.`;
 const HOW = `Give a tag when what the note tells of is that very thing, also when the note does not use the word for it. A word that only comes up is not enough: "on my way to work" is not about work. Many notes get no tag at all: seeing friends, eating out, a film, a book, an ordinary evening. Few get more than one.
@@ -51,10 +55,10 @@ Example: "Lunch with Tessa after work, the gnocchi was so good."
 Example: "Unpacked at last. The lake is right outside the window."
 {"tags":[{"words":"Unpacked at last. The lake is right outside the window","tag":"travel"}]}`;
 
-const lineOf = ({ name, about, before }: OwnTag) => `- ${name}${about ? `: ${about}` : before.length > 0 ? `: used for ${before.map((words) => `"${words}"`).join(" and ")}` : ""}`;
+const lineOf = ({ name, before }: OwnTag) => `- ${name}${before.length > 0 ? `: used for ${before.map((words) => `"${words}"`).join(" and ")}` : ""}`;
 
 export function tagRequest(text: string, tags: readonly OwnTag[]): AssistantRequest {
-  const own = tags.filter((tag) => !isStarter(tag) && isGiven(tag));
+  const own = byUse(tags);
   return {
     shape: "tags",
     instructions: [
@@ -71,22 +75,71 @@ export function tagRequest(text: string, tags: readonly OwnTag[]): AssistantRequ
 // The second look, for tags of one's own
 // ---------------------------------------------------------------------------
 
-const fitting = (each: string, more = "") => `Someone writes short notes about their day and puts tags on them, words of their own, to find all of one kind later. After a note come some of their tags, numbered, each with ${each}. Say for each tag whether it belongs on the new note too.${more}
+const FITS = `Someone writes short notes about their day and puts tags on them, words of their own, to find all of one kind later. After a note come some of their tags, numbered, each with a note that has it already. Say for each tag whether it belongs on the new note too.
 
 It belongs when the note tells of the same kind of thing. The same person, place or book alone is no reason. First say in a few words what the tag is for, as "for", then what the new note tells of, as "tells", and then whether the tag "fits".`;
 
-/** So many of the tags somebody uses most are asked about for every note, and all that they say the purpose of. The first look seldom thinks of them. */
+/** So many of the tags somebody uses most are asked about for every note. The first look seldom thinks of them. */
 const OFTEN = 6;
-const MOST_ASKED = 12;
 
 /** "birthday" was on a dinner at Joe's, and the next lunch at Joe's is no birthday. */
 export const fitRequest = (text: string, tags: readonly OwnTag[]): AssistantRequest => ({
   shape: "fits",
-  instructions: tags.some(({ about }) => about)
-    ? fitting("what it is for, or with a note that has it already", " Where they say what a tag is for, that alone counts, and not what its name could mean. What they say it is not for never gets it.")
-    : fitting("a note that has it already"),
-  text: `<note>\n${text}\n</note>\n<tags>\n${tags.map(({ name, about, before }, at) => `${at + 1}. ${name}${about ? `, for ${about}` : before[0] ? `, on the note "${before[0]}"` : ""}`).join("\n")}\n</tags>`,
+  instructions: FITS,
+  text: `<note>\n${text}\n</note>\n<tags>\n${tags.map(({ name, before }, at) => `${at + 1}. ${name}${before[0] ? `, on the note "${before[0]}"` : ""}`).join("\n")}\n</tags>`,
 });
+
+// ---------------------------------------------------------------------------
+// Tags that somebody says the purpose of
+// ---------------------------------------------------------------------------
+
+/**
+ * Asked whether a tag fits, a small model likes to say yes, and goes by a word:
+ * chicken wings are birds. Having it pick, with what most notes are about among
+ * the things to pick from, takes that away.
+ */
+const EVERYDAY = ["a meal, or something to eat or drink", "seeing friends or family", "a film, a show, a book or music", "work", "getting somewhere", "chores and errands", "something else"];
+
+const ABOUT = `Someone writes short notes about their day. After a note come things that a note can be about, numbered. First come tags of their own, each with what it is for, then everyday things. Say which of them the note is about.
+
+First say what happened, in a few words of your own, as "happened". Then list the numbers of what the note is about, the best one first, as "about". Mostly that is one, seldom two or three. A word, a person or a place that has to do with a tag is not enough: then it is about one of the everyday things. What they say a tag is not for is never about that tag.
+
+Example: the note "Tuna melt at the diner, extra pickles":
+1. tank, for my fish and how they are doing
+2. a meal, or something to eat or drink
+3. seeing friends or family
+{"happened":"they ate a sandwich","about":[2]}
+
+Example: the note "Two of the small ones are hiding behind the filter again", with the same things:
+{"happened":"their fish are hiding in the tank","about":[1]}`;
+
+/** So many can be picked from at once. */
+const MOST_MEANT = 30;
+
+export const aboutRequest = (text: string, tags: readonly OwnTag[]): AssistantRequest => ({
+  shape: "about",
+  instructions: ABOUT,
+  text: `<note>\n${text}\n</note>\n<things>\n${[...tags.map(({ name, about }) => `${name}, for ${about}`), ...EVERYDAY].map((one, at) => `${at + 1}. ${one}`).join("\n")}\n</things>`,
+});
+
+/**
+ * Which of these tags a note is about, each with the words of the entry it goes
+ * on. The whole note says which: a sentence by itself is easily taken for
+ * something else. Only then is each entry of it asked about those.
+ */
+async function meantTags({ ask }: ReturnType<typeof asker>, text: string, tags: readonly OwnTag[], parts: readonly string[]): Promise<NotedTag[]> {
+  const pick = async (words: string, from: readonly OwnTag[]) => {
+    const its = from.length > 0 ? await ask(aboutRequest(words, from), noteAbout).catch(orNothing) : null;
+    return [...new Set(its?.reply.about)].flatMap((number) => from[number - 1] ?? []).slice(0, MOST_TAGS);
+  };
+  const picked = await pick(text, tags);
+  if (parts.length < 2 || picked.length === 0) return picked.map(({ name }) => ({ words: text, tag: name }));
+  const found: NotedTag[] = [];
+  for (const words of parts) found.push(...(await pick(words, picked)).map(({ name }) => ({ words, tag: name })));
+  // What only shows in all of it together goes where it begins.
+  const nowhere = picked.filter(({ name }) => !found.some(({ tag }) => tag === name));
+  return [...nowhere.map(({ name }) => ({ words: parts[0] ?? text, tag: name })), ...found];
+}
 
 // ---------------------------------------------------------------------------
 // The second look, for the usual tags on long notes
@@ -223,6 +276,8 @@ const close = (text: string) => text.replace(/\s+/g, " ").trim().toLowerCase();
  */
 export function partOfTag({ words: said }: NotedTag, parts: readonly { title: string | null; words: string; names: readonly string[] }[]): number {
   if (parts.length === 1) return 0;
+  const whole = parts.findIndex((part) => part.words !== "" && part.words === said);
+  if (whole >= 0) return whole;
   const its = words(said).filter((word) => !SMALL.has(word));
   const scores = parts.map((part) => {
     const own = words([part.title ?? "", ...part.names].join("\n"));
@@ -239,27 +294,28 @@ const orNothing = (problem: AssistantProblem) => {
   return null;
 };
 
-/** The tags of a note, each with the words that say so. */
-export async function whichTags(assistant: Assistant, text: string, own: readonly OwnTag[], transcript: StoredExchange[] = []): Promise<NotedTag[]> {
-  const known = [...own.filter(isGiven), ...startersIn(own)];
-  /** The rules here know what the usual tags are usually for, and nothing about one that means something else to them. */
-  const isUsual = (tag: string) => !own.some(({ name, about, byHand }) => (about || byHand) && norm(name) === norm(tag));
-  const { ask } = asker(assistant, transcript);
+/** The tags of a note, each with the words that say so. One that comes to several entries has the words of each as its parts. */
+export async function whichTags(assistant: Assistant, text: string, own: readonly OwnTag[], transcript: StoredExchange[] = [], parts: readonly string[] = []): Promise<NotedTag[]> {
+  const asking = asker(assistant, transcript);
+  const { ask } = asking;
+  const asMeant = await meantTags(asking, text, own.filter(({ about, byHand }) => about && !byHand).slice(0, MOST_MEANT), parts);
+  const known = [...own.filter((tag) => isOpen(tag) && !isOver(tag)), ...startersIn(own)];
   const answer = await ask(tagRequest(text, own), notedTags).catch(orNothing);
   const plain = plainly(text);
   const said = [...plain, ...(answer?.reply.tags ?? [])].flatMap(({ words, tag }) => {
     const its = known.find(({ name }) => norm(name) === norm(tag.replace(/^#/, "")));
-    return its && !(isUsual(its.name) && SOUNDS_LIKE[norm(its.name)]?.(words)) ? [{ words, tag: its.name }] : [];
+    return its && !SOUNDS_LIKE[norm(its.name)]?.(words) ? [{ words, tag: its.name }] : [];
   });
   const first = said.filter(({ tag }, at) => said.findIndex((one) => one.tag === tag) === at);
-  const missed = hinted(text).filter(({ tag }) => isUsual(tag) && !first.some((one) => norm(one.tag) === tag)).map(({ words, tag }) => ({ words, tag: known.find(({ name }) => norm(name) === tag)?.name ?? tag }));
+  const missed = hinted(text).flatMap(({ words, tag }) => {
+    const its = known.find(({ name }) => norm(name) === tag);
+    return its && !first.some((one) => one.tag === its.name) ? [{ words, tag: its.name }] : [];
+  });
   const found = [...first, ...missed];
-  const theirOwn = own.filter((tag) => !isStarter(tag) && isGiven(tag));
-  const asked = new Set([...theirOwn.filter(({ name }) => first.some(({ tag }) => tag === name)), ...theirOwn.filter(({ about }) => about), ...theirOwn.slice(0, OFTEN)].slice(0, MOST_ASKED));
-  const mine = theirOwn.filter((tag) => asked.has(tag));
-  const held = mine.length > 0 ? await ask(fitRequest(text, mine), fittingTags).catch(orNothing) : null;
-  const fits = new Map(mine.map(({ name }, at) => [name, held?.reply.tags.find(({ number }) => number === at + 1)]));
-  const unsure = [...(needsSecondLook(text) ? first.filter(({ tag }) => isUsual(tag) && STATEMENT[norm(tag)] !== undefined && !plain.some((one) => one.tag === tag)) : []), ...missed];
+  const mine = byUse(own).filter(({ name }, at) => at < OFTEN || first.some(({ tag }) => tag === name));
+  const fitting = mine.length > 0 ? await ask(fitRequest(text, mine), fittingTags).catch(orNothing) : null;
+  const fits = new Map(mine.map(({ name }, at) => [name, fitting?.reply.tags.find(({ number }) => number === at + 1)]));
+  const unsure = [...(needsSecondLook(text) ? first.filter(({ tag }) => STATEMENT[norm(tag)] !== undefined && !plain.some((one) => one.tag === tag)) : []), ...missed];
   const looked = unsure.length > 0 ? await ask(secondLook(text, unsure), saidWhen).catch(orNothing) : null;
   const wrong = new Set(
     unsure.filter((one, at) => {
@@ -268,5 +324,6 @@ export async function whichTags(assistant: Assistant, text: string, own: readonl
     }),
   );
   const theirs = [...fits].flatMap(([tag, its]) => (its?.fits && !first.some((one) => one.tag === tag) ? [{ words: its.tells, tag }] : []));
-  return [...found.filter((one) => fits.get(one.tag)?.fits !== false && !wrong.has(one)), ...theirs].sort((a, b) => Number(fits.has(b.tag)) - Number(fits.has(a.tag))).slice(0, MOST_TAGS);
+  const others = [...found.filter((one) => fits.get(one.tag)?.fits !== false && !wrong.has(one)), ...theirs].sort((a, b) => Number(fits.has(b.tag)) - Number(fits.has(a.tag)));
+  return [...asMeant, ...others.slice(0, Math.max(0, MOST_TAGS - new Set(asMeant.map(({ tag }) => tag)).size))];
 }

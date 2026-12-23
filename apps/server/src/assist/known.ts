@@ -63,7 +63,7 @@ const MOST_TAGS = 40;
  * The tags on entries, the most used first, each with what it is for, what it was
  * last used for and what it says more about. Where you had the say goes before
  * what Clio made of it. One you said the purpose of or gave details to counts
- * before anything has it. All that you want to put on yourself are among them.
+ * before anything has it. All that you said something of are among them.
  */
 export async function tagsInUse(db: DbOrTx, ownerId: string): Promise<OwnTag[]> {
   const rows = await db.execute<{ name: string; about: string | null; by_hand: boolean; before: string[] | null; details: NonNullable<OwnTag["details"]> }>(sql`
@@ -76,7 +76,8 @@ export async function tagsInUse(db: DbOrTx, ownerId: string): Promise<OwnTag[]> 
     group by t.id, t.name
     order by count(e.id) desc, t.name`);
   const all = rows.rows.map(({ name, about, by_hand, before, details }) => ({ name, about, byHand: by_hand, before: before ?? [], details }));
-  return [...all.filter(({ byHand }) => !byHand).slice(0, MOST_TAGS), ...all.filter(({ byHand }) => byHand)];
+  const isSaid = ({ about, byHand }: (typeof all)[number]) => about !== null || byHand;
+  return [...all.filter((tag) => !isSaid(tag)).slice(0, MOST_TAGS), ...all.filter(isSaid)];
 }
 
 /** Your lists that fill themselves, each with its tag. */

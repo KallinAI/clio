@@ -117,10 +117,11 @@ export async function readNote(
   if (parts.length === 0) parts.push(whatIs(own, title));
 
   const about = parts.map((part) => ({ title: part.title, words: part.words, names: part.links.map(({ name }) => name) }));
-  for (const tagged of await whichTags(assistant, rest, log.inUse, transcript)) {
+  const isUsual = (tag: string) => !log.inUse.some((one) => norm(one.name) === norm(tag) && one.about);
+  for (const tagged of await whichTags(assistant, rest, log.inUse, transcript, isShared ? [] : parts.map(({ words }) => words))) {
     const part = parts[partOfTag(tagged, about)];
     // "Saw Megalopolis at the Music Box": the reading has it as a film, so it was no concert.
-    const isFilm = norm(tagged.tag) === "concert" && part?.links.some(({ role, name }) => role === "watched" && norm(tagged.words).includes(norm(name)));
+    const isFilm = norm(tagged.tag) === "concert" && isUsual(tagged.tag) && part?.links.some(({ role, name }) => role === "watched" && norm(tagged.words).includes(norm(name)));
     if (part && !isFilm && !part.tags.some((tag) => norm(tag) === norm(tagged.tag))) part.tags.push(tagged.tag);
   }
   // "Dana gave me a scarf. Put it on my gifts list."
@@ -131,7 +132,9 @@ export async function readNote(
   for (const part of parts) {
     for (const tag of part.tags) {
       const its = withDetails(tag, log.inUse);
-      if (its) part.details.push(...(await readDetails(assistant, rest, its, transcript)));
+      // Two herons in one note were seen in two places.
+      const isTwice = part.words !== "" && parts.some((one) => one !== part && one.words !== "" && one.tags.includes(tag));
+      if (its) part.details.push(...(await readDetails(assistant, isTwice ? part.words : rest, its, transcript)));
     }
   }
   return { parts: [...parts, ...(await inLog())], wishes, list, onlyList };

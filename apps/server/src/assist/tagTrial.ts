@@ -224,6 +224,15 @@ const FOR = {
   firsts: "things I did for the first time in my life",
   complaints: "what I want to bring up with the landlord",
   "date night": "evenings out with Dana, just the two of us",
+  balcony: "what grows on our balcony",
+  plants: "my houseplants and how they are doing",
+  ballpark: "games we went to at the ballpark",
+  coffee: "coffee I made at home and how it tasted",
+  trains: "trains I took and how late they were",
+  letters: "letters and postcards I wrote or got",
+  awake: "nights when I could not sleep",
+  "lost and found": "things I lost or found again",
+  piano: "my piano lessons and practicing",
 };
 const meant = (...names: (keyof typeof FOR)[]) => Object.fromEntries(names.map((name) => [name, FOR[name]]));
 const told = (text: string, right: string[], about: Record<string, string>, own?: Record<string, string>): TrialTags => ({ text, right, about, ...(own ? { own } : {}) });
@@ -250,6 +259,39 @@ export const TRIAL_MEANT_TAGS: TrialTags[] = [
   told("Three meetings before lunch at the office", [], meant("work")),
   told("Sent the second draft of the logo to the bakery", ["work"], meant("work", "small wins")),
   told("Nothing much today, read on the couch and went to bed early", [], meant("dream", "running", "neighbors", "thanks", "kids", "small wins", "apartment hunt")),
+  // A word for it alone is no reason, and it takes no word for it.
+  told("Chicken wings at Joe's, way too many", [], meant("birds")),
+  told("Duck was the best thing at dinner", [], meant("birds")),
+  told("Two cardinals on the fence behind the house", ["birds"], meant("birds")),
+  told("Fed the pigeons with Leo", ["birds", "?kids"], meant("birds", "kids")),
+  told("Tomato soup from a can, and in bed by nine", [], meant("balcony")),
+  told("The basil did not survive our week away", ["balcony"], meant("balcony")),
+  told("Ran into Omar at the station", [], meant("running")),
+  told("The meeting ran an hour over", ["?work"], meant("running", "awake")),
+  told("Six slow miles along the lake, legs like lead", ["running", "?exercise"], meant("running")),
+  told("Dessert at Kasama was a dream", [], meant("dream")),
+  told("I was back in my old school and could not find the classroom, and then the alarm went off", ["dream"], meant("dream", "running")),
+  // Whole paragraphs, where it is only a part of what they tell of.
+  told(
+    "Woke up at three and that was it, so I read until it got light. Work was fine, two calls and a lot of email. Priya came by in the evening with the drill she had borrowed, and we sat outside until it got too cold. The basil is done for.",
+    ["awake", "balcony", "?work"],
+    meant("awake", "balcony", "birds", "lost and found"),
+  ),
+  told(
+    "The 7:52 never came and the 8:10 stood outside Clybourn for twenty minutes, and nobody said why. Lunch was a sandwich at my desk. After dinner I did my scales and the first page of the Satie, which almost sounds like something now.",
+    ["trains", "piano", "?work", "?travel"],
+    meant("trains", "piano", "coffee", "letters"),
+  ),
+  told(
+    "Theo's birthday dinner at Luna Rossa, eleven people at a table for eight. The duck was good, the cake was better. Omar told the one about the train to Milwaukee again and nobody stopped him. Walked home the long way with Dana.",
+    ["?party", "?date night"],
+    meant("birds", "trains", "running", "recipes to keep"),
+  ),
+  told(
+    "Slow Saturday. Made the first pot from the new beans and it was sour, the second one was fine. Then the farmers market, where I ran into Hannah and got talked into buying a fern. It is on the shelf in the kitchen now and looks offended.",
+    ["coffee", "plants", "?home"],
+    meant("coffee", "plants", "running", "neighbors"),
+  ),
 ];
 
 /** Kept apart until it was built. */
@@ -270,6 +312,46 @@ export const UNSEEN_MEANT_TAGS: TrialTags[] = [
   told("Lunch was cold and the waiter was rude", [], meant("complaints", "thanks")),
   told("Dana and I finally tried Kasama and stayed until they closed", ["date night", "?firsts"], meant("date night", "neighbors"), own("date night")),
   told("Dinner with Dana and her parents at Joe's", [], meant("date night", "firsts"), own("date night")),
+];
+
+/** Kept apart from the ones that go by a word alone, which came later. */
+export const UNSEEN_MEANT_WORDS: TrialTags[] = [
+  told("Had one of those plant burgers, not bad at all", [], meant("plants")),
+  told("The fern is finally putting out new leaves", ["plants"], meant("plants")),
+  told("Leo swung a bat at the piñata and missed four times", ["?party"], meant("ballpark")),
+  told("Nine innings in the rain and nobody went home", ["ballpark", "?sports"], meant("ballpark", "coffee")),
+  told("Coffee with Priya at the place on the corner", [], meant("coffee")),
+  told("New beans, ground a bit finer, so much better", ["coffee"], meant("coffee")),
+  told("Trained the new guy all day, he'll be fine", ["?work"], meant("trains")),
+  told("Forty minutes between two stations because of a cow", ["trains", "?travel"], meant("trains", "letters")),
+  told("The letter A fell off the sign above the bakery", [], meant("letters")),
+  told("Something from Priya in the mailbox, all in capitals, with a stamp from Lisbon", ["letters"], meant("letters")),
+  told("Slept like a stone", [], meant("awake")),
+  told("Three in the morning and still staring at the ceiling", ["awake"], meant("awake", "plants")),
+  told("Lost at cards to Theo again", [], meant("lost and found")),
+  told("The other glove was behind the radiator the whole time", ["lost and found"], meant("lost and found", "piano")),
+  told("Helped Omar carry a piano up three flights of stairs", [], meant("piano")),
+  told("Scales for an hour, the left hand still limps", ["piano"], meant("piano", "coffee")),
+  told(
+    "Dana's parents were here from Friday to Sunday. We showed them the lake, the museum and too many restaurants, and her dad fixed the hinge on the bathroom door without being asked. On Sunday my old library card turned up in the box with the chargers. Slept for ten hours after they left.",
+    ["thanks", "lost and found", "?home"],
+    meant("thanks", "lost and found", "awake", "apartment hunt"),
+  ),
+  told(
+    "Not much of a day. Dentist in the morning, all good, then errands: stamps, light bulbs, the dry cleaner. Wrote back to Grandma, four pages this time. In the evening we watched the one about the lighthouse and I fell asleep before the end.",
+    ["letters", "health"],
+    meant("letters", "awake", "dream", "thanks"),
+  ),
+  told(
+    "Up north with Omar and Priya. The cabin has one lamp and no bars, which was the point. An owl sat on the woodpile for most of dinner and looked at us like we owed it money. Chili from a can, cards until midnight, and I lost every round.",
+    ["birds", "travel"],
+    meant("birds", "lost and found", "recipes to keep"),
+  ),
+  told(
+    "Client call at nine that could have been two lines of text. The upstairs people moved out today, the stairs were full of boxes and somebody's piano got stuck on the second landing. We ordered noodles and watched it from the door like a ballgame.",
+    ["neighbors", "?work", "?home"],
+    meant("neighbors", "piano", "ballpark", "balcony"),
+  ),
 ];
 
 /** The notes of a whole paragraph that are there already, each with its right tags. */
