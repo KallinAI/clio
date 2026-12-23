@@ -50,8 +50,8 @@ export interface ImmichImage {
 export interface Immich {
   /** Checks a key before it is kept. Throws an ImmichProblem that says what is wrong with it. */
   check(key: string): Promise<{ userId: string; name: string }>;
-  /** Your own photos and videos from one date, as the date was where they were taken, oldest first. */
-  photosOn(key: string, userId: string, date: string): Promise<ImmichPhoto[]>;
+  /** Your own photos and videos from one date or some in a row, as the date was where they were taken, oldest first. */
+  photosOn(key: string, userId: string, from: string, to?: string): Promise<ImmichPhoto[]>;
   /**
    * All your photos and videos from before a moment that a camera took.
    * Takes minutes for a large library, so `onRead` is told now and then how many were looked at.
@@ -235,14 +235,15 @@ export function createImmich(address: string): Immich {
       return { userId: id, name };
     },
 
-    async photosOn(key, userId, date) {
-      // Immich searches by the moment a photo was taken. Somewhere on earth this date begins 14 hours
+    async photosOn(key, userId, from, to = from) {
+      // Immich searches by the moment a photo was taken. Somewhere on earth a date begins 14 hours
       // before it does in London, and somewhere it ends 12 hours after. The rest is sorted out below.
-      const midnight = Date.parse(`${date}T00:00:00Z`);
-      const takenAt = { gte: new Date(midnight - 14 * HOUR).toISOString(), lt: new Date(midnight + 36 * HOUR).toISOString() };
+      const [first, last] = [Date.parse(`${from}T00:00:00Z`), Date.parse(`${to}T00:00:00Z`)];
+      const takenAt = { gte: new Date(first - 14 * HOUR).toISOString(), lt: new Date(last + 36 * HOUR).toISOString() };
+      const most = MAX_PAGES * ((last - first) / (24 * HOUR) + 1);
       const photos: ImmichPhoto[] = [];
-      for await (const { items } of timeline(key, userId, { takenAt }, { most: MAX_PAGES, within: ANSWER_WITHIN_MS })) {
-        photos.push(...items.filter((item) => item.localDateTime.slice(0, 10) === date).map(toPhoto));
+      for await (const { items } of timeline(key, userId, { takenAt }, { most, within: ANSWER_WITHIN_MS })) {
+        photos.push(...items.map(toPhoto).filter(({ takenLocal }) => takenLocal.slice(0, 10) >= from && takenLocal.slice(0, 10) <= to));
       }
       return photos;
     },

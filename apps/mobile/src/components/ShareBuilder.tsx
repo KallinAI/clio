@@ -1,5 +1,5 @@
-import { aboutOf, namedIn, namesOn, pageOf, type ShareableEntry, type ShareChoices, type ShareDTO, type ShareLookDTO, type SharePhoto, wordsOf } from "@clio/schema";
-import { useMutation } from "@tanstack/react-query";
+import { aboutOf, daysAround, type LoosePhoto, namedIn, namesOn, pageOf, type ShareableEntry, type ShareChoices, type ShareDTO, type ShareLookDTO, type SharePhoto, wordsOf } from "@clio/schema";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -7,7 +7,7 @@ import { BigButton } from "@/capture/ui";
 import { api } from "@/lib/api";
 import { keepPageDraft } from "@/lib/drafts";
 import { formatDate, formatDay, listed, plural } from "@/lib/format";
-import { HOW_LONG, type PageDraft, sharedPhotoSource } from "@/lib/shares";
+import { countOn, HOW_LONG, type PageDraft, photosBesides, sharedPhotoSource } from "@/lib/shares";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { type MakeRoom, useRoomToType } from "@/lib/useBringUp";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
@@ -20,6 +20,8 @@ type Chosen = ShareChoices["entries"][number];
 const AT_FIRST = 40;
 /** How many photos of one entry to show before "+12". */
 const PHOTOS_AT_FIRST = 11;
+/** And of the others from a day. */
+const MORE_AT_FIRST = 23;
 
 /** What goes on a page to share: every entry with what it says there and its photos, for you to take out or to write about. */
 export function ShareBuilder(props: {
@@ -65,18 +67,28 @@ export function ShareBuilder(props: {
     },
   });
 
+  const around = daysAround(look);
+  const taken = useQuery({ queryKey: ["photos", "to share", around], queryFn: () => api.photosOfDays(around), enabled: around.length > 0 });
+  // Once it is known which there are, so that a day does not open and close again while you look at it.
+  const others = photosBesides(look, taken.data?.photos ?? [], taken.isLoading ? [] : choices.loose);
+  const isLoose = new Set(choices.loose.map(({ id }) => id));
+  const chooseLoose = (date: string, ids: readonly string[]) => choose({ loose: [...choices.loose.filter((photo) => photo.date !== date), ...(others.get(date) ?? []).filter(({ id }) => ids.includes(id))] });
+
   const page = pageOf(choices, look.entries);
   const parts = page.days.flatMap((day) => day.parts);
   const photos = parts.reduce((count, part) => count + part.photos.length, 0);
   const names = namesOn(choices, look);
   const wordless = look.entries.filter((entry) => wordsOf(entry) !== "" && choices.entries.some(({ id, text }) => id === entry.id && text.trim() === ""));
   const shown = all || look.entries.length <= AT_FIRST + 5 ? look.entries : look.entries.slice(0, AT_FIRST);
+  const until = shown.length < look.entries.length ? shown.at(-1)?.date : undefined;
+  const days = [...new Set([...shown.map(({ date }) => date), ...[...others.keys()].filter((date) => until === undefined || date <= until)])].sort();
   const problem = share.error?.message;
+  const noPhotos = taken.data?.problem ?? taken.error?.message;
 
   const send = (
     <View style={styles.section}>
       <Text style={styles.muted}>
-        {page.days.length === 0 ? "There is nothing on it yet." : `${choices.title.trim() === "" ? "It needs a title. " : ""}On it: ${plural(parts.length, "entry", "entries")}${photos > 0 ? `, ${plural(photos, "photo", "photos")}` : ""}.`}{" "}
+        {page.days.length === 0 ? "There is nothing on it yet." : `${choices.title.trim() === "" ? "It needs a title. " : ""}On it: ${countOn({ entries: parts.reduce((count, part) => count + part.entries, 0), photos })}.`}{" "}
         {names.length > 0 ? `It names ${listed(names)}.` : "It names nobody you have in your log."}
       </Text>
       {problem ? <Text style={styles.problem}>{problem}</Text> : null}
@@ -142,31 +154,45 @@ export function ShareBuilder(props: {
             ) : null}
           </View>
         ) : null}
-        {shown.map((entry, at) => {
-          const chosen = choices.entries.find(({ id }) => id === entry.id);
-          const { where, who } = aboutOf(entry, choices);
+        {noPhotos ? (
+          <View style={styles.links}>
+            <Text style={styles.muted}>Your other photos of those days are missing here. {noPhotos}</Text>
+            <TextLink label="Try again" onPress={() => void taken.refetch()} disabled={taken.isFetching} accessibilityLabel="Try to read your other photos again" />
+          </View>
+        ) : null}
+        {days.map((date) => {
+          const its = shown.filter((entry) => entry.date === date);
+          const besides = others.get(date) ?? [];
           return (
-            <View key={entry.id} style={styles.section}>
-              {entry.date !== shown[at - 1]?.date ? <Text style={styles.day}>{entry.date.length === 10 ? formatDay(entry.date) : formatDate(entry.date)}</Text> : null}
-              {chosen ? (
-                <Part
-                  entry={entry}
-                  chosen={chosen}
-                  about={[where, who].filter((part) => part !== null).join(" · ")}
-                  names={look.names}
-                  theme={theme}
-                  onChange={(part) => change(entry.id, part)}
-                  onLeaveOut={() => leaveOut(chosen)}
-                  onGrow={onGrow}
-                />
-              ) : (
-                <View style={styles.out}>
-                  <Text style={[styles.muted, styles.grow]} numberOfLines={1}>
-                    {firstWords(entry)}
-                  </Text>
-                  <TextLink label="Put it on" onPress={() => putOn(entry)} accessibilityLabel={`Put “${firstWords(entry)}” on the page`} />
-                </View>
-              )}
+            <View key={date} style={styles.section}>
+              <Text style={styles.day}>{date.length === 10 ? formatDay(date) : formatDate(date)}</Text>
+              {its.map((entry) => {
+                const chosen = choices.entries.find(({ id }) => id === entry.id);
+                const { where, who } = aboutOf(entry, choices);
+                return chosen ? (
+                  <Part
+                    key={entry.id}
+                    entry={entry}
+                    chosen={chosen}
+                    about={[where, who].filter((part) => part !== null).join(" · ")}
+                    names={look.names}
+                    theme={theme}
+                    onChange={(part) => change(entry.id, part)}
+                    onLeaveOut={() => leaveOut(chosen)}
+                    onGrow={onGrow}
+                  />
+                ) : (
+                  <View key={entry.id} style={styles.out}>
+                    <Text style={[styles.muted, styles.grow]} numberOfLines={1}>
+                      {firstWords(entry)}
+                    </Text>
+                    <TextLink label="Put it on" onPress={() => putOn(entry)} accessibilityLabel={`Put “${firstWords(entry)}” on the page`} />
+                  </View>
+                );
+              })}
+              {besides.length > 0 ? (
+                <Besides date={date} isAll={its.length === 0} photos={besides} on={besides.filter(({ id }) => isLoose.has(id)).map(({ id }) => id)} theme={theme} onChange={(ids) => chooseLoose(date, ids)} />
+              ) : null}
             </View>
           );
         })}
@@ -201,14 +227,8 @@ function Part(props: { entry: ShareableEntry; chosen: Chosen; about: string; nam
   const { entry, chosen, about, theme, onChange } = props;
   const styles = makeStyles(theme);
   const typing = useRoomToType(props.onGrow);
-  const [all, setAll] = useState(false);
   const words = wordsOf(entry);
   const named = namedIn(chosen.text, props.names);
-  const isIn = (id: string) => chosen.photos.includes(id);
-  const toggle = (id: string) => onChange({ photos: isIn(id) ? chosen.photos.filter((one) => one !== id) : [...chosen.photos, id] });
-  // Never a strip that ends in "1 more": that one fits where the words would be.
-  const shown = all || entry.photos.length <= PHOTOS_AT_FIRST + 1 ? entry.photos : entry.photos.slice(0, PHOTOS_AT_FIRST);
-  const hidden = entry.photos.length - shown.length;
   const isNothing = !about && chosen.text.trim() === "" && chosen.photos.length === 0;
 
   return (
@@ -223,45 +243,81 @@ function Part(props: { entry: ShareableEntry; chosen: Chosen; about: string; nam
       <Field label="What it says there" value={chosen.text} onChangeText={(text) => onChange({ text })} placeholder="Nothing yet" maxLength={20_000} accessibilityLabel={`What it says about “${firstWords(entry)}”`} grow minHeight={46} {...typing.box} />
       {words !== "" && chosen.text.trim() === "" ? <TextLink label="Use my words" onPress={() => onChange({ text: words })} accessibilityLabel={`Use my words for “${firstWords(entry)}”`} /> : null}
       {named.length > 0 ? <Text style={styles.note}>That names {listed(named)}.</Text> : null}
-      {entry.photos.length > 0 ? (
-        <>
-          <View style={styles.photos}>
-            {shown.map((photo, at) => (
-              <PhotoToggle key={photo.id} photo={photo} label={`Photo ${at + 1} of ${entry.photos.length}`} isIn={isIn(photo.id)} onToggle={() => toggle(photo.id)} theme={theme} />
-            ))}
-            {hidden > 0 ? (
-              <Pressable onPress={() => setAll(true)} style={styles.more} accessibilityRole="button" accessibilityLabel={`Show ${plural(hidden, "more photo", "more photos")}`}>
-                <Text style={styles.moreText}>+{hidden}</Text>
-              </Pressable>
-            ) : null}
-          </View>
-          <View style={styles.links}>
-            <Text style={styles.note}>{chosen.photos.length === entry.photos.length ? "Tap a photo to leave it out." : `${chosen.photos.length} of ${plural(entry.photos.length, "photo", "photos")} on the page.`}</Text>
-            {entry.photos.length > 2 ? (
-              <TextLink
-                label={chosen.photos.length > 0 ? "None of them" : "All of them"}
-                onPress={() => onChange({ photos: chosen.photos.length > 0 ? [] : entry.photos.map(({ id }) => id) })}
-                accessibilityLabel={`${chosen.photos.length > 0 ? "None" : "All"} of the photos of “${firstWords(entry)}”`}
-              />
-            ) : null}
-          </View>
-        </>
-      ) : null}
+      {entry.photos.length > 0 ? <Photos photos={entry.photos} on={chosen.photos} of={`“${firstWords(entry)}”`} theme={theme} onChange={(photos) => onChange({ photos })} /> : null}
       {isNothing ? <Text style={styles.note}>There is nothing of this one on the page yet.</Text> : null}
     </View>
   );
 }
 
-function PhotoToggle({ photo, label, isIn, onToggle, theme }: { photo: SharePhoto; label: string; isIn: boolean; onToggle: () => void; theme: Theme }) {
+/** What you took on a day besides the photos its entries have. Closed until you ask for it, or when some of it is on the page. */
+function Besides(props: { date: string; /** That day has nothing else. */ isAll: boolean; photos: readonly LoosePhoto[]; on: readonly string[]; theme: Theme; onChange: (on: string[]) => void }) {
+  const { date, isAll, photos, theme } = props;
+  const styles = makeStyles(theme);
+  const [open, setOpen] = useState(props.on.length > 0);
+  const what = isAll ? plural(photos.length, "photo", "photos") : plural(photos.length, "more photo", "more photos");
+  if (!open) return <TextLink label={`${what} of this day`} onPress={() => setOpen(true)} accessibilityLabel={`${what} of ${formatDay(date)}`} />;
+  return (
+    <View style={styles.card}>
+      <Text style={styles.note}>{what} of this day</Text>
+      <Photos photos={photos.map(({ id }) => ({ id, from: "immich" }))} on={props.on} of={formatDay(date)} isOffer theme={theme} onChange={props.onChange} />
+    </View>
+  );
+}
+
+/** Photos to tick. The ones of an entry are on the page until you take them out. An offer is not on it until you put it there. */
+function Photos(props: { photos: readonly SharePhoto[]; on: readonly string[]; /** Whose photos they are, to say aloud. */ of: string; isOffer?: boolean; theme: Theme; onChange: (on: string[]) => void }) {
+  const { photos, on, of, isOffer = false, theme, onChange } = props;
+  const styles = makeStyles(theme);
+  const atFirst = isOffer ? MORE_AT_FIRST : PHOTOS_AT_FIRST;
+  const [all, setAll] = useState(isOffer && photos.slice(atFirst).some(({ id }) => on.includes(id)));
+  // Never a strip that ends in "1 more": that one fits where the words would be.
+  const shown = all || photos.length <= atFirst + 1 ? photos : photos.slice(0, atFirst);
+  const hidden = photos.length - shown.length;
+  const isFull = on.length === photos.length;
+  const clears = isOffer ? isFull : on.length > 0;
+  return (
+    <>
+      <View style={styles.photos}>
+        {shown.map((photo, at) => {
+          const isIn = on.includes(photo.id);
+          return <PhotoToggle key={photo.id} photo={photo} label={`Photo ${at + 1} of ${photos.length}`} isIn={isIn} isOffer={isOffer} onToggle={() => onChange(isIn ? on.filter((id) => id !== photo.id) : [...on, photo.id])} theme={theme} />;
+        })}
+        {hidden > 0 ? (
+          <Pressable onPress={() => setAll(true)} style={styles.more} accessibilityRole="button" accessibilityLabel={`Show ${plural(hidden, "more photo", "more photos")}`}>
+            <Text style={styles.moreText}>+{hidden}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <View style={styles.links}>
+        <Text style={styles.note}>{isFull ? "Tap a photo to leave it out." : isOffer && on.length === 0 ? "Tap the ones you want on the page." : `${on.length} of ${plural(photos.length, "photo", "photos")} on the page.`}</Text>
+        {photos.length > 2 ? (
+          <TextLink
+            label={clears ? "None of them" : "All of them"}
+            onPress={() => {
+              // What goes on the page is to be seen.
+              if (!clears) setAll(true);
+              onChange(clears ? [] : photos.map(({ id }) => id));
+            }}
+            accessibilityLabel={`${clears ? "None" : "All"} of the photos of ${of}`}
+          />
+        ) : null}
+      </View>
+    </>
+  );
+}
+
+function PhotoToggle({ photo, label, isIn, isOffer, onToggle, theme }: { photo: SharePhoto; label: string; isIn: boolean; isOffer: boolean; onToggle: () => void; theme: Theme }) {
   const styles = makeStyles(theme);
   const headers = useSessionHeaders();
   return (
     <Pressable onPress={onToggle} accessibilityRole="checkbox" accessibilityLabel={label} aria-checked={isIn}>
-      {headers ? <Image source={sharedPhotoSource(photo, "small", headers)} style={isIn ? styles.photo : styles.photoOut} contentFit="cover" cachePolicy="disk" recyclingKey={photo.id} /> : <View style={styles.photo} />}
+      {headers ? <Image source={sharedPhotoSource(photo, "small", headers)} style={isIn || isOffer ? styles.photo : styles.photoOut} contentFit="cover" cachePolicy="disk" recyclingKey={photo.id} /> : <View style={styles.photo} />}
       {isIn ? (
         <View style={styles.tick}>
           <Text style={styles.tickText}>✓</Text>
         </View>
+      ) : isOffer ? (
+        <View style={styles.ring} />
       ) : null}
     </Pressable>
   );
@@ -269,6 +325,7 @@ function PhotoToggle({ photo, label, isIn, onToggle, theme }: { photo: SharePhot
 
 function makeStyles(theme: Theme) {
   const photo = { width: 84, height: 84, borderRadius: 12, backgroundColor: theme.chip } as const;
+  const corner = { position: "absolute", top: 5, right: 5, width: 22, height: 22, borderRadius: 11 } as const;
   return StyleSheet.create({
     section: { gap: space.sm },
     body: { color: theme.text, fontSize: 15, lineHeight: 22 },
@@ -290,7 +347,9 @@ function makeStyles(theme: Theme) {
     photoOut: { ...photo, opacity: 0.3 },
     more: { ...photo, alignItems: "center", justifyContent: "center" },
     moreText: { color: theme.accent, fontSize: 17, fontWeight: "700" },
-    tick: { position: "absolute", top: 5, right: 5, width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: theme.accent },
+    tick: { ...corner, alignItems: "center", justifyContent: "center", backgroundColor: theme.accent },
+    // It has to be seen on any photo, light or dark.
+    ring: { ...corner, borderWidth: 2, borderColor: "#fff", backgroundColor: "rgba(0, 0, 0, 0.3)" },
     tickText: { color: theme.onAccent, fontSize: 13, lineHeight: 17, fontWeight: "700" },
   });
 }

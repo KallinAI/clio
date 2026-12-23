@@ -13,7 +13,7 @@ import { authClient } from "@/lib/auth";
 import { pageDraftFor } from "@/lib/drafts";
 import { dateOf, formatDate, plural } from "@/lib/format";
 import { SEND_LABEL, sendLink } from "@/lib/sendLink";
-import { ofParams, paramsOf, SHARES } from "@/lib/shares";
+import { countOn, ofParams, paramsOf, SHARES } from "@/lib/shares";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { type MakeRoom, useBringUp } from "@/lib/useBringUp";
@@ -194,8 +194,7 @@ function OnePage({ id, userId, onGrow, onToTop }: { id: string; userId: string; 
         {share.problem && url ? <Text style={styles.muted}>What was up before is still up.</Text> : null}
         {url && publishedAt ? (
           <Text style={styles.muted}>
-            {plural(share.entries, "entry", "entries")}
-            {share.photos > 0 ? `, ${plural(share.photos, "photo", "photos")}` : ""}. Up since {formatDate(dateOf(publishedAt))}, {endsAt ? `until ${formatDate(dateOf(endsAt))}` : "until you take it down"}.
+            {countOn(share)}. Up since {formatDate(dateOf(publishedAt))}, {endsAt ? `until ${formatDate(dateOf(endsAt))}` : "until you take it down"}.
           </Text>
         ) : null}
         {url && leftOut > 0 ? <Text style={styles.muted}>{plural(leftOut, "photo", "photos")} could not be read, so {leftOut === 1 ? "it is" : "they are"} not on it.</Text> : null}

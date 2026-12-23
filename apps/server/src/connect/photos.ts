@@ -1,4 +1,4 @@
-import { type DayPhotosDTO, formatEntryDate, type StopDTO, type StopPersonDTO, type ThingSummary } from "@clio/schema";
+import { addDays, type DayPhotosDTO, formatEntryDate, type MorePhotosDTO, type StopDTO, type StopPersonDTO, type ThingSummary } from "@clio/schema";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { words } from "../assist/match.ts";
 import type { Db } from "../db/client.ts";
@@ -73,6 +73,43 @@ export async function dayPhotos(db: Db, connect: Connect, ownerId: string, date:
         usedIn: [...usedIn.values()].map((row) => ({ id: row.id, title: row.title, date: formatEntryDate(row.day, row.precision) })),
       };
     }),
+  };
+}
+
+/** So many stretches of days are asked for at once. */
+const AT_ONCE = 4;
+
+/** Everything you took a photo of on some days, to put more of it on a page. */
+export async function photosOfDays(db: Db, connect: Connect, ownerId: string, days: readonly string[]): Promise<MorePhotosDTO> {
+  const account = await openImmich(db, connect, ownerId);
+  if (!account) return { state: "off", problem: null, photos: [] };
+  const { immich, key, userId } = account;
+  if (!key) return { state: "problem", problem: RECONNECT, photos: [] };
+
+  // Days in a row are one request.
+  const stretches: { from: string; to: string }[] = [];
+  for (const day of [...new Set(days)].sort()) {
+    const last = stretches.at(-1);
+    if (last && day === addDays(last.to, 1)) last.to = day;
+    else stretches.push({ from: day, to: day });
+  }
+  const photos: ImmichPhoto[] = [];
+  const askNext = async (): Promise<void> => {
+    for (let next = stretches.shift(); next; next = stretches.shift()) photos.push(...(await immich.photosOn(key, userId, next.from, next.to)));
+  };
+  try {
+    await Promise.all(Array.from({ length: AT_ONCE }, askNext));
+  } catch (error) {
+    if (error instanceof ImmichProblem) return { state: "problem", problem: error.message, photos: [] };
+    throw error;
+  }
+  return {
+    state: "ready",
+    problem: null,
+    photos: photos
+      .filter(({ kind }) => kind === "photo")
+      .sort((one, other) => Date.parse(one.takenAt) - Date.parse(other.takenAt))
+      .map(({ id, takenAt, takenLocal }) => ({ id, date: takenLocal.slice(0, 10), at: takenAt })),
   };
 }
 

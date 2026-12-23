@@ -1,6 +1,6 @@
-import { type ShareChoices, type ShareDTO, type ShareOf, shareOf, type SharePhoto } from "@clio/schema";
+import { type LoosePhoto, type ShareChoices, type ShareDTO, type ShareLookDTO, type ShareOf, shareOf, type SharePhoto } from "@clio/schema";
 import { api } from "./api";
-import { dateOf, formatDate } from "./format";
+import { dateOf, formatDate, plural } from "./format";
 
 /** Where the pages you shared are kept, and whether this server can share at all. */
 export const SHARES = ["shares"];
@@ -27,6 +27,19 @@ export interface PageDraft {
   /** What was chosen for the entries that are not on it right now, in case one comes back. */
   aside: ShareChoices["entries"];
 }
+
+/** The photos found for a page that none of its entries has, by day and oldest first, with those that are on it already even when they cannot be read just now. */
+export function photosBesides({ entries }: Pick<ShareLookDTO, "entries">, found: readonly LoosePhoto[], chosen: readonly LoosePhoto[]): Map<string, LoosePhoto[]> {
+  const theirs = new Set(entries.flatMap(({ photos }) => photos.map(({ id }) => id)));
+  const besides = new Map([...found.filter(({ id }) => !theirs.has(id)), ...chosen].map((photo) => [photo.id, photo]));
+  const days = new Map<string, LoosePhoto[]>();
+  for (const photo of [...besides.values()].sort((one, other) => (one.at < other.at ? -1 : one.at > other.at ? 1 : 0))) days.set(photo.date, [...(days.get(photo.date) ?? []), photo]);
+  return days;
+}
+
+/** "3 entries, 12 photos" */
+export const countOn = ({ entries, photos }: { entries: number; photos: number }): string =>
+  [entries > 0 ? plural(entries, "entry", "entries") : null, photos > 0 ? plural(photos, "photo", "photos") : null].filter((part) => part !== null).join(", ");
 
 /** What became of a page, in a line. */
 export function stateOf({ making, url, endsAt, ended, problem }: ShareDTO): string {

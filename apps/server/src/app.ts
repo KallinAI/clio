@@ -23,6 +23,7 @@ import {
   lookupQuery,
   MAX_UPLOAD_BYTES,
   type MeDTO,
+  morePhotosAsked,
   MOST_PICKED,
   noteChange,
   noteStatus,
@@ -66,7 +67,7 @@ import {
 import { connectCalendar, dayEvents, disconnectCalendar } from "./connect/events.ts";
 import { FeedProblem } from "./connect/feed.ts";
 import { ImmichProblem } from "./connect/immich.ts";
-import { dayPhotos, photoImage } from "./connect/photos.ts";
+import { dayPhotos, photoImage, photosOfDays } from "./connect/photos.ts";
 import { changeGroup, photoQueue } from "./connect/queue.ts";
 import { getDay, listDays, setDayStatus } from "./days.ts";
 import type { Db } from "./db/client.ts";
@@ -650,6 +651,12 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       const of = shareOf.safeParse(await c.req.json().catch(() => null));
       if (!of.success) return c.json({ error: "Say what the page is made of." }, 400);
       return c.json(await shares.look(c.get("user").id, of.data));
+    })
+    // Your other photos of those days. A request of its own, so that a slow Immich holds nothing up.
+    .post("/shares/photos", async (c) => {
+      const asked = morePhotosAsked.safeParse(await c.req.json().catch(() => null));
+      if (!asked.success) return c.json({ error: "Say which days the photos are from." }, 400);
+      return c.json(await photosOfDays(db, connect, c.get("user").id, asked.data.days));
     })
     .get("/shares/:id", async (c) => {
       const id = anId.safeParse(c.req.param("id"));

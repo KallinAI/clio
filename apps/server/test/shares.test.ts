@@ -2,13 +2,27 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type EntryDTO, type EntrySave, firstChoices, type NoteUploadResult, type ShareChoices, type ShareDTO, type ShareLookDTO, type ShareOf, type SharePageDTO, type SharesDTO } from "@clio/schema";
+import {
+  addDays,
+  type EntryDTO,
+  type EntrySave,
+  firstChoices,
+  type LoosePhoto,
+  type MorePhotosDTO,
+  type NoteUploadResult,
+  type ShareChoices,
+  type ShareDTO,
+  type ShareLookDTO,
+  type ShareOf,
+  type SharePageDTO,
+  type SharesDTO,
+} from "@clio/schema";
 import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { whereOf } from "../src/share/entries.ts";
 import { rowsOf } from "../src/share/page.ts";
 import { createShares } from "../src/share/shares.ts";
-import { startFakeImmich } from "./fake-immich.ts";
+import { type FakePhoto, startFakeImmich } from "./fake-immich.ts";
 import { createTestContext, type TestContext } from "./helpers.ts";
 import { type Person, person } from "./person.ts";
 
@@ -154,6 +168,24 @@ describe("what there is to put on a page", () => {
     expect(await titles("2016-01-01", "2016-12-31")).toContain("Moved twice");
   });
 
+  it("says when each was as far as anything tells, to put other photos between them", async () => {
+    // Its first photo, the note from that evening, and nothing for one that was written by hand.
+    expect((await look()).entries.map(({ at }) => at)).toEqual(["2018-11-04T00:00:00.000Z", "2018-11-04T02:00:00.000Z", "2018-11-05T18:00:00.000Z"]);
+    expect((await look({ from: "2018-11-09", to: "2018-11-09" })).entries.map(({ at }) => at)).toEqual([null]);
+    // It was written two days later, which says nothing about when that day.
+    await me.send("PUT", `/api/notes/${randomUUID()}`, { capturedAt: "2017-06-05T09:00:00.000-05:00", timezone: "America/Chicago", text: "Swam across the bay", day: "2017-06-03" });
+    // It was past midnight in London by then.
+    await me.send("PUT", `/api/notes/${randomUUID()}`, { capturedAt: "2017-06-04T23:30:00.000-05:00", timezone: "America/Chicago", text: "Saw a heron" });
+    const days = (await look({ from: "2017-06-03", to: "2017-06-04" })).entries;
+    expect(days.map(({ date, at }) => [date, at])).toEqual([["2017-06-03", null], ["2017-06-04", "2017-06-05T04:30:00.000Z"]]);
+    // Said at noon what the evening was going to be.
+    const { note } = await me.send<NoteUploadResult>("PUT", `/api/notes/${randomUUID()}`, { capturedAt: "2017-06-10T12:00:00.000-05:00", timezone: "America/Chicago", text: "Boat tonight" });
+    const [said] = (await look({ from: "2017-06-10", to: "2017-06-10" })).entries;
+    const boat = { date: "2017-06-10", title: "Boat tonight", body: null, newThings: [], links: [], tags: [], noteIds: [note.id], mediaIds: [] };
+    await me.entry({ ...boat, photos: [{ id: randomUUID(), kind: "photo", takenAt: "2017-06-11T01:00:00.000Z", latitude: null, longitude: null }] }, said?.id);
+    expect((await look({ from: "2017-06-10", to: "2017-06-10" })).entries.map(({ at }) => at)).toEqual(["2017-06-11T01:00:00.000Z"]);
+  });
+
   it("leaves out a suggestion from before, and a photo that has not arrived", async () => {
     const at = { body: null, newThings: [], links: [], tags: [], noteIds: [], mediaIds: [], date: "2017-07-07" };
     const kept = await me.entry({ ...at, title: "Swam" });
@@ -252,6 +284,99 @@ describe("a page", () => {
     await me.entry({ ...save, links: [] } as unknown as EntrySave, first?.id);
     await ctx.shares.sweep();
     expect(await page(share)).toBe(before);
+  });
+});
+
+describe("more photos of those days", () => {
+  const more = (days: string[], who = me) => who.send<MorePhotosDTO>("POST", "/api/shares/photos", { days });
+  const loose = ({ id, local, offset }: FakePhoto): LoosePhoto => ({ id, date: local.slice(0, 10), at: new Date(Date.parse(`${local}Z`) - offset * 3_600_000).toISOString() });
+  let [pines, pier, stars]: FakePhoto[] = [];
+
+  beforeAll(() => {
+    // The day ends last on the other side of the earth.
+    [pines, pier, stars] = [immich.add("2018-11-03T00:00:00", { offset: 14 }), immich.add("2018-11-04T09:30:00", { people: [{ id: randomUUID(), name: "Omar" }], town: ["Duluth", "Minnesota"] }), immich.add("2018-11-05T23:59:59", { offset: -12 })];
+    immich.add("2018-11-02T23:59:00");
+    immich.add("2018-11-06T00:01:00");
+    immich.add("2018-11-04T10:00:00", { ownerId: randomUUID(), name: "a-partners.jpg" });
+    immich.add("2018-11-04T10:01:00", { isTrashed: true });
+    immich.add("2018-11-04T10:02:00", { visibility: "archive" });
+    immich.add("2018-11-04T10:03:00", { visibility: "locked" });
+    immich.add("2018-11-04T10:04:00", { name: "Screenshot_20181104.jpg" });
+    immich.add("2018-11-04T10:05:00", { type: "VIDEO" });
+  });
+
+  it("are all you took then, whether an entry has them or not, by the date where that was", async () => {
+    const before = immich.seen.length;
+    expect(await more(["2018-11-05", "2018-11-03", "2018-11-04", "2018-11-04"])).toEqual({ state: "ready", problem: null, photos: [pines!, lake, pier!, gone, stars!].map(loose) });
+    // Days in a row are one question.
+    expect(immich.seen.slice(before).map(({ path }) => path)).toEqual(["/api/search/metadata"]);
+  });
+
+  it("are found on many days apart from each other, and on days with a great many", async () => {
+    const days = Array.from({ length: 11 }, (_, at) => addDays("2015-01-01", at * 3));
+    const on = days.map((day) => immich.add(`${day}T12:00:00`));
+    immich.add("2015-01-02T12:00:00");
+    expect((await more(days)).photos).toEqual(on.map(loose));
+    // These take many more questions, so they are the last to arrive.
+    for (let i = 0; i < 4100; i++) immich.add(`${i % 2 ? "2014-05-06" : "2014-05-07"}T12:00:00`);
+    const all = (await more([...days, "2014-05-06", "2014-05-07"])).photos;
+    expect(all).toHaveLength(4111);
+    expect(all.slice(4100)).toEqual(on.map(loose));
+  });
+
+  it("are yours alone, and missed when Immich does not answer", async () => {
+    expect(await more(["2018-11-04"], other)).toEqual({ state: "off", problem: null, photos: [] });
+    immich.state.down = true;
+    expect(await more(["2018-11-04"])).toEqual({ state: "problem", problem: expect.stringMatching(/did not answer/), photos: [] });
+    immich.state.down = false;
+    expect((await ctx.app.request("/api/shares/photos", { method: "POST", body: "{}" })).status).toBe(401);
+  });
+
+  it("are asked for by the day", async () => {
+    for (const days of [[], ["2018-11"], ["yesterday"], Array.from({ length: 201 }, (_, at) => addDays("2018-01-01", at))]) await me.send("POST", "/api/shares/photos", { days }, 400);
+  });
+
+  it("go between the entries, where they were taken, and say nothing about it", async () => {
+    const share = await publish({ loose: [stars!, pier!, pines!].map(loose) });
+    expect(share).toMatchObject({ entries: 3, photos: 6, leftOut: 0, problem: null });
+    const html = await page(share);
+    expect(words(html)).toBe("Lake trip November 3 to 5, 2018 Saturday, November 3 Duluth Sunday, November 4 Monday, November 5 Lakeside Grill, Duluth");
+    expect(html).not.toMatch(/Omar|Minnesota|09:30|T0|Z"/);
+    // The stand-in draws each photo in one colour of its own.
+    const colour = async (picture: Buffer) => (await sharp(picture).stats()).channels.map(({ mean }) => Math.round(mean));
+    const drawn = async (name: string) => colour(await file(share, name));
+    const taken = async ({ id }: FakePhoto) => colour(Buffer.from(await (await fetch(`${immich.url}/api/assets/${id}/thumbnail?size=preview`, { headers: { "x-api-key": "stand-in-key" } })).arrayBuffer()));
+    const isNear = (one: number[], two: number[]) => one.every((value, at) => Math.abs(value - (two[at] ?? 999)) <= 4);
+    for (const [name, photo] of [["1.jpg", pines!], ["2.jpg", lake], ["4.jpg", pier!], ["5.jpg", gone], ["6.jpg", stars!]] as const) expect(isNear(await drawn(name), await taken(photo)), name).toBe(true);
+    const opened = await me.get<SharePageDTO>(`/api/shares/${share.id}`);
+    expect(opened.choices.loose).toEqual([stars!, pier!, pines!].map(loose));
+  });
+
+  it("can be all there is on a page", async () => {
+    const share = await publish({ entries: [], loose: [loose(pier!)] });
+    expect(share).toMatchObject({ entries: 0, photos: 1, problem: null });
+    expect(words(await page(share))).toBe("Lake trip Sunday, November 4, 2018");
+  });
+
+  it("are left out when they are gone, with the day that has nothing else", async () => {
+    const real = globalThis.fetch;
+    const spy = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => (String(input).includes(pier!.id) ? Promise.resolve(new Response("{}", { status: 400 })) : real(input, init)));
+    const share = await publish({ loose: [loose(pier!), loose(stars!)] });
+    spy.mockRestore();
+    expect(share).toMatchObject({ entries: 3, photos: 4, leftOut: 1, problem: null });
+    expect(words(await page(share))).not.toContain("November 4");
+  });
+
+  it("count towards what fits, and an app that does not know them can still share", async () => {
+    const { loose: none, ...choices } = firstChoices(await look());
+    expect(none).toEqual([]);
+    const many = Array.from({ length: 298 }, () => ({ ...loose(pier!), id: randomUUID() }));
+    const { error } = await me.send<{ error: string }>("PUT", `/api/shares/${randomUUID()}`, { of: TRIP, choices: { ...choices, loose: many } }, 400);
+    expect(error).toBe("That is too many photos for one page. 300 fit on it.");
+    const id = randomUUID();
+    await me.send("PUT", `/api/shares/${id}`, { of: TRIP, choices });
+    await ctx.shares.idle();
+    expect((await list()).find((share) => share.id === id)).toMatchObject({ entries: 3, photos: 3, problem: null });
   });
 });
 

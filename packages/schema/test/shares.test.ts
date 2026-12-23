@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { firstChoices, MOST_SHARED_PHOTOS, namedIn, namesOn, pageOf, type ShareableEntry, shareChoices, type ShareChoices, type ShareLookDTO, wordsOf } from "../src/shares.ts";
+import { daysAround, firstChoices, MOST_SHARED_PHOTOS, namedIn, namesOn, pageOf, type ShareableEntry, shareChoices, type ShareChoices, type ShareLookDTO, type ShareOf, wordsOf } from "../src/shares.ts";
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 const entry = (n: number, its: Partial<ShareableEntry> & { date: string }): ShareableEntry => ({
   id: uuid(n),
+  at: null,
   title: `Entry ${n}`,
   body: null,
   where: null,
@@ -36,11 +37,11 @@ describe("a page before anything was chosen", () => {
         {
           heading: "Saturday, November 3",
           parts: [
-            { about: "Duluth", text: null, photos: [photo(101), photo(102)] },
-            { about: null, text: null, photos: [photo(103)] },
+            { entries: 1, about: "Duluth", text: null, photos: [photo(101), photo(102)] },
+            { entries: 1, about: null, text: null, photos: [photo(103)] },
           ],
         },
-        { heading: "Monday, November 5", parts: [{ about: "Lakeside Grill, Duluth", text: null, photos: [] }] },
+        { heading: "Monday, November 5", parts: [{ entries: 1, about: "Lakeside Grill, Duluth", text: null, photos: [] }] },
       ],
     });
     expect(JSON.stringify(page)).not.toMatch(/Dana|Omar|walleye|Campfire|Home again/);
@@ -73,7 +74,7 @@ describe("what you choose", () => {
   });
 
   it("says nothing about where when you do not want that", () => {
-    expect(pageWith(TRIP, { where: false }).days).toEqual([{ heading: null, parts: [{ about: null, text: null, photos: [photo(101), photo(102)] }, { about: null, text: null, photos: [photo(103)] }] }]);
+    expect(pageWith(TRIP, { where: false }).days).toEqual([{ heading: null, parts: [{ entries: 2, about: null, text: null, photos: [photo(101), photo(102), photo(103)] }] }]);
     expect(pageWith(TRIP, { where: false, who: true }).days[0]?.parts[0]?.about).toBe("With Dana and Omar");
   });
 
@@ -90,7 +91,7 @@ describe("what you choose", () => {
   it("leaves out what you left out, and what is not there any more", () => {
     const page = pageWith(TRIP, { entries: [...entries.slice(2), { id: uuid(99), text: "Gone since", photos: [] }] });
     expect(page.when).toBe("Monday, November 5, 2018");
-    expect(page.days).toEqual([{ heading: null, parts: [{ about: "Lakeside Grill, Duluth", text: null, photos: [] }] }]);
+    expect(page.days).toEqual([{ heading: null, parts: [{ entries: 1, about: "Lakeside Grill, Duluth", text: null, photos: [] }] }]);
   });
 
   it("takes no photo that is not on the entry", () => {
@@ -105,6 +106,117 @@ describe("what you choose", () => {
     expect(problem({ title: "   " })).toBe("Give the page a title.");
     expect(problem({ entries: [] })).toBe("Leave at least one entry in.");
     expect(problem({ entries: [1, 2].map((n) => ({ id: uuid(n), text: "", photos: Array.from({ length: 200 }, (_, at) => uuid(n * 1000 + at)) })) })).toBe("That is too many photos for one page. 300 fit on it.");
+  });
+});
+
+describe("more photos of those days", () => {
+  const loose = (n: number, date: string, time: string) => ({ id: uuid(n), date, at: `${date}T${time}:00.000Z` });
+  /** Each day with what is on it, in order: an entry by its number, loose photos by theirs. */
+  const order = (entries: ShareableEntry[], photos: ShareChoices["loose"], change: Partial<ShareChoices> = {}) =>
+    pageWith(entries, { loose: photos, ...change }).days.map(({ heading, parts }) => [heading, ...parts.map((part) => (part.entries > 0 ? part.text : part.photos.map(({ id }) => Number(id.slice(-4)))))]);
+  const said = (...all: ShareableEntry[]) => ({ entries: all.map(({ id, title }) => ({ id, text: title ?? "", photos: [] })) });
+
+  it("are where they were taken, between the entries, and on days without any", () => {
+    const day = [entry(1, { date: "2018-11-03", at: "2018-11-03T15:00:00.000Z" }), entry(2, { date: "2018-11-03", at: "2018-11-03T20:00:00.000Z" }), entry(3, { date: "2018-11-06", at: "2018-11-06T15:00:00.000Z" })];
+    const photos = [loose(205, "2018-11-03", "22:00"), loose(202, "2018-11-03", "16:30"), loose(201, "2018-11-03", "09:00"), loose(203, "2018-11-03", "17:00"), loose(206, "2018-11-04", "12:00"), loose(207, "2018-11-08", "12:00")];
+    expect(order(day, photos, said(...day))).toEqual([
+      ["Saturday, November 3", [201], "Entry 1", [202, 203], "Entry 2", [205]],
+      ["Sunday, November 4", [206]],
+      ["Tuesday, November 6", "Entry 3"],
+      ["Thursday, November 8", [207]],
+    ]);
+    expect(pageWith(day, { loose: photos }).when).toBe("November 3 to 8, 2018");
+  });
+
+  it("come last where nobody knows when an entry was, but before one that was later", () => {
+    const [breakfast, sometime, night] = [entry(1, { date: "2018-11-03", at: "2018-11-03T09:00:00.000Z" }), entry(2, { date: "2018-11-03" }), entry(3, { date: "2018-11-03", at: "2018-11-03T23:00:00.000Z" })];
+    const noon = [loose(201, "2018-11-03", "12:00")];
+    expect(order([sometime], noon, said(sometime))).toEqual([[null, "Entry 2", [201]]]);
+    expect(order([breakfast, sometime], noon, said(breakfast, sometime))).toEqual([[null, "Entry 1", "Entry 2", [201]]]);
+    expect(order([breakfast, sometime, night], noon, said(breakfast, sometime, night))).toEqual([[null, "Entry 1", "Entry 2", [201], "Entry 3"]]);
+  });
+
+  it("are not parted by an entry that has nothing to say there", () => {
+    const day = [entry(1, { date: "2018-11-03", at: "2018-11-03T15:00:00.000Z", whereUnnamed: "Duluth" }), entry(2, { date: "2018-11-03", at: "2018-11-03T18:00:00.000Z", whereUnnamed: "Duluth" })];
+    const parts = pageWith(day, { loose: [loose(201, "2018-11-03", "16:00"), loose(202, "2018-11-03", "20:00")] }).days[0]?.parts;
+    expect(parts?.map(({ about, photos }) => [about, photos.length])).toEqual([["Duluth", 0], [null, 2]]);
+    // And they do not make a place news again.
+    const [first, second] = day as [ShareableEntry, ShareableEntry];
+    expect(pageWith(day, { loose: [loose(201, "2018-11-03", "16:00")], ...said(second) }).days[0]?.parts.map(({ about }) => about)).toEqual([null, "Duluth"]);
+    expect(pageWith([first, { ...second, photos: [photo(103)] }], { loose: [loose(201, "2018-11-03", "16:00")] }).days[0]?.parts.map(({ about, photos }) => [about, photos.length])).toEqual([["Duluth", 0], [null, 2]]);
+  });
+
+  it("are one row with those of entries nothing is said about, and apart from what is", () => {
+    const at = (n: number, time: string, photos: number[]) => entry(n, { date: "2018-11-03", at: `2018-11-03T${time}:00.000Z`, photos: photos.map(photo) });
+    const day = [at(1, "10:00", [101, 102]), at(2, "12:00", [102, 103]), at(3, "15:00", [104]), at(4, "18:00", [105])];
+    const photos = [loose(201, "2018-11-03", "11:00"), loose(202, "2018-11-03", "16:00"), loose(203, "2018-11-03", "20:00")];
+    const text = (n: number, words: string) => ({ entries: day.map(({ id, photos: its }) => ({ id, text: id === uuid(n) ? words : "", photos: its.map((one) => one.id) })), loose: photos });
+    const parts = pageWith(day, text(3, "Swam across")).days[0]?.parts;
+    expect(parts?.map(({ entries, text: says, photos: its }) => [entries, says, its.map(({ id }) => Number(id.slice(-4)))])).toEqual([
+      [2, null, [101, 102, 201, 103]],
+      [1, "Swam across", [104]],
+      [1, null, [202, 105, 203]],
+    ]);
+  });
+
+  it("go under their day, after what is known only by its month", () => {
+    const year = [entry(1, { date: "2018" }), entry(2, { date: "2018-11" }), entry(3, { date: "unknown" })];
+    expect(order(year, [loose(201, "2018-11-01", "12:00"), loose(202, "2017-12-31", "12:00")], said(...year))).toEqual([
+      ["Sunday, December 31, 2017", [202]],
+      ["2018", "Entry 1"],
+      ["November 2018", "Entry 2"],
+      ["Thursday, November 1, 2018", [201]],
+      ["No date", "Entry 3"],
+    ]);
+  });
+
+  it("are not there twice when an entry has one by now", () => {
+    const has = entry(1, { date: "2018-11-03", photos: [photo(101)] });
+    const photos = [loose(101, "2018-11-03", "12:00"), loose(102, "2018-11-03", "13:00")];
+    expect(pageWith([has], { loose: photos }).days[0]?.parts.map((part) => part.photos)).toEqual([[photo(101), photo(102)]]);
+    expect(pageWith([has], { loose: photos, entries: [{ id: has.id, text: "Swam", photos: [uuid(101)] }] }).days[0]?.parts.map((part) => part.photos)).toEqual([[photo(101)], [photo(102)]]);
+    // Left out there, it is still wanted here.
+    expect(pageWith([has], { loose: photos, entries: [{ id: has.id, text: "", photos: [] }] }).days[0]?.parts.map((part) => part.photos)).toEqual([[photo(101), photo(102)]]);
+  });
+
+  it("count with the others, can be all there is, and need not be known to an app", () => {
+    const choices = firstChoices(lookAt(TRIP));
+    const many = (count: number) => Array.from({ length: count }, (_, at) => loose(1000 + at, "2018-11-04", "12:00"));
+    const problem = (change: object) => shareChoices.safeParse({ ...choices, ...change }).error?.issues[0]?.message;
+    expect(problem({ loose: many(MOST_SHARED_PHOTOS - 3) })).toBeUndefined();
+    expect(problem({ loose: many(MOST_SHARED_PHOTOS - 2) })).toBe("That is too many photos for one page. 300 fit on it.");
+    expect(problem({ loose: many(1), entries: [] })).toBeUndefined();
+    const { loose: _, ...before } = choices;
+    expect(shareChoices.parse(before)).toEqual(choices);
+  });
+});
+
+describe("the days to look for more photos on", () => {
+  const days = (of: ShareOf, ...dates: string[]) => daysAround({ of, entries: dates.map((date, at) => entry(at, { date })) });
+  const TAG = { tag: "Lake trip" };
+
+  it("are the ones in between too when it looks like a trip", () => {
+    expect(days(TAG, "2018-11-05", "2018-11-03", "2018-11-03")).toEqual(["2018-11-03", "2018-11-04", "2018-11-05"]);
+    expect(days(TAG, "2018-12-30", "2019-01-02")).toEqual(["2018-12-30", "2018-12-31", "2019-01-01", "2019-01-02"]);
+    // Four quiet days, and five.
+    expect(days(TAG, "2018-11-03", "2018-11-08")).toHaveLength(6);
+    expect(days(TAG, "2018-11-03", "2018-11-09")).toEqual(["2018-11-03", "2018-11-09"]);
+    // One that lies apart is enough to say that it is something else.
+    expect(days({ entries: [uuid(1)] }, "2018-11-03", "2018-11-05", "2019-11-05")).toEqual(["2018-11-03", "2018-11-05", "2019-11-05"]);
+  });
+
+  it("are all of the days it is about, but not of a whole year", () => {
+    expect(days({ from: "2018-11-01", to: "2018-11-04" }, "2018-11-03")).toEqual(["2018-11-01", "2018-11-02", "2018-11-03", "2018-11-04"]);
+    // However far apart its entries are, and also where there are none.
+    expect(days({ from: "2018-11-01", to: "2018-11-30" }, "2018-11-02", "2018-11-28")).toHaveLength(30);
+    expect(days({ from: "2018-01-01", to: "2018-12-31" }, "2018-11-03", "2018-02-05")).toEqual(["2018-02-05", "2018-11-03"]);
+    // Nor of something that happens every few days all year.
+    expect(days(TAG, ...Array.from({ length: 30 }, (_, at) => new Date(Date.UTC(2018, 0, 1 + at * 3)).toISOString().slice(0, 10)))).toHaveLength(30);
+  });
+
+  it("are none where no day is known", () => {
+    expect(days(TAG, "2018-11", "unknown", "2018")).toEqual([]);
+    expect(days(TAG)).toEqual([]);
   });
 });
 

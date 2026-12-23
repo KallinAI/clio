@@ -1,6 +1,6 @@
 # Clio: build plan
 
-Named for Clio, the Greek Muse of history. It was called Log My Life while it was planned and first built. Planning finished 2026-12-21 and was revised the same day after an outside review. Phases 0 to 5 are built, apart from a few leftovers named there, and phase 6 is under way; the rest is planned.
+Named for Clio, the Greek Muse of history. It was called Log My Life while it was planned and first built. Planning finished 2026-12-21 and was revised the same day after an outside review. Phases 0 to 6 are built, apart from a few leftovers named there, and shared pages wait for a public address; the rest is planned.
 
 ## 1. What this is
 
@@ -327,7 +327,7 @@ A trip is nothing but a tag, so it has a page, can fill a list, and can be share
 ### Sharing
 
 1. Open "Share" on a tag, on a day, or on what happened on this day years ago. A trip or an album is a tag, such as "Japan 2018".
-2. Choose which entries and photos go on the page and what it says, and see it the way others will.
+2. Choose which entries and photos go on the page and what it says, and see it the way others will. Your other photos of those days are there to pick from.
 3. Share it. The server writes a page and smaller copies of the photos into a folder with a name nobody can guess, and you send the link.
 4. Caddy passes that address on to a small file server that sees nothing but the folder the pages are in.
 
@@ -1081,7 +1081,7 @@ In this order, each part live once it is done:
 1. A page made of a tag, a day or a memory, with a link of its own. Built 2026-12-23.
 2. Picking several entries in the log, by dates and one by one, to put a tag on all of them or to share them. This is how a trip or an album is made. Built 2026-12-23.
 3. Trips that Clio finds by itself: days away from home, offered as a tag with a name. Built 2026-12-23.
-4. More photos of those days from Immich, besides the ones your entries have.
+4. More photos of those days from Immich, besides the ones your entries have. Built 2026-12-23.
 
 Done when:
 
@@ -1131,6 +1131,18 @@ Trips that Clio finds by itself, built 2026-12-23. What was settled while buildi
 - Notes of the last two weeks that may name a town are read again once, where nobody changed the entry.
 - The real model read eight made-up stories, a few notes each. The five with a trip in them were found, the three without were left alone.
 - Broken on purpose in 111 places, one at a time. The tests missed 27 of them at first, and now they notice each.
+
+More photos of those days, built 2026-12-23. What was settled while building it:
+
+- Under each day there is a line like "12 more photos of this day". It opens them, and the ones you tap go on the page. None is on it by itself.
+- Days between two entries count too when the entries follow each other the way they do on a trip, with at most four days without one in between. A day that has no entry gets its place on the page once a photo of it is there.
+- On the page a photo has its place in the day: before or after an entry, going by that entry's own photos, or by a note written that day. When nothing says when an entry was, the photos come after it.
+- Photos that nothing is said about lie next to each other, whichever entry they belong to. So a page without words is an album and not a column of single pictures.
+- They are the ones a day shows: your own, with nothing archived, hidden or thrown away, no screenshots, and none that a partner shares with you. Clips are left out too, since a page has only photos.
+- They are asked for apart from the rest. When Immich does not answer it says so, what you picked before stays on the page, and everything else works.
+- Days in a row are one question to Immich. In 12 stretches of two weeks, a real one with made-up photos gave the same as asking day by day.
+- It was broken on purpose in 26 places, one at a time. The tests missed two of them at first and notice each now.
+- Not built: picking good ones for you. Immich knows your favorites, and those could come first.
 
 ### Phase 7: optional releases
 

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { literally } from "./clean.ts";
-import { fullDate, monthName, spanInWords, UNKNOWN_DATE, weekdayOf } from "./dates.ts";
+import { addDays, fullDate, monthName, spanInWords, UNKNOWN_DATE, weekdayOf } from "./dates.ts";
 
 /**
  * Pages to share: a finished copy of some entries and their photos, with a link
@@ -26,6 +26,22 @@ export const shareOf = z.union([
 ]);
 export type ShareOf = z.infer<typeof shareOf>;
 
+/** A photo in Immich that none of the entries has, with the day it was taken on there, and the moment. */
+export const loosePhoto = z.strictObject({ id, date: fullDate, at: z.iso.datetime() });
+export type LoosePhoto = z.infer<typeof loosePhoto>;
+
+/** Which days to look for more photos on. */
+export const morePhotosAsked = z.strictObject({ days: z.array(fullDate).min(1).max(MOST_SHARED_ENTRIES) });
+
+export interface MorePhotosDTO {
+  /** off: Immich is not connected. problem: it is, but could not be read just now. */
+  state: "off" | "ready" | "problem";
+  /** What went wrong, in plain words. */
+  problem: string | null;
+  /** Everything you took on those days, oldest first, whether an entry has it or not. */
+  photos: LoosePhoto[];
+}
+
 /** For how many days a page is up. Null is until you take it down. */
 export const SHARE_DAYS = [7, 30, 365, null] as const;
 
@@ -40,12 +56,14 @@ export const shareChoices = z
     who: z.boolean(),
     /** What is on it, with what it says there and which photos. The page goes by date, whatever their order here. */
     entries: z.array(z.strictObject({ id, text: z.string().trim().max(20_000), photos: z.array(id).max(MOST_SHARED_PHOTOS) })).max(MOST_SHARED_ENTRIES),
+    /** More photos of those days, besides the ones the entries have. Left out by an app that does not know of them. */
+    loose: z.array(loosePhoto).max(MOST_SHARED_PHOTOS).default([]),
     /** Whether a link to it shows the title and a photo where you send it. Without this it only says that something was shared. */
     inLink: z.boolean(),
     days: z.union(SHARE_DAYS.map((days) => z.literal(days))),
   })
-  .refine(({ entries }) => entries.length > 0, "Leave at least one entry in.")
-  .refine(({ entries }) => entries.reduce((count, { photos }) => count + photos.length, 0) <= MOST_SHARED_PHOTOS, `That is too many photos for one page. ${MOST_SHARED_PHOTOS} fit on it.`);
+  .refine(({ entries, loose }) => entries.length + loose.length > 0, "Leave at least one entry in.")
+  .refine(({ entries, loose }) => entries.reduce((count, { photos }) => count + photos.length, loose.length) <= MOST_SHARED_PHOTOS, `That is too many photos for one page. ${MOST_SHARED_PHOTOS} fit on it.`);
 export type ShareChoices = z.infer<typeof shareChoices>;
 
 export const shareSave = z.strictObject({ of: shareOf, choices: shareChoices });
@@ -62,6 +80,8 @@ export interface ShareableEntry {
   id: string;
   /** At the precision it is known, or "unknown". */
   date: string;
+  /** When it was during that day, going by its photos or by the note it came from. Null when nothing says so. */
+  at: string | null;
   /** Your own, to tell it from the others and to take the words from. */
   title: string | null;
   body: string | null;
@@ -137,6 +157,7 @@ export const firstChoices = ({ title, entries }: ShareLookDTO): ShareChoices => 
       left -= photos.length;
       return { id: entry.id, text: "", photos };
     }),
+    loose: [],
     inLink: false,
     days: null,
   };
@@ -145,7 +166,29 @@ export const firstChoices = ({ title, entries }: ShareLookDTO): ShareChoices => 
 /** Your own words about an entry. A short note is its title, a long one its text. */
 export const wordsOf = ({ title, body }: Pick<ShareableEntry, "title" | "body">): string => body ?? title ?? "";
 
+/** So many days without an entry, between two with one, still belong to a trip. */
+const MOST_QUIET_DAYS = 4;
+/** What goes on for longer is no trip. */
+const LONGEST_TRIP = 60;
+
+/**
+ * The days that can have more photos for a page: the ones its entries are from.
+ * Those in between count too when the page is about some days, or when its
+ * entries follow each other as closely as on a trip.
+ */
+export function daysAround({ of, entries }: Pick<ShareLookDTO, "of" | "entries">): string[] {
+  const days = [...new Set(entries.map(({ date }) => date).filter((date) => fullDate.safeParse(date).success))].sort();
+  const isTrip = "from" in of || days.every((day, at) => at === 0 || day <= addDays(days[at - 1] ?? day, MOST_QUIET_DAYS + 1));
+  const [first = "", last = ""] = "from" in of ? [of.from, of.to] : [days[0], days.at(-1)];
+  if (!isTrip || first === "" || last >= addDays(first, LONGEST_TRIP)) return days;
+  const all = [first];
+  for (let day = addDays(first, 1); day <= last; day = addDays(day, 1)) all.push(day);
+  return all;
+}
+
 export interface PagePart {
+  /** How many of your entries this is: none for photos from in between, and more than one when photos without a word go together. */
+  entries: number;
   /** Where, and who was there: "Joe's Diner, Springfield · With Dana and Sam". */
   about: string | null;
   text: string | null;
@@ -173,26 +216,47 @@ export const aboutOf = (entry: ShareableEntry, { where, who }: Pick<ShareChoices
 /** What is on the page. Nothing else about your entries leaves the server. */
 export function pageOf(choices: ShareChoices, entries: readonly ShareableEntry[]): SharedPage {
   const chosen = new Map(choices.entries.map((choice) => [choice.id, choice]));
-  const groups: { date: string; parts: PagePart[] }[] = [];
-  /** What is said already on that day. The same place, or the same company, is not said again under every photo of an evening. */
-  let before: { where: string | null; who: string | null } = { where: null, who: null };
-  for (const entry of entries) {
+  const on = entries.flatMap((entry) => {
     const choice = chosen.get(entry.id);
-    if (!choice) continue;
-    const { where, who } = aboutOf(entry, choices);
-    const text = choice.text.trim() || null;
-    const photos = entry.photos.filter((photo) => choice.photos.includes(photo.id));
-    if (!where && !who && !text && photos.length === 0) continue;
+    return choice ? [{ entry, text: choice.text.trim() || null, photos: entry.photos.filter((photo) => choice.photos.includes(photo.id)) }] : [];
+  });
+  // One that was loose when you chose it can be on an entry by now.
+  const taken = new Set(on.flatMap(({ photos }) => photos.map((photo) => photo.id)));
+  const loose = choices.loose.filter((photo) => !taken.has(photo.id)).sort((one, other) => Date.parse(one.at) - Date.parse(other.at));
 
-    let group = groups.at(-1);
-    if (group?.date !== entry.date) {
-      groups.push((group = { date: entry.date, parts: [] }));
-      before = { where: null, who: null };
+  // "2018-11" comes before the days of that month, and "unknown" after all others.
+  const groups = [...new Set([...on.map(({ entry }) => entry.date), ...loose.map(({ date }) => date)])].sort().flatMap((date) => {
+    const parts: PagePart[] = [];
+    /** Photos that nothing is said about go together, whosever they are. */
+    const put = (part: PagePart) => {
+      const last = parts.at(-1);
+      const together = last && [last, part].every(({ about, text }) => about === null && text === null);
+      if (!together) return void parts.push(part);
+      const there = new Set(last.photos.map((photo) => photo.id));
+      parts[parts.length - 1] = { ...last, entries: last.entries + part.entries, photos: [...last.photos, ...part.photos.filter((photo) => !there.has(photo.id))] };
+    };
+    let left = loose.filter((photo) => photo.date === date);
+    /** Loose photos go where they were taken: before the first entry that is known to be later. */
+    const putLoose = (until: string | null) => {
+      const now = until === null ? left : left.filter(({ at }) => Date.parse(at) < Date.parse(until));
+      left = left.slice(now.length);
+      if (now.length > 0) put({ entries: 0, about: null, text: null, photos: now.map((photo) => ({ id: photo.id, from: "immich" })) });
+    };
+    /** What is said already on that day. The same place, or the same company, is not said again under every photo of an evening. */
+    let before: { where: string | null; who: string | null } = { where: null, who: null };
+    for (const { entry, text, photos } of on) {
+      if (entry.date !== date) continue;
+      const { where, who } = aboutOf(entry, choices);
+      if (!where && !who && !text && photos.length === 0) continue;
+      const about = [where === before.where ? null : where, who === before.who ? null : who].filter((part) => part !== null).join(" · ") || null;
+      before = { where, who };
+      if (!about && !text && photos.length === 0) continue;
+      if (entry.at !== null) putLoose(entry.at);
+      put({ entries: 1, about, text, photos });
     }
-    const about = [where === before.where ? null : where, who === before.who ? null : who].filter((part) => part !== null).join(" · ") || null;
-    before = { where, who };
-    if (about || text || photos.length > 0) group.parts.push({ about, text, photos });
-  }
+    putLoose(null);
+    return parts.length > 0 ? [{ date, parts }] : [];
+  });
 
   const dates = groups.map(({ date }) => date);
   const severalYears = new Set(dates.filter((date) => date !== UNKNOWN_DATE).map((date) => date.slice(0, 4))).size > 1;

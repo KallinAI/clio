@@ -1,4 +1,4 @@
-import { daysInWords, type EntryDTO, MOST_SHARED_ENTRIES, namedIn, type PlaceData, type ShareableEntry, type ShareLookDTO, type ShareOf, type SharePhoto, spanInWords } from "@clio/schema";
+import { daysInWords, type EntryDTO, localDay, MOST_SHARED_ENTRIES, namedIn, type PlaceData, type ShareableEntry, type ShareLookDTO, type ShareOf, type SharePhoto, spanInWords } from "@clio/schema";
 import { and, desc, eq, exists, or, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { entries, taggings, tags, things } from "../db/schema.ts";
@@ -94,6 +94,13 @@ export function whereOf(places: readonly Place[], names: readonly string[], name
   return says.filter((name, at) => !says.slice(0, at).some((before) => before.toLowerCase().endsWith(name.toLowerCase()))).join(", ") || null;
 }
 
+/** When it was, as far as that is known: a note about an earlier day says nothing about when. */
+function momentOf({ date, sources }: EntryDTO): string | null {
+  const taken = sources.photos.map(({ takenAt }) => takenAt);
+  const written = sources.notes.filter(({ capturedAt, timezone }) => localDay(new Date(capturedAt), timezone) === date).map(({ capturedAt }) => capturedAt);
+  return (taken.length > 0 ? taken : written).sort()[0] ?? null;
+}
+
 function shareable(entry: EntryDTO, places: ReadonlyMap<string, Place>, names: readonly string[]): ShareableEntry {
   const at = entry.links.flatMap(({ role, thing }) => (role === "at" ? (places.get(thing.id) ?? []) : []));
   const files = [...entry.sources.notes.flatMap(({ media }) => media), ...entry.sources.media];
@@ -104,6 +111,7 @@ function shareable(entry: EntryDTO, places: ReadonlyMap<string, Place>, names: r
   return {
     id: entry.id,
     date: entry.date,
+    at: momentOf(entry),
     title: entry.title,
     body: entry.body,
     where: whereOf(at, names, true),

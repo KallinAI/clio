@@ -26,6 +26,7 @@ import type {
   LogFiltersDTO,
   LogQuery,
   LookupHit,
+  MorePhotosDTO,
   NoteChange,
   NoteDTO,
   NoteUpload,
@@ -208,6 +209,8 @@ export const api = {
   shares: () => request<SharesDTO>("GET", "/api/shares"),
   /** What there is to put on a page. */
   lookAtShare: (of: ShareOf) => request<ShareLookDTO>("POST", "/api/shares/look", of),
+  /** Everything you took on some days. Apart from the rest, because Immich may be slow or away. */
+  photosOfDays: (days: string[]) => request<MorePhotosDTO>("POST", "/api/shares/photos", { days }),
   /** One of your pages with everything chosen for it, to change it. */
   share: (id: string) => request<SharePageDTO>("GET", `/api/shares/${id}`),
   /** Puts a page up, or the new one in the place of the old one. The server makes it in the background. Safe to repeat: the app makes up the id. */

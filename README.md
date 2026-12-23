@@ -11,7 +11,7 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Progress
 
-Last updated 2026-12-23. Phases 0 to 5 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. Trips are under way: Clio finds them by itself, from photos, a Timeline or just your words, and puts a tag on all of one with a tap. What has a tag can be shared as a page with a link, once the owner says yes to a public address for those.
+Last updated 2026-12-23. Phases 0 to 6 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. Clio finds trips by itself, from photos, a Timeline or just your words, and puts a tag on all of one with a tap. What has a tag can be shared as a page with a link, with more photos of those days when you want them. That part is switched off until the owner says yes to a public address for it.
 
 | Phase | Status | Still open |
 |---|---|---|
@@ -21,7 +21,7 @@ Last updated 2026-12-23. Phases 0 to 5 are built and running on the server, and 
 | 3. Browse and search: pages, questions, covers | Built | Covers for films, which need a catalog |
 | 4. Lists and rankings | Built | |
 | 5. Bringing in old records | Built | The owner's own old notes, photos and Timeline |
-| 6. Sharing trips and albums | **Under way** | More photos of those days from Immich. A public address for shared pages |
+| 6. Sharing trips and albums | Built | Switched off until there is a public address for shared pages |
 | 7. Extras: iPhone, Jellyfin, Audiobookshelf and others | Not started | Optional, one at a time |
 
 What the first real day asked for, in this order:
@@ -56,7 +56,7 @@ Phase 6, part by part:
 - [x] A page with a link of its own, made of a tag, a day or a memory, for people without a login. You choose the photos and the words, and it can be taken down. Switched off on the server until the owner says yes to its public address
 - [x] Picking several entries in the log, to put a tag on all of them or to share them. This is how a trip or an album is made
 - [x] Trips that Clio finds by itself, from the days away from home, each offered with a name. For that a note now also says which town you were in: "Flew to Denver" is Denver
-- [ ] More photos of those days from Immich, besides the ones the entries have
+- [x] More photos of those days from Immich, besides the ones the entries have, to pick from while you make a page
 
 Waiting on the owner:
 
@@ -128,6 +128,7 @@ Sharing, once the server has an address for it:
 
 - A page out of everything with a tag, like a trip, out of some days, out of entries you picked, or out of what happened on this day years ago. It has a link to send, and whoever gets it needs no login and no app
 - It starts with dates, towns and photos, and nothing you wrote. Your own words come along where you say so, and it tells you whom the page names before anybody else sees it
+- More of your photos of those days, picked out of Immich, also from a day you wrote nothing about. Each has its place in the day, before or after what you wrote
 - What you see before sharing is the page itself. It stays that way until you share it again, whatever happens to your log
 - Taking it down deletes the page and its photos at once, or it does so by itself after a week, a month or a year. The copies of photos do not say where they were taken
 

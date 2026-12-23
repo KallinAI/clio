@@ -211,7 +211,7 @@ export function createShares({
               token,
               publishedAt,
               endsAt: row.choices.days === null ? null : new Date(publishedAt.getTime() + row.choices.days * DAY_MS),
-              entries: written.days.reduce((count, { parts }) => count + parts.length, 0),
+              entries: written.days.reduce((count, { parts }) => parts.reduce((sum, part) => sum + part.entries, count), 0),
               photos: pictures.size,
               leftOut: photos.length - pictures.size,
               makingSince: null,
