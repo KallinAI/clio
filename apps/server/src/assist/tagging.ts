@@ -1,0 +1,232 @@
+import { type NotedTag, notedTags, type SaidWhen, saidWhen, TAG_STARTERS } from "@clio/schema";
+import type { StoredExchange } from "../db/schema.ts";
+import { norm, SMALL, words } from "./match.ts";
+import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
+import { asker } from "./read.ts";
+
+/**
+ * What a note is tagged with, from what it means and not from a word in it:
+ * "Got Mom a blanket" is a gift, and "on my way to work" is not about work. The
+ * model picks from the tags there are and copies the words it goes by. In a
+ * long note it takes what somebody else did, or a memory, for what the day was
+ * about, so there it is asked once more. Rules have the last word.
+ */
+
+/** A tag of the log to pick from. */
+export interface OwnTag {
+  name: string;
+  /** What was tagged with it before, in the words of an entry or two. */
+  before: readonly string[];
+}
+
+/** The ones every log begins with, spelled the way they are in this one. */
+const startersIn = (own: readonly OwnTag[]) => TAG_STARTERS.map(({ name, about }) => ({ name: own.find((one) => norm(one.name) === norm(name))?.name ?? name, about }));
+const isStarter = ({ name }: OwnTag) => TAG_STARTERS.some((one) => norm(one.name) === norm(name));
+/** "Japan 2018": what is over takes nothing new. */
+const isOver = ({ name }: OwnTag) => /\b(?:19|20)\d\d\b/.test(name);
+
+const INSTRUCTIONS = `Someone writes short notes about their day. You tag a note, so that they can find all of one kind later.`;
+const HOW = `Give a tag when what the note tells of is that very thing, also when the note does not use the word for it. A word that only comes up is not enough: "on my way to work" is not about work. Many notes get no tag at all: seeing friends, eating out, a film, a book, an ordinary evening. Few get more than one.
+
+For each tag that fits, first copy the few words of the note that say so, as "words", then name the "tag". When none fits, the list is empty.
+
+Example: "Got Tom a scarf for his birthday, he wore it all evening."
+{"tags":[{"words":"Got Tom a scarf for his birthday","tag":"gift"}]}
+
+Example: "Lunch with Tessa after work, the gnocchi was so good."
+{"tags":[]}
+
+Example: "Unpacked at last. The lake is right outside the window."
+{"tags":[{"words":"Unpacked at last. The lake is right outside the window","tag":"travel"}]}`;
+
+const lineOf = ({ name, before }: OwnTag) => `- ${name}${before.length > 0 ? `: used for ${before.map((words) => `"${words}"`).join(" and ")}` : ""}`;
+
+export function tagRequest(text: string, tags: readonly OwnTag[]): AssistantRequest {
+  const own = tags.filter((tag) => !isStarter(tag) && !isOver(tag));
+  return {
+    shape: "tags",
+    instructions: [
+      INSTRUCTIONS,
+      ...(own.length > 0 ? [`These are the tags they use. When one of them fits, take that one:\n\n${own.map(lineOf).join("\n")}`] : []),
+      `${own.length > 0 ? "Other tags to pick from" : "The tags to pick from"}:\n\n${startersIn(tags).map(({ name, about }) => `- ${name}: ${about}`).join("\n")}`,
+      HOW,
+    ].join("\n\n"),
+    text: `<note>\n${text}\n</note>`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The second look, for long notes
+// ---------------------------------------------------------------------------
+
+/** A note this long speaks of more than one thing, and "the summer we worked at the marina" is from another time altogether. */
+const LONG = 180;
+const LONG_AGO = /\b(?:used to|years ago|back (?:in|when)|when (?:i|we) (?:was|were)|the (?:summer|winter|spring|fall|year) (?:that |when )?(?:i|we)|in (?:19\d\d|20[01]\d))\b/i;
+const needsSecondLook = (text: string) => text.length > LONG || LONG_AGO.test(text);
+
+/** What has to be true for a tag to be right. */
+const STATEMENT: Record<string, string> = {
+  gift: "Somebody was given a present, or the writer bought one.",
+  work: "There was something at the writer's job.",
+  health: "Somebody was sick, hurt or at a doctor.",
+  exercise: "The writer worked out or did a sport.",
+  travel: "The writer was away on a trip, or booked one.",
+  home: "There was something with the place where the writer lives.",
+  car: "There was something with the writer's car.",
+  money: "The writer paid a bill or dealt with a bank.",
+  pet: "There was something with the writer's pet.",
+  cooking: "The writer cooked or baked something.",
+  concert: "The writer heard live music, or got tickets for it.",
+  sports: "The writer watched a game, or got tickets for one.",
+  party: "The writer was at a party or a celebration.",
+  holiday: "The writer celebrated a holiday or got ready for one.",
+  news: "There was big news about somebody.",
+};
+
+const SECOND_LOOK = `Someone wrote a note about their day. After it come statements, numbered. Say for each one when it is true, going by the note:
+
+- today: it happened on the day of the note.
+- before: it happened at an earlier time, like in a memory, an old photo or a story from years ago.
+- later: it is only a plan or an idea for another day.
+- never: the note does not say this. A word for it only comes up, or it is about somebody else.
+
+First copy the few words of the note that say it, as "words".`;
+
+export const secondLook = (text: string, tags: readonly NotedTag[]): AssistantRequest => ({
+  shape: "when",
+  instructions: SECOND_LOOK,
+  text: `<note>\n${text}\n</note>\n<statements>\n${tags.map(({ tag }, at) => `${at + 1}. ${STATEMENT[norm(tag)]}`).join("\n")}\n</statements>`,
+});
+
+/**
+ * Words that a tag may be meant by. The model reads past some of them, so the
+ * second look asks about those too. Only ones that seldom mean anything else:
+ * a "game" is often one with cards, and a "job" somebody else's.
+ */
+const HINTS: Record<string, RegExp> = {
+  work: /\b(?:my (?:boss|manager)|meetings|colleagues?|co-?workers?|promotion|the job in|job offer|deadline)\b/i,
+  health: /\b(?:doctor|dentist|clinic|surgery|fever|flu|migraine|headache|prescription|antibiotics|stitches|sprained|sore throat)\b/i,
+  exercise: /\b(?:(?:to|at) the gym|swam|laps|yoga|hiked|hiking|workout|worked out|kayak\p{L}*|skied|skiing|pickleball|tennis)\b/iu,
+  travel: /\b(?:our flight|my flight|flew|hotel|airbnb|landed|road trip|unpacked)\b/i,
+  home: /\b(?:landlord|plumber|electrician|furnace|radiator|water heater|leak\p{L}*|movers|(?:help(?:ed)? me|started|been|finished) pack(?:ing)?|the lease|boxes|the lobby|the laundry room|the stairwell|doorman|smoke (?:alarm|detector)|the super)\b/iu,
+  car: /\b(?:mechanic|oil change|tires?|transmission|brakes|the car)\b/i,
+  money: /\b(?:taxes|a loan|mortgage|refund)\b/i,
+  pet: /\b(?:puppy|kitten|litter box|leash|the dog park)\b/i,
+  cooking: /\b(?:baked|recipe|dough|from scratch|cooked)\b/i,
+  concert: /\b(?:concerts?|recital|gig|encore|setlist|live music|the band|orchestra|quartet|choir)\b/i,
+  sports: /\b(?:the game|playoffs?|overtime|innings?|touchdown|goal lead|quarterback|halftime|season opener)\b/i,
+  party: /\b(?:wedding|housewarming|baby shower|reception|costume|(?:birthday|christmas|office|dinner|surprise) party)\b/i,
+  holiday: /\b(?:christmas|xmas|thanksgiving|halloween|easter|hanukkah|passover|ramadan|eid|diwali|new year['’]?s|fourth of july|valentine['’]?s|labor day|memorial day)\b/i,
+  news: /\b(?:is engaged|got engaged|pregnant|passed away|getting married|laid off|had (?:the|a|her) baby)\b/i,
+};
+
+const hinted = (text: string): NotedTag[] =>
+  Object.entries(HINTS).flatMap(([tag, hint]) => {
+    const said = hint.exec(text);
+    return said ? [{ words: said[0], tag }] : [];
+  });
+
+/** Tickets and a deposit are something done that day, for another one. */
+const BOOKED = /\b(?:tickets?|deposit|book(?:ed|ing)|reserv\p{L}+|flights?|signed (?:me |us )?up|appointment)\b/iu;
+
+/** Getting ready for a holiday is part of it, and whether to take a job is about work, whenever that would be. */
+const ALSO_BEFOREHAND = new Set(["gift", "holiday", "work", "money", "news"]);
+
+/** Whether a tag is right after all, going by the second look. */
+export function holds({ words, tag }: NotedTag, said: Pick<SaidWhen, "when" | "words">): boolean {
+  return said.when === "today" || (said.when === "later" && (ALSO_BEFOREHAND.has(norm(tag)) || BOOKED.test(words) || BOOKED.test(said.words)));
+}
+
+// ---------------------------------------------------------------------------
+// Rules, for the tags that every log begins with
+// ---------------------------------------------------------------------------
+
+const COMMUTE = /\b(?:(?:on (?:the|my) |the |my )?way (?:to|from|home from|back from) work|(?:to|from|after|before|home from|late for|left|leaving|until) work)\b/gi;
+const JOB = /\b(?:work(?:ed|ing|s|place)?|job|office|boss|manager|meetings?|colleagues?|co-?workers?|clients?|project|shift|interview|raise|promotion)\b/i;
+/** "My sister Nora made the cake": somebody else did. */
+const BY_OTHERS = /(?:\b(?:she|he|they)|\b(?:my|our|his|her) \p{Ll}+(?: \p{Lu}\p{L}+)?|(?<![\p{L}])(?!(?:I|We|Then|Finally|Also|And|So|Just)\b)\p{Lu}\p{L}+)\s+(?:made|baked|cooked|grilled|brought|ran|swam|hiked)\b/u;
+const BY_ME = /\b(?:I|we|We)\s+(?:\p{Ll}+ly |also |then |just |finally )*(?:made|baked|cooked|grilled|ran|swam|hiked)\b/u;
+/** What only sounds like it, going by the words that were copied for it. */
+const SOUNDS_LIKE: Record<string, (words: string) => boolean> = {
+  cooking: (words) => BY_OTHERS.test(words) && !BY_ME.test(words),
+  exercise: (words) => BY_OTHERS.test(words) && !BY_ME.test(words),
+  work: (words) => words.replace(COMMUTE, "") !== words && !JOB.test(words.replace(COMMUTE, "")),
+  gift: (words) => (/\b(?:my|our)sel(?:f|ves)\b/i.test(words) && !/\b(?:presents?|gave|for (?:his|her|their))\b/i.test(words)) || /^(?:i )?(?:just )?(?:called|phoned|rang|texted|visited)\b/i.test(words),
+  car: (words) => /\b(?:bikes?|bicycle|scooter|stroller)\b/i.test(words) && !/\bcar\b/i.test(words),
+  party: (words) => /\b(?:neighbou?rs?|upstairs|downstairs|next door)\b/i.test(words) && !/\b(?:we|i|us|me|invited)\b/i.test(words),
+};
+
+const GOT = "(?:got|gave|give|giving|bought|found|ordered|knit(?:ted)?|sent|mailed|picked (?:out|up)|wrapp(?:ed|ing)|brought|chipped in)";
+const OCCASION = "(?:birthday|bday|b-day|christmas|xmas|hanukkah|anniversary|graduation|wedding|retirement|valentine['’]?s(?: day)?|(?:mother|father)['’]?s['’]? day)";
+/** "Got Mom a blanket for Christmas", "wrapped the presents": there is no other way to take it. */
+const PRESENT = new RegExp(
+  `\\b${GOT}\\b[^.!?\\n]*\\b(?:for (?:his|her|their|our|\\p{L}+['’]s?) (?:\\p{L}+ |\\d+\\p{L}* )?${OCCASION}|(?:birthday|christmas|wedding|goodbye|farewell) (?:presents?|gifts?))\\b|\\b${GOT} (?!myself|ourselves)(?:\\p{L}+ ){1,2}an? [^.!?\\n]*\\bfor ${OCCASION}\\b|\\bwrapp(?:ed|ing) (?:\\p{L}+['’]?s? ){0,3}(?:presents?|gifts?)\\b|\\bflowers for (?!myself|ourselves|the )\\p{L}+`,
+  "iu",
+);
+
+/** What people get for a birthday that is no present: "the table for his birthday dinner". */
+const FOR_THE_DAY = /\b(?:cake|candles|balloons|decorations|table|reservations?|dinner|lunch|brunch|food|drinks|groceries|party)\b/i;
+
+/** Whoever goes to the vet goes there with an animal. */
+const VET = /\b(?:the|our|a|her|his|emergency) vet\b/i;
+
+/** Tags that a note says outright, whatever the model made of it. */
+function plainly(text: string): NotedTag[] {
+  const present = PRESENT.exec(text);
+  const isPresent = present !== null && !FOR_THE_DAY.test(present[0]) && !FOR_THE_DAY.test(/^\s+\p{L}+/u.exec(text.slice(present.index + present[0].length))?.[0] ?? "");
+  const vet = VET.exec(text);
+  return [...(isPresent ? [{ words: present[0], tag: "gift" }] : []), ...(vet ? [{ words: vet[0], tag: "pet" }] : [])];
+}
+
+/** More than this on one note says nothing about it any more. */
+const MOST_TAGS = 3;
+
+const close = (text: string) => text.replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * Which part of a note a tag is on: the one that has the words for it. "Dentist
+ * at nine. Lunch with Dana." is two entries, and only one of them is about your
+ * health. None, when no part has any of them.
+ */
+export function partOfTag({ words: said }: NotedTag, parts: readonly { title: string | null; words: string; names: readonly string[] }[]): number {
+  if (parts.length === 1) return 0;
+  const its = words(said).filter((word) => !SMALL.has(word));
+  const scores = parts.map((part) => {
+    const own = words([part.title ?? "", ...part.names].join("\n"));
+    const shared = words(part.words);
+    return (part.words !== "" && close(part.words).includes(close(said)) ? 1 : 0) + its.filter((word) => own.includes(word)).length * 2 + its.filter((word) => shared.includes(word)).length / Math.max(its.length, 1);
+  });
+  const best = Math.max(...scores);
+  return best > 0 ? scores.indexOf(best) : -1;
+}
+
+/** Nothing, when nothing can be made of an answer. */
+const orNothing = (problem: AssistantProblem) => {
+  if (!problem.invalid) throw problem;
+  return null;
+};
+
+/** The tags of a note, each with the words that say so. */
+export async function whichTags(assistant: Assistant, text: string, own: readonly OwnTag[], transcript: StoredExchange[] = []): Promise<NotedTag[]> {
+  const known = [...own.filter((tag) => !isOver(tag)), ...startersIn(own)];
+  const { ask } = asker(assistant, transcript);
+  const answer = await ask(tagRequest(text, own), notedTags).catch(orNothing);
+  const plain = plainly(text);
+  const said = [...plain, ...(answer?.reply.tags ?? [])].flatMap(({ words, tag }) => {
+    const its = known.find(({ name }) => norm(name) === norm(tag.replace(/^#/, "")));
+    return its && !SOUNDS_LIKE[norm(its.name)]?.(words) ? [{ words, tag: its.name }] : [];
+  });
+  const first = said.filter(({ tag }, at) => said.findIndex((one) => one.tag === tag) === at);
+  const missed = hinted(text).filter(({ tag }) => !first.some((one) => norm(one.tag) === tag)).map(({ words, tag }) => ({ words, tag: known.find(({ name }) => norm(name) === tag)?.name ?? tag }));
+  const found = [...first, ...missed];
+  // What somebody tags with in their own way has no statement to hold against the note.
+  const unsure = [...(needsSecondLook(text) ? first.filter(({ tag }) => STATEMENT[norm(tag)] !== undefined && !plain.some((one) => one.tag === tag)) : []), ...missed];
+  const looked = unsure.length > 0 ? await ask(secondLook(text, unsure), saidWhen).catch(orNothing) : null;
+  const wrong = new Set(
+    unsure.filter((one, at) => {
+      const its = looked?.reply.statements.find(({ number }) => number === at + 1);
+      return its !== undefined ? !holds(one, its) : missed.includes(one);
+    }),
+  );
+  return found.filter((one) => !wrong.has(one)).slice(0, MOST_TAGS);
+}

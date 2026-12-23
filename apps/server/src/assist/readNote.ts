@@ -6,6 +6,7 @@ import { type LogNames, readParts, toldIn } from "./oldNote.ts";
 import type { DayMaterial } from "./prompt.ts";
 import type { Assistant, AssistantProblem } from "./provider.ts";
 import { asker } from "./read.ts";
+import { type OwnTag, partOfTag, whichTags } from "./tagging.ts";
 import { checkWishes, type KnownList, linesThatAsk, wishRequest, withoutWishes } from "./wishes.ts";
 
 /**
@@ -42,7 +43,7 @@ const tagsIn = (words: string, inUse: readonly string[]) => [
 export async function readNote(
   assistant: Assistant,
   { date, text }: { date: string; text: string },
-  log: LogNames & { lists: KnownList[] },
+  log: LogNames & { lists: KnownList[]; inUse: OwnTag[] },
   transcript: StoredExchange[] = [],
 ): Promise<NoteReading> {
   const whole: DayMaterial = { date, journal: text, notes: [], photos: [], events: [], saved: [], turnedDown: [], asked: [], ...log };
@@ -69,13 +70,18 @@ export async function readNote(
     return { title: own.title ?? (title || null), body: own.body, tags: tagsIn(words, log.tags), links, words, where, setAside };
   };
   const told = toldIn(rest);
-  if (told === "") return { parts: [whatIs(text, null)], wishes };
-  const { title, parts } = await readParts(assistant, { date, text }, log, { told, transcript });
-  if (parts.length === 0) return { parts: [whatIs(text, title)], wishes };
+  const { title, parts: found } = told === "" ? { title: null, parts: [] } : await readParts(assistant, { date, text }, log, { told, transcript });
   // "Lunch with Dana, then a film with Sam" is one sentence for two entries. Then each needs a title that is only about itself.
-  const isShared = parts.length > 1 && parts.some(({ words }) => words === "");
-  return {
-    parts: parts.map(({ title: its, words, ...rest }) => (isShared ? { title: its, body: words || null, tags: tagsIn(words, log.tags), words, links: rest.links, where: rest.where, setAside: rest.setAside } : whatIs(words, its, rest))),
-    wishes,
-  };
+  const isShared = found.length > 1 && found.some(({ words }) => words === "");
+  const parts = found.map(({ title: its, words, ...more }): NotePart => (isShared ? { title: its, body: words || null, tags: tagsIn(words, log.tags), words, links: more.links, where: more.where, setAside: more.setAside } : whatIs(words, its, more)));
+  if (parts.length === 0) parts.push(whatIs(text, title));
+
+  const about = parts.map((part) => ({ title: part.title, words: part.words, names: part.links.map(({ name }) => name) }));
+  for (const tagged of await whichTags(assistant, rest, log.inUse, transcript)) {
+    const part = parts[partOfTag(tagged, about)];
+    // "Saw Megalopolis at the Music Box": the reading has it as a film, so it was no concert.
+    const isFilm = norm(tagged.tag) === "concert" && part?.links.some(({ role, name }) => role === "watched" && norm(tagged.words).includes(norm(name)));
+    if (part && !isFilm && !part.tags.some((tag) => norm(tag) === norm(tagged.tag))) part.tags.push(tagged.tag);
+  }
+  return { parts, wishes };
 }

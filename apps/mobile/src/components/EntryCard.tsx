@@ -19,13 +19,15 @@ import { TextLink } from "./ui";
  * and the text is shown whole.
  * Edit opens the entry by itself, except on its day, which has its own place to
  * change it (`onEdit`). A tag opens the log with only that tag, unless
- * the page has its own idea of it (`onTag`), as the log itself does.
+ * the page has its own idea of it (`onTag`), as the log itself does. With
+ * `onTagOff` each has a cross to take it off.
  * What Clio still wants to know about it goes below, as children.
  */
 export function EntryCard({
   entry,
   onEdit,
   onTag,
+  onTagOff,
   onDay = false,
   time = null,
   children,
@@ -33,6 +35,7 @@ export function EntryCard({
   entry: EntryDTO;
   onEdit?: () => void;
   onTag?: (tag: string) => void;
+  onTagOff?: (tag: string) => void;
   onDay?: boolean;
   time?: string | null;
   children?: ReactNode;
@@ -102,19 +105,29 @@ export function EntryCard({
               </Pressable>
             </Link>
           ))}
-          {entry.tags.map((tag) =>
-            onTag ? (
+          {entry.tags.map((tag) => {
+            const its = onTag ? (
               <Pressable key={tag} onPress={() => onTag(tag)} accessibilityRole="button" accessibilityLabel={`Only the tag ${tag}`}>
-                <Text style={[styles.chip, styles.tag]}>#{tag}</Text>
+                <Text style={onTagOff ? styles.tagged : [styles.chip, styles.tag]}>#{tag}</Text>
               </Pressable>
             ) : (
               <Link key={tag} href={{ pathname: "/log", params: { tag } }} asChild>
                 <Pressable accessibilityRole="link" accessibilityLabel={`Everything with the tag ${tag}`}>
-                  <Text style={[styles.chip, styles.tag]}>#{tag}</Text>
+                  <Text style={onTagOff ? styles.tagged : [styles.chip, styles.tag]}>#{tag}</Text>
                 </Pressable>
               </Link>
-            ),
-          )}
+            );
+            return onTagOff ? (
+              <View key={tag} style={styles.withCross}>
+                {its}
+                <Pressable onPress={() => onTagOff(tag)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Take the tag ${tag} off`}>
+                  <Text style={styles.cross}>×</Text>
+                </Pressable>
+              </View>
+            ) : (
+              its
+            );
+          })}
         </View>
       ) : null}
       {media.length > 0 ? <SourceFiles media={media} /> : null}
@@ -161,5 +174,8 @@ function makeStyles(theme: Theme) {
       overflow: "hidden",
     },
     tag: { color: theme.muted },
+    withCross: { flexDirection: "row", alignItems: "center", backgroundColor: theme.chip, borderRadius: 999, paddingHorizontal: space.md, gap: space.sm },
+    tagged: { color: theme.muted, fontSize: 13, paddingVertical: space.xs },
+    cross: { color: theme.muted, fontSize: 17, lineHeight: 20 },
   });
 }

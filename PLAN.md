@@ -529,7 +529,7 @@ The first local model, 2026-12-22. Six small models were tried on seven made-up 
 - Two mistakes were common to small models and are now caught by the app whatever the model: choosing between two people of the same name instead of leaving it to be asked, and naming a person or place that nothing in the day points to.
 - Letting the model think first took three times as long and got no more right.
 - It stopped too soon: with two or three things in a day it often wrote the first entry and forgot the rest (on one day, every other time). It now writes a short outline of the day first. Whatever in the outline or in your own sentences no entry came out of is asked for once more, which takes two or three seconds on those days. The day it cut short most went from 57% to all right in seven runs.
-- Tags: it put "dinner" on every dinner. Only a tag you already use, or a word you wrote with a # in front, is suggested now. The owner wants tags worked out from the notes instead, see phase 4.
+- Tags: it put "dinner" on every dinner. Only a tag you already use, or a word you wrote with a # in front, was suggested after that. By now tags are worked out from the notes, see phase 4.
 - Two more things are now up to the app and not the model: something saved or turned down is not suggested again, and when you went out to eat without saying where, you are asked.
 - With four more made-up days, three of them with photos, it scored 93% (162 of 174, three runs), 5 s on a usual day.
 - Later that day: more of the small slips are now put right by the app. A place that is only in the title, ramen that was "drunk", how you liked something when you said so right after naming it, filler such as "got home around nine", text that only repeats the title, the same question twice, and answers to pick from with made-up names.
@@ -599,7 +599,7 @@ What the first real notes showed on 2026-12-22:
 All of it was put right the same day. Right answers for 30 made-up notes of that sort, some of them whole paragraphs, were written down first:
 
 - On the 16 the changes were made with, all are right now (29 of 29 facts). The 14 kept apart were tried once at that point, and 7 were right, with 23 of 29 facts. After looking at those mistakes too, 13 are, with 28 facts. The parts of old notes went from 143 to 145 of 150. A note takes a second and a half.
-- What helped was how it is asked, not a bigger model: a long note is read in parts, with the small form that was made for old notes. Gemma 4 12B was tried on the same notes. It found a few more facts (26 of 29 on the ones kept apart), made about as many mistakes, took almost twice as long, and needs 8 GB of the card where the small one needs 5.5. The two do not fit side by side. It gets another look once joining notes and finding tags can be measured.
+- What helped was how it is asked, not a bigger model: a long note is read in parts, with the small form that was made for old notes. Gemma 4 12B was tried on the same notes. It found a few more facts (26 of 29 on the ones kept apart), made about as many mistakes, took almost twice as long, and needs 8 GB of the card where the small one needs 5.5. The two do not fit side by side. It was to get another look once joining notes and finding tags could be measured. The small one does both well enough, so it stays.
 - A note that speaks of another day too, a plan or a memory, is gone over once more. Each thing found in it is held against the note, and the model has to copy the words it goes by before it says when that was. Rules settle what those words make plain. Of 16 made-up notes about this, 6 were right before and all are now. Of 10 kept apart, tried once, 8 were. A second round was about people who are only the reason for something ("the cookbook Nora wouldn't stop talking about"): 14 more notes, of which 23 of 28 readings were right before the new rule, and 8 kept apart, all right at the first try. The other notes keep their scores (309 of 313 facts in the parts of old notes). When a meal says "we" and the only person named seems to be from another day, Clio asks who was there and offers that person first.
 
 Built 2026-12-22. What was settled while building it:
@@ -717,7 +717,7 @@ Looking titles up, built 2026-12-22. What was settled while building it:
 - Generic lists as described in section 6: any kind of thing, ranked or not, ticking off or not, with reordering by hand. Favorites, "To watch", "To read" and "Restaurants to try" are all the same feature.
 - Adding to a list from a thing's page, a search result or a lookup, without needing an entry. Adding by saying so in a note.
 - Making a new list by saying so, with the first things on it. Asked for on 2026-12-22, not built yet.
-- Tags worked out from your notes, with no # needed. Asked for on 2026-12-22, not built yet.
+- Tags worked out from your notes, with no # needed. Asked for and built on 2026-12-22.
 - Tags with details, and lists that fill themselves from a tag. Asked for on 2026-12-22 in place of a phase for gifts, not built yet.
 - Filtering and searching inside a list, and list items in the main search and in plain-language questions.
 - The tick-off offer when a logged entry matches an item.
@@ -790,21 +790,38 @@ Making a list by saying so, asked for on 2026-12-22 and **not built yet**:
 - When you have a list by that name, the new things go on it. There is never a second one.
 - A list should then also take plain lines, like things to pack or a wool blanket on "Gift ideas". Today it holds only people, places, dishes and works.
 
-Tags worked out from your notes, asked for on 2026-12-22 and **not built yet**. In the owner's words: "I want to just be able to type my notes and have them automatically categorized."
+Tags worked out from your notes, asked for and built on 2026-12-22. In the owner's words: "I want to just be able to type my notes and have them automatically categorized."
 
-- Tags come from what a note means, not from a word in it. "Got Mom a blanket" is a gift, and "oil change, $60" is about the car.
-- The tags you use already come first. A new one is suggested when none of them fits and it says something the entry does not say by itself. "Dinner" on a dinner is what this must not do again.
-- The tags and their details are on the entry without a yes, like everything Clio fills in (phase 2, step 4). One tap takes a wrong one off, and Clio remembers that.
-- It works the same for a told day, old notes and the queue of old photos.
-- When a tag is new, Clio looks for older entries it fits too, and shows them together for one yes.
+- Tags come from what a note means, not from a word in it. "Got Mom a blanket" is a gift, and "Oil change, $60" is about the car. "On my way to work" is not about work.
+- The tags you use already come first, each with what you used it for. A tag of a trip that is over ("Japan 2018") takes nothing new.
+- Besides those there are fifteen that most people could use: gift, work, health, exercise, travel, home, car, money, pet, cooking, concert, sports, party, holiday and news. One of them is only made when something is first tagged with it. Clio makes up no others, so a dinner is never tagged "dinner".
+- A tag is on the entry without a yes, like everything Clio fills in (phase 2, step 4), three on a note at most. When a note is two entries, each tag goes on the one that has the words for it.
+- A cross next to a tag takes it off. It stays off when the note is read again or joined with others, and the rest of the entry is still Clio's to improve. On an entry of your own, tags are changed where the rest is.
 - A # still works, for when you want to be sure.
-- Tried the usual way: made-up notes with their right tags written down first, including many that should get none.
+- Notes of the last two weeks got their tags when this was switched on.
+
+How well it does, on made-up notes with their right tags written down before any model saw them. Half of them should get none:
+
+| | Notes right | Tags found | Wrong ones |
+|---|---|---|---|
+| 26 short notes kept apart, tried once | 25 | 18 of 18 | 1 |
+| 24 long notes kept apart, tried once, with the first way of asking | 15 | 6 of 9 | 7 |
+| 20 other long notes kept apart, tried once, with the second look | 16 | 9 of 14 | 0 |
+| All 199 with the rules as they are now | 185 | 110 of 120 | 6 |
+
+- In a long note the model took what somebody else did, or a memory, for what the day was about. So a long note is held against its tags once more, the way it is done for people: "The writer cooked or baked something" was true today, earlier, later or never. Only then did long notes come out right.
+- The other way round, it reads past things in a long note. Words that nearly always mean one of the tags ("recital", "the mechanic", "Halloween") are asked about in the same second look.
+- When in doubt there is no tag. A missing one is less trouble than a wrong one.
+
+Not built yet:
+
+- The same for old notes you paste, and for the queue of old photos.
+- When a tag is new, looking for older entries it fits too, shown together for one yes.
 
 Tags with details, and lists that fill themselves, asked for on 2026-12-22 and **not built yet**. Gifts were going to be a phase of their own. The owner wants them to be a tag like any other, on tags and lists that are good enough for it:
 
 - What works today: a tag is a word on an entry or a thing, and the log can be narrowed by a tag, a year and a kind. "Gave Mom a wool blanket #gift #christmas" already becomes an entry with both tags, tried on the local model, so gifts can be logged now.
 - What is missing: a tag cannot say who a gift is from and who it is for, and a list holds only what was put on it.
-- What is not right yet: when you tell about several things at once, a tag from one sentence also lands on another entry ("Christmas at Mom's" became a gift too). A tag has to stay with the sentence it stands in, or such a list fills with the wrong things.
 - A tag gets its details on its own page: a name for each, and whether it is a person, a place, something else from the log, or words. Entries that had the tag before keep it, and what they do not say yet can be filled in from the list.
 - Giving a list a tag makes it fill itself. It shows what each entry says for the tag, and has a filter for every detail.
 - The assistant fills in the details from what you said, by the same rules as everything else: only what your words say, and you put it right before it is saved.

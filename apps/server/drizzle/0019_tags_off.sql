@@ -1,0 +1,1 @@
+ALTER TABLE "notes" ADD COLUMN "tags_off" text[] DEFAULT '{}' NOT NULL;

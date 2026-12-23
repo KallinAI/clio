@@ -83,6 +83,10 @@ describe("what in a note was not that day", () => {
     expect((await read(text, found, [{ words: "Thanksgiving", when: "today" }])).links).toEqual([]);
     const there = "Had everyone over last night's leftovers. Dana ordered the wine.";
     expect((await read(there, found, [{ words: "Had everyone over", when: "today" }])).links).toEqual(["with Dana Whitfield"]);
+    // When several have it, the one the words are from.
+    const often = "Ordered the cookbook that Dana wouldn't stop talking about. It's my second try at a present for Dana, after the kettle.";
+    expect((await read(often, found, [{ words: "Ordered the cookbook", when: "today" }])).links).toEqual([]);
+    expect((await read("Ordered the cookbook that Dana wouldn't stop talking about. Then she was at the door, so lunch with Dana.", found, [{ words: "lunch", when: "today" }])).links).toEqual(["with Dana Whitfield"]);
   });
 
   it("still makes an entry of a note that is about another day altogether", async () => {
@@ -127,6 +131,13 @@ describe("what in a note was not that day", () => {
     expect(isElsewhen(person, { when: "today", words: "It will be good to see Nick again, with how busy we've all been" })).toBe(true);
     expect(isElsewhen(person, { when: "today", words: "I haven't seen Nick since they moved" })).toBe(true);
     expect(isElsewhen(person, { when: "today", words: "Hadn't seen Nick in ten years, and then he was standing in front of me" })).toBe(false);
+    // The model copies half a sentence, and the other half is why the name comes up.
+    const half = (words: string, text: string) => isElsewhen(person, { when: "today", words }, text);
+    expect(half("the festival that Nick has been begging me to go to", "Long day. Today I got the passes for the festival that Nick has been begging me to go to. Ouch.")).toBe(true);
+    expect(half("to see Nick again", "It will be good to see Nick again.")).toBe(true);
+    expect(half("Nick talked about his trip for an hour", "Got the tickets for Saturday, then Nick talked about his trip for an hour.")).toBe(false);
+    expect(half("seeing Nick was great", "I'd been looking forward to this, and seeing Nick was great.")).toBe(false);
+    expect(half("lunch with Nick", "Booked a table for the birthday on Friday, then lunch with Nick.")).toBe(false);
     // Nobody else's carbonara gets into a note.
     expect(isElsewhen(dish, { when: "never", words: "the carbonara was cold" })).toBe(false);
     expect(isElsewhen(person, { when: "never", words: "Marcus says he hates standing" })).toBe(true);
@@ -135,6 +146,6 @@ describe("what in a note was not that day", () => {
 
   it("knows a note that is about its own day alone", () => {
     for (const text of ["Lunch at Joe's with Dana, short rib.", "Ran five miles.", "Finished Dune. Slow start, great end."]) expect([text, mayBeElsewhen(text)]).toEqual([text, false]);
-    for (const text of ["Got tickets for Big Thief.", "We used to go there with Dana.", "Dana is coming over tomorrow.", "Like in 2016."]) expect([text, mayBeElsewhen(text)]).toEqual([text, true]);
+    for (const text of ["Got tickets for Big Thief.", "We used to go there with Dana.", "Dana is coming over tomorrow.", "Like in 2016.", "Ordered the cookbook Dana raved about."]) expect([text, mayBeElsewhen(text)]).toEqual([text, true]);
   });
 });

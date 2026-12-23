@@ -20,6 +20,8 @@ export const work = (name: string, what: Form["works"][number]["what"], some: Pa
 export const lined = {
   notes: new Map<string, Form[] | AssistantProblem>(),
   lists: new Map<string, Partial<ExtractedWish>[]>(),
+  /** What a note gets tagged with, by how its text begins. */
+  tags: new Map<string, string[]>(),
   /** Asked which entries of a day are about the same thing: the beginning of a note, and that of the earlier one it goes with. */
   together: new Map<string, string>(),
 };
@@ -52,6 +54,10 @@ export const assistant: Assistant = {
       const lines = /<statements>\n([\s\S]*?)\n<\/statements>/.exec(text)?.[1]?.split("\n") ?? [];
       const { statements } = allThatDay(text);
       return { value: { statements: statements.map((one, at) => ([...elsewhen].some((name) => lines[at]?.includes(name)) ? { ...one, when: "before" } : one)) }, model: null, usage: null };
+    }
+    if (shape === "tags") {
+      const told = text.replace(/<\/?note>/g, "").trim();
+      return { value: { tags: [...lined.tags].flatMap(([start, tags]) => (told.includes(start) ? tags.map((tag) => ({ words: start, tag })) : [])) }, model: null, usage: null };
     }
     if (shape === "together") {
       const told = [...text.matchAll(/^(\d+)\. (?:\d\d:\d\d )?(.*)$/gm)].map(([, number, words = ""]) => ({ number: Number(number), words }));
@@ -94,6 +100,7 @@ afterAll(() => ctx.cleanup());
 beforeEach(() => {
   lined.notes.clear();
   lined.lists.clear();
+  lined.tags.clear();
   lined.together.clear();
   elsewhen.clear();
   read.length = 0;

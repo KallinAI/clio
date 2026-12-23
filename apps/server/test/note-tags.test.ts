@@ -1,0 +1,90 @@
+import type { EntryDTO, LogDTO } from "@clio/schema";
+import { describe, expect, it } from "vitest";
+import { goOver } from "../src/assist/night.ts";
+import { tagsInUse } from "../src/assist/known.ts";
+import { assistant, at, ctx, day, form, get, lined, other, ownerId, plain, read, said, send, write } from "./note-bench.ts";
+
+/** The tags of a note: put on by themselves, kept with the right entry, and gone for good once you take one off. */
+
+const off = (entry: EntryDTO | undefined, tag: string, status = 200, as?: string) => send("POST", `/api/entries/${entry?.id}/tags/off`, { tag }, status, as);
+
+describe("tags from what a note says", () => {
+  it("are on the entry with no # and nothing to say yes to, and find it in the log", async () => {
+    lined.notes.set("Got Dana a teapot", [form("A teapot for Dana")]);
+    lined.tags.set("Got Dana a teapot", ["gift"]);
+    await write("2025-01-06", "Got Dana a teapot, she loves the color");
+    const [entry] = (await day("2025-01-06")).entries;
+    expect(entry).toMatchObject({ tags: ["gift"], filledIn: true });
+    const found = await get<LogDTO>("/api/log?tag=gift");
+    expect(found.entries.map(({ id }) => id)).toEqual([entry?.id]);
+  });
+
+  it("stay with the sentence that says so", async () => {
+    lined.notes.set("Dentist at nine", [form("Dentist"), form("Lunch with Dana at Joe's", { people: ["Dana"], how: "in_person", place: at("Joe's Diner"), ate: plain("Soup") })]);
+    lined.tags.set("Dentist at nine, no cavities", ["health"]);
+    await write("2025-01-07", "Dentist at nine, no cavities. Lunch with Dana at Joe's, the soup.");
+    const { entries } = await day("2025-01-07");
+    const lunch = entries.find((entry) => said(entry).length > 0);
+    // Without anything to link, the dentist is told with the lunch or by itself. Either way the tag is where those words are.
+    expect(entries.filter(({ tags }) => tags.includes("health")).map(({ title, body }) => `${title} ${body}`.includes("Dentist"))).toEqual([true]);
+    expect(lunch?.links.length).toBeGreaterThan(0);
+  });
+
+  it("go together with the ones you write yourself", async () => {
+    lined.notes.set("Planted garlic", [form("Planted garlic")]);
+    lined.tags.set("Planted garlic", ["home", "garden"]);
+    await write("2025-01-08", "Planted garlic #garden");
+    expect((await day("2025-01-08")).entries[0]?.tags).toEqual(["garden", "home"]);
+    // From now on it is one of the tags there are, with what it was for.
+    expect((await tagsInUse(ctx.db, ownerId)).find(({ name }) => name === "garden")?.before).toEqual(["Planted garlic #garden"]);
+  });
+});
+
+describe("taking a tag off", () => {
+  it("leaves the rest as it is, and holds when the note is read again", async () => {
+    lined.notes.set("Shoveled snow", [form("Shoveled snow with Dana", { people: ["Dana"], how: "in_person" })]);
+    lined.tags.set("Shoveled snow", ["home", "exercise"]);
+    const note = await write("2025-01-09", "Shoveled snow with Dana");
+    const [before] = (await day("2025-01-09")).entries;
+    expect(before?.tags).toEqual(["exercise", "home"]);
+
+    await off(before, "exercise", 404, other);
+    await off(before, " ", 400);
+    await off(before, "exercise");
+    const [after] = (await day("2025-01-09")).entries;
+    // Still Clio's, with everything else in it.
+    expect(after).toMatchObject({ tags: ["home"], filledIn: true });
+    expect(said(after)).toEqual(["with Dana Whitfield in_person"]);
+
+    const times = read.length;
+    await send("POST", `/api/notes/${note.id}/read`);
+    await ctx.settled();
+    expect(read.length).toBe(times + 1);
+    expect((await day("2025-01-09")).entries[0]?.tags).toEqual(["home"]);
+  });
+
+  it("holds when the entry becomes part of another at night", async () => {
+    const date = "2025-01-10";
+    lined.notes.set("Bowling with Dana", [form("Bowling with Dana", { people: ["Dana"], how: "in_person" })]);
+    lined.notes.set("Bowling was so much fun", [form("Bowling was so much fun")]);
+    lined.tags.set("Bowling", ["sports", "party"]);
+    lined.together.set("Bowling was", "Bowling with");
+    await write(date, "Bowling with Dana");
+    await write(date, "Bowling was so much fun");
+    const [first] = (await day(date)).entries;
+    await off(first, "party");
+    await goOver(ctx.db, assistant, ownerId, date);
+    const { entries } = await day(date);
+    expect(entries).toHaveLength(1);
+    // The other one had it too, and it is about the same thing.
+    expect(entries[0]?.tags).toEqual(["sports"]);
+  });
+
+  it("is undone with everything else by just your words", async () => {
+    lined.tags.set("Paid the taxes", ["money"]);
+    const note = await write("2025-01-11", "Paid the taxes");
+    expect((await day("2025-01-11")).entries[0]?.tags).toEqual(["money"]);
+    await send("POST", `/api/notes/${note.id}/own-words`);
+    expect((await day("2025-01-11")).entries[0]).toMatchObject({ title: "Paid the taxes", tags: [] });
+  });
+});

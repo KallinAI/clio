@@ -17,6 +17,7 @@ export * from "./pasted.ts";
 export * from "./pastedFile.ts";
 export * from "./questions.ts";
 export * from "./sessions.ts";
+export * from "./tags.ts";
 export * from "./things.ts";
 export * from "./writtenDates.ts";
 export * from "./zip.ts";

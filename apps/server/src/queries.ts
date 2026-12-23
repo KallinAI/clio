@@ -247,8 +247,8 @@ export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow
     title: r.title,
     body: r.body,
     status: r.status,
-    // In your own words alone there is nothing of Clio's in it: a short note is its title, and a long one its text.
-    filledIn: r.clioAt !== null && (linksByEntry.has(r.id) || (r.title !== null && r.body !== null)),
+    // In your own words alone there is nothing of Clio's in it: a short note is its title, a long one its text, and its tags have a #.
+    filledIn: r.clioAt !== null && (linksByEntry.has(r.id) || (r.title !== null && r.body !== null) || (tagsByEntry.get(r.id) ?? []).some((tag) => !`${r.title}\n${r.body}`.toLowerCase().includes(`#${tag.toLowerCase()}`))),
     links: linksByEntry.get(r.id) ?? [],
     tags: tagsByEntry.get(r.id) ?? [],
     sources: {

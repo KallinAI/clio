@@ -38,6 +38,7 @@ export function ClioEntry(props: {
   const right = () => act.mutate(() => api.entryIsRight(entry.id));
   const myWords = (note: NoteDTO) => act.mutate(() => api.justMyWords(note.id));
   const apart = () => act.mutate(() => api.takeApart(entry.id));
+  const tagOff = (tag: string) => act.mutate(() => api.tagOff(entry.id, tag));
   const readAgain = (note: NoteDTO) => act.mutate(() => api.readNoteAgain(note.id));
   const hearAgain = (ids: string[]) => act.mutate(() => Promise.all(ids.map((id) => api.retryTranscript(id))));
 
@@ -59,7 +60,7 @@ export function ClioEntry(props: {
   const named = entry.title ?? "this entry";
 
   return (
-    <EntryCard entry={entry} onDay={onDay} time={time} onEdit={props.onEdit}>
+    <EntryCard entry={entry} onDay={onDay} time={time} onEdit={props.onEdit} onTagOff={entry.filledIn && !onJoin && !act.isPending ? tagOff : undefined}>
       {state ? (
         <View style={styles.state} accessibilityLiveRegion="polite">
           {coming === "soon" ? <ActivityIndicator size="small" color={theme.muted} /> : null}

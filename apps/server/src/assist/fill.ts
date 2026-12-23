@@ -7,8 +7,8 @@ import { dropEntries, dropUnused, entriesOfNote, partOf, thingsIn, wordsOfNote }
 import { SaveProblem } from "../things.ts";
 import { answerFromDay, applyAnswers, askGaps, askMedium, askWhich, type Doubt, decisions, keepDoubts, oftenWith, placesAround, putOnList } from "./clarify.ts";
 import { BLANK } from "./fromPhotos.ts";
-import { knownThings, listsOf, namesInLog } from "./known.ts";
-import { type BuiltLink, buildLinks, freshId, nearlyCalled, resolveName } from "./match.ts";
+import { knownThings, listsOf, namesInLog, tagsInUse } from "./known.ts";
+import { type BuiltLink, buildLinks, freshId, nearlyCalled, norm, resolveName } from "./match.ts";
 import { type Assistant, AssistantProblem } from "./provider.ts";
 import { type NotePart, type NoteReading, readNote } from "./readNote.ts";
 import { withStarters } from "./wishDrafts.ts";
@@ -28,7 +28,7 @@ type NoteRow = typeof notes.$inferSelect;
  * Goes up by one when notes are read noticeably better than before. Recent ones
  * are then read again, as long as nobody has changed what came of them.
  */
-export const READING_VERSION = 3;
+export const READING_VERSION = 4;
 /** How far back that goes, in days. What stands in the log for longer has been seen. */
 const READ_AGAIN_DAYS = 14;
 
@@ -80,7 +80,7 @@ function drafted(note: NoteRow, entryId: string, { title, body, tags }: NotePart
     date: note.day,
     title,
     body,
-    tags: tags.slice(0, 30),
+    tags: tags.filter((tag) => !note.tagsOff.some((off) => norm(off) === norm(tag))).slice(0, 30),
     links: sure.slice(0, 60).map(({ link: { role, detail, thing } }) => ({ role, thingId: thing.id, detail: role === "with" && !detail.medium ? { ...detail, medium: "unknown" } : detail })),
     newThings: [...newThings.values()],
     noteIds: [note.id],
@@ -210,7 +210,7 @@ export async function readNext(db: Db, assistant: Assistant, now: Date = new Dat
       return "done";
     }
     const [names, own] = [await namesInLog(db, note.ownerId), await listsOf(db, note.ownerId)];
-    const reading = await readNote(assistant, { date: note.day, text: words }, { ...names, lists: withStarters(own) });
+    const reading = await readNote(assistant, { date: note.day, text: words }, { ...names, lists: withStarters(own), inUse: await tagsInUse(db, note.ownerId) });
     await db.transaction(async (tx) => {
       const [now] = await tx.select().from(notes).where(waiting).for("update");
       // Its words changed meanwhile, or it was deleted. In the first case it is still waiting, and read again.

@@ -1,0 +1,328 @@
+import { norm } from "./match.ts";
+import { TRIAL_LONG_NOTES, TRIAL_OTHER_DAYS, UNSEEN_LONG_NOTES, UNSEEN_OTHER_DAYS } from "./noteTrial.ts";
+
+/**
+ * Made-up notes and the tags each should get, written down before a model saw
+ * them. Half of them should get none: a dinner with friends says all there is
+ * to say by itself, and a tag on everything is a tag on nothing.
+ *
+ * A tag with "?" in front may be there or not. Any other is one too many.
+ * `own` is what somebody tags with already.
+ */
+export interface TrialTags {
+  text: string;
+  right: string[];
+  own?: Record<string, string>;
+}
+
+/** What somebody tagged that way before. */
+const OWN = {
+  garden: "The tomatoes are finally in the ground",
+  trip: "Two nights in Milwaukee with Dana",
+  dnd: "Session twelve, we found the dragon and ran",
+  "book club": "Book club at Priya's, nobody had finished it",
+  dream: "I had to take an exam and had no shoes on",
+  running: "Slow 5k in the rain",
+};
+const own = (...names: (keyof typeof OWN)[]) => Object.fromEntries(names.map((name) => [name, OWN[name]]));
+
+const note = (text: string, right: string[] = [], own?: Record<string, string>): TrialTags => ({ text, right, ...(own ? { own } : {}) });
+
+export const TRIAL_TAGS: TrialTags[] = [
+  note("Gave Mom the wool blanket for Christmas, she put it on right away.", ["gift", "?holiday"]),
+  note("Got Dana a teapot for her birthday", ["gift", "?party"]),
+  note("Dana got me the new Ottolenghi book! Totally unexpected.", ["gift"]),
+  note("Dinner at Joe's with Priya, short rib was great"),
+  note("Oil change, $60. They say the brakes are next.", ["car", "?money"]),
+  note("Dentist at 9, no cavities", ["health"]),
+  note("Stuck in traffic on the way to work for an hour, some truck had lost its load of watermelons", ["?car"]),
+  note("Ran 10k along the lake in 54 minutes, new best", ["exercise"]),
+  note("Finished Dune. Slow start, great end."),
+  note("The release finally went out, after three weeks of fixing things. Karen bought everyone donuts.", ["work"]),
+  note("Radiator in the bedroom is leaking again. Put a pot under it and called the super.", ["home"]),
+  note("Booked flights to Lisbon for April, $640 each", ["travel", "?money"]),
+  note("Nora is engaged!! He asked her at the top of the Ferris wheel.", ["news"]),
+  note("Paid the estimated taxes. Ouch.", ["money"]),
+  note("Mochi threw up on the rug twice, took her to the vet. She ate a hair tie.", ["pet", "?health", "?home"]),
+  note("Baked sourdough, second try. Flat as a pancake but it tastes right.", ["cooking"]),
+  note("Big Thief at the Riviera with Marcus. They played Masterpiece!", ["concert"]),
+  note("Housewarming at Omar and Leah's, stayed way too long", ["party"]),
+  note("Coffee with Omar, he's thinking about moving back to Boston", ["?news"]),
+  note("Watched the Bears lose to the Packers at Dana's", ["sports"]),
+  note("Migraine all day. Lay in the dark with a podcast.", ["health"]),
+  note("Thanksgiving at Grandma's, eleven people and one bathroom", ["holiday", "?party"]),
+  note("Went home early and did nothing at all. It was wonderful."),
+  note("New tires for the winter, finally", ["car"]),
+  note("Called Grandpa, he told me about the winter of 1962 again"),
+  note("Assembled the bookshelf. Only two screws left over, which is a record.", ["home"]),
+  note("Got the raise!", ["work", "?money", "?news"]),
+  note("Kayaked on the river with Eric, my arms are useless now", ["exercise"]),
+  note("Checked in at the cabin. No signal, a wood stove, and about a thousand stars.", ["travel"]),
+  note("Lunch with Hannah, she brought me a jar of her plum jam", ["gift"]),
+  note("Uncle Rob died this morning. Mom called at six.", ["news"]),
+  note("Made Grandma's chicken soup because everybody is sniffling", ["cooking", "?health"]),
+  note("The new neighbors have a drum set.", ["?home"]),
+  note("Lost my wallet on the train and a stranger brought it to the front desk. I could have hugged him."),
+  note("Interview went fine, I think. They asked why I'd leave after only two years.", ["work"]),
+  note("Found a twenty in my winter coat", ["?money"]),
+  note("Put up the tree and the lights. The star is crooked and it stays that way.", ["holiday", "?home"]),
+  note("Twelve hours in the emergency room with Dad. It's only his gallbladder, they are keeping him overnight.", ["health", "?news"]),
+  note("Long walk by the river, thought about nothing in particular", ["?exercise"]),
+  note("Taught Leo how to ride a bike. He fell four times and wanted to go again every time.", ["?exercise"]),
+  note("Two people quit this week and I've got both of their projects now. My manager says it's only until February, which is what she said about the last one. I stayed until eight and ate crackers for dinner. I need to start saying no.", ["work"]),
+  note("We finally finished season three of The Bear. I know everybody hates it but the restaurant parts are still the best thing on TV. Fell asleep before the credits, woke up with the remote stuck to my face."),
+  note("Christmas shopping downtown with Nora. I've got something for everybody now except Dad, who says he wants nothing and means it. Found a brass compass for Eric and a puzzle for the kids. The line at the register went all the way to the escalator.", ["gift", "?holiday"]),
+  note("Power was out from three to seven. We ate the ice cream before it could melt, for the good of the household.", ["?home"]),
+  note("Voted! In and out in ten minutes."),
+  note("Tried the new ramen place on Clark with Theo, forty minutes in line"),
+  note("My first day at the new job. Everybody is very nice and I remember nobody's name.", ["work", "?news"]),
+  note("Planted the garlic before the ground freezes", ["garden", "?home"], own("garden", "trip")),
+  note("Drove up to Door County with Dana for the weekend", ["trip"], own("trip")),
+  note("Our party nearly died in the swamp, Marcus rolled a one three times in a row", ["dnd"], own("dnd")),
+  note("Hannah hosted tonight, we talked about the book for ten minutes and about her ex for two hours", ["book club"], own("book club", "trip")),
+  note("I was back at school and the hallways were full of water", ["dream"], own("dream", "garden")),
+  note("Five miles before breakfast, it was still dark", ["running"], own("running")),
+  note("Lunch with Sam, he's reading Ulysses", [], own("book club", "trip", "garden")),
+
+  // Presents, and what only sounds like one.
+  note("Finally found something for Dad: a headlamp. He'll wear it indoors.", ["gift"]),
+  note("Eric got me socks with tiny avocados on them", ["gift"]),
+  note("Ordered the necklace for our anniversary, it better be here by Friday", ["gift"]),
+  note("Bought paint for the bathroom, a green called Dill", ["home"]),
+  note("Gave Dana a ride to the airport, 5am", ["?travel", "?car"]),
+  note("Bought myself a winter coat, way too expensive and I regret nothing", ["?money"]),
+  note("The gift shop at the museum had the best thing, a stapler shaped like a whale. I didn't buy it."),
+  note("Marcus gave me his cold", ["health"]),
+  note("Secret Santa at the office. I got a cactus from whoever drew my name.", ["gift", "?work", "?holiday", "?party"]),
+  note("Mailed the package to Tessa with the baby blanket I knitted", ["gift"]),
+  note("Chipped in for Karen's goodbye present, everybody gave ten bucks", ["gift", "?work"]),
+  note("Everybody was present at the meeting for once", ["work"]),
+  note("Dropped off a lasagna at Hannah's, she's had a rough month", ["?gift", "?cooking"]),
+  note("Nora's birthday is on Saturday and I still have no idea what to get her", ["?gift", "?party"]),
+  note("Grandma slipped me a twenty when nobody was looking, like I'm nine", ["gift", "?money"]),
+  note("Got a gift card for the bookstore from work, spent it in ten minutes", ["gift", "?work"]),
+  note("Returned the sweater Aunt Carol gave me. I feel bad about it and also forty dollars richer.", ["?gift", "?money"]),
+  note("Picked out flowers for Mom on the way over", ["gift"]),
+  note("Leo made me a drawing of a shark in a suit, it's on the fridge now", ["gift"]),
+  note("Gave the old couch away, two guys with a van took it within the hour", ["?home", "?gift"]),
+
+  // Words that point the wrong way.
+  note("Worked on the puzzle all evening, the sky is done"),
+  note("The car alarm across the street went off all night", ["?home"]),
+  note("Party of six in front of us took the last table"),
+  note("Broke my phone, the screen looks like a spiderweb. $200 to fix it.", ["?money"]),
+  note("Home-cooked meal at Omar's, finally somebody who can season things", ["?cooking"]),
+  note("My back is killing me after carrying all those boxes", ["health", "?home"]),
+  note("The cat from downstairs sat in our window for an hour", ["?pet"]),
+  note("Dad's surgery is over and everything went fine", ["health", "?news"]),
+  note("Watched a documentary on the 1986 Mets with Theo", ["?sports"]),
+  note("Karaoke until two. I sang Bon Jovi and I'm not sorry.", ["?party"]),
+  note("The boss of the last level took me thirty tries"),
+  note("Read in the bank lobby while Dana sorted out her card", ["?money"]),
+  note("Went over the budget with Dana, we're fine until the roof goes", ["money", "?home"]),
+  note("Flat tire on the bike, walked it home in the rain", ["?exercise"]),
+  note("Yoga with Leah, I fell over in tree pose", ["exercise"]),
+  note("Signed up for the half marathon in May, what was I thinking", ["exercise"]),
+  note("Raked leaves until the bags ran out", ["home"]),
+  note("Our flight got cancelled, so we're at the airport hotel eating vending machine pretzels", ["travel"]),
+  note("Grandpa's funeral. Everyone wore something yellow because he hated black.", ["news"]),
+  note("The jazz trio at the wine bar was louder than the wine was good", ["concert"]),
+
+  // The building somebody lives in, and others.
+  note("The laundry room flooded again and there's a sign that says SORRY in three languages", ["home"]),
+  note("The smoke detector started chirping at four in the morning, and of course it's the one over the stairs", ["home"]),
+  note("Waited for Dana in the lobby of her office for half an hour, their fish are huge"),
+];
+
+/** Kept apart until the rules were done. */
+export const UNSEEN_TAGS: TrialTags[] = [
+  note("Wrapped everybody's presents and ran out of tape at the last one", ["gift", "?holiday"]),
+  note("My sister sent me flowers for the new job", ["gift", "?work", "?news"]),
+  note("Flu shot and a new prescription for the allergies", ["health"]),
+  note("The Prius wouldn't start. Jumped it with the neighbor's truck, needs a new battery.", ["car"]),
+  note("Swam forty laps, first time since August", ["exercise"]),
+  note("Presentation to the board today. Nobody asked the question I was afraid of.", ["work"]),
+  note("Dinner with Sam and Leah at the Vietnamese place, we closed it down again"),
+  note("Painted the bathroom green. Dana says it looks like a hospital.", ["home"]),
+  note("Landed in Denver two hours late, and my bag is still in Phoenix", ["travel"]),
+  note("Leah had the baby, a girl, both are fine", ["news", "?health"]),
+  note("The mortgage got approved!", ["money", "?home", "?news"]),
+  note("Biscuit learned to give paw, it took a pound of cheese", ["pet"]),
+  note("Made dumplings from scratch with Priya, about sixty of them", ["cooking"]),
+  note("Saw Hadestown with Mom. She cried before the first act was over.", ["?concert"]),
+  note("Tessa's wedding! I gave a toast and didn't faint.", ["party", "?news"]),
+  note("Game seven went to overtime and I have no voice left", ["sports"]),
+  note("New Year's Eve on the roof with the whole building", ["holiday", "?party", "?home"]),
+  note("Couldn't sleep, so I read until three", ["?health"]),
+  note("Bumped into my old boss at the grocery store. He looked through me.", ["?work"]),
+  note("I'm so sick of this rain"),
+  note("Called the bank about the card, someone in Ohio bought $900 worth of tires with it", ["money"]),
+  note("The string quartet in the church was the best thing I've done all month", ["concert"]),
+  note("Sore throat since yesterday, worked from bed", ["health", "?work"]),
+  note("Picked apples with the kids from next door. We have enough for a year."),
+  note("Spent the day at the DMV, which is to say in a plastic chair. Number B212. They wanted a document that I had left on the kitchen table, so I drove back for it and took a new number. The woman at the window had the same birthday as me.", ["?car"]),
+  note("Omar and I went through the photos from Portugal tonight and picked forty for the album. I'd forgotten about the goat. We ordered pizza and argued about which sunset was the good one.", ["?travel"]),
+];
+
+/** The notes of a whole paragraph that are there already, each with its right tags. */
+const tagged = (notes: readonly { text: string }[], right: string[][]): TrialTags[] => right.map((tags, at) => note(notes[at]?.text ?? "", tags));
+
+export const TRIAL_LONG_TAGS: TrialTags[] = [
+  ...tagged(TRIAL_LONG_NOTES, [
+    [],
+    [],
+    [],
+    ["home", "?money"],
+    [],
+    ["concert"],
+    ["?news", "?health"],
+    ["work"],
+    ["exercise", "?travel"],
+    ["car", "?money"],
+    ["party", "?gift"],
+    ["health", "?exercise"],
+    ["travel"],
+    ["work", "?news", "?money"],
+    ["?party"],
+    ["exercise", "cooking", "?gift"],
+  ]),
+  ...tagged(TRIAL_OTHER_DAYS, [
+    ["travel", "?money"],
+    ["?home"],
+    ["?travel", "?car"],
+    [],
+    ["?travel"],
+    ["?party", "?news"],
+    ["?cooking"],
+    ["exercise"],
+    ["holiday", "?cooking"],
+    ["?travel"],
+    ["?news"],
+    ["travel"],
+    ["concert"],
+    ["?home"],
+    ["?party"],
+    ["sports"],
+  ]),
+
+  // Kept apart for the first way of asking, which got 15 of these 24. Looked at since.
+  ...tagged(UNSEEN_LONG_NOTES, [
+    [],
+    [],
+    ["?home", "?health"],
+    ["?party", "?gift"],
+    ["sports"],
+    [],
+    ["pet", "?health", "?money"],
+    ["?news"],
+    ["?health"],
+    ["cooking"],
+    [],
+    ["gift", "?work", "?holiday"],
+    ["travel"],
+    ["?home", "?car"],
+  ]),
+  ...tagged(UNSEEN_OTHER_DAYS, [
+    ["travel", "?money"],
+    ["health"],
+    ["home", "?news"],
+    ["?party"],
+    ["?party"],
+    ["?home"],
+    ["?party"],
+    ["?work"],
+    ["work"],
+    ["?home"],
+  ]),
+];
+
+/** Kept apart until the rules were done. */
+export const UNSEEN_LONG_TAGS: TrialTags[] = [
+  note(
+    "The furnace guy finally showed up, four hours late. He had the panel off for maybe ten minutes, swapped some sensor, and that was it, $240. It's warm again though, and I'd have paid double by then. Theo stopped by in the evening to return the ladder and stayed for a beer.",
+    ["home", "?money"],
+  ),
+  note(
+    "Lunch with Priya at the noodle place by her office. She's thinking about quitting to go back to school for nursing, and I told her she'd be great at it. She used to patch us all up in college. Then I walked the long way home because the sun was out for once.",
+    ["?news"],
+  ),
+  note(
+    "Couldn't get out of bed until noon, my throat feels like sandpaper and I'm at 101. Dana dropped off soup and those honey drops. Watched four episodes of some baking show without following any of it. If it's not better tomorrow I'll go see somebody.",
+    ["health"],
+  ),
+  note(
+    "Leah's recital at the community center tonight. She played the Chopin she's been fighting with since August and only stumbled once, and she kept going like nothing happened. Her dad cried. We all went for pie after, and she had two pieces.",
+    ["concert"],
+  ),
+  note(
+    "Spent the whole evening on the couch with Hannah going through old yearbooks. She was on the swim team for four years and never once told me! There's a picture of her with a medal the size of a plate. We laughed until the downstairs neighbor knocked.",
+  ),
+  note(
+    "Quarterly review with Janet this morning. She was happy with the migration and wants me to run the next one by myself, which is flattering and terrifying. Eric from the design team said he'd help. Had a salad at my desk and felt very grown up.",
+    ["work"],
+  ),
+  note(
+    "We went out to the dunes early, before it got crowded. Climbed the big one twice, and Marcus did it a third time just to show off. My calves are gone. Ate our sandwiches at the top with sand in every bite and were back in the city by three.",
+    ["exercise", "?travel"],
+  ),
+  note(
+    "Started on the presents tonight. I'm making everyone candles this year, and the kitchen smells like a cedar forest. The first two came out lopsided, so those are mine. Nora's gets the blue jar, she'll know why.",
+    ["gift", "?holiday", "?home"],
+  ),
+  note(
+    "The transmission is shot. The mechanic showed me something that looked like glitter in the fluid and said that's never good. He wants $3,100, and the thing is worth maybe four. Took the bus home and did the math twice, and it doesn't get better.",
+    ["car", "?money"],
+  ),
+  note(
+    "Dinner at Aunt Carol's. She told the one about the goose again, and Uncle Pete did the voices. Leo fell asleep on the dog. I had three helpings of the potatoes and I'm not going to apologize for it. Got home late, straight to bed.",
+  ),
+  note(
+    "Mochi got out through the window this morning and I found her two hours later under the porch next door, very pleased with herself. I'd already printed flyers. She slept all day like she'd run a marathon, and I got nothing done.",
+    ["pet"],
+  ),
+  note(
+    "Took the train to Milwaukee with Dana for the night. Our room looks out on a parking garage, but the bed is enormous. We did the art museum, and she stood in front of the same painting for twenty minutes. Fish fry for dinner, of course.",
+    ["travel"],
+  ),
+  note(
+    "Went to the Halloween thing at Omar's as a traffic cone. Nobody else dressed up except Tessa, who was also a traffic cone. We didn't plan it! Best night in months. My feet hurt and there's orange paint on the bathroom sink.",
+    ["party", "holiday"],
+  ),
+  note(
+    "Read on the porch most of the afternoon. The book is about a man who inherits a lighthouse and hates it, and I'm hoping he comes around. My sister called to say the kids are over the flu. It got chilly around five, so I moved inside and kept going until dinner.",
+    ["?health"],
+  ),
+  note(
+    "I finally tried Babcia's pierogi recipe by myself. The dough was too dry, then too wet, and there was flour on the ceiling somehow. But the last dozen looked like hers. I sent Mom a picture and she called right away, crying a little.",
+    ["cooking"],
+  ),
+  note(
+    "Weird day. Two guys were filming something on our block, so there was nowhere to park, and I circled for half an hour. Then the power went out at the café while I was waiting for my coffee, and they gave everybody a cookie. Grabbed dinner with Sam after, he thought I was making it all up.",
+    ["?car"],
+  ),
+  note(
+    "Closed on the house!!! We signed about four hundred pages and then sat in the empty living room and ate burritos off the floor. The previous owners left a note with the good pizza places on it. I can't believe we did it.",
+    ["home", "?news", "?money", "?party"],
+  ),
+  note(
+    "The Hawks blew a three-goal lead and I'm never watching them again, until Thursday. Theo threw his hat at the TV. We'd made nachos in the big pan and there was enough for ten people, so I know what I'm having for lunch.",
+    ["sports", "?cooking"],
+  ),
+  note(
+    "Went to see Grandma at the home. She thought I was my dad for a while, and I just went along with it. We looked at the birds. On the way out the nurse said she's been singing in the mornings, which made my whole week.",
+    ["?health"],
+  ),
+  note(
+    "Mostly errands. Post office, the pharmacy for Dad's pills, returned the drill to Marcus. Ran into Karen from my old job at the hardware store, and she looks ten years younger since she left. Made pasta, watched half a movie, gave up on it.",
+    ["?health", "?work", "?cooking", "?home"],
+  ),
+];
+
+/** What is missing and what is one too many. */
+export function wrongInTags(got: readonly string[], { right }: TrialTags): { missed: string[]; extra: string[] } {
+  const has = (name: string) => got.some((one) => norm(one) === norm(name));
+  return {
+    missed: right.filter((name) => !name.startsWith("?") && !has(name)),
+    extra: got.filter((one) => !right.some((name) => norm(name.replace(/^\?/, "")) === norm(one))),
+  };
+}

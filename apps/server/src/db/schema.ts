@@ -470,6 +470,8 @@ export const notes = pgTable(
     readVersion: integer("read_version").notNull().default(0),
     /** You took it out of an entry it was joined to, so it is not joined to any other on its own. */
     alone: boolean("alone").notNull().default(false),
+    /** Tags you took off its entry. Clio does not put them there again. */
+    tagsOff: text("tags_off").array().notNull().default(sql`'{}'`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

@@ -176,6 +176,8 @@ export const api = {
   entryIsRight: (id: string) => request<{ ok: true }>("POST", `/api/entries/${id}/right`),
   /** What Clio put together from several notes is one entry each again. */
   takeApart: (id: string) => request<{ ok: true }>("POST", `/api/entries/${id}/apart`),
+  /** A tag that does not belong on an entry. Clio leaves it off from then on. */
+  tagOff: (id: string, tag: string) => request<{ ok: true }>("POST", `/api/entries/${id}/tags/off`, { tag }),
   /** The day's photos from Immich, grouped into stops. Apart from the day itself, because Immich may be slow or away. */
   dayPhotos: (date: string) => request<DayPhotosDTO>("GET", `/api/days/${date}/photos`),
   photoUrl: (id: string, size: "small" | "large") => `${API_URL}/api/photos/${id}/image?size=${size}`,

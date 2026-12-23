@@ -19,7 +19,7 @@ Last updated 2026-12-22. Phases 0 to 4 are built and running on the server, and 
 | 1. Quick capture: notes, photos and voice from the phone | Built | Checked on an emulated phone, not yet on a real one |
 | 2. From notes to entries: the assistant, photos, calendar | Built | A week of real days. Who and where from photos and the calendar, once those are connected. Comparing the local model with cloud ones |
 | 3. Browse and search: pages, questions, covers | Built | Covers for films, which need a catalog |
-| 4. Lists and rankings | Built, being extended | Tags worked out from your notes, making a list by saying so, and lists that fill themselves, see below. Checking the newest screens on a phone |
+| 4. Lists and rankings | Built, being extended | Making a list by saying so, and lists that fill themselves, see below. Checking the newest screens on a phone |
 | 5. Bringing in old records | **5 of 8** | The second list below |
 | 6. Sharing trips and albums | Not started | |
 | 7. Extras: iPhone, Jellyfin, Audiobookshelf and others | Not started | Optional, one at a time |
@@ -30,8 +30,8 @@ What the first real day asked for, in this order:
 - [x] A note is an entry right away and gets filled in by itself. No inbox, no day to finish, and any earlier day can be added to
 - [x] What Clio is not sure about waits as questions on one page, from all days
 - [x] A run each night: notes about one thing become one entry, which can be taken apart again, and the rest of the day answers questions like "Which Sam?" first
-- [ ] Tags worked out from your notes, with no # needed. **Next**
-- [ ] Making a new list by saying so
+- [x] Tags worked out from your notes, with no # needed, and one tap to take a wrong one off
+- [ ] Making a new list by saying so. **Next**
 - [ ] Tags with details, and lists that fill themselves from a tag. Gifts will work this way
 
 Phase 5, part by part:
@@ -62,6 +62,7 @@ During the day:
 - Quick capture on Android: a typed note, a photo or a voice note, from the app, a home screen widget, a quick-add notification, or the share button of another app
 - Voice notes turned into text on your own machine
 - Every note is an entry in your log at once, in your own words. A moment later Clio has filled in who, where, what and how you liked it, and says that it did. One tap says it is right, another goes back to just your words
+- Tags come from what a note says: "Got Mom a blanket" is a gift and "Oil change, $60" is about the car, with no # to type. The ones you use yourself come first, a plain dinner gets none, and one tap takes a wrong one off for good
 
 At night, when the day is over:
 

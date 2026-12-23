@@ -1,4 +1,4 @@
-import { askedReading, extractedNote, extraction, notesTogether, saidWhen, wishExtraction } from "@clio/schema";
+import { askedReading, extractedNote, extraction, notedTags, notesTogether, saidWhen, wishExtraction } from "@clio/schema";
 import type { ModelSettings } from "../env.ts";
 import { anthropicAssistant } from "./anthropic.ts";
 import { openAiStyleAssistant } from "./openai.ts";
@@ -6,9 +6,10 @@ import { openAiStyleAssistant } from "./openai.ts";
 /**
  * What a model is asked to do: read a day into entries, pick out of it what goes
  * on a list, read a question into what to look for, read a note, say which of the
- * things in it were that day, and which notes of a day are about the same thing.
+ * things in it were that day, what it gets tagged with, and which notes of a day
+ * are about the same thing.
  */
-export const SHAPES = { day: extraction, lists: wishExtraction, question: askedReading, note: extractedNote, when: saidWhen, together: notesTogether } as const;
+export const SHAPES = { day: extraction, lists: wishExtraction, question: askedReading, note: extractedNote, when: saidWhen, tags: notedTags, together: notesTogether } as const;
 
 /** What a model is asked, already written out as text. */
 export interface AssistantRequest {
@@ -38,6 +39,7 @@ export const SORRY: Record<AssistantRequest["shape"], { declined: string; tooMuc
   lists: DAY_SORRY,
   note: NOTE_SORRY,
   when: NOTE_SORRY,
+  tags: NOTE_SORRY,
   together: DAY_SORRY,
   question: {
     declined: "The assistant would not take this question. Searching for a name or a word still works.",

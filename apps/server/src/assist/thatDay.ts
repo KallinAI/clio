@@ -23,7 +23,7 @@ First copy the few words of the note that say it, as "words".`;
 
 /** Words that hint at another day. A note without any of them is about its own. */
 const HINT =
-  /\b(?:when|where|since|ago|last|first|next|used to|remember\w*|remind\w*|forg[eo]t\w*|back (?:then|in|when)|years?|months?|weeks?|childhood|college|school|kid|little|old|once|always|never|before|until|will|won['’]t|going to|gonna|would|should|could|might|wants?|wanted|hop(?:e|es|ed|ing)|plan(?:s|ned|ning)?|tickets?|book(?:ed|ing)|reserv\w+|invit\w+|sign(?:ed|ing)? up|appointment|deposit|tomorrow|soon|coming|upcoming|later|told|says?|said|stor(?:y|ies)|pictures?|photos?|dream\w*|miss(?:ed|ing)?|thinking|thought|wish\w*|in (?:january|february|march|april|may|june|july|august|september|october|november|december)|(?:19|20)\d\d)\b|['’]ll\b/i;
+  /\b(?:when|where|since|ago|last|first|next|used to|remember\w*|remind\w*|forg[eo]t\w*|back (?:then|in|when)|years?|months?|weeks?|childhood|college|school|kid|little|old|once|always|never|before|until|will|won['’]t|going to|gonna|would|should|could|might|wants?|wanted|hop(?:e|es|ed|ing)|plan(?:s|ned|ning)?|tickets?|book(?:ed|ing)|reserv\w+|invit\w+|sign(?:ed|ing)? up|appointment|deposit|tomorrow|soon|coming|upcoming|later|told|says?|said|recommend\w*|suggest\w*|rav(?:es?|ed|ing)|begg(?:ed|ing)|talk(?:s|ed|ing)? about|ask(?:s|ed|ing)? (?:for|about)|stor(?:y|ies)|pictures?|photos?|dream\w*|miss(?:ed|ing)?|thinking|thought|wish\w*|in (?:january|february|march|april|may|june|july|august|september|october|november|december)|(?:19|20)\d\d)\b|['’]ll\b/i;
 
 export const mayBeElsewhen = (text: string) => HINT.test(text);
 
@@ -71,18 +71,29 @@ const NOT_YET = /(?:\b(?:will|would|going to|gonna)|['’](?:ll|d)) be (?:\p{L}+
 const firstOf = (name: string) => (name.split(/\s+/)[0] ?? "").toLowerCase();
 const placeOf = (name: string, words: string) => (firstOf(name) === "" ? -1 : words.toLowerCase().indexOf(firstOf(name)));
 
+const flat = (text: string) => text.replace(/\s+/g, " ").trim();
+
+const isWhy = (before: string, after: string) => NOT_YET.test(before) || ((GOT.test(before) || GOT_WHAT.test(before)) && WISHED.test(after));
+
 /** Somebody who only comes up, going by what stands right before and after the name. */
-function onlyComesUp(name: string, words: string): boolean {
-  const at = placeOf(name, words);
+function onlyComesUp(name: string, words: string, text = ""): boolean {
+  const its = flat(words).replace(/[.!?…"”]+$/, "");
+  const at = placeOf(name, its);
   if (at < 0) return false;
-  const [before, after] = [words.slice(0, at), words.slice(at + firstOf(name).length)];
+  const [before, after] = [its.slice(0, at), its.slice(at + firstOf(name).length)];
   if (/\bwith\s+$/i.test(before)) return BOOKED.test(before);
-  return BOOKED.test(before) || NOT_YET.test(before) || ((GOT.test(before) || GOT_WHAT.test(before)) && WISHED.test(after));
+  if (BOOKED.test(before) || isWhy(before, after)) return true;
+  // The words are often half a sentence ("the show that Theo wanted to see"), and the other half says why: "Got tickets for".
+  const sentence = sentencesOf(text).map(flat).find((one) => one.toLowerCase().includes(its.toLowerCase()));
+  if (sentence === undefined) return false;
+  const from = sentence.toLowerCase().indexOf(its.toLowerCase());
+  const clause = sentence.slice(0, from + at).split(/[,;:–—]|\b(?:and|then|but|so|because|while|when)\b/i).at(-1) ?? "";
+  return isWhy(clause, after || sentence.slice(from + at + firstOf(name).length));
 }
 
-/** Whether something is not of that day, going by the answer and the words it goes by. */
-export function isElsewhen({ role, medium, name }: Pick<ExtractedLink, "role" | "medium" | "name">, { when, words }: Pick<SaidWhen, "when" | "words">): boolean {
-  if (when === "today") return isToCome(words) || (role === "with" && onlyComesUp(name, words));
+/** Whether something is not of that day, going by the answer, the words it goes by and the note they are from. */
+export function isElsewhen({ role, medium, name }: Pick<ExtractedLink, "role" | "medium" | "name">, { when, words }: Pick<SaidWhen, "when" | "words">, text = ""): boolean {
+  if (when === "today") return isToCome(words) || (role === "with" && onlyComesUp(name, words, text));
   // Whoever called or wrote did so that day, whatever it was about: "Tessa texted me a picture from 2014".
   const isFromAfar = role === "with" && medium !== null && medium !== "in_person";
   if (when !== "never") return !isFromAfar || (when === "before" ? BACK_THEN : PLANNED).test(words);
@@ -104,9 +115,12 @@ export async function notThatDay(assistant: Assistant, text: string, links: read
     links.filter((link, at) => {
       const said = statements.find(({ number }) => number === at + 1);
       if (!said) return false;
-      // Words without the name say little about who was there. The one sentence that has it says more.
-      const [sentence, ...more] = placeOf(link.name, said.words) < 0 ? sentencesOf(text).filter((one) => placeOf(link.name, one) >= 0) : [];
-      return isElsewhen(link, said) || (sentence !== undefined && more.length === 0 && said.when === "today" && link.role === "with" && onlyComesUp(link.name, sentence));
+      if (isElsewhen(link, said, text)) return true;
+      if (said.when !== "today" || link.role !== "with" || placeOf(link.name, said.words) >= 0) return false;
+      // Words without the name say little about who was there. The sentence they are from does, or the only one that has the name.
+      const named = sentencesOf(text).map(flat).filter((one) => placeOf(link.name, one) >= 0);
+      const its = named.find((one) => said.words.trim() !== "" && one.toLowerCase().includes(flat(said.words).replace(/[.!?…]+$/, "").toLowerCase())) ?? (named.length === 1 ? named[0] : undefined);
+      return its !== undefined && onlyComesUp(link.name, its);
     }),
   );
 }

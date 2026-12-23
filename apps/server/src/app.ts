@@ -30,6 +30,7 @@ import {
   photoPersonChange,
   type QuestionQueueDTO,
   suggestStart,
+  tagOff,
   thingChange,
   thingKind,
 } from "@clio/schema";
@@ -39,6 +40,7 @@ import { createMiddleware } from "hono/factory";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import { answerAsked as answerFromLog } from "./answer.ts";
+import { takeTagOff } from "./assist/change.ts";
 import { answerAsked, openQuestions } from "./assist/clarify.ts";
 import { namesInLog } from "./assist/known.ts";
 import { readOldNote } from "./assist/oldNote.ts";
@@ -368,6 +370,14 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, a
       if (!done) return c.json({ error: "There is nothing to take apart here." }, 404);
       onNoteWaiting?.();
       return c.json({ ok: true });
+    })
+    // A tag that does not belong there. Clio leaves it off from then on.
+    .post("/entries/:id/tags/off", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      const body = tagOff.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: "Say which tag." }, 400);
+      const done = id.success && (await takeTagOff(db, c.get("user").id, id.data, body.data.tag));
+      return done ? c.json({ ok: true }) : c.json({ error: "No such entry." }, 404);
     })
     // What Clio was not sure about: everything still open from days that are over, with the entries it is about.
     .get("/questions", async (c) => {

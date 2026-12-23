@@ -6,6 +6,7 @@ import { lists, taggings, tags, things } from "../db/schema.ts";
 import { hintOf } from "../things.ts";
 import type { KnownThing } from "./match.ts";
 import type { DayMaterial } from "./prompt.ts";
+import type { OwnTag } from "./tagging.ts";
 import type { OwnList } from "./wishDrafts.ts";
 
 /** What the log knows already, as far as reading a note needs it. */
@@ -52,6 +53,20 @@ export async function namesInLog(db: DbOrTx, ownerId: string): Promise<Pick<DayM
     .where(eq(tags.ownerId, ownerId))
     .orderBy(asc(tags.name));
   return { people: named("person"), places: named("place"), tags: inUse.map((tag) => tag.name) };
+}
+
+/** The tags on entries, the most used first, each with what it was last used for. Where you had the say goes before what Clio made of it. */
+export async function tagsInUse(db: DbOrTx, ownerId: string): Promise<OwnTag[]> {
+  const rows = await db.execute<{ name: string; before: string[] | null }>(sql`
+    select t.name, (array_agg(left(coalesce(e.title, e.body), 80) order by (e.clio_at is distinct from e.updated_at) desc, e.day desc nulls last, e.id) filter (where coalesce(e.title, e.body) is not null))[1:2] as before
+    from tags as t
+    join taggings as g on g.tag_id = t.id and g.target_type = 'entry'
+    join entries as e on e.id = g.target_id
+    where t.owner_id = ${ownerId}
+    group by t.id, t.name
+    order by count(*) desc, t.name
+    limit 40`);
+  return rows.rows.map(({ name, before }) => ({ name, before: before ?? [] }));
 }
 
 export const listsOf = (db: DbOrTx, ownerId: string): Promise<OwnList[]> =>
