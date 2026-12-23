@@ -1,0 +1,63 @@
+# Hands out the pages that were shared from Clio, and knows nothing else: not who made
+# them, and not which there are. A page is a folder in /srv/pages with a name nobody can
+# guess. When Clio deletes the folder, the page and its pictures are gone with it.
+{
+	admin off
+	persist_config off
+	# HTTPS is the business of the proxy in front.
+	auto_https off
+}
+
+(headers) {
+	header {
+		# Asked for again each time, so that a page that was taken down does not live on in a browser or a cache.
+		Cache-Control "private, no-cache"
+		X-Robots-Tag "noindex, nofollow, noarchive, noimageindex"
+		# A page is text, its own pictures and its own style. Nothing in it can run, ask elsewhere or be put in another page.
+		Content-Security-Policy "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		Cross-Origin-Resource-Policy same-origin
+		-Server
+	}
+}
+
+:8080 {
+	import headers
+	root * /srv/pages
+	file_server {
+		hide .*
+	}
+
+	# The same words whether a page was taken down or never was.
+	handle_errors {
+		import headers
+		header Content-Type "text/html; charset=utf-8"
+		respond <<HTML
+			<!doctype html>
+			<html lang="en">
+			<head>
+			<meta charset="utf-8">
+			<meta name="viewport" content="width=device-width, initial-scale=1">
+			<meta name="robots" content="noindex">
+			<title>Nothing here</title>
+			<link rel="icon" href="data:,">
+			<style>
+			:root { color-scheme: light dark; --paper: #f6f4ef; --ink: #1d1b16; --quiet: #6f6a5f; }
+			@media (prefers-color-scheme: dark) { :root { --paper: #14151a; --ink: #f1eee6; --quiet: #a29d91; } }
+			body { margin: 0; min-height: 100vh; display: grid; place-content: center; padding: 1.5rem; box-sizing: border-box; background: var(--paper); color: var(--ink); font: 400 1.125rem/1.6 Charter, "Bitstream Charter", "Iowan Old Style", Cambria, Georgia, serif; }
+			h1 { font-size: 2rem; line-height: 1.15; margin: 0 0 0.5rem; }
+			p { margin: 0; max-width: 28rem; color: var(--quiet); }
+			</style>
+			</head>
+			<body>
+			<main>
+			<h1>There is nothing here</h1>
+			<p>The page was taken down, or part of the link is missing.</p>
+			</main>
+			</body>
+			</html>
+			HTML {err.status_code}
+	}
+}

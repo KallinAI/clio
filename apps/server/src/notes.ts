@@ -405,6 +405,20 @@ export function parseRange(header: string | undefined, size: number): { start: n
   return { start, end };
 }
 
+/** Where a file is kept, or null when it is not here. */
+export async function findMedia(db: Db, uploadsDir: string, ownerId: string, mediaId: string): Promise<{ file: string; mimeType: string; byteSize: number } | null> {
+  const [row] = await db
+    .select()
+    .from(media)
+    .where(and(eq(media.ownerId, ownerId), eq(media.id, mediaId)));
+  if (!row?.path) return null;
+  const root = resolve(uploadsDir);
+  const file = resolve(root, row.path);
+  if (!file.startsWith(root + sep)) return null;
+  const info = await stat(file).catch(() => null);
+  return info && { file, mimeType: row.mimeType, byteSize: info.size };
+}
+
 /** Opens a stored file for reading, or returns null when there is nothing to send. */
 export async function openMedia(
   db: Db,
@@ -413,23 +427,10 @@ export async function openMedia(
   mediaId: string,
   rangeHeader?: string,
 ): Promise<OpenedMedia | "unsatisfiable" | null> {
-  const found = await db
-    .select()
-    .from(media)
-    .where(and(eq(media.ownerId, ownerId), eq(media.id, mediaId)));
-  const row = found[0];
-  if (!row?.path) return null;
-  const root = resolve(uploadsDir);
-  const file = resolve(root, row.path);
-  if (!file.startsWith(root + sep)) return null;
-  const info = await stat(file).catch(() => null);
-  if (!info) return null;
-  const range = parseRange(rangeHeader, info.size);
+  const found = await findMedia(db, uploadsDir, ownerId, mediaId);
+  if (!found) return null;
+  const { file, mimeType, byteSize } = found;
+  const range = parseRange(rangeHeader, byteSize);
   if (range === "unsatisfiable") return range;
-  return {
-    stream: Readable.toWeb(createReadStream(file, range ?? undefined)) as ReadableStream<Uint8Array>,
-    mimeType: row.mimeType,
-    byteSize: info.size,
-    range,
-  };
+  return { stream: Readable.toWeb(createReadStream(file, range ?? undefined)) as ReadableStream<Uint8Array>, mimeType, byteSize, range };
 }

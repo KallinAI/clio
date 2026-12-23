@@ -37,6 +37,12 @@ import type {
   QuestionQueueDTO,
   ReadNote,
   SameNameProblem,
+  ShareDTO,
+  ShareLookDTO,
+  ShareOf,
+  SharePageDTO,
+  ShareSave,
+  SharesDTO,
   TagDTO,
   TagPageDTO,
   TagSave,
@@ -183,6 +189,18 @@ export const api = {
   /** Safe to repeat: the app makes up the ids, so the same save never makes anything twice. */
   saveEntry: (id: string, entry: EntrySave) => request<EntryDTO>("PUT", `/api/entries/${id}`, entry),
   deleteEntry: (id: string) => request<{ ok: true }>("DELETE", `/api/entries/${id}`),
+  /** The pages you shared, and whether this server can share any. */
+  shares: () => request<SharesDTO>("GET", "/api/shares"),
+  /** What there is to put on a page. */
+  lookAtShare: (of: ShareOf) => request<ShareLookDTO>("POST", "/api/shares/look", of),
+  /** One of your pages with everything chosen for it, to change it. */
+  share: (id: string) => request<SharePageDTO>("GET", `/api/shares/${id}`),
+  /** Puts a page up, or the new one in the place of the old one. The server makes it in the background. Safe to repeat: the app makes up the id. */
+  putShare: (id: string, page: ShareSave) => request<ShareDTO>("PUT", `/api/shares/${id}`, page),
+  /** Takes it down. What was chosen for it is kept. */
+  stopShare: (id: string) => request<ShareDTO>("POST", `/api/shares/${id}/stop`),
+  /** Takes it down and forgets it. */
+  forgetShare: (id: string) => request<{ ok: true }>("DELETE", `/api/shares/${id}`),
   days: () => request<DaySummaryDTO[]>("GET", "/api/days?limit=30"),
   day: (date: string) => request<DayDTO>("GET", `/api/days/${date}`),
   /** What Clio was not sure about, from all days. */

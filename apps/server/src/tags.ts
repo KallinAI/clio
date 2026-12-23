@@ -2,7 +2,7 @@ import { type DetailKind, formatEntryDate, type TagDetailDTO, type TagDTO, type 
 import { and, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { entries, lists, notes, tagDetails, taggings, taggingValues, tags, things } from "./db/schema.ts";
+import { entries, lists, notes, shares, tagDetails, taggings, taggingValues, tags, things } from "./db/schema.ts";
 import { newestFirst, thingHits, valuesOf } from "./queries.ts";
 import { KIND_WORDS, makeTags, type NamedThing, SaveProblem } from "./things.ts";
 
@@ -95,13 +95,17 @@ async function renameTag(tx: DbOrTx, ownerId: string, tag: { id: string; name: s
   const [other] = await tx.select({ name: tags.name }).from(tags).where(and(eq(tags.ownerId, ownerId), sameName(name), ne(tags.id, tag.id)));
   if (other) throw new SaveProblem(409, `You have a tag #${other.name} already.`);
   await tx.update(tags).set({ name }).where(eq(tags.id, tag.id));
-  // Not a change to the note or to the list, so when those were last changed stays.
+  // Not a change to the note, the list or the page, so when those were last changed stays.
   await tx.execute(sql`
     update ${notes} set tags_off = (select array_agg(case when lower(off) = lower(${tag.name}) then ${name} else off end) from unnest(tags_off) as off)
     where ${notes.ownerId} = ${ownerId} and exists (select 1 from unnest(tags_off) as off where lower(off) = lower(${tag.name}))`);
   await tx.execute(sql`
     update ${lists} set suggests = jsonb_set(suggests, '{tag}', to_jsonb(${name}::text))
     where ${lists.ownerId} = ${ownerId} and lower(suggests ->> 'tag') = lower(${tag.name})`);
+  // A page you shared is made of what has the tag, and has to find that again when you change the page.
+  await tx.execute(sql`
+    update ${shares} set "of" = jsonb_set("of", '{tag}', to_jsonb(${name}::text))
+    where ${shares.ownerId} = ${ownerId} and lower("of" ->> 'tag') = lower(${tag.name})`);
 }
 
 /** Takes a tag off everything, and forgets it. A list that fills itself from it goes too. */

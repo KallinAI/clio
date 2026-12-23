@@ -12,6 +12,7 @@ import { createDb, runMigrations } from "../src/db/client.ts";
 import { loadEnv } from "../src/env.ts";
 import { createLookup } from "../src/lookup/lookup.ts";
 import { MemoryMailer } from "../src/mail.ts";
+import { createShares } from "../src/share/shares.ts";
 
 const ADMIN_URL = process.env.TEST_DATABASE_ADMIN_URL ?? "postgres://lml:lml@127.0.0.1:54329/postgres";
 export const BASE_URL = "https://clio.test";
@@ -34,12 +35,14 @@ export async function createTestContext(settings: Record<string, string> = {}, o
   const url = new URL(ADMIN_URL);
   url.pathname = `/${name}`;
   const uploadsDir = await mkdtemp(join(tmpdir(), "clio-uploads-"));
+  const sharesDir = await mkdtemp(join(tmpdir(), "clio-shares-"));
   const env = loadEnv({
     NODE_ENV: "test",
     DATABASE_URL: url.toString(),
     BASE_URL,
     AUTH_SECRET: randomBytes(32).toString("hex"),
     UPLOADS_DIR: uploadsDir,
+    SHARES_DIR: sharesDir,
     ...settings,
   });
   const { db, pool } = createDb(env.DATABASE_URL);
@@ -49,7 +52,8 @@ export async function createTestContext(settings: Record<string, string> = {}, o
   const connect = createConnect(env);
   const assistant = options.assistant ?? null;
   const reader = assistant ? startNoteReader({ db, assistant, log: () => undefined }) : null;
-  const app = createApp({ db, auth, env, connect, lookup: createLookup(env), assistant, onNoteWaiting: reader?.nudge });
+  const shares = createShares({ db, connect, env, log: () => undefined });
+  const app = createApp({ db, auth, env, connect, lookup: createLookup(env), shares, assistant, onNoteWaiting: reader?.nudge });
   const settled = async () => {
     reader?.nudge();
     await reader?.idle();
@@ -81,15 +85,17 @@ export async function createTestContext(settings: Record<string, string> = {}, o
 
   const cleanup = async () => {
     await reader?.stop();
+    await shares.close();
     await pool.end();
     await rm(uploadsDir, { recursive: true, force: true });
+    await rm(sharesDir, { recursive: true, force: true });
     const c = new pg.Client({ connectionString: ADMIN_URL });
     await c.connect();
     await c.query(`drop database if exists ${name} with (force)`);
     await c.end();
   };
 
-  return { env, db, pool, mailer, auth, app, settled, post, get, login, cleanup };
+  return { env, db, pool, mailer, auth, app, connect, shares, settled, post, get, login, cleanup };
 }
 
 export type TestContext = Awaited<ReturnType<typeof createTestContext>>;

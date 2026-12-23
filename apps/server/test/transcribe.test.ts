@@ -119,7 +119,7 @@ describe("voice note transcription", () => {
     let told = 0;
     const { createApp } = await import("../src/app.ts");
     const { createConnect } = await import("../src/connect/connections.ts");
-    const app = createApp({ db: ctx.db, auth: ctx.auth, env: ctx.env, connect: createConnect(ctx.env), lookup: createLookup(ctx.env), onRecordingStored: () => told++ });
+    const app = createApp({ db: ctx.db, auth: ctx.auth, env: ctx.env, connect: createConnect(ctx.env), lookup: createLookup(ctx.env), shares: ctx.shares, onRecordingStored: () => told++ });
     const send = async (kind: "audio" | "photo") => {
       const bytes = randomBytes(64);
       const clientId = randomUUID();

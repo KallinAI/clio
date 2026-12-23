@@ -1,0 +1,487 @@
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { type EntryDTO, type EntrySave, firstChoices, type NoteUploadResult, type ShareChoices, type ShareDTO, type ShareLookDTO, type ShareOf, type SharePageDTO, type SharesDTO } from "@clio/schema";
+import sharp from "sharp";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { whereOf } from "../src/share/entries.ts";
+import { rowsOf } from "../src/share/page.ts";
+import { createShares } from "../src/share/shares.ts";
+import { startFakeImmich } from "./fake-immich.ts";
+import { createTestContext, type TestContext } from "./helpers.ts";
+import { type Person, person } from "./person.ts";
+
+/** Pages for people without a login: what is on them, and that they are gone for good once they are taken down. */
+
+const immich = await startFakeImmich();
+let ctx: TestContext;
+let me: Person;
+let other: Person;
+
+const [dana, omar, cabin, grill, home] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+const lake = immich.add("2018-11-03T18:00:00", { spot: [46.7867, -92.1005] });
+const clip = immich.add("2018-11-03T18:05:00", { type: "VIDEO" });
+const gone = immich.add("2018-11-05T12:00:00");
+let snapshot: string;
+let drive: EntryDTO;
+let fry: EntryDTO;
+
+/** A phone's own photo, with everything in it that phones write there. */
+async function fromPhone(): Promise<Buffer> {
+  const picture = await sharp({ create: { width: 3000, height: 2000, channels: 3, background: "#336699" } })
+    .withExif({ IFD0: { Make: "Google", Model: "Pixel 9", Software: "Secret phone" }, IFD3: { GPSLatitudeRef: "N", GPSLatitude: "46/1 47/1 1212/100", GPSLongitudeRef: "W", GPSLongitude: "92/1 6/1 180/100" } })
+    .withMetadata({ orientation: 6 })
+    .withXmp('<x:xmpmeta xmlns:x="adobe:ns:meta/"><note>secret place</note></x:xmpmeta>')
+    .jpeg()
+    .toBuffer();
+  // The clip some phones hide behind a photo.
+  return Buffer.concat([picture, Buffer.from("ftypmp42 secret clip")]);
+}
+
+beforeAll(async () => {
+  ctx = await createTestContext({ IMMICH_URL: immich.url, SHARE_URL: "https://share.clio.test" });
+  me = await person(ctx, "me@example.test");
+  other = await person(ctx, "other@example.test");
+  await me.send("PUT", "/api/connections/immich", { key: "stand-in-key" });
+
+  // Said by phone on the evening of the first day, with a photo.
+  const noteId = randomUUID();
+  const photo = randomUUID();
+  const bytes = await fromPhone();
+  const { note } = await me.send<NoteUploadResult>("PUT", `/api/notes/${noteId}`, {
+    capturedAt: "2018-11-03T20:00:00.000-06:00",
+    timezone: "America/Chicago",
+    text: "Campfire. Omar burned the marshmallows again",
+    attachments: [{ clientId: photo, kind: "photo", mimeType: "image/jpeg", byteSize: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") }],
+  });
+  await me.send("PUT", `/api/media/${photo}`, bytes);
+  snapshot = note.media[0]?.id ?? "";
+
+  const save = (its: Partial<EntrySave>): EntrySave => ({ date: "2018-11-03", title: null, body: null, newThings: [], links: [], tags: ["lake trip"], noteIds: [], mediaIds: [], ...its }) as EntrySave;
+  fry = await me.entry(
+    save({
+      date: "2018-11-05",
+      title: "Fish fry",
+      body: "Best walleye <b>ever</b>.\nDana & I split it",
+      newThings: [{ id: grill, kind: "place", name: "Lakeside Grill", data: { category: "restaurant", city: "Duluth" } }],
+      links: [{ thingId: grill, role: "at" }],
+      photos: [{ id: gone.id, kind: "photo", takenAt: "2018-11-05T18:00:00.000Z", latitude: null, longitude: null }],
+    }),
+  );
+  drive = await me.entry(
+    save({
+      title: "Drove up with Dana",
+      newThings: [
+        { id: dana, kind: "person", name: "Dana Lee", data: {} },
+        { id: omar, kind: "person", name: "Omar", data: {} },
+        { id: cabin, kind: "place", name: "Dana's cabin", data: { city: "Duluth" } },
+      ],
+      links: [
+        { thingId: cabin, role: "at" },
+        { thingId: dana, role: "with", detail: { medium: "in_person" } },
+        { thingId: omar, role: "with", detail: { medium: "call" } },
+      ],
+      photos: [
+        { id: lake.id, kind: "photo", takenAt: "2018-11-04T00:00:00.000Z", latitude: 46.7867, longitude: -92.1005 },
+        { id: clip.id, kind: "video", takenAt: "2018-11-04T00:05:00.000Z", latitude: null, longitude: null },
+      ],
+    }),
+  );
+  const { entries } = await me.get<{ entries: EntryDTO[] }>("/api/days/2018-11-03");
+  const campfire = entries.find(({ sources }) => sources.notes.some(({ id }) => id === note.id));
+  await me.entry(save({ title: "Campfire. Omar burned the marshmallows again", noteIds: [note.id] }), campfire?.id);
+  await me.entry(save({ date: "2018-11-09", title: "Laundry", tags: [], newThings: [{ id: home, kind: "place", name: "Home", data: { category: "home", routine: true, city: "Austin" } }], links: [{ thingId: home, role: "at" }] }));
+  await other.entry(save({ title: "Somebody else at a lake" }));
+});
+afterAll(async () => {
+  await ctx.cleanup();
+  await immich.close();
+});
+beforeEach(() => {
+  immich.state.down = false;
+});
+
+const TRIP: ShareOf = { tag: "Lake Trip" };
+const look = (of: ShareOf = TRIP, who = me) => who.send<ShareLookDTO>("POST", "/api/shares/look", of);
+const list = async (who = me) => (await who.get<SharesDTO>("/api/shares")).shares;
+const pages = () => join(ctx.env.SHARES_DIR, "pages");
+const up = async () => (existsSync(pages()) ? (await readdir(pages())).sort() : []);
+const tokenOf = ({ url }: ShareDTO) => /^https:\/\/share\.clio\.test\/([a-z2-9]{26})\/$/.exec(url ?? "")?.[1] ?? "";
+const file = (share: ShareDTO, name: string) => readFile(join(pages(), tokenOf(share), name));
+const page = async (share: ShareDTO) => (await file(share, "index.html")).toString("utf8");
+/** Only what somebody reads there. */
+const words = (html: string) => html.slice(html.indexOf("<main>"), html.indexOf("</main>")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+
+async function publish(change: Partial<ShareChoices> = {}, { id = randomUUID(), of = TRIP }: { id?: string; of?: ShareOf } = {}): Promise<ShareDTO> {
+  await me.send<ShareDTO>("PUT", `/api/shares/${id}`, { of, choices: { ...firstChoices(await look(of)), ...change } });
+  await ctx.shares.idle();
+  const share = (await list()).find((one) => one.id === id);
+  if (!share) throw new Error("it is not in the list");
+  return share;
+}
+
+describe("what there is to put on a page", () => {
+  it("is everything with the tag, the first day first, with photos but without clips", async () => {
+    const found = await look();
+    expect(found.title).toBe("Lake trip");
+    expect(found.more).toBe(false);
+    expect(found.entries.map(({ date, title, where, whereUnnamed, who, photos }) => ({ date, title, where, whereUnnamed, who, photos }))).toEqual([
+      { date: "2018-11-03", title: "Drove up with Dana", where: "Dana's cabin, Duluth", whereUnnamed: "Duluth", who: ["Dana Lee"], photos: [{ id: lake.id, from: "immich" }] },
+      { date: "2018-11-03", title: "Campfire. Omar burned the marshmallows again", where: null, whereUnnamed: null, who: [], photos: [{ id: snapshot, from: "note" }] },
+      { date: "2018-11-05", title: "Fish fry", where: "Lakeside Grill, Duluth", whereUnnamed: "Lakeside Grill, Duluth", who: [], photos: [{ id: gone.id, from: "immich" }] },
+    ]);
+    expect(found.names).toEqual(["Dana", "Dana Lee", "Omar"]);
+  });
+
+  it("can be some days, or entries you picked", async () => {
+    const days = await look({ from: "2018-11-05", to: "2018-11-09" });
+    expect([days.title, days.entries.map(({ title }) => title)]).toEqual(["November 5 to 9, 2018", ["Fish fry", "Laundry"]]);
+    // Being at home is nobody's business.
+    expect(days.entries[1]?.where).toBeNull();
+    const picked = await look({ entries: [fry.id, drive.id, randomUUID()] });
+    expect([picked.title, picked.entries.map(({ title }) => title)]).toEqual(["November 3 to 5, 2018", ["Drove up with Dana", "Fish fry"]]);
+  });
+
+  it("leaves out a suggestion from before, and a photo that has not arrived", async () => {
+    const at = { body: null, newThings: [], links: [], tags: [], noteIds: [], mediaIds: [], date: "2017-07-07" };
+    const kept = await me.entry({ ...at, title: "Swam" });
+    const suggested = await me.entry({ ...at, title: "Maybe swam" });
+    await ctx.pool.query("update entries set status = 'proposed' where id = $1", [suggested.id]);
+    const { note } = await me.send<NoteUploadResult>("PUT", `/api/notes/${randomUUID()}`, {
+      capturedAt: "2017-07-07T20:00:00.000-05:00",
+      timezone: "America/Chicago",
+      text: "Swam",
+      attachments: [{ clientId: randomUUID(), kind: "photo", mimeType: "image/jpeg", byteSize: 400 }],
+    });
+    await me.entry({ ...at, title: "Swam", noteIds: [note.id] }, kept.id);
+    const its = (await look({ from: "2017-07-07", to: "2017-07-07" })).entries;
+    expect(its.map(({ title }) => title)).not.toContain("Maybe swam");
+    expect(its.flatMap(({ photos }) => photos)).toEqual([]);
+  });
+
+  it("is only ever yours", async () => {
+    expect((await look(TRIP, other)).entries.map(({ title }) => title)).toEqual(["Somebody else at a lake"]);
+    expect((await look({ entries: [fry.id] }, other)).entries).toEqual([]);
+    expect((await look({ tag: "nothing has this" })).entries).toEqual([]);
+  });
+
+  it("says where without saying whose place it is", () => {
+    const at = (name: string, data: object = {}) => ({ name, data });
+    const said = (...places: { name: string; data: object }[]) => [true, false].map((named) => whereOf(places, ["Dana", "Joe"], named));
+    expect(said(at("Joe's Diner", { category: "restaurant", city: "Springfield" }))).toEqual(["Joe's Diner, Springfield", "Joe's Diner, Springfield"]);
+    expect(said(at("Dana's cabin", { city: "Duluth" }))).toEqual(["Dana's cabin, Duluth", "Duluth"]);
+    expect(said(at("Mom's house", { category: "home", city: "Naperville" }))).toEqual(["Mom's house, Naperville", "Naperville"]);
+    expect(said(at("Dana's cabin"))).toEqual(["Dana's cabin", null]);
+    expect(said(at("Home", { category: "home", routine: true, city: "Austin" }))).toEqual([null, null]);
+    expect(said(at("Palmer House"), at("Chicago", { category: "city" }))).toEqual(["Palmer House, Chicago", "Palmer House, Chicago"]);
+    expect(said(at("Hotel Duluth", { city: "Duluth" }))).toEqual(["Hotel Duluth", "Hotel Duluth"]);
+    expect(said()).toEqual([null, null]);
+  });
+});
+
+describe("a page", () => {
+  it("has dates, towns and photos, and nothing you did not say goes on it", async () => {
+    const share = await publish();
+    expect(share).toMatchObject({ title: "Lake trip", of: TRIP, making: null, problem: null, ended: null, endsAt: null, entries: 3, photos: 3, leftOut: 0 });
+    const html = await page(share);
+    expect(words(html)).toBe("Lake trip November 3 to 5, 2018 Saturday, November 3 Duluth Monday, November 5 Lakeside Grill, Duluth");
+    // Nobody is named anywhere in the file, and nothing you wrote is in it.
+    expect(html).not.toMatch(/Dana|Omar|cabin|Campfire|marshmallow|walleye|Fish fry|example\.test/);
+    expect(html).not.toMatch(/<script|javascript:|https?:\/\/(?!share\.clio\.test\/)/);
+    expect((await readdir(join(pages(), tokenOf(share)))).sort()).toEqual(["1-large.jpg", "1.jpg", "2-large.jpg", "2.jpg", "3-large.jpg", "3.jpg", "index.html"]);
+  });
+
+  it("has photos that say nothing but what is to be seen", async () => {
+    const share = await publish();
+    for (const name of ["2.jpg", "2-large.jpg"]) {
+      const bytes = await file(share, name);
+      const { format, width, height, exif, xmp, iptc, icc, orientation } = await sharp(bytes).metadata();
+      // The phone was held upright, so the picture is higher than it is wide.
+      expect([format, width, height]).toEqual(name === "2.jpg" ? ["jpeg", 933, 1400] : ["jpeg", 1365, 2048]);
+      expect([exif, xmp, iptc, icc, orientation]).toEqual([undefined, undefined, undefined, undefined, undefined]);
+      expect(bytes.toString("latin1")).not.toMatch(/secret|Pixel|Google|Exif|GPS/i);
+    }
+  });
+
+  it("has your words and names once you put them there, and no more than text", async () => {
+    const { entries } = firstChoices(await look());
+    const share = await publish({
+      title: "Lake <i>trip</i>",
+      intro: "Five days & \"no\" phones",
+      who: true,
+      entries: entries.map((choice, at) => (at === 2 ? { ...choice, text: "Best walleye <b>ever</b>.\nDana & I split it<script>alert(1)</script>" } : choice)),
+    });
+    const html = await page(share);
+    expect(words(html)).toBe(
+      "Lake &lt;i&gt;trip&lt;/i&gt; November 3 to 5, 2018 Five days &amp; &quot;no&quot; phones Saturday, November 3 Dana&#39;s cabin, Duluth · With Dana Lee Monday, November 5 Lakeside Grill, Duluth Best walleye &lt;b&gt;ever&lt;/b&gt;. Dana &amp; I split it&lt;script&gt;alert(1)&lt;/script&gt;",
+    );
+    expect(html).not.toMatch(/<script|<b>|<i>/);
+  });
+
+  it("does not say in a link what is behind it, unless you want that", async () => {
+    const quiet = await page(await publish());
+    expect(quiet).toContain("<title>Something was shared with you</title>");
+    expect(quiet.slice(0, quiet.indexOf("<style>"))).not.toMatch(/Lake|2018|og:image|og:description/);
+    const told = await publish({ inLink: true });
+    const head = (await page(told)).split("<style>")[0];
+    expect(head).toContain("<title>Lake trip</title>");
+    expect(head).toContain('<meta property="og:title" content="Lake trip">');
+    expect(head).toContain('<meta property="og:description" content="November 3 to 5, 2018">');
+    expect(head).toContain(`<meta property="og:image" content="${told.url}link.jpg">`);
+    expect(await sharp(await file(told, "link.jpg")).metadata()).toMatchObject({ format: "jpeg", width: 1200, height: 630 });
+  });
+
+  it("stays the way it is, whatever becomes of your log", async () => {
+    const [first] = (await look({ from: "2018-11-09", to: "2018-11-09" })).entries;
+    const save = { date: "2018-11-09", title: "Laundry", body: null, newThings: [], links: [{ thingId: grill, role: "at" }], tags: [], noteIds: [], mediaIds: [] };
+    await me.entry(save as unknown as EntrySave, first?.id);
+    const share = await publish({}, { of: { from: "2018-11-09", to: "2018-11-09" } });
+    const before = await page(share);
+    await me.entry({ ...save, links: [] } as unknown as EntrySave, first?.id);
+    await ctx.shares.sweep();
+    expect(await page(share)).toBe(before);
+  });
+});
+
+describe("rows of photos", () => {
+  const rows = (shapes: number[], best: number) => {
+    const starts = rowsOf(shapes, best);
+    return starts.map((from, at) => shapes.slice(from, starts[at + 1]));
+  };
+  const [upright, across, panorama] = [0.75, 1.5, 3];
+
+  it("are about as high as each other, with everything in them once and in order", () => {
+    expect(rows([across, across, across, across], 3.2)).toEqual([[across, across], [across, across]]);
+    expect(rows([across, across], 1.5)).toEqual([[across], [across]]);
+    expect(rows([upright, upright, upright, upright, across], 1.5)).toEqual([[upright, upright], [upright, upright], [across]]);
+    expect(rows([upright, panorama, across, across], 3.2)).toEqual([[upright, panorama], [across, across]]);
+    const many = Array.from({ length: 300 }, (_, at) => [upright, across, panorama, 1][(at * 7) % 4] ?? 1);
+    for (const best of [1.5, 3.2]) {
+      expect(rows(many, best).flat()).toEqual(many);
+      expect(Math.max(...rows(many, best).map((row) => row.reduce((sum, shape) => sum + shape, 0)))).toBeLessThan(best * 2.6);
+    }
+  });
+
+  it("do not leave one alone that would fill the whole screen", () => {
+    expect(rows([across, upright], 1.5)).toEqual([[across, upright]]);
+    expect(rows([upright], 1.5)).toEqual([[upright]]);
+    expect(rowsOf([], 1.5)).toEqual([]);
+  });
+});
+
+describe("sharing it", () => {
+  it("again puts the new one in the place of the old one", async () => {
+    const id = randomUUID();
+    const first = await publish({}, { id });
+    const { entries } = firstChoices(await look());
+    const second = await publish({ title: "Only the lake", entries: [{ ...entries[0]!, text: "Look at that" }] }, { id });
+    expect(second.url).toBe(first.url);
+    expect(second).toMatchObject({ title: "Only the lake", entries: 1, photos: 1 });
+    expect((await readdir(join(pages(), tokenOf(second)))).sort()).toEqual(["1-large.jpg", "1.jpg", "index.html"]);
+    expect((await list()).filter((share) => share.id === id)).toHaveLength(1);
+    const opened = await me.get<SharePageDTO>(`/api/shares/${id}`);
+    expect(opened.share).toEqual(second);
+    expect(opened.choices.entries).toEqual([{ id: drive.id, text: "Look at that", photos: [lake.id] }]);
+    expect(opened.look.entries).toHaveLength(3);
+  });
+
+  it("finds its entries again when the tag gets another name, or when one of them loses it", async () => {
+    const at = { date: "2019-02-02", body: null, newThings: [], links: [{ thingId: grill, role: "at" as const }], noteIds: [], mediaIds: [] };
+    const saved = await me.entry({ ...at, title: "Ice fishing", tags: ["ice"] });
+    await me.entry({ ...at, title: "More of it", tags: ["ice"], date: "2019-02-03" });
+    const id = randomUUID();
+    const before = await publish({}, { id, of: { tag: "Ice" } });
+    await me.tag("ice", { name: "winter" });
+    await me.entry({ ...at, title: "Ice fishing", tags: [] }, saved.id);
+    const { share, look: its } = await me.get<SharePageDTO>(`/api/shares/${id}`);
+    expect(share).toEqual({ ...before, of: { tag: "winter" } });
+    expect([its.title, its.entries.map(({ title }) => title)]).toEqual(["Winter", ["Ice fishing", "More of it"]]);
+    expect(await publish({ title: "Winter" }, { id, of: { tag: "winter" } })).toMatchObject({ problem: null, entries: 1 });
+  });
+
+  it("asks for something to put on it", async () => {
+    const choices = firstChoices(await look());
+    const refusal = async (change: Partial<ShareChoices>, of: ShareOf = TRIP) => (await me.send<{ error: string }>("PUT", `/api/shares/${randomUUID()}`, { of, choices: { ...choices, ...change } }, 400)).error;
+    expect(await refusal({ title: " " })).toBe("Give the page a title.");
+    expect(await refusal({ entries: [] })).toBe("Leave at least one entry in.");
+    expect(await refusal({ entries: [{ id: randomUUID(), text: "", photos: [] }] })).toMatch(/^There is nothing on this page yet/);
+    expect(await refusal({ where: false, entries: choices.entries.map(({ id }) => ({ id, text: "", photos: [] })) })).toMatch(/^There is nothing on this page yet/);
+    // A photo that is not on that entry is nobody's to share.
+    expect(await refusal({ where: false, entries: [{ id: drive.id, text: "", photos: [snapshot, clip.id] }] })).toMatch(/^There is nothing on this page yet/);
+  });
+
+  it("leaves out a photo that is not there any more, and says so", async () => {
+    const real = globalThis.fetch;
+    const spy = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => (String(input).includes(gone.id) ? Promise.resolve(new Response("{}", { status: 400 })) : real(input, init)));
+    const share = await publish();
+    spy.mockRestore();
+    expect(share).toMatchObject({ photos: 2, leftOut: 1, problem: null });
+    expect(await page(share)).not.toContain("3.jpg");
+  });
+
+  it("does not go up without its photos, and leaves what was up before", async () => {
+    const id = randomUUID();
+    const first = await publish({}, { id });
+    const before = await page(first);
+    immich.state.down = true;
+    const failed = await publish({ title: "Not this one" }, { id });
+    expect(failed).toMatchObject({ url: first.url, making: null, problem: "Immich did not answer, so the photos could not be fetched. Try again in a moment." });
+    expect(await page(first)).toBe(before);
+    const never = await publish();
+    expect(never).toMatchObject({ url: null, publishedAt: null, ended: null });
+    immich.state.down = false;
+    expect(await publish({ title: "Now it works" }, { id })).toMatchObject({ url: first.url, problem: null, title: "Now it works" });
+    expect(await readdir(join(ctx.env.SHARES_DIR, "work"))).toEqual([]);
+  });
+
+  it("is not made at all when none of its photos can be read", async () => {
+    const real = globalThis.fetch;
+    const spy = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => (String(input).includes("/assets/") ? Promise.resolve(new Response("{}", { status: 400 })) : real(input, init)));
+    const share = await publish({}, { of: { entries: [fry.id] } });
+    spy.mockRestore();
+    expect(share).toMatchObject({ url: null, making: null, problem: "None of the photos could be read, so the page was not made." });
+  });
+
+  it("does it once when the same press arrives twice, and goes by the last one when they differ", async () => {
+    const id = randomUUID();
+    const choices = firstChoices(await look());
+    const press = (title: string) => me.send<ShareDTO>("PUT", `/api/shares/${id}`, { of: TRIP, choices: { ...choices, title } });
+    const count = (await up()).length;
+    const [one, two] = [await press("One"), await press("One")];
+    expect(one.making).not.toBeNull();
+    expect(two.id).toBe(one.id);
+    await press("Two");
+    await ctx.shares.idle();
+    expect(await up()).toHaveLength(count + 1);
+    const share = (await list()).find((it) => it.id === id);
+    expect(share).toMatchObject({ title: "Two", making: null, problem: null });
+    expect(words(await page(share!))).toMatch(/^Two /);
+  });
+
+  it("is not possible on a server without an address for it", async () => {
+    const without = createShares({ db: ctx.db, connect: ctx.connect, env: { ...ctx.env, SHARE_URL: undefined } });
+    expect((await without.list(me.id)).ready).toBe(false);
+    await expect(without.share(me.id, randomUUID(), { of: TRIP, choices: firstChoices(await look()) })).rejects.toThrow("Sharing is not set up on this server.");
+    expect((await me.get<SharesDTO>("/api/shares")).ready).toBe(true);
+  });
+});
+
+describe("taking it down", () => {
+  const isUp = async (share: ShareDTO) => (await up()).includes(tokenOf(share));
+
+  it("deletes everything there was at its address, and the next one has another", async () => {
+    const id = randomUUID();
+    const share = await publish({}, { id });
+    expect(await isUp(share)).toBe(true);
+    const stopped = await me.send<ShareDTO>("POST", `/api/shares/${id}/stop`);
+    expect(stopped).toMatchObject({ url: null, ended: "stopped" });
+    expect(await isUp(share)).toBe(false);
+    expect(await readdir(join(ctx.env.SHARES_DIR, "work"))).toEqual([]);
+    const again = await publish({}, { id });
+    expect(again).toMatchObject({ ended: null, problem: null });
+    expect(tokenOf(again)).toHaveLength(26);
+    expect(again.url).not.toBe(share.url);
+    expect(await isUp(share)).toBe(false);
+  });
+
+  it("works while it is still being made", async () => {
+    const id = randomUUID();
+    const count = (await up()).length;
+    await me.send("PUT", `/api/shares/${id}`, { of: TRIP, choices: firstChoices(await look()) });
+    await me.send("POST", `/api/shares/${id}/stop`);
+    await ctx.shares.idle();
+    expect(await up()).toHaveLength(count);
+    expect((await list()).find((share) => share.id === id)).toMatchObject({ url: null, making: null, ended: null });
+  });
+
+  it("happens by itself when its time is over", async () => {
+    const [week, forGood] = [await publish({ days: 7 }), await publish()];
+    const left = Date.parse(week.endsAt ?? "") - Date.parse(week.publishedAt ?? "");
+    expect(left).toBe(7 * 86_400_000);
+    await ctx.shares.sweep();
+    expect(await isUp(week)).toBe(true);
+    await ctx.pool.query("update shares set ends_at = now() - interval '1 second' where id = $1", [week.id]);
+    await ctx.shares.sweep();
+    expect([await isUp(week), await isUp(forGood)]).toEqual([false, true]);
+    expect((await list()).find(({ id }) => id === week.id)).toMatchObject({ url: null, ended: "over" });
+  });
+
+  it("is for good: neither a restart nor a restored database brings it back", async () => {
+    const [stopped, kept, wrong] = [await publish(), await publish(), await publish()];
+    const { rows: before } = await ctx.pool.query("select * from shares where id = $1", [stopped.id]);
+    await me.send("POST", `/api/shares/${stopped.id}/stop`);
+    // A database from yesterday says that the first is up. And of the last it knows nothing yet.
+    await ctx.pool.query("update shares set token = $2, ended = null where id = $1", [stopped.id, before[0].token]);
+    await ctx.pool.query("delete from shares where id = $1", [wrong.id]);
+    // What is no page is left alone.
+    await mkdir(join(pages(), "lost+found"), { recursive: true });
+    await writeFile(join(ctx.env.SHARES_DIR, "keep.txt"), "");
+
+    const after = createShares({ db: ctx.db, connect: ctx.connect, env: ctx.env });
+    await after.start();
+    expect([await isUp(stopped), await isUp(kept), await isUp(wrong)]).toEqual([false, true, false]);
+    expect((await up()).includes("lost+found")).toBe(true);
+    expect(existsSync(join(ctx.env.SHARES_DIR, "keep.txt"))).toBe(true);
+    expect((await list()).find(({ id }) => id === stopped.id)).toMatchObject({ url: null, ended: "gone" });
+    await after.close();
+  });
+
+  it("does not go on by itself with one that was being made when the server stopped", async () => {
+    const share = await publish();
+    await ctx.pool.query("update shares set making_since = now() where id = $1", [share.id]);
+    const after = createShares({ db: ctx.db, connect: ctx.connect, env: ctx.env });
+    await after.start();
+    expect((await list()).find(({ id }) => id === share.id)).toMatchObject({ url: share.url, making: null, problem: "The server was restarted while this page was being made. Share it again." });
+    await after.close();
+  });
+
+  it("never deletes anything but a page, whatever the database says", async () => {
+    const share = await publish();
+    const beside = join(ctx.env.SHARES_DIR, "not a page");
+    await mkdir(beside, { recursive: true });
+    await writeFile(join(beside, "keep.txt"), "");
+    await ctx.pool.query("update shares set token = '../not a page' where id = $1", [share.id]);
+    await me.send("POST", `/api/shares/${share.id}/stop`);
+    expect(existsSync(join(beside, "keep.txt"))).toBe(true);
+  });
+
+  it("forgets one altogether", async () => {
+    const share = await publish();
+    expect(await me.send("DELETE", `/api/shares/${share.id}`)).toEqual({ ok: true });
+    expect(await isUp(share)).toBe(false);
+    expect((await list()).some(({ id }) => id === share.id)).toBe(false);
+    expect((await me.send<{ error: string }>("GET", `/api/shares/${share.id}`, undefined, 404)).error).toBe("There is no such page.");
+  });
+
+  it("takes the pages of an account along when that is deleted", async () => {
+    const third = await person(ctx, "third@example.test");
+    await third.entry({ date: "2020-02-02", title: "Mine", body: null, newThings: [], links: [], tags: ["x"], noteIds: [], mediaIds: [] } as unknown as EntrySave);
+    const its = await look({ tag: "x" }, third);
+    const id = randomUUID();
+    await third.send("PUT", `/api/shares/${id}`, { of: { tag: "x" }, choices: { ...firstChoices(its), entries: [{ id: its.entries[0]?.id, text: "Hello", photos: [] }] } });
+    await ctx.shares.idle();
+    const [share] = await list(third);
+    expect(await isUp(share!)).toBe(true);
+    await ctx.pool.query('delete from "user" where id = $1', [third.id]);
+    await ctx.shares.sweep();
+    expect(await isUp(share!)).toBe(false);
+  });
+});
+
+it("leaves the pages of others alone", async () => {
+  const share = await publish();
+  await other.send("GET", `/api/shares/${share.id}`, undefined, 404);
+  await other.send("POST", `/api/shares/${share.id}/stop`, undefined, 404);
+  await other.send("DELETE", `/api/shares/${share.id}`);
+  const theirs = firstChoices({ ...(await look(TRIP, other)) });
+  await other.send("PUT", `/api/shares/${share.id}`, { of: TRIP, choices: { ...theirs, entries: [{ ...theirs.entries[0], text: "Mine now" }] } }, 404);
+  await ctx.shares.idle();
+  expect(await list(other)).toEqual([]);
+  expect((await list()).find(({ id }) => id === share.id)).toEqual(share);
+  expect((await up()).includes(tokenOf(share))).toBe(true);
+  // And of what is somebody else's nothing can be put on one of yours.
+  const { error } = await me.send<{ error: string }>("PUT", `/api/shares/${randomUUID()}`, { of: { entries: [theirs.entries[0]?.id] }, choices: { ...theirs, entries: [{ ...theirs.entries[0], text: "Mine now" }] } }, 400);
+  expect(error).toMatch(/^There is nothing on this page yet/);
+  expect((await ctx.app.request("/api/shares")).status).toBe(401);
+});

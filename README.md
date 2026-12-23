@@ -11,7 +11,7 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Progress
 
-Last updated 2026-12-23. Phases 0 to 5 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. Sharing is next.
+Last updated 2026-12-23. Phases 0 to 5 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. Sharing is under way. Its first part is built and waits for the owner to say yes to a public address.
 
 | Phase | Status | Still open |
 |---|---|---|
@@ -21,7 +21,7 @@ Last updated 2026-12-23. Phases 0 to 5 are built and running on the server, and 
 | 3. Browse and search: pages, questions, covers | Built | Covers for films, which need a catalog |
 | 4. Lists and rankings | Built | |
 | 5. Bringing in old records | Built | The owner's own old notes, photos and Timeline |
-| 6. Sharing trips and albums | **Next** | |
+| 6. Sharing trips and albums | **Under way** | Picking several entries at once, trips Clio finds by itself, more photos of those days |
 | 7. Extras: iPhone, Jellyfin, Audiobookshelf and others | Not started | Optional, one at a time |
 
 What the first real day asked for, in this order:
@@ -51,8 +51,16 @@ Phase 5, part by part:
 - [x] A queue of old photos to write about: group by group, a few words become an entry on the day they were taken, with the photos, who and where
 - [x] Google Timeline: trips, days at the places in your log, and places you kept going back to, from the file your phone exports. Tried with made-up files only
 
+Phase 6, part by part:
+
+- [x] A page with a link of its own, made of a tag, a day or a memory, for people without a login. You choose the photos and the words, and it can be taken down. Switched off on the server until the owner says yes to its public address
+- [ ] Picking several entries in the log, to put a tag on all of them or to share them. This is how a trip or an album is made
+- [ ] Trips that Clio finds by itself, from the days away from home
+- [ ] More photos of those days from Immich, besides the ones the entries have
+
 Waiting on the owner:
 
+- A yes to the public address for shared pages, or another name for it
 - Trying the app and its widget on a real phone
 - Connecting Immich and the calendar, then a week of real days
 - Bringing in old lists and old notes. The Goodreads library is in
@@ -113,6 +121,13 @@ Old records:
 - Your Google Timeline, from the file your phone exports: trips, days at the places in your log, and places you kept going back to. The file has no names for those, so you give them one: "39 days, mostly on Sundays, from about noon" is Mom's house, and every one of these days is an entry there. The file is read in your browser, and only where you stayed and when goes to your server
 - Downloading everything as one zip file: your whole log as plain text, with the photos and recordings of your quick notes. Imported again, it makes the same log on another server, or brings back what you deleted by mistake
 
+Sharing, once the server has an address for it:
+
+- A page out of everything with a tag, like a trip, out of one day, or out of what happened on this day years ago. It has a link to send, and whoever gets it needs no login and no app
+- It starts with dates, towns and photos, and nothing you wrote. Your own words come along where you say so, and it tells you whom the page names before anybody else sees it
+- What you see before sharing is the page itself. It stays that way until you share it again, whatever happens to your log
+- Taking it down deletes the page and its photos at once, or it does so by itself after a week, a month or a year. The copies of photos do not say where they were taken
+
 Running it:
 
 - Login by emailed code, with accounts made ahead of time and sign-up off
@@ -153,6 +168,8 @@ A calendar is connected with its secret address (Google Calendar gives you one),
 
 A title is looked up only when you press the button for it. The server asks the catalog, so your phone and browser never contact it, and it is sent the words you typed and nothing else. The cover of something in your log is kept on the server, so it is in your backups and does not depend on the catalog.
 
+A page you share is a folder of plain files: the page and smaller copies of its photos, without anything the camera wrote into them. A small file server hands it out that can read that one folder and nothing else. So a page is up exactly as long as its folder is there, and nothing in it leads back to your log.
+
 Voice notes are transcribed by Whisper large-v3 running in a [speaches](https://github.com/speaches-ai/speaches) container next to the server. Nothing leaves the machine. There is no separate job queue: a stored recording that has no words yet is the work list.
 
 ## Run it on your computer
@@ -170,7 +187,7 @@ pnpm --filter @clio/server fixture:load fixtures/sample.jsonl --email you@exampl
 pnpm --filter @clio/mobile web        # browser app on http://localhost:8081
 ```
 
-Until `SMTP_URL` is set, login codes are printed to the server's log instead of emailed. Without `TRANSCRIBE_URL`, recordings are kept and wait for a speech service. Without `ANTHROPIC_API_KEY` or `MODEL_URL`, days are written by hand. Without `IMMICH_URL`, days have no photos next to them.
+Until `SMTP_URL` is set, login codes are printed to the server's log instead of emailed. Without `TRANSCRIBE_URL`, recordings are kept and wait for a speech service. Without `ANTHROPIC_API_KEY` or `MODEL_URL`, days are written by hand. Without `IMMICH_URL`, days have no photos next to them. Without `SHARE_URL`, nothing can be shared; `.env.example` has a line to try it with.
 
 ```bash
 pnpm typecheck
@@ -191,6 +208,8 @@ pnpm --filter @clio/server model:try MODEL_URL=... MODEL_NAME=...    # score a m
    - Claude. `python3 set-secret.py ANTHROPIC_API_KEY < file-with-the-key`, then `docker compose up -d app`. The key is read from the file, so it never shows in a command line.
 
    `docker compose exec app node dist/cli/try-model.js --times 2` runs a set of made-up days through whichever model is set up (`--long` takes made-up notes instead) and counts what it got right.
+
+6. To share pages, give them a public name of their own that leads to nothing else, such as `share.example.com`. Add `compose.proxy.yaml` and `compose.shares.yaml` to `COMPOSE_FILE`, set `SHARE_URL=https://share.example.com`, have your reverse proxy forward that name to `clio-shares:8080`, then `docker compose up -d`. Without it the app does not offer to share.
 
 The server publishes no port to the internet by itself. Put it behind something that gives it HTTPS: a tailnet (Tailscale Serve), a reverse proxy, or both. `deploy/compose.proxy.yaml` joins the server to a reverse proxy's Docker network.
 

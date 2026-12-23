@@ -28,6 +28,14 @@ const envSchema = z.object({
   /** Folder that holds uploaded photos and recordings. */
   UPLOADS_DIR: z.string().default("./data/uploads"),
   /**
+   * The public address of the pages people share, for example https://share.example.com. It should be a
+   * name of its own, apart from BASE_URL, and lead to the folder `pages` in SHARES_DIR and to nothing
+   * else (see deploy/shares.Caddyfile). Without it nothing can be shared.
+   */
+  SHARE_URL: z.url().optional(),
+  /** Folder that holds the pages people share. It is not part of a backup, so that none brings back a page that was taken down. */
+  SHARES_DIR: z.string().default("./data/shares"),
+  /**
    * Base address of a speech-to-text service with an OpenAI-style API, for example http://whisper:8000/v1.
    * Without it, voice notes are kept and wait to be transcribed.
    */

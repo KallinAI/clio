@@ -20,10 +20,10 @@ rsync -az --delete \
   --exclude='*' \
   ./ "$HOST:$DIR/src/"
 
-rsync -az deploy/compose.yaml deploy/compose.proxy.yaml deploy/compose.model.yaml deploy/backup.sh deploy/restore-test.sh deploy/server-init.sh deploy/speech-model.mjs deploy/set-mail.py deploy/set-setting.py deploy/set-secret.py "$HOST:$DIR/"
+rsync -az deploy/compose.yaml deploy/compose.proxy.yaml deploy/compose.model.yaml deploy/compose.shares.yaml deploy/shares.Caddyfile deploy/backup.sh deploy/restore-test.sh deploy/server-init.sh deploy/speech-model.mjs deploy/set-mail.py deploy/set-setting.py deploy/set-secret.py "$HOST:$DIR/"
 
-# The speech service keeps its model here. Made by us so it is not created as root.
-ssh "$HOST" "cd ~/$DIR && mkdir -p \"\$(grep -E '^DATA_DIR=' .env | tail -1 | cut -d= -f2-)/models\""
+# The speech service keeps its model here, and shared pages are put there. Made by us so they are not created as root.
+ssh "$HOST" "cd ~/$DIR && data=\"\$(grep -E '^DATA_DIR=' .env | tail -1 | cut -d= -f2-)\" && mkdir -p \"\$data/models\" \"\$data/shares/pages\""
 
 if [ -f apps/mobile/dist/index.html ]; then
   rsync -az --delete --exclude='/clio.apk' apps/mobile/dist/ "$HOST:$DIR/web/"
@@ -44,6 +44,9 @@ fi
 ssh "$HOST" "cd ~/$DIR && if docker compose ps --status running --services 2>/dev/null | grep -qx backup; then docker compose exec -T backup /bin/bash /backup.sh once; else echo 'nothing is running yet, so no backup'; fi"
 
 ssh "$HOST" "cd ~/$DIR && docker compose up -d --build --remove-orphans 2>&1 | tail -15 && docker compose ps --format 'table {{.Service}}\t{{.Status}}'"
+
+# Its settings are a file of ours that may have changed, and it reads them only when it starts.
+ssh "$HOST" "cd ~/$DIR && if docker compose ps --services 2>/dev/null | grep -qx shares; then docker compose restart shares 2>&1 | tail -1; fi"
 
 # Voice notes need the speech model. Downloaded once; a quick check after that.
 ssh "$HOST" "cd ~/$DIR && docker compose exec -T app node --input-type=module - < speech-model.mjs"

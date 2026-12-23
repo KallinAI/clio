@@ -11,6 +11,7 @@ import { createLookup } from "./lookup/lookup.ts";
 import { createMailer } from "./mail.ts";
 import { placeTold } from "./notes.ts";
 import { placeWaiting } from "./placing.ts";
+import { createShares } from "./share/shares.ts";
 import { createTranscriber, startTranscriptionWorker } from "./transcribe.ts";
 
 const env = loadEnv();
@@ -32,12 +33,15 @@ const transcriber = createTranscriber(env);
 const transcription = transcriber ? startTranscriptionWorker({ db, uploadsDir: env.UPLOADS_DIR, transcriber, onDone: reader?.nudge }) : null;
 const connect = createConnect(env);
 const lookup = createLookup(env);
-const app = createApp({ db, auth, env, connect, lookup, onRecordingStored: transcription?.nudge, assistant, onNoteWaiting: reader?.nudge });
+const shares = createShares({ db, connect, env });
+await shares.start();
+const app = createApp({ db, auth, env, connect, lookup, shares, onRecordingStored: transcription?.nudge, assistant, onNoteWaiting: reader?.nudge });
 
 const server = serve({ fetch: app.fetch, hostname: env.HOST, port: env.PORT }, (info) => {
   console.log(`Clio server listening on http://${info.address}:${info.port} (public address ${env.BASE_URL})`);
   if (!env.SMTP_URL) console.log("No SMTP_URL set: login codes are printed to this log instead of emailed.");
   if (!transcriber) console.log("No TRANSCRIBE_URL set: voice notes are kept and wait to be transcribed.");
+  console.log(env.SHARE_URL ? `Shared pages are at ${env.SHARE_URL}.` : "No SHARE_URL set: nothing can be shared.");
   console.log(connect.immich ? "Photos: people can connect their Immich account." : "No IMMICH_URL set: days are shown without photos from Immich.");
   console.log(
     assistant
@@ -52,6 +56,7 @@ const shutdown = () => {
       .catch(() => undefined)
       .then(() => reader?.stop())
       .then(() => nights?.stop())
+      .then(() => shares.close())
       .then(() => pool.end())
       .then(() => process.exit(0));
   });

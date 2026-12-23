@@ -8,6 +8,7 @@ import { Days } from "@/components/Days";
 import { EntryCard } from "@/components/EntryCard";
 import { ListRows } from "@/components/ListRows";
 import { OldPhotos } from "@/components/OldPhotos";
+import { ShareLink } from "@/components/ShareLink";
 import { Chip } from "@/components/ui";
 import { Unsent } from "@/components/Unsent";
 import { api } from "@/lib/api";
@@ -18,6 +19,7 @@ import { KIND_HEADINGS, KIND_ORDER, plural, today } from "@/lib/format";
 import { canPickFile } from "@/lib/pickFile";
 import { lookAgainIn, notesOf, stillToCome, useRefreshWhenRead } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
+import { SHARES } from "@/lib/shares";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import {
   EVENING_HOURS,
@@ -54,6 +56,7 @@ export default function HomeScreen() {
   });
   useRefreshWhenRead(stillToCome(notesOf(recent.data), assistant) !== null);
   const lists = useQuery({ queryKey: ["log", "lists"], queryFn: api.lists });
+  const shared = useQuery({ queryKey: SHARES, queryFn: api.shares }).data?.shares.length ?? 0;
   const thisDay = useQuery({ queryKey: ["log", "this day", now], queryFn: () => api.onThisDay(now) });
 
   const loading = recent.isPending;
@@ -185,6 +188,14 @@ export default function HomeScreen() {
                 <Text style={styles.muted}>{filters.data.tags.length} ›</Text>
               </Pressable>
             </Link>
+            {shared > 0 ? (
+              <Link href="/shared" asChild>
+                <Pressable style={styles.kindRowDivided} accessibilityRole="link" accessibilityLabel={`Shared pages, ${shared}`}>
+                  <Text style={styles.kindName}>Shared pages</Text>
+                  <Text style={styles.muted}>{shared} ›</Text>
+                </Pressable>
+              </Link>
+            ) : null}
           </View>
         </Section>
       ) : null}
@@ -233,6 +244,7 @@ function Earlier({ entry, now, theme }: { entry: EntryDTO; now: string; theme: T
     <View style={styles.section}>
       <Text style={styles.ago}>{plural(yearsBetween(entry.date, now), "year", "years")} ago</Text>
       <EntryCard entry={entry} />
+      <ShareLink of={{ entries: [entry.id] }} label="Share this" accessibilityLabel={`Make a page to share from ${entry.title ?? "this entry"}`} />
     </View>
   );
 }

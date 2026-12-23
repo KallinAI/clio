@@ -37,6 +37,9 @@ services:
       TEST_ACCOUNT_EMAILS: ${TEST_ACCOUNT_EMAILS:-}
       WEB_DIR: /app/web
       UPLOADS_DIR: /data/uploads
+      # The public address of the pages you share, which compose.shares.yaml hands out. Without it nothing can be shared.
+      SHARE_URL: ${SHARE_URL:-}
+      SHARES_DIR: /data/shares
       TRANSCRIBE_URL: http://whisper:8000/v1
       TRANSCRIBE_MODEL: ${TRANSCRIBE_MODEL:-Systran/faster-whisper-large-v3}
       # Where Immich is, for people who want a day's photos next to their notes. Each connects their
@@ -56,6 +59,8 @@ services:
     volumes:
       - ./web:/app/web:ro
       - ${DATA_DIR}/uploads:/data/uploads
+      # Not in the backups, on purpose: a page that was taken down is not to come back with one.
+      - ${DATA_DIR}/shares:/data/shares
     ports:
       - "127.0.0.1:${APP_PORT:-8790}:8787"
     extra_hosts:

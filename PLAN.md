@@ -1,6 +1,6 @@
 # Clio: build plan
 
-Named for Clio, the Greek Muse of history. It was called Log My Life while it was planned and first built. Planning finished 2026-12-21 and was revised the same day after an outside review. Phases 0 to 4 are built, apart from a few leftovers named there, and phase 5 is under way; the rest is planned.
+Named for Clio, the Greek Muse of history. It was called Log My Life while it was planned and first built. Planning finished 2026-12-21 and was revised the same day after an outside review. Phases 0 to 5 are built, apart from a few leftovers named there, and phase 6 is under way; the rest is planned.
 
 ## 1. What this is
 
@@ -19,7 +19,7 @@ There are two modes of use, and they live on different devices:
 |---|---|---|
 | Adding, during the day | Phone | Quick notes: text, photo, voice |
 | Adding, when you have time | Desktop browser (phone also works) | Telling more about a day, answering questions, putting things right |
-| Viewing and sharing | Phone | Timeline, people, places, lists, search, shares |
+| Viewing and sharing | Phone | Timeline, people, places, lists, search, shared pages |
 
 ## 2. Decisions
 
@@ -37,7 +37,7 @@ There are two modes of use, and they live on different devices:
 | Gmail | Out for now | Costly to set up, noisy signal |
 | Models | Provider is a setting: local GPU, then a free cloud tier, then a paid API | Follow-up question quality decides which one wins |
 | Login | Emailed link or code; account created in advance, sign-up off; every record has an owner | Ready for other people without opening the door yet |
-| Shares | Static snapshots | Later journal edits never leak into something already shared |
+| Shared pages | Static snapshots | Later journal edits never leak into something already shared |
 | Reminders | Phone notification scheduled on the device | Works when the server is unreachable |
 | Offline | Quick notes always save offline; browsing needs a connection, with recent days cached | Full offline browsing needs two-way sync, the most complex part of an app like this |
 | Integrations | Every one is an optional connector | Other people will not have this media server |
@@ -60,16 +60,17 @@ The four choices that were open when this plan was first written are settled: th
 - **Day page:** one day with its entries, photos, calendar events and questions, and a box to add to it. You can look at it and put things right, and never have to.
 - **Connector:** an optional integration that produces signals or looks things up (Immich, calendar, Jellyfin).
 - **List:** a named collection of things, such as "Favorite books", "To watch" or "Restaurants to try". A thing can be on a list before it has ever been logged.
-- **Share:** a published snapshot page with its own link.
+- **Trip, album:** a tag, such as "Japan 2018". There is nothing else to one.
+- **Shared page:** some of your entries and photos on a page with a link of its own, the way they were when you shared them. It is made of a tag, a day, or entries you pick.
 
 ## 4. Architecture
 
 ```
 Phone app (Android, later iPhone) ──┐
                                     ├─ HTTPS ─ Caddy (public address) ─ API server ─┬─ Postgres (+ pgvector)
-Desktop browser ────────────────────┘                                              ├─ files: uploads, share snapshots
+Desktop browser ────────────────────┘                                              ├─ files: uploads, shared pages
                                                                                    ├─ background jobs
-Share viewers ─ HTTPS ─ Caddy ─ static snapshot folders (phase 6)                  ├─ connectors: Immich, calendar, ...
+Share viewers ─ HTTPS ─ Caddy ─ file server that sees only shared pages            ├─ connectors: Immich, calendar, ...
                                                                                    └─ models: local GPU or cloud
 ```
 
@@ -89,7 +90,7 @@ A home server, called the media server here, as observed on 2026-12-21:
 - **One public address:** since 2026-12-21 the browser app, the phone app and the API they use share one public subdomain. Caddy forwards it to the server over a private Docker network; the server publishes no port to the internet itself. Everything except the login page and the Android app file needs a login.
 - **Tailnet address:** how it started, and still there. The API listens on localhost and Tailscale Serve publishes it to the tailnet with HTTPS. Only a phone that still has the first build of the app uses it.
 - **What protects the public address:** sign-up is off, so only accounts made in advance can log in. Login is by a code or link emailed to the account's address, and login mail is never sent to an address without an account. One caller gets five code requests and ten guesses in five minutes, one inbox gets five login mails in fifteen minutes, and a code dies after three wrong guesses. CrowdSec sits in front of Caddy. Uploaded files are never served as web pages.
-- **Shares:** when sharing ships in phase 6, Caddy serves the published snapshot folders on their own public subdomain. They are static files with no cookies and no connection to the logged-in app. They are the only records readable without a login.
+- **Shared pages:** plain files on a public subdomain of their own, handed out by a small container that can read that one folder and nothing else. No cookies, and no connection to the logged-in app. They are the only records readable without a login.
 - **Public sign-up:** a separate security review before it is ever turned on.
 
 ### Code layout
@@ -186,15 +187,14 @@ Rules that follow from this:
 
 Dates carry their own precision: `2014`, `2014-06` and `2014-06-21` are all valid, and a month-only date is shown as a month. An entry can also say that nobody knows when: "read it years ago". Then it counts as done, sits at the end of the log, and is never the first or the last time of anything. Things on a list need no date at all. The local date and timezone are stored explicitly so a day abroad stays the day it was there.
 
-### Lists, trips, shares
+### Lists and shared pages
 
 | Table | Holds | Key fields |
 |---|---|---|
 | `lists` | Any named collection of things | name, description, `ranked`, `ticks_off`, optional kind it suggests when adding (person, place, work, dish, and a medium or category within that), the tag it fills itself from (then nothing is put on it), the note that asked for it |
 | `list_items` | One thing on one list, or a line of plain words | thing or line, position, whether the position is provisional, when it got it, how you found it when no entry says, note, who suggested it (optional person), added date, done date and the entry that completed it |
 | `comparisons` | The "which was better" answers, the latest about each two | winner, loser, list |
-| `collections`, `collection_entries` | Trips and albums | kind, name, date range |
-| `shares` | Published snapshots | token, title, what it was built from, published, expiry, revoked |
+| `shares` | Pages you shared | what it is made of (a tag, days, or entries), what you chose for it, the name of its folder while it is up, when it was shared and until when, why it is not up any more |
 
 ### Plumbing
 
@@ -318,20 +318,21 @@ The latest answer about each two is stored, so order can be recomputed. Ranked l
 
 ### Sharing
 
-1. On the phone, pick a trip, a set of entries, or a memory from a past year.
-2. Choose which photos and which text go in, and preview.
-3. Publish. The server writes a static page and resized image copies into a folder named by an unguessable token.
-4. Caddy serves that folder on the share subdomain.
+1. Open "Share" on a tag, on a day, or on what happened on this day years ago. A trip or an album is a tag, such as "Japan 2018".
+2. Choose which entries and photos go on the page and what it says, and see it the way others will.
+3. Share it. The server writes a page and smaller copies of the photos into a folder with a name nobody can guess, and you send the link.
+4. Caddy passes that address on to a small file server that sees nothing but the folder the pages are in.
 
 Rules:
 
-- A share never changes after publishing. Republishing overwrites it.
-- Unsharing and expiry both work by deleting the files, since a database flag cannot stop a static file server. A sweep on startup deletes any folder whose share is revoked or expired, so restoring a backup cannot bring one back.
-- Image copies are stripped of location metadata.
-- Raw journal text never goes in automatically, and people are named only if you choose.
-- The link preview is generic by default; a photo preview is a choice per share.
+- Nothing of yours goes on a page by itself but dates, where it was, and photos. Your words and who was there are added by you, and before you share it says whom the page names. A place called after somebody ("Mom's house") is only its town until you name people, and home and work are never said.
+- A page never changes after it is shared. Sharing it again puts the new one in the place of the old one, at the same address.
+- The files decide, since a database flag cannot stop a file server. A page is up while its folder is there, and both taking it down and its time running out delete that. At every start, and every minute after that, whatever is over or unknown is deleted. So neither a restart nor a restored backup brings one back.
+- One that was taken down gets a new address when it is shared again. Whoever had the old link does not have the new one.
+- The copies of photos say nothing about where or when they were taken, or with what.
+- The preview of a link says only that something was shared. A title and a photo in it are a choice for each page.
 - Viewers need no login.
-- Unsharing stops new requests. It cannot recall a preview that a messaging service has already cached.
+- Taking a page down stops new requests. It cannot recall a preview that a messaging service has already cached, nor a photo that someone saved.
 
 ## 7. Backfill format
 
@@ -1067,15 +1068,32 @@ Google Timeline, built 2026-12-23. What was settled while building it:
 
 ### Phase 6: sharing
 
-- Trips and albums.
-- Share builder on the phone.
-- Snapshot publishing to a public share subdomain through Caddy.
-- Unshare and expiry by deleting files, with the startup sweep.
+In this order, each part live once it is done:
+
+1. A page made of a tag, a day or a memory, with a link of its own. Built 2026-12-23.
+2. Picking several entries in the log, by dates and one by one, to put a tag on all of them or to share them. This is how a trip or an album is made.
+3. Trips that Clio finds by itself: days away from home, offered as a tag with a name.
+4. More photos of those days from Immich, besides the ones your entries have.
 
 Done when:
 
 - A trip recap opens for someone who is not logged in.
 - After unsharing or expiry, the page and its direct image addresses both stop working, including after a server restart and after restoring a backup.
+
+A page to share, built 2026-12-23. What was settled while building it:
+
+- A trip or an album is a tag. The first plan had tables of their own for them, but a tag does all of it already: notes, old photos and imports put it on by themselves, it has a page, and a list can fill itself from it.
+- The page starts with dates, towns and photos, and none of your words. Under each entry you can take over your own words with one tap, or write something else that is only on the page.
+- What you see before sharing is the page itself. The app and the server work out what is on it with the same rules, so there is nothing on it that you did not see.
+- Under it stands whom it names, whether you put the names there or your own words did. "Will" and "may" in small letters are not taken for people.
+- The same place, or the same company, is said once a day and not under every photo. Photos lie in full rows, as wide as the screen allows, and a phone gets smaller files than a computer.
+- At most 200 entries and 300 photos fit on a page. A photo that cannot be read is left out, and it says how many are. When none can be, or Immich does not answer, nothing goes up and what was up before stays.
+- A page can come down by itself after a week, a month or a year.
+- The copies of photos are made anew from the picture, so nothing the camera wrote into the file is left in them. A test holds that against a photo with a place, a camera and a name in it.
+- The pages are served by a container of its own that can read that one folder and nothing else, on no network but the one of the proxy. A page can run nothing and load nothing from elsewhere, and asks search engines to stay away.
+- Without a public address for it (`SHARE_URL`) there is no sharing, and the app does not speak of it.
+- All of it was broken on purpose in 47 places, one at a time, and the tests notice each.
+- Not built: pages for a whole list, such as your favorite restaurants. An export does not have the shared pages in it, nor what you wrote only for one.
 
 ### Phase 7: optional releases
 
@@ -1126,6 +1144,7 @@ Backups:
 - Restore onto a clean instance in phase 0 and again before retiring old notes in phase 5. Each time, open a transcript, play a voice note and open a linked Immich photo.
 - Immich's originals need their own backup; this app only points at them.
 - The export file is a portable copy, not the backup.
+- Shared pages are left out of the backups on purpose, so that none you took down comes back with one. What you chose for each is in the database, so it can be shared again.
 
 Privacy:
 
@@ -1133,7 +1152,7 @@ Privacy:
 - Connector credentials and the calendar feed address are encrypted and kept out of logs. The Immich key is read-only.
 - Routine places are never sent to an outside lookup.
 - Journal text goes to whichever model provider is selected.
-- Nothing can be read without a login except published share folders.
+- Nothing can be read without a login except the pages you share.
 
 ## 14. Costs
 

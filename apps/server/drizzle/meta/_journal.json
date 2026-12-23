@@ -176,6 +176,13 @@
       "when": 1798026295093,
       "tag": "0024_photo_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798035092279,
+      "tag": "0025_shares",
+      "breakpoints": true
     }
   ]
 }

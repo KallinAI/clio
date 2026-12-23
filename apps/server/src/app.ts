@@ -31,6 +31,8 @@ import {
   photoHistoryStart,
   photoPersonChange,
   type QuestionQueueDTO,
+  shareOf,
+  shareSave,
   suggestStart,
   tagOff,
   tagSave,
@@ -81,6 +83,7 @@ import { changeNote, listNotes, openMedia, saveJournal, saveNote, storeMedia, te
 import { justOwnWords, readAgain, takeApart } from "./placing.ts";
 import { entriesById, getEntry, getThingPage, listEntries, listThings } from "./queries.ts";
 import { logFilters, onThisDay, searchLog } from "./search.ts";
+import type { Shares } from "./share/shares.ts";
 import { changeTag, deleteTag, getTag, listTags } from "./tags.ts";
 import { changeThing, SaveProblem } from "./things.ts";
 import { retryTranscript } from "./transcribe.ts";
@@ -93,6 +96,8 @@ interface AppDeps {
   connect: Connect;
   /** The public catalogs titles are looked up in. */
   lookup: Lookup;
+  /** Makes pages to share, and takes them down. */
+  shares: Shares;
   /** Called when a voice note has just been stored, so transcription can start straight away. */
   onRecordingStored?: () => void;
   /** Reads notes and questions about the log. Without one notes stay the way they were written, and there is only the search. */
@@ -114,7 +119,7 @@ function refused(c: Context, error: unknown) {
 /** An app from before notes were entries. It gets by, except for what it can no longer do. */
 const UPDATE_APP = "Clio works differently now: notes are in your log right away. Update the app to go on here.";
 
-export function createApp({ db, auth, env, connect, lookup, onRecordingStored, assistant, onNoteWaiting }: AppDeps) {
+export function createApp({ db, auth, env, connect, lookup, shares, onRecordingStored, assistant, onNoteWaiting }: AppDeps) {
   const app = new Hono();
   const assisted = Boolean(assistant);
 
@@ -600,6 +605,43 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, a
         if (error instanceof ImmichProblem) return c.json({ error: error.message }, 502);
         throw error;
       }
+    })
+    // Pages for people who have no login. What is on them is served by something else, which knows only their files.
+    .get("/shares", async (c) => c.json(await shares.list(c.get("user").id)))
+    // What there is to put on one, before anything is chosen.
+    .post("/shares/look", async (c) => {
+      const of = shareOf.safeParse(await c.req.json().catch(() => null));
+      if (!of.success) return c.json({ error: "Say what the page is made of." }, 400);
+      return c.json(await shares.look(c.get("user").id, of.data));
+    })
+    .get("/shares/:id", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      const page = id.success ? await shares.open(c.get("user").id, id.data) : null;
+      return page ? c.json(page) : c.json({ error: "There is no such page." }, 404);
+    })
+    // Makes it, or makes it anew. The app makes up the id, so a request can be repeated.
+    .put("/shares/:id", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      if (!id.success) return c.json({ error: "Bad id" }, 400);
+      const sent: unknown = await c.req.json().catch(() => null);
+      if (hasNul(sent)) return c.json({ error: "That text has a character that cannot be saved." }, 400);
+      const body = shareSave.safeParse(sent);
+      if (!body.success) return c.json({ error: body.error.issues[0]?.message ?? "Bad request" }, 400);
+      try {
+        return c.json(await shares.share(c.get("user").id, id.data, body.data));
+      } catch (error) {
+        return refused(c, error);
+      }
+    })
+    .post("/shares/:id/stop", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      const share = id.success ? await shares.stop(c.get("user").id, id.data) : null;
+      return share ? c.json(share) : c.json({ error: "There is no such page." }, 404);
+    })
+    .delete("/shares/:id", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      if (id.success) await shares.forget(c.get("user").id, id.data);
+      return c.json({ ok: true });
     })
     // Everything in your log as one file to keep, which can also be imported again.
     .get("/export", async (c) => {

@@ -27,6 +27,9 @@ import {
   type ListSuggests,
   type PhotoRef,
   type QuestionKind,
+  SHARE_ENDS,
+  type ShareChoices,
+  type ShareOf,
   type ThingKind,
 } from "@clio/schema";
 import { type SQL, sql } from "drizzle-orm";
@@ -678,6 +681,48 @@ export const entryPhotos = pgTable(
     index("entry_photos_photo_idx").on(t.immichId),
     check("entry_photos_kind_check", sql`${t.kind} in (${inList(PHOTO_KINDS)})`),
     check("entry_photos_location_check", sql`(${t.lat} is null) = (${t.lng} is null)`),
+  ],
+);
+
+/**
+ * Pages you shared. The page itself is a folder of files named after `token`
+ * (share/shares.ts), and what takes it down is that those are deleted. No row
+ * brings one back: only sharing it does.
+ */
+export const shares = pgTable(
+  "shares",
+  {
+    id: uuid("id").primaryKey(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** What it was made of, and what you chose for it. Kept so that it can be changed and shared again. */
+    of: jsonb("of").$type<ShareOf>().notNull(),
+    choices: jsonb("choices").$type<ShareChoices>().notNull(),
+    /** What its address ends in. Null when it is not up. A page that was taken down gets another one the next time. */
+    token: text("token"),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    /** When it comes down by itself. */
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    /** How much of each is on what is up, or was. */
+    entries: integer("entries").notNull().default(0),
+    photos: integer("photos").notNull().default(0),
+    /** Photos that could not be put on it. */
+    leftOut: integer("left_out").notNull().default(0),
+    /** Since when it is being made. What was up before is up until it is done. */
+    makingSince: timestamp("making_since", { withTimezone: true }),
+    /** Why it could not be made. */
+    problem: text("problem"),
+    /** Why it is not up any more. */
+    ended: text("ended", { enum: SHARE_ENDS }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("shares_owner_idx").on(t.ownerId, t.createdAt),
+    uniqueIndex("shares_token_idx").on(t.token),
+    check("shares_ended_check", sql`${t.ended} in (${inList(SHARE_ENDS)})`),
+    check("shares_up_check", sql`${t.token} is null or (${t.publishedAt} is not null and ${t.ended} is null)`),
   ],
 );
 

@@ -1,4 +1,4 @@
-import { type ContactMedium, type EntryLinkDTO, isDay, type LinkRole, parsePartialDate, type PlaceCategory, type Progress, type Reaction, takeDate, type ThingDTO, UNKNOWN_DATE, type WorkMedium } from "@clio/schema";
+import { type ContactMedium, type EntryLinkDTO, isDay, type LinkRole, MONTH_NAMES, parsePartialDate, type PlaceCategory, type Progress, type Reaction, takeDate, type ThingDTO, UNKNOWN_DATE, WEEKDAY_NAMES, type WorkMedium } from "@clio/schema";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -39,36 +39,20 @@ export function readDay(text: string): string | null {
 export function formatMonth(date: string): string {
   if (date === UNKNOWN_DATE) return NOBODY_KNOWS;
   const [year, month] = date.split("-");
-  const monthName = month ? MONTHS_LONG[Number(month) - 1] : undefined;
+  const monthName = month ? MONTH_NAMES[Number(month) - 1] : undefined;
   return year && monthName ? `${monthName} ${year}` : date;
 }
-
-export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const MONTHS_LONG = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
 
 /** A full date with its weekday: "Monday, December 21, 2026", or short, "Mon, Dec 21". Another year is always named. */
 export function formatDay(date: string, length: "long" | "short" | "no-year" = "long"): string {
   const [year, month, day] = date.split("-").map(Number);
   if (!year || !month || !day) return date;
-  const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] ?? "";
+  const weekday = WEEKDAY_NAMES[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] ?? "";
   if (length !== "long") {
     const otherYear = length === "no-year" || year === Number(today().slice(0, 4)) ? "" : `, ${year}`;
     return `${weekday.slice(0, 3)}, ${MONTHS[month - 1]} ${day}${otherYear}`;
   }
-  return `${weekday}, ${MONTHS_LONG[month - 1]} ${day}, ${year}`;
+  return `${weekday}, ${MONTH_NAMES[month - 1]} ${day}, ${year}`;
 }
 
 /** The date a moment falls on where this device is, as YYYY-MM-DD. */

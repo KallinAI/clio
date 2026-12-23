@@ -10,6 +10,7 @@ import { DeletedNotes, PutOnLists } from "@/components/DayNotes";
 import { type Draft, draftOf, draftOfEvent, draftOfStop, EntryEditor, joinInto, newDraft, refOf } from "@/components/EntryEditor";
 import { EventCard } from "@/components/EventCard";
 import { RankOffers } from "@/components/RankOffers";
+import { ShareLink } from "@/components/ShareLink";
 import { StopCard } from "@/components/StopCard";
 import { TickOffers } from "@/components/TickOffers";
 import { TextLink } from "@/components/ui";
@@ -198,6 +199,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
       {!draft ? (
         <View style={styles.byHand}>
           <TextLink label="Write an entry by hand" onPress={() => startDraft(newDraft(date))} />
+          {entries.length > 0 ? <ShareLink of={{ from: date, to: date }} label="Share this day" accessibilityLabel="Make a page to share from this day" /> : null}
         </View>
       ) : null}
       {data.journal ? (
@@ -338,7 +340,7 @@ function makeStyles(theme: Theme) {
     mainSide: { flex: 3, gap: space.lg },
     signalSide: { flex: 2 },
     column: { gap: space.sm },
-    byHand: { alignItems: "flex-start", paddingVertical: space.xs },
+    byHand: { flexDirection: "row", flexWrap: "wrap", columnGap: space.xl, rowGap: space.sm, paddingVertical: space.xs },
     heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
     muted: { color: theme.muted, fontSize: 15, lineHeight: 21, flexShrink: 1 },
     small: { color: theme.muted, fontSize: 13, lineHeight: 18, flexShrink: 1 },

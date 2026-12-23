@@ -69,6 +69,9 @@ export function formatEntryDate(day: string | null, precision: EntryPrecision): 
 
 export const entryDate = z.string().refine((s) => parseEntryDate(s) !== null, { message: `${HOW_WRITTEN}, or "${UNKNOWN_DATE}"` });
 
+export const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
+export const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] as const;
+
 /** True for a full date such as "2026-12-21" that exists on the calendar. */
 export function isDay(input: string): boolean {
   return parsePartialDate(input)?.precision === "day";

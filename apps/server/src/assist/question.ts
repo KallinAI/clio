@@ -1,4 +1,4 @@
-import { addDays, type AskedName, type AskedReading, askedReading, type Deed, isDay, type Progress, type Reaction, type ThingKind, type WorkMedium } from "@clio/schema";
+import { addDays, type AskedName, type AskedReading, askedReading, type Deed, isDay, MONTH_NAMES, type Progress, type Reaction, type ThingKind, WEEKDAY_NAMES, type WorkMedium } from "@clio/schema";
 import { type AskedLists, listsAsked } from "./askedLists.ts";
 import { SMALL, words } from "./match.ts";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "./provider.ts";
@@ -39,8 +39,6 @@ Examples, on Wednesday 2024-03-13:
 "Who came to the picnic in 2022?"
 {"want":"list","show":"people","did":"saw","names":[],"workMedium":null,"reaction":null,"progress":null,"from":"2022-01-01","to":"2022-12-31","words":["picnic"]}`;
 
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
 const lastOfMonth = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
@@ -85,13 +83,13 @@ export function datesNear(today: string): string {
     return [`last ${name}: ${span(from(latest), until(latest))}`, ...(going === undefined ? [] : [`this ${name}: ${span(from(going), today)}`])];
   };
   const lines = [
-    `today: ${WEEKDAYS[weekdayOf(today)]} ${today}`,
-    `yesterday: ${WEEKDAYS[weekdayOf(addDays(today, -1))]} ${addDays(today, -1)}`,
-    ...[2, 3, 4, 5, 6, 7].map((ago) => `last ${WEEKDAYS[weekdayOf(addDays(today, -ago))]}: ${addDays(today, -ago)}`),
+    `today: ${WEEKDAY_NAMES[weekdayOf(today)]} ${today}`,
+    `yesterday: ${WEEKDAY_NAMES[weekdayOf(addDays(today, -1))]} ${addDays(today, -1)}`,
+    ...[2, 3, 4, 5, 6, 7].map((ago) => `last ${WEEKDAY_NAMES[weekdayOf(addDays(today, -ago))]}: ${addDays(today, -ago)}`),
     `this week: ${span(monday, today)}`,
     `last week: ${span(addDays(monday, -7), addDays(monday, -1))}`,
     `last weekend: ${span(saturday, addDays(saturday, 1))}`,
-    ...MONTHS.map((name, index) => {
+    ...MONTH_NAMES.map((name, index) => {
       const at = index + 1 <= month ? year : year - 1;
       const called = index + 1 === month ? `${name}, this month` : at * 12 + index + 2 === year * 12 + month ? `${name}, last month` : name;
       return `${called}: ${index + 1 === month ? span(`${year}-${two(month)}-01`, today) : wholeMonth(at, index + 1)}`;

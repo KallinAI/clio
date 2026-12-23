@@ -1,5 +1,5 @@
-import type { SeenSpot } from "@clio/schema";
-import { formatClock, WEEKDAYS } from "./format";
+import { type SeenSpot, WEEKDAY_NAMES } from "@clio/schema";
+import { formatClock } from "./format";
 
 /** Putting the places of a Timeline into words, so that you know them again. */
 
@@ -18,7 +18,7 @@ function howLong(from: string, minutes: number): string {
 
 /** "Mostly on Sundays, from about 12:00 PM, for about 4 hours". */
 export const usuallyThere = ({ weekday, from, minutes }: SeenSpot["usually"]): string =>
-  `Mostly ${weekday === null ? "" : `on ${WEEKDAYS[weekday]}s, `}from about ${formatClock(`2000-01-01T${from}:00`)}, ${howLong(from, minutes)}`;
+  `Mostly ${weekday === null ? "" : `on ${WEEKDAY_NAMES[weekday]}s, `}from about ${formatClock(`2000-01-01T${from}:00`)}, ${howLong(from, minutes)}`;
 
 /** Its page on Google Maps, which is who it comes from. */
 export function mapLink({ latitude, longitude, placeId }: SeenSpot): string {

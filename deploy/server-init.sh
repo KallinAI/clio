@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 DATA_DIR="${DATA_DIR:-/mnt/main/personal/clio}"
 BACKUP_DIR="${BACKUP_DIR:-/mnt/backup/clio}"
 
-mkdir -p web "$DATA_DIR/db" "$DATA_DIR/uploads" "$DATA_DIR/models" "$BACKUP_DIR"
+mkdir -p web "$DATA_DIR/db" "$DATA_DIR/uploads" "$DATA_DIR/models" "$DATA_DIR/shares/pages" "$BACKUP_DIR"
 chmod 700 "$DATA_DIR" "$BACKUP_DIR"
 
 if [ -f .env ]; then
@@ -32,6 +32,8 @@ KEEP_DAYS=14
 SMTP_URL=
 MAIL_FROM=Clio <login@localhost>
 TRUSTED_ORIGINS=
+# The public address of the pages you share. See compose.shares.yaml.
+SHARE_URL=
 ENV
   echo "wrote .env"
 fi

@@ -20,6 +20,7 @@ export * from "./photoGroups.ts";
 export * from "./photoHistory.ts";
 export * from "./questions.ts";
 export * from "./sessions.ts";
+export * from "./shares.ts";
 export * from "./tags.ts";
 export * from "./things.ts";
 export * from "./timeline.ts";

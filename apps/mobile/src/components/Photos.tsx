@@ -78,8 +78,8 @@ export function Photos({
   );
 }
 
-/** One photo as large as the screen. Tap it to close. */
-export function PhotoViewer({ id, onClose }: { id: string | null; onClose: () => void }) {
+/** One photo as large as the screen, the one in Immich with this id unless the page has another `source` for it. Tap it to close. */
+export function PhotoViewer({ id, source = photoSource, onClose }: { id: string | null; source?: typeof photoSource; onClose: () => void }) {
   const styles = makeStyles(useTheme());
   const headers = useSessionHeaders();
   return (
@@ -87,8 +87,8 @@ export function PhotoViewer({ id, onClose }: { id: string | null; onClose: () =>
       <Pressable style={styles.viewer} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close photo">
         {id && headers ? (
           <Image
-            source={photoSource(id, "large", headers)}
-            placeholder={photoSource(id, "small", headers)}
+            source={source(id, "large", headers)}
+            placeholder={source(id, "small", headers)}
             placeholderContentFit="contain"
             style={styles.full}
             contentFit="contain"

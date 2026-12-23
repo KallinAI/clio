@@ -1,0 +1,30 @@
+# Optional. Hands out the pages you share from Clio to whoever has their link. It has nothing to
+# do with the app: it can only read the folder the pages are in, and is on no network but the
+# proxy's. Turn it on in .env, together with compose.proxy.yaml:
+#   COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.shares.yaml
+#   SHARE_URL=https://<a name of its own>
+# and have the proxy forward that name to clio-shares:8080.
+services:
+  shares:
+    # Caddy 2, pinned to the build that was tested.
+    image: caddy@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    restart: unless-stopped
+    user: "${BACKUP_UID:-1000}:${BACKUP_GID:-1000}"
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      # Its program file asks for this one and does not start without it.
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /data:mode=1777
+      - /config:mode=1777
+    volumes:
+      - ./shares.Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${DATA_DIR}/shares/pages:/srv/pages:ro
+    networks:
+      proxy:
+        aliases:
+          - clio-shares

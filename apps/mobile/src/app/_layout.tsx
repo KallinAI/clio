@@ -81,6 +81,8 @@ export default function RootLayout() {
             <Stack.Screen name="list/[id]" options={{ title: "" }} />
             <Stack.Screen name="tags" options={{ title: "Your tags" }} />
             <Stack.Screen name="tag/[name]" options={{ title: "" }} />
+            <Stack.Screen name="shared" options={{ title: "Shared pages" }} />
+            <Stack.Screen name="shared/[id]" options={{ title: "Shared page" }} />
             <Stack.Screen name="connections" options={{ title: "Connections" }} />
             <Stack.Screen name="import" options={{ title: "Import and export" }} />
           </Stack.Protected>
