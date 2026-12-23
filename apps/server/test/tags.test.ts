@@ -288,6 +288,14 @@ describe("a tag of your own", () => {
     expect(await refusal(put("dream", { about: "x".repeat(201) }))).toMatchObject({ status: 400 });
   });
 
+  it("is not looked for in older entries where there is no model to do that", async () => {
+    await save({ date: "2026-12-02", title: "Sang in the rain" });
+    await ok(send("PUT", "/api/tags/songs", { about: "songs I sang" }));
+    expect(await ok(send("GET", "/api/tags/songs/older"))).toMatchObject({ of: 0, seen: 0, found: [], lookedAt: null });
+    expect(await refusal(send("POST", "/api/tags/songs/older/look"))).toMatchObject({ status: 409, error: expect.stringContaining("cannot read") });
+    await ok(send("DELETE", "/api/tags/songs"));
+  });
+
   it("can be left to you, and stays so until you say otherwise", async () => {
     expect((await ok<TagPageDTO>(put("money", { about: "what I spend too much on" }))).byHand).toBe(false);
     expect(await ok<TagPageDTO>(put("money", { byHand: true }))).toMatchObject({ byHand: true, about: "what I spend too much on" });

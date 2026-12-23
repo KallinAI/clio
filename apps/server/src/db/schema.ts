@@ -27,6 +27,7 @@ import {
   type ListSuggests,
   type PhotoRef,
   type QuestionKind,
+  type ReadDetail,
   SHARE_ENDS,
   type ShareChoices,
   type ShareOf,
@@ -329,6 +330,9 @@ export const tags = pgTable(
     about: text("about"),
     /** Only the owner puts it on. Clio never does by itself. */
     byHand: boolean("by_hand").notNull().default(false),
+    /** How many entries from before it the last look for ones it fits went through, and when that was over. Null while Clio is at it, and when it never looked. */
+    lookOf: integer("look_of").notNull().default(0),
+    lookedAt: timestamp("looked_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -366,6 +370,43 @@ export const taggings = pgTable(
   (t) => [
     primaryKey({ columns: [t.tagId, t.targetType, t.targetId] }),
     index("taggings_target_idx").on(t.targetType, t.targetId),
+  ],
+);
+
+/** Entries from before a tag was there, and whether it fits them. One that it does not fit has no row any more once it was looked at. */
+export const LOOK_STATES = [
+  /** Not looked at yet. */
+  "waiting",
+  /** It fits, and is offered. */
+  "fits",
+  /** You said yes, and it has the tag because of that. */
+  "yes",
+  /** You said no. It is not offered again. */
+  "no",
+] as const;
+
+/** What is waiting here is the list of work: there is no queue besides it. */
+export const tagLooks = pgTable(
+  "tag_looks",
+  {
+    tagId: uuid("tag_id")
+      .notNull()
+      .references(() => tags.id, { onDelete: "cascade" }),
+    entryId: uuid("entry_id")
+      .notNull()
+      .references(() => entries.id, { onDelete: "cascade" }),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    state: text("state", { enum: LOOK_STATES }).notNull().default("waiting"),
+    /** What the entry says for the details of the tag, in its own words. */
+    says: jsonb("says").$type<Omit<ReadDetail, "tag">[]>().notNull().default([]),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tagId, t.entryId] }),
+    index("tag_looks_entry_idx").on(t.entryId),
+    index("tag_looks_waiting_idx").on(t.entryId).where(sql`${t.state} = 'waiting'`),
+    check("tag_looks_state_check", sql`${t.state} in (${inList(LOOK_STATES)})`),
   ],
 );
 

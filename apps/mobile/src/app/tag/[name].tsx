@@ -6,6 +6,7 @@ import { type ComponentRef, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AddTagged } from "@/components/AddTagged";
 import { ListForm } from "@/components/ListForm";
+import { OlderEntries } from "@/components/OlderEntries";
 import { ShareLink } from "@/components/ShareLink";
 import { TagForm } from "@/components/TagForm";
 import { Tagged } from "@/components/Tagged";
@@ -83,7 +84,8 @@ function Tag(props: { tag: TagPageDTO; userId: string; theme: Theme; onGrow: Mak
       <TagForm
         tag={tag}
         onSaved={({ name }) => {
-          done();
+          // By another name it is a page that begins anew. Until that is there, nothing may be asked for by the old one.
+          if (norm(name) === norm(tag.name)) done();
           if (name !== tag.name) props.onRenamed(name);
         }}
         onCancel={done}
@@ -117,6 +119,7 @@ function Tag(props: { tag: TagPageDTO; userId: string; theme: Theme; onGrow: Mak
         ))}
         {tag.entries > 0 ? <ShareLink of={{ tag: tag.name }} label="Share as a page" accessibilityLabel={`Make a page to share from the tag ${tag.name}`} /> : null}
       </View>
+      <OlderEntries tag={tag.name} />
       {doing === "list" ? <ListForm tag={tag.name} onSaved={({ id }) => onList(id)} onCancel={done} /> : <AddTagged tag={tag} userId={userId} onGrow={onGrow} />}
       <Tagged tag={tag} />
     </>

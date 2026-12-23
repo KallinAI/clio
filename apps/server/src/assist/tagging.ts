@@ -114,25 +114,51 @@ Example: the note "Tuna melt at the diner, extra pickles":
 Example: the note "Two of the small ones are hiding behind the filter again", with the same things:
 {"happened":"their fish are hiding in the tank","about":[1]}`;
 
+/** A film somebody watched is a film to the model, and nothing more, until it is asked what that one is about. */
+const TITLES = `When the note names a book, a film, a show or music, go by what that one is about, from what you know of it, and say so as "happened". A tag for that fits it, however short the note is.
+
+Example: the note "Watched Jaws.":
+1. seaside, for anything about the sea
+2. love stories, for romances
+3. a film, a show, a book or music
+{"happened":"they watched a film about a shark that hunts people off a beach","about":[1,3]}`;
+
+/**
+ * A tag for what is read, watched, heard or played, going by its purpose. Only
+ * those are asked about what a title is about: a book on running is none of
+ * "my runs and how far", and telling the model so did not help.
+ */
+const FOR_TITLES =
+  /\b(?:books?|audiobooks?|novels?|read|reading|memoirs?|(?:auto)?biograph(?:y|ies)|(?:non-?)?fiction|sci-?fi|poe(?:ms?|try)|comics?|manga|stor(?:y|ies)|authors?|films?|movies?|watch(?:ed|ing)?|cinema|shows?|series|sitcoms?|documentar(?:y|ies)|tv|television|anime|cartoons?|music|albums?|songs?|listen(?:ed|ing)?|podcasts?|jazz|operas?|musicals?|horror|thrillers?|myster(?:y|ies)|whodunits?|rom-?coms?|romances?|comed(?:y|ies)|westerns?|fantasy(?! football)|classics|games?)\b/i;
+
 /** So many can be picked from at once. */
 const MOST_MEANT = 30;
 
-export const aboutRequest = (text: string, tags: readonly OwnTag[]): AssistantRequest => ({
+/** `isTitled` when a book, a film or the like comes up in it. */
+export const aboutRequest = (text: string, tags: readonly OwnTag[], isTitled = false): AssistantRequest => ({
   shape: "about",
-  instructions: ABOUT,
+  instructions: isTitled ? `${ABOUT}\n\n${TITLES}` : ABOUT,
   text: `<note>\n${text}\n</note>\n<things>\n${[...tags.map(({ name, about }) => `${name}, for ${about}`), ...EVERYDAY].map((one, at) => `${at + 1}. ${one}`).join("\n")}\n</things>`,
 });
+
+const isMeant = ({ about, byHand }: OwnTag) => Boolean(about) && !byHand;
+
+async function pickTags({ ask }: ReturnType<typeof asker>, text: string, from: readonly OwnTag[], isTitled: boolean): Promise<OwnTag[]> {
+  const pick = async (some: readonly OwnTag[], byTitle: boolean) => {
+    const its = some.length > 0 ? await ask(aboutRequest(text, some, byTitle), noteAbout).catch(orNothing) : null;
+    return [...new Set(its?.reply.about)].flatMap((number) => some[number - 1] ?? []);
+  };
+  const isForTitles = ({ about }: OwnTag) => isTitled && FOR_TITLES.test(about ?? "");
+  return [...(await pick(from.filter(isForTitles), true)), ...(await pick(from.filter((tag) => !isForTitles(tag)), false))];
+}
 
 /**
  * Which of these tags a note is about, each with the words of the entry it goes
  * on. The whole note says which: a sentence by itself is easily taken for
  * something else. Only then is each entry of it asked about those.
  */
-async function meantTags({ ask }: ReturnType<typeof asker>, text: string, tags: readonly OwnTag[], parts: readonly string[]): Promise<NotedTag[]> {
-  const pick = async (words: string, from: readonly OwnTag[]) => {
-    const its = from.length > 0 ? await ask(aboutRequest(words, from), noteAbout).catch(orNothing) : null;
-    return [...new Set(its?.reply.about)].flatMap((number) => from[number - 1] ?? []).slice(0, MOST_TAGS);
-  };
+async function meantTags(asking: ReturnType<typeof asker>, text: string, tags: readonly OwnTag[], parts: readonly string[], isTitled: boolean): Promise<NotedTag[]> {
+  const pick = async (words: string, from: readonly OwnTag[]) => (await pickTags(asking, words, from, isTitled)).slice(0, MOST_TAGS);
   const picked = await pick(text, tags);
   if (parts.length < 2 || picked.length === 0) return picked.map(({ name }) => ({ words: text, tag: name }));
   const found: NotedTag[] = [];
@@ -330,17 +356,17 @@ const orNothing = (problem: AssistantProblem) => {
   return null;
 };
 
-/** The tags of a note, each with the words that say so. One that comes to several entries has the words of each as its parts. */
+/** The tags of a note, each with the words that say so. One that comes to several entries has the words of each as its parts. `isTitled` when a book, a film or the like comes up in it. */
 export async function whichTags(
   assistant: Assistant,
   text: string,
   own: readonly OwnTag[],
   transcript: StoredExchange[] = [],
-  { parts = [], aboutPhotos = false }: { parts?: readonly string[]; aboutPhotos?: boolean } = {},
+  { parts = [], aboutPhotos = false, isTitled = false }: { parts?: readonly string[]; aboutPhotos?: boolean; isTitled?: boolean } = {},
 ): Promise<NotedTag[]> {
   const asking = asker(assistant, transcript);
   const { ask } = asking;
-  const asMeant = await meantTags(asking, text, own.filter(({ about, byHand }) => about && !byHand).slice(0, MOST_MEANT), parts);
+  const asMeant = await meantTags(asking, text, own.filter(isMeant).slice(0, MOST_MEANT), parts, isTitled);
   const known = [...own.filter((tag) => isOpen(tag) && !isOver(tag)), ...startersIn(own)];
   const answer = await ask(tagRequest(text, own), notedTags).catch(orNothing);
   const plain = plainly(text);
@@ -370,4 +396,18 @@ export async function whichTags(
   const theirs = [...fits].flatMap(([tag, its]) => (its?.fits && !first.some((one) => one.tag === tag) ? [{ words: its.tells, tag }] : []));
   const others = [...found.filter((one) => fits.get(one.tag)?.fits !== false && !wrong.has(one)), ...theirs].sort((a, b) => Number(fits.has(b.tag)) - Number(fits.has(a.tag)));
   return [...asMeant, ...others.slice(0, Math.max(0, MOST_TAGS - new Set(asMeant.map(({ tag }) => tag)).size))];
+}
+
+/**
+ * Which of some tags belong on what was written before they were there, asked
+ * the way it would be of a note of today. `own` is every tag there is: the ones
+ * with a purpose are told apart by each other.
+ */
+export async function whichFit(assistant: Assistant, text: string, tags: readonly string[], own: readonly OwnTag[], { isTitled = false } = {}, transcript: StoredExchange[] = []): Promise<string[]> {
+  const isAsked = ({ name }: OwnTag) => tags.some((one) => norm(one) === norm(name));
+  const meant = own.filter(isMeant).sort((a, b) => Number(isAsked(b)) - Number(isAsked(a))).slice(0, MOST_MEANT);
+  const picked = meant.some(isAsked) ? await pickTags(asker(assistant, transcript), text, meant, isTitled) : [];
+  const others = own.filter((tag) => isAsked(tag) && isOpen(tag));
+  const found = others.length > 0 ? await whichTags(assistant, text, others, transcript) : [];
+  return [...picked.filter(isAsked), ...others.filter(({ name }) => found.some(({ tag }) => tag === name))].map(({ name }) => name);
 }

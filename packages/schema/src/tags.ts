@@ -151,7 +151,42 @@ export interface TagDTO {
   entries: number;
   /** How many people, places, dishes and works have it. */
   others: number;
+  /** How many entries from before it Clio takes it to fit, that you have not said yes or no to yet. */
+  older: number;
 }
+
+/** An entry from before a tag was there, that Clio takes it to fit. */
+export interface OlderEntryDTO {
+  id: string;
+  date: string;
+  precision: EntryPrecision;
+  /** What it was held against: the beginning of its words, or else what was read, eaten and so on. */
+  says: string;
+  /** What would go with the tag, for its details. */
+  details: { name: string; words: string }[];
+}
+
+/** How far Clio is with looking through older entries for ones that a tag fits, and what it found. */
+export interface TagLookDTO {
+  /** Whether it can look at all. Not for a tag that is left to you, nor for one with a year in its name that says nothing of what it is for. */
+  can: boolean;
+  /** How many entries the last look is about, and how many of them it is through with. It is over when these are the same. */
+  of: number;
+  seen: number;
+  /** When that was over. Null while it is going on, and when Clio never looked. */
+  lookedAt: string | null;
+  /** What it found, newest first, without what you said yes or no to. */
+  found: OlderEntryDTO[];
+  /** How many more there are than these. */
+  more: number;
+}
+
+/** What you say about older entries that a tag may fit: the ones to put it on, and the ones it does not belong on. Or some of those to have back as they were. */
+export const olderAnswer = z.union([
+  z.strictObject({ put: z.array(id).max(MOST_PICKED), leave: z.array(id).max(MOST_PICKED) }).refine(({ put, leave }) => put.length + leave.length > 0, { message: "Say it of at least one entry" }),
+  z.strictObject({ back: z.array(id).min(1).max(2 * MOST_PICKED) }),
+]);
+export type OlderAnswer = z.input<typeof olderAnswer>;
 
 /** An entry in a list of all that have a tag. */
 export interface TaggedDTO {

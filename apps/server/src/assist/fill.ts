@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { asked, notes } from "../db/schema.ts";
 import { saveEntry } from "../entries.ts";
+import { lookNext } from "../older.ts";
 import { dropEntries, dropUnused, entriesOfNote, namedInAnswers, partOf, thingsIn, wordsOfNote } from "../placing.ts";
 import { shownIn } from "../shown.ts";
 import { SaveProblem } from "../things.ts";
@@ -284,7 +285,11 @@ export interface NoteReader {
   stop(): Promise<void>;
 }
 
-/** Works through waiting notes one at a time (the graphics card is shared), checking again every so often for ones that became due. */
+/**
+ * Works through waiting notes one at a time (the graphics card is shared),
+ * checking again every so often for ones that became due. While none is waiting,
+ * it looks through what was logged before for entries that a new tag fits.
+ */
 export function startNoteReader(options: { db: Db; assistant: Assistant; everyMs?: number; log?: (line: string) => void }): NoteReader {
   const { db, assistant, everyMs = 30_000, log = console.log } = options;
   let running: Promise<void> | null = null;
@@ -294,15 +299,16 @@ export function startNoteReader(options: { db: Db; assistant: Assistant; everyMs
 
   async function drain() {
     while (!stopped) {
-      const outcome = await readNext(db, assistant);
+      const read = await readNext(db, assistant);
+      const outcome = read === "nothing" ? await lookNext(db, assistant) : read;
       if (outcome === "nothing") return;
       if (outcome === "away") {
         // Say it once, not every half minute.
-        if (!isAway) log("Notes are waiting to be filled in: the model cannot be reached.");
+        if (!isAway) log("The model cannot be reached. Notes are filled in, and older entries looked through, once it is back.");
         isAway = true;
         return;
       }
-      if (isAway) log("Filling in notes again.");
+      if (isAway) log("The model is back.");
       isAway = false;
     }
   }

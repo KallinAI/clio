@@ -18,6 +18,7 @@ import { CAPTURE_KINDS, captureLabel } from "@/lib/capture";
 import { clearDrafts } from "@/lib/drafts";
 import { KIND_HEADINGS, KIND_ORDER, plural, today } from "@/lib/format";
 import { canPickFile } from "@/lib/pickFile";
+import { countQuestions } from "@/lib/questions";
 import { lookAgainIn, notesOf, stillToCome, useRefreshWhenRead } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
 import { SHARES } from "@/lib/shares";
@@ -226,7 +227,7 @@ export default function HomeScreen() {
 function Questions({ theme }: { theme: Theme }) {
   const styles = makeStyles(theme);
   const queue = useQuery({ queryKey: ["questions"], queryFn: api.questions });
-  const count = queue.data?.questions.length;
+  const count = queue.data && countQuestions(queue.data);
   // The evening reminder says how many there are, so it follows this number.
   useEffect(() => {
     if (count !== undefined) void refreshEvening(count);

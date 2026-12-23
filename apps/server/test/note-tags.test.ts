@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { goOver } from "../src/assist/night.ts";
 import { tagsInUse } from "../src/assist/known.ts";
-import { assistant, at, ctx, day, form, get, lined, other, ownerId, plain, read, said, send, write } from "./note-bench.ts";
+import { abouts, assistant, at, ctx, day, form, get, lined, other, ownerId, plain, read, said, send, work, write } from "./note-bench.ts";
 
 /** The tags of a note: put on by themselves, kept with the right entry, and gone for good once you take one off. */
 
@@ -40,6 +40,22 @@ describe("tags from what a note says", () => {
     expect((await tagsInUse(ctx.db, ownerId)).find(({ name }) => name === "garden")?.before).toEqual(["Planted garlic #garden"]);
   });
 
+  it("go by what a film is about where the note names one, for a tag that is for such", async () => {
+    await send("PUT", "/api/tags/war", { about: "books and films about a war" });
+    // What was logged before is looked through first.
+    await ctx.settled();
+    abouts.length = 0;
+    const asksByTitle = () => abouts.map(({ instructions }) => instructions.includes("go by what that one is about"));
+    lined.notes.set("Watched Dunkirk", [form("Watched Dunkirk", { works: [work("Dunkirk", "movie")] })]);
+    lined.tags.set("Watched Dunkirk", ["war"]);
+    await write("2025-01-13", "Watched Dunkirk on the couch");
+    expect((await day("2025-01-13")).entries[0]).toMatchObject({ tags: ["war"], links: [{ role: "watched", thing: { name: "Dunkirk" } }] });
+    expect(asksByTitle()).toEqual([true]);
+    abouts.length = 0;
+    await write("2025-01-14", "Quiet evening on the couch");
+    expect(asksByTitle()).toEqual([false]);
+  });
+
   it("are not crowded out by those of many trips", async () => {
     const save = (date: string, title: string, tag: string) => send("PUT", `/api/entries/${randomUUID()}`, { date, title, tags: [tag] }, 201);
     for (let trip = 1; trip <= 42; trip += 1) for (const date of ["2019-01-01", "2019-01-02"]) await save(date, "Away", `Trip ${trip} 2019`);
@@ -51,6 +67,12 @@ describe("tags from what a note says", () => {
     await send("PUT", "/api/tags/Trip%201%202019", { details: [{ id: randomUUID(), name: "Who drove", kind: "person" }] });
     await send("PUT", "/api/tags/Trip%202%202019", { about: "the summer up north" });
     expect((await names()).filter((name) => name.startsWith("Trip"))).toEqual(["Trip 1 2019", "Trip 2 2019"]);
+
+    // Of the others only those you use most are there, and any that is asked about.
+    const others = Array.from({ length: 42 }, (_, at) => `often ${at}`);
+    for (const date of ["2019-01-04", "2019-01-05"]) for (const from of [0, 21]) await send("PUT", `/api/entries/${randomUUID()}`, { date, title: "Often", tags: others.slice(from, from + 21) }, 201);
+    expect(await names()).not.toContain("oboe");
+    expect((await tagsInUse(ctx.db, ownerId, ["oboe"])).map(({ name }) => name)).toContain("oboe");
   });
 });
 

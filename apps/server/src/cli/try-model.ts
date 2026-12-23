@@ -19,7 +19,8 @@ import { TRIAL_MIXED, UNSEEN_MIXED, wrongInMixed } from "../assist/mixedTrial.ts
 import { readNote } from "../assist/readNote.ts";
 import { TRIAL_DAYS as ALL_DAYS, type TrialDay } from "../assist/trial.ts";
 import { TAG_LOG, TAGS_ASKED, TRIAL_TAG_QUESTIONS, UNSEEN_TAG_QUESTIONS, wrongInTagQuestion } from "../assist/tagQuestionTrial.ts";
-import { whichTags } from "../assist/tagging.ts";
+import { OLDER_SETS, UNSEEN_OLDER_SETS } from "../assist/olderTrial.ts";
+import { whichFit, whichTags } from "../assist/tagging.ts";
 import { TRIAL_LONG_TAGS, TRIAL_MEANT_TAGS, TRIAL_TAGS, UNSEEN_LONG_TAGS, UNSEEN_MEANT_TAGS, UNSEEN_MEANT_WORDS, UNSEEN_TAGS, wrongInTags } from "../assist/tagTrial.ts";
 import { type Told, whichTogether } from "../assist/together.ts";
 import { TRIAL_TOGETHER, UNSEEN_TOGETHER, wrongInTogether } from "../assist/togetherTrial.ts";
@@ -51,6 +52,7 @@ import { loadModelSettings } from "../env.ts";
  *   --together    the notes of a day, and which of them are about the same thing
  *   --tags        notes, and what each gets tagged with
  *   --own-tags    the same with tags that somebody says the purpose of
+ *   --older       entries from before some tags were there, and which of those belong on each
  *   --old-tags    parts of old notes, with the tags each gets and what it says for their details
  *   --details     notes that have a tag, and what each says for the details of it
  *   --tag-questions  questions about such details, and some that only sound like it
@@ -62,8 +64,8 @@ const args = process.argv.slice(2);
 const overrides: Record<string, string> = {};
 const numbers = { "--times": 1, "--at-once": 1 };
 let show = false;
-type Other = "questions" | "lists" | "new-lists" | "filled" | "both" | "notes" | "long" | "other-days" | "old-photos" | "towns" | "together" | "tags" | "own-tags" | "old-tags" | "details" | "tag-questions";
-const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--filled", "--both", "--notes", "--long", "--other-days", "--old-photos", "--towns", "--together", "--tags", "--own-tags", "--old-tags", "--details", "--tag-questions"];
+type Other = "questions" | "lists" | "new-lists" | "filled" | "both" | "notes" | "long" | "other-days" | "old-photos" | "towns" | "together" | "tags" | "own-tags" | "older" | "old-tags" | "details" | "tag-questions";
+const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--filled", "--both", "--notes", "--long", "--other-days", "--old-photos", "--towns", "--together", "--tags", "--own-tags", "--older", "--old-tags", "--details", "--tag-questions"];
 let instead: Other | null = null;
 let unseen = false;
 let library = false;
@@ -79,7 +81,7 @@ for (let index = 0; index < args.length; index++) {
   else if (arg === "--only" && args[index + 1]) only = (args[++index] as string).toLowerCase();
   else if ((arg === "--times" || arg === "--at-once") && Number(args[index + 1]) >= 1) numbers[arg] = Math.floor(Number(args[++index]));
   else {
-    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--new-lists|--filled|--both|--notes|--long|--other-days|--old-photos|--towns|--together|--tags|--own-tags|--old-tags|--details|--tag-questions] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
+    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--new-lists|--filled|--both|--notes|--long|--other-days|--old-photos|--towns|--together|--tags|--own-tags|--older|--old-tags|--details|--tag-questions] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
     process.exit(2);
   }
 }
@@ -144,6 +146,21 @@ if (instead === "together") {
     return { got, wrong: [...say("not joined:", wrong.apart), ...say("joined wrongly:", wrong.joined)] };
   });
   console.log(`${found} of ${pairs} pairs that belong together were joined, ${joined} were joined wrongly, and ${asked} would be asked about.`);
+  process.exit(0);
+}
+if (instead === "older") {
+  const [wanted, found, extra] = [new Map<string, number>(), new Map<string, number>(), new Map<string, number>()];
+  const count = (all: Map<string, number>, name: string) => all.set(name, (all.get(name) ?? 0) + 1);
+  const sets = unseen ? UNSEEN_OLDER_SETS : OLDER_SETS;
+  await tryEach(sets.flatMap(({ entries, ...its }) => entries.map((each) => ({ ...each, ...its }))), "older entries", (each) => each.text, async (each) => {
+    const got = await whichFit(assistant!, each.text, each.tags.map(({ name }) => name), each.tags, { isTitled: each.isTitled });
+    const wrong = wrongInTags(got, each);
+    for (const name of each.right) if (!name.startsWith("?")) count(wanted, name);
+    for (const name of got) if (each.right.includes(name)) count(found, name);
+    for (const name of wrong.extra) count(extra, name);
+    return { got, wrong: [...wrong.missed.map((tag) => `missed: ${tag}`), ...wrong.extra.map((tag) => `one too many: ${tag}`)] };
+  });
+  for (const { name } of sets.flatMap(({ tags }) => tags)) console.log(`${name}: ${found.get(name) ?? 0} of ${wanted.get(name) ?? 0} found, ${extra.get(name) ?? 0} offered that do not belong`);
   process.exit(0);
 }
 if (instead === "tags" || instead === "own-tags") {

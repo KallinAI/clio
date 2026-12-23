@@ -44,14 +44,14 @@ function AllOf({ ids, label, none, of, picks, onPick }: { ids: readonly string[]
   return <TextLink label={areIn ? none : label} onPress={() => onPick(ids, !areIn)} accessibilityLabel={of && `Pick ${areIn ? "none" : `all ${ids.length}`} of ${of}`} />;
 }
 
-/** An entry to tick, by how it starts and what else tells it from the others. */
-export function PickLine({ name, rest, isIn, divided, onPress }: { name: string; rest: string[]; isIn: boolean; divided: boolean; onPress: () => void }) {
+/** An entry to tick, by how it starts and what else tells it from the others. `lines` is how much of its beginning there is room for. */
+export function PickLine({ name, rest, isIn, divided, onPress, lines = 2 }: { name: string; rest: string[]; isIn: boolean; divided: boolean; onPress: () => void; lines?: number }) {
   const styles = makeStyles(useTheme());
   return (
     <Pressable onPress={onPress} style={divided ? styles.lineDivided : styles.line} accessibilityRole="checkbox" aria-checked={isIn} accessibilityLabel={[name.slice(0, 120), ...rest].join(". ")}>
       <View style={isIn ? styles.ticked : styles.tick}>{isIn ? <Text style={styles.check}>✓</Text> : null}</View>
       <View style={styles.words}>
-        <Text style={styles.name} numberOfLines={2}>
+        <Text style={styles.name} numberOfLines={lines}>
           {name}
         </Text>
         <Text style={styles.rest} numberOfLines={2}>

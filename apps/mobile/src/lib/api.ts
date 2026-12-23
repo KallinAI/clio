@@ -31,6 +31,7 @@ import type {
   NoteDTO,
   NoteUpload,
   NoteUploadResult,
+  OlderAnswer,
   OldNote,
   PhotoGroupChange,
   PhotoHistoryDTO,
@@ -46,6 +47,7 @@ import type {
   ShareSave,
   SharesDTO,
   TagDTO,
+  TagLookDTO,
   TagMany,
   TagManyDTO,
   TagPageDTO,
@@ -164,6 +166,12 @@ export const api = {
   saveTag: (name: string, tag: TagSave) => request<TagPageDTO>("PUT", `/api/tags/${encodeURIComponent(name)}`, tag),
   /** Puts a tag on many entries, or takes it off. It is made when there is none by that name. */
   tagEntries: (name: string, many: TagMany) => request<TagManyDTO>("POST", `/api/tags/${encodeURIComponent(name)}/entries`, many),
+  /** How far Clio is with looking for older entries that a tag fits, and what it found. */
+  older: (name: string) => request<TagLookDTO>("GET", `/api/tags/${encodeURIComponent(name)}/older`),
+  /** Has it look through them now. */
+  lookForOlder: (name: string) => request<TagLookDTO>("POST", `/api/tags/${encodeURIComponent(name)}/older/look`),
+  /** Says which of the ones it found get the tag and which do not, or takes that back. */
+  answerOlder: (name: string, said: OlderAnswer) => request<TagManyDTO>("POST", `/api/tags/${encodeURIComponent(name)}/older`, said),
   /** Takes a tag off everything and forgets it. A list that fills itself from it goes too. */
   deleteTag: (name: string) => request<{ ok: true }>("DELETE", `/api/tags/${encodeURIComponent(name)}`),
   lists: () => request<ListDTO[]>("GET", "/api/lists"),

@@ -130,6 +130,7 @@ Every table has an owner and provenance fields: `source` (manual, session, note,
 | `thing_ids` | Outside identifiers for matching | `thing`, `source` (tmdb, isbn13, google_place, immich_person, jellyfin), `external_id` |
 | `tags`, `taggings` | Freeform tags on entries and things. One tag for a name, whatever its capitals | name |
 | `tag_details`, `tagging_values` | The details of a tag, and what an entry with it says for each | name and kind of a detail; someone or something from the log, or words |
+| `tag_looks` | Entries from before a tag was there, while they are looked through and until you answered | tag, entry, state (waiting, fits, yes, no), what it says for the details |
 
 Fields per kind:
 
@@ -291,6 +292,7 @@ A tag is a word on an entry or a thing. It can also have details, which you choo
 - **One system for all of them:** nothing in the app is made for gifts, or for any other tag. A new tag with new details needs no change to Clio.
 - **What a detail holds:** someone or something from the log, or plain words. The day and the year come from the entry.
 - **What it is for, in your own words:** "dreams I had at night". Clio goes by that when it tags a note, and by nothing else then, also for one of the tags it knows itself.
+- **Older entries too:** when you say what a tag is for, Clio looks through what was logged before and shows what fits together, for one yes. What you leave out does not come up again.
 - **A page for each tag:** everything that has it, a line each, with what it says for the details. They are named, ordered, added and taken out there. A tag gets another name there, or is deleted.
 - **A page with all of them,** each with what it is for. New ones are made there.
 - **A list that fills itself:** a list can show everything with a tag, with its details beside it. It can be narrowed by each detail and by year: gifts, to Mom, Christmas, 2025. What you log later is on it by itself. "Add a blanket for Mom to my gifts list" logs it for today.
@@ -883,9 +885,7 @@ How well it does, on made-up notes with their right tags written down before any
 - A tag of your own is known by what you used it for, until you say what it is for (see below), and that misled it: "birthday" had been on a dinner at Joe's, so the next lunch at Joe's got it too. Now the model says what the tag is for and what the note tells of before it says whether they fit, for the six you use most. Of the ten in the table, nine are right since.
 - When in doubt there is no tag. A missing one is less trouble than a wrong one.
 
-Not built yet:
-
-- When a tag is new, looking for older entries it fits too, shown together for one yes.
+- For older entries that a new tag fits too, see "Older entries that a tag fits" below.
 
 Tags with details, and lists that fill themselves, asked for on 2026-12-22. Gifts were going to be a phase of their own. The owner wants them to be a tag like any other, on tags and lists that are good enough for it. Built 2026-12-23:
 
@@ -937,7 +937,26 @@ Saying what a tag is for, built 2026-12-23:
 - There is a page with all your tags. Making one, another name and deleting are there and on the page of the tag. Another name changes nothing else: what has the tag keeps it, a tag you took off a note stays off, and its list still fills itself. Deleting says first what it comes off, and which list goes with it.
 - The first way of asking did not last a night. With a tag for "birds I saw, and where", the live server put it on "Chicken wings at Joe's". Asked whether a tag fits, the small model likes to say yes and goes by a word. Now it picks what a note is about, from your tags and a few everyday things such as a meal, work or errands, and chicken wings are a meal. The whole note decides that. Which entry of it gets the tag is only asked afterwards, because a sentence by itself is easily taken for something else.
 - Of 32 notes kept apart, the first way had 26 right, with 6 tags too many. The new way was tried once on those and four long ones: none of these tags went where it does not belong, and 19 of 23 were found. What it misses is mostly said in passing, like an owl in the middle of a weekend at a cabin.
-- What was logged before is not looked at again. That is the point about older entries under "Not built yet" above.
+- What was logged before is looked through as well, since the same evening: see the next part.
+
+Older entries that a tag fits, built 2026-12-23:
+
+- Say what a tag is for, or change that, and Clio goes through everything that was logged before, the newest first. What it finds is shown together on the page of the tag, all ticked, and once it is through also among its questions. One yes puts the tag on them, with what they say for its details. Nothing gets the tag without it.
+- What you leave out, or say no to, does not come up again, and a note of it is not tagged when it is read again. "Undo" takes a whole answer back.
+- A tag without a word on what it is for is looked for when you ask, going by its name and what has it. One that is left to you is not, and neither is a trip that is over.
+- Notes come first. While one waits, the look waits too, so a log of thousands of entries takes nothing from today. It takes one to two seconds an entry, and goes on where it was after a restart.
+- An entry need not have words. A book from Goodreads is held against the tag as "Read Dune by Frank Herbert.", and a present that is nothing but its details as "gift. What it is: Wool blanket. To: Mom."
+- A title goes by what the book or film is about. A film set in space was only a film to the model, so a tag for things about space did not get it. Asked first what that one is about, it finds it. The notes of today are asked the same way now.
+- That must not go for every tag. A book on running is none of your runs, and telling the model so did not help. So a rule goes by what the tag is for: only one that speaks of books, films, music and the like is asked about that way.
+
+How well it does, on made-up entries with their right tags written down before any model saw them. Most of them should get none:
+
+| | Entries right | Found | Offered wrongly |
+|---|---|---|---|
+| 30 books, films and albums kept apart, tried once | 28 | 17 of 19 | 0 |
+| 126 the way of asking was made with, as it is now | 118 | 52 of 58 | 2 |
+
+What it does not do: look for a tag that came to your log with a note, until you say what it is for or ask for it, and stop halfway.
 
 Questions about the details, built 2026-12-23:
 

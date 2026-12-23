@@ -2,7 +2,7 @@ import { type DetailKind, formatEntryDate, type TagDetailDTO, type TagDTO, type 
 import { and, eq, inArray, isNotNull, ne, notInArray, type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { entries, entrySources, lists, notes, photoGroups, shares, tagDetails, taggings, taggingValues, tags, things } from "./db/schema.ts";
+import { entries, entrySources, lists, notes, photoGroups, shares, tagDetails, taggings, taggingValues, tagLooks, tags, things } from "./db/schema.ts";
 import { dropUnused, isUntouched, thingsIn } from "./placing.ts";
 import { isOneOf, newestFirst, thingHits, valuesOf } from "./queries.ts";
 import { KIND_WORDS, makeTags, type NamedThing, SaveProblem } from "./things.ts";
@@ -20,6 +20,13 @@ const MOST_THINGS = 200;
 
 const sameName = (name: string) => sql`lower(${tags.name}) = lower(${name})`;
 
+/** Whether an entry has a tag, or a note of it had that taken off: then there is nothing left to ask about the two. */
+export const isSettled = (tag: string, entryId: string) =>
+  sql.raw(`(exists (select 1 from taggings as g where g.tag_id = ${tag}.id and g.target_type = 'entry' and g.target_id = ${entryId})
+    or exists (select 1 from entry_sources as s join notes as n on n.id = s.note_id cross join unnest(n.tags_off) as one where s.entry_id = ${entryId} and lower(one) = lower(${tag}.name)))`);
+/** An older entry that is offered for a tag, for a query over `tag_looks`. */
+export const isOffered = sql`(tag_looks.state = 'fits' and exists (select 1 from tags as t where t.id = tag_looks.tag_id and not ${isSettled("t", "tag_looks.entry_id")}))`;
+
 /** Your tags, the ones on most entries first, each with what it is for and what it says more about. */
 export async function listTags(db: DbOrTx, ownerId: string, where = sql`true`): Promise<TagDTO[]> {
   const rows = await db
@@ -30,6 +37,7 @@ export async function listTags(db: DbOrTx, ownerId: string, where = sql`true`): 
       details: sql<TagDetailDTO[]>`coalesce(json_agg(json_build_object('id', ${tagDetails.id}, 'name', ${tagDetails.name}, 'kind', ${tagDetails.kind}) order by ${tagDetails.position}, ${tagDetails.id}) filter (where ${tagDetails.id} is not null), '[]')`,
       entries: sql<number>`(select count(*)::int from ${taggings} join ${entries} on ${entries.id} = ${taggings.targetId} and ${entries.status} = 'confirmed' where ${taggings.tagId} = ${tags.id} and ${taggings.targetType} = 'entry')`.as("entries"),
       others: sql<number>`(select count(*)::int from ${taggings} where ${taggings.tagId} = ${tags.id} and ${taggings.targetType} = 'thing')`,
+      older: sql<number>`(select count(*)::int from ${tagLooks} where ${tagLooks.tagId} = ${tags.id} and ${isOffered})`,
     })
     .from(tags)
     .leftJoin(tagDetails, eq(tagDetails.tagId, tags.id))
@@ -73,17 +81,49 @@ export async function tagNamed(tx: DbOrTx, ownerId: string, name: string): Promi
 }
 
 /**
+ * Has Clio look through what was logged before a tag was there, for entries
+ * that it fits too (older.ts). Ones you said no to are left alone, and so are
+ * those whose note had the tag taken off.
+ */
+export async function startLook(tx: DbOrTx, tag: { id: string }): Promise<void> {
+  await dropLook(tx, tag);
+  const found = await tx.execute(sql`
+    insert into tag_looks (tag_id, entry_id, owner_id)
+    select t.id, e.id, t.owner_id from tags as t join entries as e on e.owner_id = t.owner_id and e.status = 'confirmed'
+    where t.id = ${tag.id} and not ${isSettled("t", "e.id")}
+    on conflict do nothing`);
+  const count = found.rowCount ?? 0;
+  // That says nothing about the tag, so when it was last changed stays.
+  await tx.update(tags).set({ lookOf: count, lookedAt: count === 0 ? new Date() : null, updatedAt: sql`${tags.updatedAt}` }).where(eq(tags.id, tag.id));
+}
+
+/** Nothing is looked for and offered any more. What you said no to is still known. */
+async function dropLook(tx: DbOrTx, tag: { id: string }): Promise<void> {
+  await tx.delete(tagLooks).where(and(eq(tagLooks.tagId, tag.id), ne(tagLooks.state, "no")));
+  await tx.update(tags).set({ lookOf: 0, lookedAt: null, updatedAt: sql`${tags.updatedAt}` }).where(eq(tags.id, tag.id));
+}
+
+/**
  * Says what a tag is called, what it is for, who puts it on and what it has
  * details for. What entries say for a detail that is not among them goes with
  * it. The answer is what the tag is called now.
+ *
+ * Once it says what it is for, and whenever that changes, Clio looks through
+ * what was logged before. `isRead` says whether there is a model to do that.
  */
-export async function changeTag(db: Db, ownerId: string, called: string, { name = called, about, byHand, details }: z.output<typeof tagSave>): Promise<string> {
+export async function changeTag(db: Db, ownerId: string, called: string, { name = called, about, byHand, details }: z.output<typeof tagSave>, { isRead = false } = {}): Promise<string> {
   return db.transaction(async (tx) => {
     // It has its new name already when only the answer to an earlier try was lost.
     const [there] = await tx.select({ id: tags.id }).from(tags).where(and(eq(tags.ownerId, ownerId), sameName(called)));
     const tag = await tagNamed(tx, ownerId, there ? called : name);
+    const [before] = await tx.select({ about: tags.about, byHand: tags.byHand }).from(tags).where(eq(tags.id, tag.id)).for("update");
     // Also when only its details change: a tag that nobody touched goes when its import is undone.
-    await tx.update(tags).set({ ...(about !== undefined ? { about: about || null } : {}), ...(byHand !== undefined ? { byHand } : {}), updatedAt: new Date() }).where(eq(tags.id, tag.id));
+    const [now] = await tx
+      .update(tags)
+      .set({ ...(about !== undefined ? { about: about || null } : {}), ...(byHand !== undefined ? { byHand } : {}), updatedAt: new Date() })
+      .where(eq(tags.id, tag.id))
+      .returning({ about: tags.about, byHand: tags.byHand });
+    if (now && (now.about !== before?.about || now.byHand !== before.byHand)) await (isRead && now.about !== null && !now.byHand ? startLook : dropLook)(tx, tag);
     if (details) await changeDetails(tx, tag.id, details);
     if (name === called || name === tag.name) return tag.name;
     await renameTag(tx, ownerId, tag, name);
@@ -143,8 +183,11 @@ export const deleteTag = (db: Db, ownerId: string, name: string): Promise<boolea
  *
  * What a trip is called says nothing about any other day. So a tag that is made
  * for one is left to you, and is gone again when that is taken back.
+ *
+ * With `asBefore` it comes off as if it had never been on, or refused: its notes
+ * forget about it.
  */
-export const tagEntries = (db: DbOrTx, ownerId: string, called: string, { entries: ids, on }: z.output<typeof tagMany>, { isTrip = false } = {}): Promise<TagManyDTO | null> =>
+export const tagEntries = (db: DbOrTx, ownerId: string, called: string, { entries: ids, on }: z.output<typeof tagMany>, { isTrip = false, asBefore = false } = {}): Promise<TagManyDTO | null> =>
   db.transaction(async (tx) => {
     const notesOf = (entryIds: readonly string[]) => tx.select({ id: entrySources.noteId }).from(entrySources).where(and(isOneOf(entrySources.entryId, entryIds), isNotNull(entrySources.noteId)));
     // The notes first, like everything else that changes their entries.
@@ -164,7 +207,11 @@ export const tagEntries = (db: DbOrTx, ownerId: string, called: string, { entrie
       const name = there?.name ?? called;
       await tx
         .update(notes)
-        .set({ tagsOff: sql`array_append(${without(sql`${notes.tagsOff}`, name)}, ${name})`, tagsOn: without(sql`${notes.tagsOn}`, name), updatedAt: sql`${notes.updatedAt}` })
+        .set({
+          tagsOff: asBefore ? without(sql`${notes.tagsOff}`, name) : sql`array_append(${without(sql`${notes.tagsOff}`, name)}, ${name})`,
+          tagsOn: without(sql`${notes.tagsOn}`, name),
+          updatedAt: sql`${notes.updatedAt}`,
+        })
         .where(and(eq(notes.ownerId, ownerId), inArray(notes.id, notesOf(mine))));
       await changes(changed, sql`true`);
       // Someone Clio made for a detail of it goes along.
@@ -229,15 +276,16 @@ export const tieWords = (tx: DbOrTx, entryId: string, { kind, name }: { kind: De
     where ${tagDetails.id} = ${taggingValues.detailId} and ${tagDetails.kind} = ${kind}
       and ${taggingValues.targetType} = 'entry' and ${taggingValues.targetId} = ${entryId} and lower(${taggingValues.words}) = lower(${name})`);
 
-/** What an entry says for the details of its tags, in place of what it said there before. `byId` has everything in the log. */
+/** What an entry says for the details of its tags, or of one of them, in place of what it said there before. `byId` has everything in the log. */
 export async function saveValues(
   tx: DbOrTx,
   ownerId: string,
   entryId: string,
   values: readonly z.output<typeof tagValueSave>[],
   byId: ReadonlyMap<string, NamedThing>,
+  tagId?: string,
 ): Promise<void> {
-  await tx.delete(taggingValues).where(and(eq(taggingValues.targetType, "entry"), eq(taggingValues.targetId, entryId)));
+  await tx.delete(taggingValues).where(and(eq(taggingValues.targetType, "entry"), eq(taggingValues.targetId, entryId), tagId === undefined ? undefined : eq(taggingValues.tagId, tagId)));
   if (values.length === 0) return;
   const known = await tx
     .select({ id: tagDetails.id, tagId: tags.id, tag: tags.name, name: tagDetails.name, kind: tagDetails.kind })

@@ -75,7 +75,7 @@ export function TagForm(props: { tag?: TagPageDTO; onSaved: (tag: TagPageDTO) =>
   });
   /** Nothing is to ask for a tag by a name it no longer has. */
   function forget(now: string | null) {
-    if (tag && norm(tag.name) !== norm(now ?? "")) client.removeQueries({ queryKey: ["log", "tag", norm(tag.name)] });
+    if (tag && norm(tag.name) !== norm(now ?? "")) for (const about of ["tag", "older"]) client.removeQueries({ queryKey: ["log", about, norm(tag.name)] });
     void refreshLog(client);
   }
   const busy = save.isPending || remove.isPending;
@@ -96,7 +96,7 @@ export function TagForm(props: { tag?: TagPageDTO; onSaved: (tag: TagPageDTO) =>
       ) : null}
       <View style={styles.group}>
         <Field label="What it is for" value={about} onChangeText={setAbout} placeholder={starter?.about ?? "Dreams I had at night"} maxLength={200} grow minHeight={64} />
-        {isRead ? <Text style={styles.note}>Clio goes by this when it tags what you write. Say what does not belong, too: “presents I gave, not the ones I got”.</Text> : null}
+        {isRead ? <Text style={styles.note}>Clio goes by this when it tags what you write, and looks through your older entries for it. Say what does not belong, too: “presents I gave, not the ones I got”.</Text> : null}
       </View>
       {isRead ? (
         <View style={styles.group}>

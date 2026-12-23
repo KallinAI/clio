@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
+import { useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Asked } from "@/components/Asked";
 import { ClioEntry } from "@/components/ClioEntry";
+import { OlderEntries } from "@/components/OlderEntries";
 import { TextLink } from "@/components/ui";
 import { api } from "@/lib/api";
 import { formatDay } from "@/lib/format";
@@ -14,6 +16,7 @@ import { useHasBack } from "@/lib/useHasBack";
 /**
  * Everything Clio was not sure about, from all days: each entry with its
  * questions, one after the other. They are the same ones its own day asks.
+ * After those come the tags that may fit entries from before they were there.
  */
 export default function QuestionsScreen() {
   const theme = useTheme();
@@ -24,7 +27,11 @@ export default function QuestionsScreen() {
   const headerHeight = useHeaderHeight();
   // Another device may have answered some since.
   const queue = useQuery({ queryKey: ["questions"], queryFn: api.questions, refetchOnMount: "always" });
-  const { questions = [], entries = [] } = queue.data ?? {};
+  const { questions = [], entries = [], older = [] } = queue.data ?? {};
+  // Tags that may fit older entries. One that was answered stays until the page is left, so that it can be taken back.
+  const [tags, setTags] = useState<readonly string[]>([]);
+  const fresh = older.map(({ tag }) => tag).filter((tag) => !tags.includes(tag));
+  if (fresh.length > 0) setTags([...tags, ...fresh]);
   // Several about one entry are on one card, in the order they came. One that is only about a list has a card of its own.
   const cards = [...new Set(questions.map(({ id, entryId }) => entryId ?? id))].map((about) => questions.filter(({ id, entryId }) => (entryId ?? id) === about));
 
@@ -47,7 +54,7 @@ export default function QuestionsScreen() {
         ) : null}
         {queue.data ? (
           <Text style={styles.muted}>
-            {questions.length === 0
+            {questions.length === 0 && tags.length === 0
               ? "No questions. When Clio is not sure about something in your notes, it asks here."
               : "Everything here is in your log already. An answer makes it more exact, and you can skip any of them."}
           </Text>
@@ -65,6 +72,9 @@ export default function QuestionsScreen() {
             </View>
           );
         })}
+        {tags.map((tag) => (
+          <OlderEntries key={tag} tag={tag} asked />
+        ))}
       </ScrollView>
     </KeyboardAvoidingView>
   );

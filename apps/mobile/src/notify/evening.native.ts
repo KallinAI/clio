@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { Platform } from "react-native";
 import { api } from "@/lib/api";
 import { today } from "@/lib/format";
+import { countQuestions } from "@/lib/questions";
 import { DEFAULT_EVENING_HOUR, EVENING_HOURS, eveningBody, eveningNights } from "./eveningText";
 
 export { DEFAULT_EVENING_HOUR, EVENING_HOURS, hourLabel } from "./eveningText";
@@ -61,7 +62,7 @@ export async function refreshEvening(questions?: number): Promise<void> {
     let count = questions;
     if (count === undefined) {
       try {
-        count = (await api.questions()).questions.length;
+        count = countQuestions(await api.questions());
       } catch {
         const waiting = await Notifications.getAllScheduledNotificationsAsync();
         // Offline with reminders in place: leave them. With none (a fresh install, a cleared phone), schedule without a count.

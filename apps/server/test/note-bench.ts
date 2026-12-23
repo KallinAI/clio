@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AskedDTO, DayDTO, EntryDTO, ExtractedList, ExtractedNote, ExtractedWish, ListDTO, NewThing, NoteDTO, NoteUploadResult, ThingDTO } from "@clio/schema";
 import { afterAll, beforeAll, beforeEach, expect } from "vitest";
-import { type Assistant, AssistantProblem } from "../src/assist/provider.ts";
+import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/assist/provider.ts";
 import { createUser, findUserByEmail } from "../src/users.ts";
 import { allThatDay, BASE_URL, createTestContext, type TestContext } from "./helpers.ts";
 
@@ -24,6 +24,8 @@ export const lined = {
   newLists: new Map<string, ExtractedList>(),
   /** What a note gets tagged with, by how its text begins. */
   tags: new Map<string, string[]>(),
+  /** Asked what a note is about, this comes back instead, by how its text begins. */
+  about: new Map<string, AssistantProblem>(),
   /** What it says for the details of its tags, the same way. */
   details: new Map<string, Record<string, string[]> | AssistantProblem>(),
   /** Asked which entries of a day are about the same thing: the beginning of a note, and that of the earlier one it goes with. */
@@ -36,6 +38,8 @@ export const elsewhen = new Set<string>();
 export const read: string[] = [];
 /** What it was given each time it was asked what belongs together. */
 export const asks: string[][] = [];
+/** What it was asked each time it was to say what a note or an entry is about. */
+export const abouts: Pick<AssistantRequest, "instructions" | "text">[] = [];
 /** The statements it was asked about. */
 export const stated: string[] = [];
 let gate: Promise<void> | null = null;
@@ -51,7 +55,7 @@ export function holdModel(): () => void {
 export const assistant: Assistant = {
   provider: "test",
   model: "stand-in",
-  extract: async ({ shape, text }) => {
+  extract: async ({ shape, text, instructions }) => {
     await gate;
     if (shape === "lists") {
       const lines = /<lines>\n([\s\S]*?)\n<\/lines>/.exec(text)?.[1] ?? "";
@@ -87,7 +91,10 @@ export const assistant: Assistant = {
       return { value: { tags: [...text.matchAll(/^(\d+)\. ([^,\n]+)/gm)].map(([, number, name = ""]) => ({ number: Number(number), for: name, tells: told, fits: wanted.includes(name) })) }, model: null, usage: null };
     }
     if (shape === "about") {
+      abouts.push({ instructions, text });
       const told = /<note>\n([\s\S]*?)\n<\/note>/.exec(text)?.[1] ?? "";
+      const problem = [...lined.about].find(([start]) => told.startsWith(start))?.[1];
+      if (problem) throw problem;
       const wanted = [...lined.tags].flatMap(([start, tags]) => (told.includes(start) ? tags : []));
       return { value: { happened: told, about: [...text.matchAll(/^(\d+)\. ([^,\n]+), for /gm)].flatMap(([, number, name = ""]) => (wanted.includes(name) ? [Number(number)] : [])) }, model: null, usage: null };
     }
@@ -141,12 +148,14 @@ beforeEach(() => {
   lined.lists.clear();
   lined.newLists.clear();
   lined.tags.clear();
+  lined.about.clear();
   lined.details.clear();
   lined.together.clear();
   lined.when.clear();
   elsewhen.clear();
   read.length = 0;
   asks.length = 0;
+  abouts.length = 0;
   stated.length = 0;
   gate = null;
 });

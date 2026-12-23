@@ -66,20 +66,22 @@ const MOST_TAGS = 40;
  * what Clio made of it. One you said the purpose of or gave details to counts
  * before anything has it. All that you said something of are among them. Those
  * of trips are only there for their details, or they would crowd out the others.
+ * The ones in `asked` are there in any case.
  */
-export async function tagsInUse(db: DbOrTx, ownerId: string): Promise<OwnTag[]> {
+export async function tagsInUse(db: DbOrTx, ownerId: string, asked: readonly string[] = []): Promise<OwnTag[]> {
   const rows = await db.execute<{ name: string; about: string | null; by_hand: boolean; before: string[] | null; details: NonNullable<OwnTag["details"]> }>(sql`
     select t.name, t.about, t.by_hand, (array_agg(left(coalesce(e.title, e.body), 80) order by (e.clio_at is distinct from e.updated_at) desc, e.day desc nulls last, e.id) filter (where coalesce(e.title, e.body) is not null))[1:2] as before,
       coalesce((select json_agg(json_build_object('name', d.name, 'kind', d.kind) order by d.position, d.id) from tag_details as d where d.tag_id = t.id), '[]') as details
     from tags as t
     left join taggings as g on g.tag_id = t.id and g.target_type = 'entry'
     left join entries as e on e.id = g.target_id
-    where t.owner_id = ${ownerId} and (e.id is not null or t.about is not null or t.by_hand or exists (select 1 from tag_details as d where d.tag_id = t.id))
+    where t.owner_id = ${ownerId} and (e.id is not null or t.about is not null or t.by_hand or exists (select 1 from tag_details as d where d.tag_id = t.id) or t.name = any(${sql.param(asked)}::text[]))
     group by t.id, t.name
     order by count(e.id) desc, t.name`);
   const all = rows.rows.map(({ name, about, by_hand, before, details }) => ({ name, about, byHand: by_hand, before: before ?? [], details }));
   const isSaid = ({ about, byHand }: (typeof all)[number]) => about !== null || byHand;
-  return [...all.filter((tag) => !isSaid(tag) && (tag.details.length > 0 || !isOver(tag))).slice(0, MOST_TAGS), ...all.filter(isSaid)];
+  const others = all.filter((tag) => !isSaid(tag) && (tag.details.length > 0 || !isOver(tag)));
+  return [...others.filter(({ name }, at) => at < MOST_TAGS || asked.includes(name)), ...all.filter(isSaid)];
 }
 
 /** Your lists that fill themselves, each with its tag. */

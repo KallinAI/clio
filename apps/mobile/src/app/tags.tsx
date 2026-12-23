@@ -83,6 +83,7 @@ export default function TagsScreen() {
                   <View style={styles.what}>
                     <Text style={styles.name}>#{tag.name}</Text>
                     {forWhat(tag, isRead) ? <Text style={styles.muted}>{forWhat(tag, isRead)}</Text> : null}
+                    {isRead && tag.older > 0 ? <Text style={styles.link}>May fit {plural(tag.older, "older entry", "older entries")}</Text> : null}
                   </View>
                   <Text style={styles.muted}>{tag.entries + tag.others} ›</Text>
                 </Pressable>
@@ -100,7 +101,8 @@ export default function TagsScreen() {
   );
 }
 
-const howMany = ({ entries, others }: TagDTO) => [plural(entries, "entry", "entries"), ...(others > 0 ? [plural(others, "other thing", "other things")] : [])].join(" and ");
+const howMany = ({ entries, others, older }: TagDTO) =>
+  `${[plural(entries, "entry", "entries"), ...(others > 0 ? [plural(others, "other thing", "other things")] : [])].join(" and ")}${older > 0 ? `. May fit ${plural(older, "older entry", "older entries")}` : ""}`;
 
 /** What stands under its name: what it is for, and whether Clio leaves it to you. */
 const forWhat = (tag: TagDTO, isRead: boolean) => [whatFor(tag), isRead && tag.byHand ? "Only you put it on." : ""].filter(Boolean).join(" ");
@@ -118,6 +120,7 @@ function makeStyles(theme: Theme) {
     what: { flex: 1, gap: 2 },
     name: { color: theme.text, fontSize: 16, fontWeight: "600" },
     muted: { color: theme.muted, fontSize: 14, lineHeight: 20 },
+    link: { color: theme.accent, fontSize: 14, fontWeight: "600" },
     body: { color: theme.text, fontSize: 15, lineHeight: 22 },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
   });

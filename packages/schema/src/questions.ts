@@ -42,6 +42,8 @@ export interface AskedDTO {
 export interface QuestionQueueDTO {
   questions: AskedDTO[];
   entries: EntryDTO[];
+  /** Tags that may fit entries from before they were there, and how many: that is a yes or a no as well. Only once Clio is through with looking. */
+  older: { tag: string; entries: number }[];
 }
 
 export const askedAnswer = z.union([z.strictObject({ answer: z.string().trim().min(1).max(500) }), z.strictObject({ skip: z.literal(true) })]);

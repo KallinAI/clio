@@ -28,6 +28,7 @@ import {
   noteChange,
   noteStatus,
   noteUpload,
+  olderAnswer,
   oldNote,
   photoGroupChange,
   photoHistoryStart,
@@ -84,6 +85,7 @@ import { LookupProblem } from "./lookup/catalogs.ts";
 import type { Lookup } from "./lookup/lookup.ts";
 import { hasCover, identifyWork, lookUp } from "./lookup/works.ts";
 import { changeNote, listNotes, openMedia, saveJournal, saveNote, storeMedia, tellDay, UploadProblem } from "./notes.ts";
+import { answerOlder, lookAgain, lookFor, olderOffers } from "./older.ts";
 import { justOwnWords, readAgain, takeApart } from "./placing.ts";
 import { entriesById, getEntry, getThingPage, listEntries, listThings } from "./queries.ts";
 import { allThatFit, logFilters, onThisDay, searchLog } from "./search.ts";
@@ -329,7 +331,9 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
         const body = tagSave.safeParse(sent);
         if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
         try {
-          called = await changeTag(db, owner, called, body.data);
+          called = await changeTag(db, owner, called, body.data, { isRead: Boolean(assistant) });
+          // What was logged before may fit it as well.
+          onNoteWaiting?.();
         } catch (error) {
           return refused(c, error);
         }
@@ -458,6 +462,33 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
         return refused(c, error);
       }
     })
+    // Older entries that a tag may fit: how far Clio is with looking, and what it found. POST says which of them get the tag and which do not, or takes that back.
+    .on(["GET", "POST"], "/tags/:name/older", async (c) => {
+      const name = z.string().trim().min(1).max(60).safeParse(c.req.param("name"));
+      if (!name.success || hasNul(name.data)) return c.json({ error: "Bad tag" }, 400);
+      const none = () => c.json({ error: "There is no such tag." }, 404);
+      if (c.req.method === "GET") {
+        const look = await lookFor(db, c.get("user").id, name.data);
+        return look ? c.json(look) : none();
+      }
+      const body = olderAnswer.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: "Say which entries get the tag and which do not." }, 400);
+      const done = await answerOlder(db, c.get("user").id, name.data, body.data);
+      return done ? c.json(done) : none();
+    })
+    // Has Clio look through what was logged before, now.
+    .post("/tags/:name/older/look", async (c) => {
+      const name = z.string().trim().min(1).max(60).safeParse(c.req.param("name"));
+      if (!name.success || hasNul(name.data)) return c.json({ error: "Bad tag" }, 400);
+      if (!assistant) return c.json({ error: "Clio cannot read your entries here, so it cannot look through them." }, 409);
+      try {
+        if (!(await lookAgain(db, c.get("user").id, name.data))) return c.json({ error: "There is no such tag." }, 404);
+      } catch (error) {
+        return refused(c, error);
+      }
+      onNoteWaiting?.();
+      return c.json(await lookFor(db, c.get("user").id, name.data));
+    })
     // A tag that does not belong there. Clio leaves it off from then on.
     .post("/entries/:id/tags/off", async (c) => {
       const id = anId.safeParse(c.req.param("id"));
@@ -470,7 +501,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
     .get("/questions", async (c) => {
       const questions = await openQuestions(db, c.get("user").id);
       const about = [...new Set(questions.flatMap(({ entryId }) => entryId ?? []))];
-      return c.json({ questions, entries: await entriesById(db, c.get("user").id, about) } satisfies QuestionQueueDTO);
+      return c.json({ questions, entries: await entriesById(db, c.get("user").id, about), older: await olderOffers(db, c.get("user").id) } satisfies QuestionQueueDTO);
     })
     // An answer, or a skip. The entry it is about is changed with it.
     .post("/questions/:id", async (c) => {
