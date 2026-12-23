@@ -1,4 +1,4 @@
-import { IMMICH_PERMISSIONS, type PhotoRef } from "@clio/schema";
+import { IMMICH_EXTRAS, IMMICH_PERMISSIONS, type PhotoRef } from "@clio/schema";
 import { z } from "zod";
 import { townAt, townName } from "./cities.ts";
 
@@ -35,6 +35,13 @@ export interface ImmichPhoto extends PhotoRef {
   people: { id: string; name: string }[];
 }
 
+export interface ImmichAlbum {
+  id: string;
+  name: string;
+  /** Which of your photos are in it. */
+  photoIds: string[];
+}
+
 export interface ImmichImage {
   body: ReadableStream<Uint8Array>;
   mimeType: string;
@@ -46,10 +53,12 @@ export interface Immich {
   /** Your own photos and videos from one date, as the date was where they were taken, oldest first. */
   photosOn(key: string, userId: string, date: string): Promise<ImmichPhoto[]>;
   /**
-   * All your photos and videos from before a moment that a camera took and that say who or where.
+   * All your photos and videos from before a moment that a camera took.
    * Takes minutes for a large library, so `onRead` is told now and then how many were looked at.
    */
   history(key: string, userId: string, before: Date, onRead: (count: number) => void): Promise<ImmichPhoto[]>;
+  /** Your albums, and those shared with you, with the photos of yours in each. Null when the key does not allow that. */
+  albums(key: string, userId: string): Promise<ImmichAlbum[] | null>;
   /** A small or a screen-sized version of a photo. Null when it is not there, or not yours to see. */
   image(key: string, photoId: string, size: "small" | "large"): Promise<ImmichImage | null>;
 }
@@ -94,6 +103,7 @@ const asset = z.object({
 });
 type Asset = z.infer<typeof asset>;
 const found = z.object({ assets: z.object({ items: z.array(asset), nextCursor: z.string().nullish() }) });
+const albumList = z.array(z.object({ id: z.uuid(), albumName: z.string(), assetCount: z.number() }));
 
 /** A key that can only look. Immich names what a key may do "thing.action". */
 const onlyLooks = (permission: string) => /\.(read|view|statistics)$/.test(permission);
@@ -132,6 +142,16 @@ function toPhoto(item: Asset): ImmichPhoto {
   };
 }
 
+/** What Immich says, or this when it says something nobody expected. That it cannot be reached is a problem all the same. */
+async function orElse<T>(answer: Promise<T>, other: T): Promise<T> {
+  try {
+    return await answer;
+  } catch (problem) {
+    if (problem instanceof ImmichProblem && problem.reason === "unexpected") return other;
+    throw problem;
+  }
+}
+
 export function createImmich(address: string): Immich {
   const base = `${address.replace(/\/+$/, "").replace(/\/api$/, "")}/api`;
 
@@ -166,10 +186,10 @@ export function createImmich(address: string): Immich {
     return parsed.data;
   }
 
-  /** Your own photos and videos from a stretch of time, oldest first, a page at a time. */
-  async function* timeline(key: string, userId: string, takenAt: { gte?: string; lt: string }, { most, within }: { most: number; within: number }) {
+  /** Your own photos and videos from a stretch of time or an album, oldest first, a page at a time. */
+  async function* timeline(key: string, userId: string, which: { takenAt: { gte?: string; lt: string } } | { albumIds: { any: string[] } }, { most, within }: { most: number; within: number }) {
     const filter = {
-      takenAt,
+      ...which,
       type: { in: ["IMAGE", "VIDEO"] },
       // What you see on Immich's own timeline: nothing archived, hidden or locked, and nothing thrown away.
       visibility: { eq: "timeline" },
@@ -177,7 +197,9 @@ export function createImmich(address: string): Immich {
     };
     let cursor: string | null | undefined;
     for (let page = 0; page < most; page++) {
-      const body = { filter, orderBy: { field: "fileCreatedAt", direction: "asc" }, size: PAGE_SIZE, withExif: true, withPeople: true, ...(cursor ? { cursor } : {}) };
+      // Of an album it only matters which photos are in it.
+      const more = "takenAt" in which ? { withExif: true, withPeople: true } : {};
+      const body = { filter, orderBy: { field: "fileCreatedAt", direction: "asc" }, size: PAGE_SIZE, ...more, ...(cursor ? { cursor } : {}) };
       const { assets } = await read(found, await ask(key, "POST", "/search/metadata", body, within));
       yield {
         count: assets.items.length,
@@ -204,11 +226,11 @@ export function createImmich(address: string): Immich {
       if (permissions.includes("all") || !permissions.every(onlyLooks)) {
         throw new ImmichProblem(
           "refused",
-          `That key can also change things in Immich. Make one that only has ${listed(IMMICH_PERMISSIONS)}.`,
+          `That key can also change things in Immich. Make one that only has ${listed([...IMMICH_PERMISSIONS, ...IMMICH_EXTRAS])}.`,
         );
       }
       const missing = IMMICH_PERMISSIONS.filter((permission) => !permissions.includes(permission));
-      if (missing.length > 0) throw new ImmichProblem("refused", `That key is missing ${listed(missing)}. Make one with ${listed(IMMICH_PERMISSIONS)}.`);
+      if (missing.length > 0) throw new ImmichProblem("refused", `That key is missing ${listed(missing)}. Make one with ${listed([...IMMICH_PERMISSIONS, ...IMMICH_EXTRAS])}.`);
       const { id, name } = await read(me, await ask(key, "GET", "/users/me"));
       return { userId: id, name };
     },
@@ -219,7 +241,7 @@ export function createImmich(address: string): Immich {
       const midnight = Date.parse(`${date}T00:00:00Z`);
       const takenAt = { gte: new Date(midnight - 14 * HOUR).toISOString(), lt: new Date(midnight + 36 * HOUR).toISOString() };
       const photos: ImmichPhoto[] = [];
-      for await (const { items } of timeline(key, userId, takenAt, { most: MAX_PAGES, within: ANSWER_WITHIN_MS })) {
+      for await (const { items } of timeline(key, userId, { takenAt }, { most: MAX_PAGES, within: ANSWER_WITHIN_MS })) {
         photos.push(...items.filter((item) => item.localDateTime.slice(0, 10) === date).map(toPhoto));
       }
       return photos;
@@ -229,15 +251,36 @@ export function createImmich(address: string): Immich {
       // By id, because a photo that arrives meanwhile can move another onto the next page.
       const photos = new Map<string, ImmichPhoto>();
       let count = 0;
-      for await (const page of timeline(key, userId, { lt: before.toISOString() }, { most: MAX_HISTORY_PAGES, within: HISTORY_ANSWER_WITHIN_MS })) {
+      for await (const page of timeline(key, userId, { takenAt: { lt: before.toISOString() } }, { most: MAX_HISTORY_PAGES, within: HISTORY_ANSWER_WITHIN_MS })) {
         for (const item of page.items) {
           const photo = toPhoto(item);
-          if (isFromCamera(item, photo) && (photo.latitude !== null || photo.people.length > 0)) photos.set(photo.id, photo);
+          if (isFromCamera(item, photo)) photos.set(photo.id, photo);
         }
         count += page.count;
         onRead(count);
       }
       return [...photos.values()];
+    },
+
+    async albums(key, userId) {
+      const answer = await ask(key, "GET", "/albums", undefined, HISTORY_ANSWER_WITHIN_MS);
+      if (answer.status === 403) {
+        await answer.body?.cancel();
+        return null;
+      }
+      const photosIn = async (id: string) => {
+        const photoIds: string[] = [];
+        for await (const { items } of timeline(key, userId, { albumIds: { any: [id] } }, { most: MAX_HISTORY_PAGES, within: HISTORY_ANSWER_WITHIN_MS })) photoIds.push(...items.map((item) => item.id.toLowerCase()));
+        return photoIds;
+      };
+      const albums: ImmichAlbum[] = [];
+      for (const { id, albumName, assetCount } of await orElse(read(albumList, answer), [])) {
+        if (assetCount === 0 || albumName.trim() === "") continue;
+        // One that was deleted a moment ago, or is not shared with you any more, has nothing in it.
+        const photoIds = await orElse(photosIn(id), []);
+        if (photoIds.length > 0) albums.push({ id: id.toLowerCase(), name: albumName.trim(), photoIds });
+      }
+      return albums;
     },
 
     async image(key, photoId, size) {

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isDay } from "./dates.ts";
+import { aboutPhotos } from "./photoGroups.ts";
 
 /**
  * Notes: what you type, say or photograph. Each is an entry from the moment it
@@ -67,6 +68,8 @@ export const noteUpload = z.strictObject({
   text: z.string().max(20_000).nullish(),
   /** The day it is about, when that is not the day it was written. */
   day: z.string().refine(isDay, "Expected a date like 2026-12-21").optional(),
+  /** The group of old photos it is about. */
+  photos: aboutPhotos.optional(),
   attachments: z.array(attachmentDeclaration).max(20).default([]),
 });
 export type NoteUpload = z.input<typeof noteUpload>;

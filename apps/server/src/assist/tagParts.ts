@@ -35,10 +35,10 @@ export function putTag(part: PartToTag, tag: string): void {
 }
 
 /** Works out what the note is tagged with, and puts each tag on the entry it is about. */
-export async function tagParts(assistant: Assistant, text: string, parts: readonly PartToTag[], inUse: readonly OwnTag[], transcript: StoredExchange[] = []): Promise<void> {
+export async function tagParts(assistant: Assistant, text: string, parts: readonly PartToTag[], inUse: readonly OwnTag[], transcript: StoredExchange[] = [], aboutPhotos = false): Promise<void> {
   const isShared = parts.length > 1 && parts.some(({ words }) => words === "");
   const isUsual = (tag: string) => !inUse.some((one) => norm(one.name) === norm(tag) && one.about);
-  for (const tagged of await whichTags(assistant, text, inUse, transcript, isShared ? [] : parts.map(({ words }) => words))) {
+  for (const tagged of await whichTags(assistant, text, inUse, transcript, { parts: isShared ? [] : parts.map(({ words }) => words), aboutPhotos })) {
     const part = partFor(tagged, parts);
     // "Saw Megalopolis at the Music Box": the reading has it as a film, so it was no concert. "Saw the Swift concert" was one.
     const isFilm = norm(tagged.tag) === "concert" && isUsual(tagged.tag) && !/\b(?:concert|gig|recital|live|band|encore)\b/i.test(tagged.words) && part?.links.some(({ role, name }) => role === "watched" && norm(tagged.words).includes(norm(name)));

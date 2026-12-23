@@ -293,6 +293,7 @@ export default function ImportScreen() {
       ) : done ? (
         <Done
           report={done}
+          ofPhotos={photos !== null}
           onAnother={() => {
             setNote("");
             startOver();
@@ -384,7 +385,7 @@ function unclear({ lists, undated, notes }: Pasted): string {
   return unsaid ? `Say what is on “${unsaid.heading || "the list without a name"}”, or leave it out.` : "Give each list a name.";
 }
 
-function Done({ report, onAnother, theme }: { report: ImportReport; onAnother: () => void; theme: Theme }) {
+function Done({ report, ofPhotos, onAnother, theme }: { report: ImportReport; ofPhotos: boolean; onAnother: () => void; theme: Theme }) {
   const styles = makeStyles(theme);
   return (
     <View style={styles.card} accessibilityLiveRegion="polite">
@@ -394,6 +395,14 @@ function Done({ report, onAnother, theme }: { report: ImportReport; onAnother: (
           {line}
         </Text>
       ))}
+      {ofPhotos ? (
+        <>
+          <Text style={styles.text}>Photos do not say what happened. You can, a day at a time: the album or trip comes up, you write a few words, and they become that day's entry.</Text>
+          <Link href="/photos" style={styles.link}>
+            Write about your old photos ›
+          </Link>
+        </>
+      ) : null}
       <View style={styles.actions}>
         <Link href="/log" style={styles.link}>
           Your log ›

@@ -27,6 +27,7 @@ import {
   noteStatus,
   noteUpload,
   oldNote,
+  photoGroupChange,
   photoHistoryStart,
   photoPersonChange,
   type QuestionQueueDTO,
@@ -60,6 +61,7 @@ import { connectCalendar, dayEvents, disconnectCalendar } from "./connect/events
 import { FeedProblem } from "./connect/feed.ts";
 import { ImmichProblem } from "./connect/immich.ts";
 import { dayPhotos, photoImage } from "./connect/photos.ts";
+import { changeGroup, photoQueue } from "./connect/queue.ts";
 import { getDay, listDays, setDayStatus } from "./days.ts";
 import type { Db } from "./db/client.ts";
 import { confirmEntry, deleteEntry, saveEntry } from "./entries.ts";
@@ -68,7 +70,7 @@ import { collectLog } from "./export/log.ts";
 import { zipOf } from "./export/zip.ts";
 import { knownNotes, listImports, undoImport } from "./import/batches.ts";
 import { importRecordsOf, readImport } from "./import/load.ts";
-import { photoHistory, photoRecords, readPhotoHistory } from "./import/photos.ts";
+import { photoHistory, photoRecords, readForGroups, readPhotoHistory } from "./import/photos.ts";
 import { addItem, changeItem, deleteList, getList, leaveOut, listLists, removeItem, saveList } from "./lists.ts";
 import { LookupProblem } from "./lookup/catalogs.ts";
 import type { Lookup } from "./lookup/lookup.ts";
@@ -628,6 +630,21 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, a
       if (!body.success) return c.json({ error: "Your photos could not be read. Try again." }, 400);
       await readPhotoHistory(db, connect, c.get("user").id, body.data.again);
       return c.json(await photoHistory(db, connect, c.get("user").id, null));
+    })
+    // Old photos to write a few words about, a group at a time. What you write is a note like any other, sent with the group it is about.
+    .get("/photo-groups", async (c) => c.json(await photoQueue(db, connect, c.get("user").id)))
+    .post("/photo-groups", async (c) => {
+      const body = photoHistoryStart.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: "Your photos could not be read. Try again." }, 400);
+      await readForGroups(db, connect, c.get("user").id, body.data.again);
+      return c.json(await photoQueue(db, connect, c.get("user").id));
+    })
+    .put("/photo-groups/:id", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      const body = photoGroupChange.safeParse(await c.req.json().catch(() => null));
+      if (!id.success || !body.success) return c.json({ error: "That could not be changed. Try again." }, 400);
+      await changeGroup(db, c.get("user").id, id.data, body.data);
+      return c.json(await photoQueue(db, connect, c.get("user").id));
     })
     // The dated parts of a pasted note. The app takes the note apart, asks which parts came in before, and has the others read one by one.
     .post("/imports/notes/known", async (c) => {

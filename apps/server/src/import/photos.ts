@@ -5,7 +5,8 @@ import { type Connect, IMMICH_PERSON, knownFaces, openImmich } from "../connect/
 import { townName } from "../connect/cities.ts";
 import { type Known, lookThrough, momentsIn, tally } from "../connect/history.ts";
 import type { ImmichPhoto } from "../connect/immich.ts";
-import { isYou, placeRightAt } from "../connect/photos.ts";
+import { isYou, placeRightAt, RECONNECT } from "../connect/photos.ts";
+import { queuePhotos } from "../connect/queue.ts";
 import type { Db } from "../db/client.ts";
 import { importRecords, things } from "../db/schema.ts";
 import { logSince } from "../days.ts";
@@ -20,7 +21,6 @@ import { logSince } from "../days.ts";
  * it again later, with more faces named in Immich, brings what is new.
  */
 
-const RECONNECT = "The Immich key can no longer be read. Connect Immich again.";
 /** A date begins up to this long before it does in London. */
 const AHEAD_MS = 14 * 3_600_000;
 
@@ -31,7 +31,21 @@ export async function readPhotoHistory(db: Db, connect: Connect, ownerId: string
   const { immich, key, userId } = account;
   const since = await logSince(db, ownerId);
   const before = since ? Date.parse(`${since}T00:00:00Z`) + AHEAD_MS : Date.now() + AHEAD_MS;
-  connect.libraries.read(ownerId, (onRead) => immich.history(key, userId, new Date(before), onRead));
+  connect.libraries.read(ownerId, async (onRead) => {
+    const photos = await immich.history(key, userId, new Date(before), onRead);
+    const albums = await immich.albums(key, userId);
+    // Whatever goes wrong with the groups to write about, who and where can still come in.
+    await queuePhotos(db, connect, ownerId, { userId, photos, albums }).catch((error: unknown) => console.error("Old photos could not be put into groups:", error));
+    return photos;
+  });
+}
+
+const DAY_MS = 86_400_000;
+
+/** The same to have groups of them to write about, which only needs doing now and then. */
+export async function readForGroups(db: Db, connect: Connect, ownerId: string, again: boolean): Promise<void> {
+  const last = (await openImmich(db, connect, ownerId))?.grouped?.at;
+  if (again || !last || Date.now() - Date.parse(last) > DAY_MS) await readPhotoHistory(db, connect, ownerId, true);
 }
 
 /** How far that is, and what was found. `from` is the year to start with: without one, the first with a photo that says where it was taken. */
@@ -46,7 +60,8 @@ export async function photoHistory(db: Db, connect: Connect, ownerId: string, fr
   if (library.state === "reading") return only("reading", null, library.read);
   if (library.state === "problem") return only("problem", library.problem, library.read);
 
-  const { spots, towns, homes, known, faces, mine, since } = await lookedThrough(db, ownerId, library.photos, {});
+  const { spots: all, towns, homes, known, faces, mine, since } = await lookedThrough(db, ownerId, library.photos, {});
+  const spots = all.filter(({ photos }) => photos.some(tells));
   const years = [...new Set(spots.map(({ date }) => yearOf(date)))].sort((a, b) => a - b);
   // Photos from before there was a phone to take them with are often scans, with whoever was in them long before you were.
   const first = spots.find(({ photos }) => photos.some(({ latitude }) => latitude !== null))?.date ?? spots[0]?.date;
@@ -60,7 +75,7 @@ export async function photoHistory(db: Db, connect: Connect, ownerId: string, fr
     problem: null,
     read: library.read,
     found: {
-      photos: its.reduce((sum, { photos }) => sum + photos.length, 0),
+      photos: its.reduce((sum, { photos }) => sum + photos.filter(tells).length, 0),
       logSince: since,
       years,
       from: start,
@@ -129,6 +144,8 @@ export async function photoRecords(db: Db, connect: Connect, ownerId: string, ch
 }
 
 const yearOf = (date: string) => Number(date.slice(0, 4));
+/** Whether a photo says who or where. */
+const tells = ({ latitude, people }: ImmichPhoto) => latitude !== null || people.length > 0;
 const personId = (immichId: string) => `person:${immichId}`;
 const townId = (key: string) => `town:${key}`;
 

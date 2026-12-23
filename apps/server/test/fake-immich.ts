@@ -29,10 +29,17 @@ export interface FakePhoto {
   isTrashed: boolean;
 }
 
+export interface FakeAlbum {
+  id: string;
+  name: string;
+  photoIds: string[];
+}
+
 const moment = z.iso.datetime({ offset: true });
 const search = z.strictObject({
   filter: z.strictObject({
-    takenAt: z.strictObject({ gte: moment.optional(), lt: moment.optional() }),
+    takenAt: z.strictObject({ gte: moment.optional(), lt: moment.optional() }).optional(),
+    albumIds: z.strictObject({ any: z.array(z.uuid()).min(1) }).optional(),
     type: z.strictObject({ in: z.array(z.enum(["IMAGE", "VIDEO", "AUDIO", "OTHER"])).min(1) }).optional(),
     visibility: z.strictObject({ eq: z.enum(["timeline", "archive", "hidden", "locked"]) }).optional(),
     trashedAt: z.strictObject({ eq: z.null() }).optional(),
@@ -50,6 +57,7 @@ export async function startFakeImmich(port = 0) {
   const userId = randomUUID();
   const keys = new Map<string, string[]>([["stand-in-key", READ_ONLY]]);
   const photos: FakePhoto[] = [];
+  const albums: FakeAlbum[] = [];
   /** Paths asked for, with the key each came with. */
   const seen: { path: string; key: string | null }[] = [];
   const state = { down: false, garbled: false, version: { major: 3, minor: 4, patch: 2 }, userName: "Pat Tester" };
@@ -104,8 +112,11 @@ export async function startFakeImmich(port = 0) {
         if (!body.success) return send(400, { message: "Validation failed", errors: body.error.issues });
         const { filter, size, cursor } = body.data;
         const start = cursor ? Number(Buffer.from(cursor, "base64").toString("utf8")) : 0;
-        const { gte, lt } = filter.takenAt;
+        const { gte, lt } = filter.takenAt ?? {};
+        const within = filter.albumIds?.any.map((id) => albums.find((album) => album.id === id));
+        if (within?.some((album) => !album)) return send(400, { message: "Not found or no album.read access" });
         const matching = photos
+          .filter((photo) => !within || within.some((album) => album?.photoIds.includes(photo.id)))
           .filter((photo) => (!gte || taken(photo) >= new Date(gte).toISOString()) && (!lt || taken(photo) < new Date(lt).toISOString()))
           .filter((photo) => !filter.type || filter.type.in.includes(photo.type))
           .filter((photo) => photo.visibility === (filter.visibility?.eq ?? photo.visibility))
@@ -115,6 +126,12 @@ export async function startFakeImmich(port = 0) {
         const more = matching.length > start + size;
         const nextCursor = more ? Buffer.from(String(start + size)).toString("base64") : null;
         return send(200, { albums: { items: [] }, assets: { total: items.length, count: items.length, items, facets: [], nextPage: null, nextCursor } });
+      }
+      if (req.method === "GET" && url.pathname === "/api/albums") {
+        if (!may("album.read")) return send(403, { message: "Missing required permission: album.read", error: "Forbidden", statusCode: 403 });
+        const owner = { user: { id: userId, email: "pat@example.test", name: state.userName, profileImagePath: "", avatarColor: "purple", profileChangedAt: "2026-12-22T13:12:41.891699+00:00" }, role: "owner" };
+        const about = { description: "", albumThumbnailAssetId: null, createdAt: "2026-12-23T11:20:35.702Z", updatedAt: "2026-12-23T11:20:35.702Z", albumUsers: [owner], shared: false, hasSharedLink: false, isActivityEnabled: true, order: "desc" };
+        return send(200, albums.map(({ id, name, photoIds }) => ({ ...about, id, albumName: name, assetCount: photoIds.length })));
       }
       const image = /^\/api\/assets\/([0-9a-f-]{36})\/thumbnail$/.exec(url.pathname);
       if (image) {
@@ -155,6 +172,11 @@ export async function startFakeImmich(port = 0) {
       photos.push(photo);
       return photo;
     },
+    addAlbum(name: string, its: readonly FakePhoto[]): FakeAlbum {
+      const album = { id: randomUUID(), name, photoIds: its.map(({ id }) => id) };
+      albums.push(album);
+      return album;
+    },
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
 }
@@ -187,6 +209,7 @@ function picture(id: string, side: number): Buffer {
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   const immich = await startFakeImmich(Number(process.argv[2] ?? 8796));
+  immich.keys.set("stand-in-key", [...READ_ONLY, "album.read"]);
   const now = new Date();
   const two = (value: number) => String(value).padStart(2, "0");
   const daysAgo = (days: number) => {
@@ -212,9 +235,12 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
     [1101, 3, ["Chicago", "Illinois"], [41.8781, -87.6298], [riley]],
   ];
   for (const [first, length, town, spot, people] of trips) {
+    const taken: FakePhoto[] = [];
     for (let day = 0; day < length; day++) {
-      for (const time of ["09:30", "13:00", "20:15"]) immich.add(`${daysAgo(first - day)}T${time}:00`, { ...here, town, spot, people: time === "13:00" ? people : [] });
+      for (const time of ["09:30", "13:00", "20:15"]) taken.push(immich.add(`${daysAgo(first - day)}T${time}:00`, { ...here, town, spot, people: time === "13:00" ? people : [] }));
     }
+    // The first trip has an album, without its last evening.
+    if (length === 4) immich.addAlbum("Chicago with Grandma", taken.slice(0, -1));
   }
   // A picture somebody sent, and an old one that was scanned.
   immich.add(`${daysAgo(300)}T12:00:00`, { ...here, people: [sam], camera: null });

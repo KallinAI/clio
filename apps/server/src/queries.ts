@@ -22,7 +22,7 @@ import {
 import { and, asc, count, desc, eq, exists, inArray, isNotNull, or, type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { entries, entryEvents, entryLinks, entryPhotos, entrySources, listItems, lists, media, notes, tagDetails, taggings, taggingValues, tags, things } from "./db/schema.ts";
+import { entries, entryEvents, entryLinks, entryPhotos, entrySources, listItems, lists, media, notes, photoGroups, tagDetails, taggings, taggingValues, tags, things } from "./db/schema.ts";
 import { catalogOf } from "./lookup/works.ts";
 import { mediaForNotes, toMediaDTO, toNoteDTO } from "./notes.ts";
 
@@ -280,6 +280,21 @@ export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow
   const inOrder = (list: string[], order: Map<string, number>) =>
     [...list].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
 
+  // Who, where and which tags you said yourself, next to old photos you wrote about.
+  const groupRows = noteIds.length > 0 && photoRows.length > 0 ? await db.select({ noteId: photoGroups.noteId, shown: photoGroups.shown }).from(photoGroups).where(and(eq(photoGroups.ownerId, ownerId), inArray(photoGroups.noteId, noteIds))) : [];
+  const shownWith = new Map(groupRows.map(({ noteId, shown }) => [noteId, shown]));
+  /** Whether anything in it is Clio's. In your own words alone nothing is: a short note is its title, a long one its text, and its tags have a #. */
+  const isFilledIn = ({ id, clioAt, title, body }: EntryRow): boolean => {
+    if (clioAt === null) return false;
+    const yours = (sourceNotes.get(id) ?? []).flatMap((noteId) => shownWith.get(noteId) ?? []);
+    const said = `${title}\n${body}`.toLowerCase();
+    return (
+      (title !== null && body !== null) ||
+      (linksByEntry.get(id) ?? []).some(({ thing }) => !yours.some(({ links }) => links.some(({ thingId }) => thingId === thing.id))) ||
+      (tagsByEntry.get(id) ?? []).some((tag) => !said.includes(`#${tag.toLowerCase()}`) && !yours.some(({ tags: put }) => put.some((name) => name.toLowerCase() === tag.toLowerCase())))
+    );
+  };
+
   return rows.map((r) => ({
     id: r.id,
     date: formatEntryDate(r.day, r.datePrecision),
@@ -287,8 +302,7 @@ export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow
     title: r.title,
     body: r.body,
     status: r.status,
-    // In your own words alone there is nothing of Clio's in it: a short note is its title, a long one its text, and its tags have a #.
-    filledIn: r.clioAt !== null && (linksByEntry.has(r.id) || (r.title !== null && r.body !== null) || (tagsByEntry.get(r.id) ?? []).some((tag) => !`${r.title}\n${r.body}`.toLowerCase().includes(`#${tag.toLowerCase()}`))),
+    filledIn: isFilledIn(r),
     links: linksByEntry.get(r.id) ?? [],
     tags: tagsByEntry.get(r.id) ?? [],
     tagValues: valuesByEntry.get(r.id) ?? [],

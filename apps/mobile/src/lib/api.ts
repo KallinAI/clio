@@ -29,8 +29,10 @@ import type {
   NoteUpload,
   NoteUploadResult,
   OldNote,
+  PhotoGroupChange,
   PhotoHistoryDTO,
   PhotoPersonChange,
+  PhotoQueueDTO,
   QuestionQueueDTO,
   ReadNote,
   SameNameProblem,
@@ -204,6 +206,12 @@ export const api = {
   /** Who someone Immich recognizes is. */
   setPhotoPerson: (immichId: string, who: PhotoPersonChange) => request<ConnectionsDTO>("PUT", `/api/photo-people/${immichId}`, who),
   forgetPhotoPerson: (immichId: string) => request<ConnectionsDTO>("DELETE", `/api/photo-people/${immichId}`),
+  /** The next of your old photos to write about. */
+  photoGroups: () => request<PhotoQueueDTO>("GET", "/api/photo-groups"),
+  /** Has the server look through them, in the background, when that is a while ago. With `again` in any case. */
+  lookForPhotoGroups: (again: boolean) => request<PhotoQueueDTO>("POST", "/api/photo-groups", { again }),
+  /** Skips some, puts them off, or takes that back. */
+  changePhotoGroup: (id: string, change: PhotoGroupChange) => request<PhotoQueueDTO>("PUT", `/api/photo-groups/${id}`, change),
   /** What was imported so far. */
   imports: () => request<ImportBatchDTO[]>("GET", "/api/imports"),
   /** What a file would bring in. Changes nothing. */

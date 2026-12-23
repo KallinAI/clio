@@ -7,6 +7,7 @@ import { queue } from "@/capture/queue";
 import { Days } from "@/components/Days";
 import { EntryCard } from "@/components/EntryCard";
 import { ListRows } from "@/components/ListRows";
+import { OldPhotos } from "@/components/OldPhotos";
 import { Chip } from "@/components/ui";
 import { Unsent } from "@/components/Unsent";
 import { api } from "@/lib/api";
@@ -108,6 +109,8 @@ export default function HomeScreen() {
       <Questions theme={theme} />
 
       <Days />
+
+      <OldPhotos />
 
       {lists.data ? (
         <Section title="Lists" theme={theme}>

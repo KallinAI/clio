@@ -150,6 +150,7 @@ A place's name and coordinates come from you: the name from your words, the coor
 | `entry_sources` | Which notes, media and signals an entry was built from | entry, source record |
 | `entry_photos` | Which photos in Immich an entry was built from | entry, the photo's id in Immich, when and where it was taken |
 | `entry_events` | Which calendar events an entry was built from | entry, the event's id, its title and start |
+| `photo_groups` | Old photos to write about, a group each | day, album or town, the photos and who is in them, `state` (waiting, done, skipped), the note that was written about them |
 | `days` | One row per date | `status` (open, reviewed, skipped, reopened), raw journal text, one-line summary |
 | `day_sessions` | Each time the assistant read a day: what it was given, its reply, the questions and your answers | day, `status` (running, done, failed), model used, what you told, reply, questions, exchange with the model |
 | `proposals` | The entries a run suggested | run, position in the reply, `status` (open, accepted, rejected). What a suggestion says is worked out from the run's reply each time it is shown |
@@ -1034,16 +1035,21 @@ Years of photos from Immich, built 2026-12-23. What was settled while building i
 - Immich names a photo after the nearest town on its map, whatever its size: Times Square is "Weehawken, New Jersey" there, and central Tokyo "Sakuragaokachō". So Clio has a list of 2,238 cities with how far each reaches, made from GeoNames, and photos taken inside one get its name. 29 well-known spots around the world are the test for it.
 - Tried against a real Immich 3.4.2 with 200 made-up photos of six years, with a move, three trips and scans.
 
-A queue of old photos to write about, asked for on 2026-12-22 and **not built yet**. It builds on the years of photos above:
+A queue of old photos to write about, asked for on 2026-12-22 and built 2026-12-23. What was settled while building it:
 
-- Once photos are in, they wait in a queue in groups. An album you made in Immich is a group already. The rest is grouped by when and where it was taken, as on the day page.
-- You see one group at a time, with its date, the place, and who Immich recognizes. You type or say a few words about it.
-- The assistant reads your words the way it reads old notes, and fills in who, where, what and tags. You put that right and save. It becomes an entry on the day the photos were taken, with the photos, and its text is your own words.
-- An album over several days is gone through day by day, and its name is offered as a tag for all of them.
-- When the history pass made an entry of that day and place already, your words go into that one. There is never a second one for the same photos.
-- A group can be skipped for good or left for later. You can stop at any time and go on another day, on the computer or on the phone.
-- Years of photos make thousands of groups, so the ones most likely worth a few words come first: albums, trips, days with people, and many photos at once.
-- Reading albums takes one more permission on the Immich key, `album.read`. Clio takes a key that has it already, checked against Immich 3.4.2, so one made with it now does not have to be made again.
+- The page "Old photos" shows one group at a time: the photos, the date, where that was and who Immich recognizes. You type a few words, or say them on the phone, and the next group comes up. The start page offers the next one too. You can stop at any time and go on another day, on the computer or on the phone.
+- An album you made in Immich is gone through day by day. Away from home, a group is one day in one town. At home it is what was taken in one go, without an hour's break, and a few photos with nobody in them are not asked about. A night belongs to the evening before it.
+- Albums come first, then trips, then the rest by how much there is to tell, going by who is in it and how many photos there are. All of it is from before your log begins, since later photos are on the page of their day. At most 1,000 groups wait at a time. Looking through the photos again brings in the next ones, and what was left out stays out.
+- What you write is a note of the day the photos were taken, so it is an entry at once, like any other note. The first plan had you confirm what the assistant made of it. Now where, who and the tag stand under the photos before you save, each one tap from being left off, and what Clio finds in your words is put right on the day, when you like.
+- One group is one entry, however much there is to tell, and its text is your own words. Photos can be saved without any, with who and where alone.
+- "Sam" is the Sam in the photos, and a restaurant you name counts for more than one that is only near. Whoever Immich recognizes and Clio does not know yet is asked about once, right there.
+- The name of an album is offered as a tag. What you choose is kept for the rest of it.
+- When the import of years of photos made an entry of the same photos, yours takes its place. There is never a second one.
+- "Later" puts a group off, "Skip" leaves it out for good, and both can be said for a whole album or trip and taken back.
+- Words about old photos look back, and Clio's reading was made to be careful with that: who only comes up in a memory was not there that day. So "I remember this one! Marcus drove us" lost Marcus. Of 24 made-up texts, read twice, half came out right. Asked in words of its own, "was Marcus there on the day of the photos?", all 24 do. Of 16 others kept apart and tried once, 28 of 32 readings were right, with 33 of 36 facts.
+- Reading albums takes one more permission on the Immich key, `album.read`. A key without it works too, only without the albums.
+- Tried against a real Immich 3.4.2 with made-up photos.
+- Not built: picking which album or trip to begin with, and pictures from messages that are in an album. The export has every entry with its photos, but not which groups are still waiting.
 
 ### Phase 6: sharing
 

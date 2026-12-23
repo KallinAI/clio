@@ -7,13 +7,12 @@ import {
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { setFace } from "./connect/connections.ts";
-import { distance, middle, pointOf, SAME_SPOT_M } from "./connect/stops.ts";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { entries, entryEvents, entryLinks, entryPhotos, entrySources, media, notes, taggings, tags, things } from "./db/schema.ts";
+import { entries, entryEvents, entryLinks, entryPhotos, entrySources, media, notes, taggings, tags } from "./db/schema.ts";
 import { dropEntries, dropUnused, settleNotes, takeOver, thingsIn } from "./placing.ts";
 import { hydrateEntries } from "./queries.ts";
 import { saveValues } from "./tags.ts";
-import { addThings, KIND_WORDS, SaveProblem, tagTarget } from "./things.ts";
+import { addThings, KIND_WORDS, learnWhere, SaveProblem, tagTarget } from "./things.ts";
 
 /** Every function here is scoped to one owner. Nothing reads or writes across accounts. */
 
@@ -162,8 +161,7 @@ export async function saveEntry(
         );
       }
     }
-    const places = input.links.filter((link) => link.role === "at").map((link) => link.thingId);
-    if (places.length === 1 && places[0] && input.status === "confirmed") await learnWhere(tx, places[0], photos);
+    if (input.status === "confirmed") await learnWhere(tx, input.links.filter(({ role }) => role === "at").map(({ thingId }) => thingId), photos);
     for (const named of input.photoPeople) {
       if (byId.get(named.personId)?.kind !== "person" || !linked.has(`with:${named.personId}`)) {
         throw new SaveProblem(400, "photoPeople: that person is not in this entry");
@@ -175,24 +173,6 @@ export async function saveEntry(
     if (!entry) throw new Error("entry saved but could not be read back");
     return { entry, created };
   });
-}
-
-/**
- * A place learns where it is from the photos of the first entry at it that has
- * any, so that a later stop there can suggest it. What it already knows is
- * never changed, and photos from all over town teach it nothing.
- */
-async function learnWhere(tx: DbOrTx, placeId: string, photos: { latitude: number | null; longitude: number | null }[]): Promise<void> {
-  const points = photos.map(pointOf).filter((point) => point !== null);
-  const center = middle(points);
-  if (!center || points.some((point) => distance(point, center) > SAME_SPOT_M)) return;
-  const [place] = await tx.select({ data: things.data }).from(things).where(eq(things.id, placeId)).for("update");
-  if (!place || place.data.category === "city" || place.data.latitude !== undefined || place.data.longitude !== undefined) return;
-  const round = (degrees: number) => Math.round(degrees * 1e6) / 1e6;
-  await tx
-    .update(things)
-    .set({ data: { ...place.data, latitude: round(center.latitude), longitude: round(center.longitude) } })
-    .where(eq(things.id, placeId));
 }
 
 /**

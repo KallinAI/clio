@@ -18,9 +18,9 @@ const LIVED_DAYS = 10;
 /** With fewer photos than this in a town you only passed through it, when there are more from another one that day. */
 const STAYED = 3;
 /** On more days than this someone is part of your days, and each of them would be an entry of little worth. */
-const OFTEN_DAYS = 100;
+export const OFTEN_DAYS = 100;
 /** Enough photos to know a day by. The rest is in Immich. */
-const MOST_PHOTOS = 24;
+export const MOST_PHOTOS = 24;
 
 /** Photos taken at one place around one time, on one of your days. */
 export interface Spot {
@@ -207,7 +207,7 @@ export function momentsIn(spots: readonly Spot[], choices: Omit<PhotoChoices, "f
 }
 
 /** At most so many of them, from the first to the last. */
-const spread = <T>(all: readonly T[], most: number): T[] =>
+export const spread = <T>(all: readonly T[], most: number): T[] =>
   all.length <= most ? [...all] : Array.from({ length: most }, (_, at) => all[Math.round((at * (all.length - 1)) / Math.max(1, most - 1))] as T);
 
-const refTo = ({ id, kind, takenAt, latitude, longitude }: ImmichPhoto): PhotoRef => ({ id, kind, takenAt, latitude, longitude });
+export const refTo = ({ id, kind, takenAt, latitude, longitude }: ImmichPhoto): PhotoRef => ({ id, kind, takenAt, latitude, longitude });

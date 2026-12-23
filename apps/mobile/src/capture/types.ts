@@ -1,4 +1,4 @@
-import type { MediaKind, NoteLocation } from "@clio/schema";
+import type { AboutPhotos, MediaKind, NoteLocation } from "@clio/schema";
 
 /** A file fresh from the camera, recorder or picker. It may sit in cache storage, which the system can clear. */
 export interface CapturedFile {
@@ -16,6 +16,8 @@ export interface CaptureInput {
   location?: NoteLocation | null;
   /** The day it is about, when that is not today. */
   day?: string;
+  /** The old photos it is about. Then it needs no words. */
+  photos?: AboutPhotos;
 }
 
 /** Where one attached file stands on its way to the server. */
@@ -49,6 +51,7 @@ export interface LocalNote {
   day: string;
   location: NoteLocation | null;
   text: string | null;
+  photos: AboutPhotos | null;
   attachments: LocalAttachment[];
   /** True once the server has the note and every file. */
   synced: boolean;

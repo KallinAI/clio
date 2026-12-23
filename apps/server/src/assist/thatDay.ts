@@ -21,6 +21,16 @@ const INSTRUCTIONS = `Someone wrote a note about their day. After it come statem
 
 First copy the few words of the note that say it, as "words".`;
 
+/** Whoever writes about old photos looks back all the time and means that very day. What was on another one is "years later". */
+export const LOOKING_BACK = `Someone looked at old photos of one day and wrote a few words about that day. After the words come statements, numbered. Say for each one when it is true, going by the words:
+
+- today: it is true of the day of the photos. Most of it is, also when the words begin with "I remember" or "back when". Whoever is in a photo, took it, or did something that day was there.
+- before: it was only true on an earlier day, like "the week before" or "he had left the year before".
+- later: it was only true on a later day, like "two years later" or "ever since".
+- never: it is not true of any of them. The person or thing only comes up.
+
+First copy the few words that say it, as "words".`;
+
 /** Words that hint at another day. A note without any of them is about its own. */
 const HINT =
   /\b(?:when|where|since|ago|last|first|next|used to|remember\w*|remind\w*|forg[eo]t\w*|back (?:then|in|when)|years?|months?|weeks?|childhood|college|school|kid|little|old|once|always|never|before|until|will|won['’]t|going to|gonna|would|should|could|might|wants?|wanted|hop(?:e|es|ed|ing)|plan(?:s|ned|ning)?|tickets?|book(?:ed|ing)|reserv\w+|invit\w+|sign(?:ed|ing)? up|appointment|deposit|tomorrow|soon|coming|upcoming|later|told|says?|said|recommend\w*|suggest\w*|rav(?:es?|ed|ing)|begg(?:ed|ing)|talk(?:s|ed|ing)? about|ask(?:s|ed|ing)? (?:for|about)|stor(?:y|ies)|pictures?|photos?|dream\w*|miss(?:ed|ing)?|thinking|thought|wish\w*|in (?:january|february|march|april|may|june|july|august|september|october|november|december)|(?:19|20)\d\d)\b|['’]ll\b/i;
@@ -34,15 +44,16 @@ const BY: Record<string, (name: string) => string> = {
 };
 const DID: Partial<Record<ExtractedLink["role"], string>> = { with: "was with", at: "was at", ate: "ate", drank: "drank", watched: "watched", read: "read", listened: "listened to", played: "played" };
 
-function statementOf({ role, name, medium }: ExtractedLink): string {
+function statementOf({ role, name, medium }: ExtractedLink, aboutPhotos: boolean): string {
+  if (aboutPhotos && role === "with") return `${name} was there.`;
   const afar = role === "with" && medium ? BY[medium] : undefined;
   return afar ? afar(name) : `The writer ${DID[role] ?? role} ${name}.`;
 }
 
-export const whenRequest = (text: string, links: readonly ExtractedLink[]): AssistantRequest => ({
+export const whenRequest = (text: string, links: readonly ExtractedLink[], aboutPhotos = false): AssistantRequest => ({
   shape: "when",
-  instructions: INSTRUCTIONS,
-  text: `<note>\n${text}\n</note>\n<statements>\n${links.map((link, at) => `${at + 1}. ${statementOf(link)}`).join("\n")}\n</statements>`,
+  instructions: aboutPhotos ? LOOKING_BACK : INSTRUCTIONS,
+  text: `<note>\n${text}\n</note>\n<statements>\n${links.map((link, at) => `${at + 1}. ${statementOf(link, aboutPhotos)}`).join("\n")}\n</statements>`,
 });
 
 /** "I promised him a hot dog", "he's flying in for it": the very words it goes by speak of something still to come. */
@@ -52,6 +63,8 @@ const HAPPENED = /\b(?:\p{L}{3,}ed|saw|met|went|had|ate|drank|did|got|came|made|
 const isToCome = (words: string) => PROMISED.test(words) || (TO_COME.test(words) && !HAPPENED.test(words));
 /** "Grandpa used to call every Sunday". */
 const BACK_THEN = /\b(?:used to|always|every|ago|back then|when (?:i|we) (?:was|were))\b/i;
+/** "We used to go to Lou's every Friday", next to photos taken there: that day was one of them. */
+const OUR_HABIT = /\b(?:we|us|i)\b.*\b(?:used to|always|every)\b|\b(?:used to|always|every)\b.*\b(?:we|us|me)\b/i;
 /** "I should call Hannah this weekend", and not "had to call Liam later too". */
 const PLANNED = /\b(?:should|must|needs? to|have to|has to|will|won['’]t|going to|gonna|wants? to|remember to|tomorrow|this weekend|next (?:week|weekend|month|year)|plan(?:s|ning)?)\b|['’]ll\b/i;
 /** "Mark's visit": the words it goes by say that you met. */
@@ -101,11 +114,21 @@ export function isElsewhen({ role, medium, name }: Pick<ExtractedLink, "role" | 
   return role === "with" ? !MEETING.test(words) : role !== "ate" && role !== "drank";
 }
 
-/** Which of the things found in a note belong to another day, or to somebody else. None, when nothing can be made of the answer. */
-export async function notThatDay(assistant: Assistant, text: string, links: readonly ExtractedLink[], transcript: StoredExchange[] = []): Promise<Set<ExtractedLink>> {
-  if (links.length === 0 || !mayBeElsewhen(text)) return new Set();
+/**
+ * Which of the things found in a note belong to another day, or to somebody
+ * else. None, when nothing can be made of the answer. `unsure` is who the words
+ * about old photos only name: they need the answer to say that they were there.
+ */
+export async function notThatDay(
+  assistant: Assistant,
+  text: string,
+  links: readonly ExtractedLink[],
+  transcript: StoredExchange[] = [],
+  { aboutPhotos = false, unsure = [] }: { aboutPhotos?: boolean; unsure?: readonly ExtractedLink[] } = {},
+): Promise<Set<ExtractedLink>> {
+  if (links.length === 0 || (unsure.length === 0 && !mayBeElsewhen(text))) return new Set();
   const answer = await asker(assistant, transcript)
-    .ask(whenRequest(text, links), saidWhen)
+    .ask(whenRequest(text, links, aboutPhotos), saidWhen)
     .catch((problem: AssistantProblem) => {
       if (!problem.invalid) throw problem;
       return null;
@@ -114,7 +137,8 @@ export async function notThatDay(assistant: Assistant, text: string, links: read
   return new Set(
     links.filter((link, at) => {
       const said = statements.find(({ number }) => number === at + 1);
-      if (!said) return false;
+      if (!said) return unsure.includes(link);
+      if (aboutPhotos) return said.when !== "today" && !(said.when === "before" && !unsure.includes(link) && OUR_HABIT.test(said.words));
       if (isElsewhen(link, said, text)) return true;
       if (said.when !== "today" || link.role !== "with" || placeOf(link.name, said.words) >= 0) return false;
       // Words without the name say little about who was there. The sentence they are from does, or the only one that has the name.

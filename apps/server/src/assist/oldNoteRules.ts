@@ -82,7 +82,8 @@ export function isSomewhere(name: string, told: string): boolean {
 }
 
 const NOT_THERE_BEFORE = /\b(?:(?:talk(?:ed|ing)?|gossip(?:ed)?|chat(?:ted)?|heard|news|worried|thinking|dream(?:ed|t|ing)?) (?:about|of)|remind(?:s|ed)? me of|suspect(?:ed)?|guess(?:ed)?|(?:found out|heard|learned|turns out|apparently)(?: that)?|(?:gift|present|card)s? for|miss(?:ed|ing)?|recommended by|without|instead of|from)\s+(?:\p{L}+,? (?:and|&) )?$/iu;
-const NOT_THERE_AFTER = /^\s*(?:(?:\w+ly |also )?(?:recommend(?:ed|s)|suggest(?:ed|s))|wasn['’]t|isn['’]t|couldn['’]t|didn['’]t (?:come|make|show)|cancel+ed|bailed|not there|(?:always |also |still |really )?(?:says|thinks|swears))\b/i;
+const NOT_THERE_AFTER =
+  /^\s*(?:(?:\w+ly |also )?(?:recommend(?:ed|s)|suggest(?:ed|s))|(?:wasn|isn)['’]t (?:there|here|with us|around|able|coming|invited|home|free|in\b|up for|feeling)|(?:couldn|can)['’]t(?=\s*(?:[.,;!?]|$)| (?:\w+ly )?(?:come|make|join|be\b|attend|get (?:away|off|out)))|didn['’]t (?:come|make|show|join)|cancel+ed|bailed|not there|(?:always |also |still |really )?(?:says|thinks|swears))\b/i;
 const FROM_THEM = /\b(?:call|visit|text|message|email|letter)\s+from\s+$/i;
 
 /** Whether the note only speaks of someone: "Chloe wasn't there", "Liam recommended Parasite". */
@@ -118,6 +119,15 @@ const isNobody = (name: string, told: string, log: LogNames) => isLower(name, to
 const isSortOf = (name: string, told: string) => isLower(name, told) && !/[\p{Lu}\d]/u.test(standsIn(told, name)[0]?.its ?? "") && SOMEWHERE.has(words(name).at(-1) ?? "");
 
 const RELATIVE = "(?:mom|mum|dad|mama|papa|grandma|grandpa|granny|nana|(?:aunt|auntie|uncle|cousin|tía|tío|grandma|grandpa)\\s+\\p{Lu}\\p{L}+)";
+/** "His mom's van", "Hannah's dad": in somebody else's family, and not in yours. */
+function isTheirs(name: string, told: string): boolean {
+  const stands = standsIn(told, name);
+  return stands.length > 0 && new RegExp(`^${RELATIVE}$`, "iu").test(name.trim()) && stands.every(({ before }) => /(?:\b(?:his|her|their|your)|\p{L}['’]s?)\s+$/iu.test(before));
+}
+/** "Zion, the Narrows", "Lisbon, 2016", "Rome, day two": a note that begins with where it was. */
+const HEADING =
+  /^(\p{Lu}[\p{L}'’.-]*(?:\s\p{Lu}[\p{L}'’.-]*)*),\s+(?:the \p{Lu}|(?:19|20)\d\d\b|(?:in )?(?:early |late )?(?:spring|summer|fall|autumn|winter|January|February|March|April|May|June|July|August|September|October|November|December)\b|(?:first |second |third |last )?(?:day|night|morning)\b(?!\s+(?:before|after|of|he|she|they|we|i)\b))/u;
+const isWhereItWas = (name: string, told: string, log: LogNames) => sentencesOf(told).some((sentence) => norm(HEADING.exec(sentence)?.[1] ?? "") === norm(name)) && meant(name, log.people).length === 0;
 /** "Dana's", "Mom's place", "at Grandma's": somewhere that is a person's home. */
 const HOME_OF = /^(.+?)['’]s?(?:\s+(?:house|place|home|apartment|apt|flat|parents['’]? (?:house|place)))?$/iu;
 
@@ -160,6 +170,37 @@ const TURNED = /(?<![\p{L}'’])(\p{Lu}\p{Ll}+) turn(?:ed|s) (?:one|two|three|fo
 /** "Little Timmy tried", "Mrs. Henderson dropped off": in capitals within a sentence, and doing something there. */
 const DOING =
   /(?:(?<=\p{Ll},?\s)|(?=(?:Mrs?|Ms|Miss|Dr)\.?\s)|(?=\p{Lu}\p{Ll}+ (?:and|&) ))((?:(?:Mrs?|Ms|Miss|Dr)\.?\s+)?\p{Lu}\p{Ll}+)(?: (?:and|&) (\p{Lu}\p{Ll}+))? (?:made|brought|cooked|baked|grilled|came|hosted|joined|stopped by|dropped (?:by|off)|showed up|insisted|kept|tried|watched|hugged|laughed|cried|slept|fell|tripped|won|lost|told (?:us|(?:the|his|her|that|a|one of (?:his|her)) (?:\p{Ll}+ )?(?:story|stories|joke|jokes)))\b/gu;
+
+/** "Ben's graduation party", "Theo's first day": whoever a day was about. */
+const THEIR_DAY = new RegExp(
+  `(?<![\\p{L}])(${A_NAME})['’]s?\\s+(?:\\p{Ll}+\\s+){0,2}?(?:birthday|b-?day|wedding|graduation|retirement|housewarming|christening|baptism|recital|shower|party|first|\\d+(?:st|nd|rd|th))(?![\\p{L}])`,
+  "gu",
+);
+/** "Chloe is wearing that dress", "Nora laughing at me": something that only somebody who is there can do. */
+const IN_IT = new RegExp(
+  `(?<![\\p{L}'’])(${A_NAME})\\s+(?:(?:is|was|had|has|kept)\\s+)?(?:\\p{Ll}+ly\\s+)?(?:wearing|laughing|smiling|crying|dancing|sleeping|hugging|waving|pretending|sitting|standing|holding|making|eating|drinking|singing|wore|laughed|smiled|cried|danced|slept|asleep|fell|hugged|waved|held|made|brought|cooked|baked|sang|helped|came|joined|showed)(?![\\p{L}])`,
+  "gu",
+);
+
+/**
+ * Whoever the words about old photos name without the model saying so: people
+ * from your log and your family, and names that go with something they did or
+ * with a day of theirs. Most of them were there, but not all.
+ */
+export function overlookedIn(told: string, log: LogNames, links: readonly ExtractedLink[]): string[] {
+  const known = log.people.flatMap(namesOf).flatMap((name) => [name, name.split(" ")[0] ?? ""]).filter((name) => name.length > 2).sort((a, b) => b.length - a.length).map(literally);
+  const alone = (names: string, flags: string) => new RegExp(`(?<![\\p{L}'’])(${names})(?![\\p{L}'’])`, flags);
+  const mine = [...(known.length > 0 ? told.matchAll(alone(known.join("|"), "gu")) : []), ...told.matchAll(alone(RELATIVE, "giu"))];
+  const taken = new Set(links.flatMap(({ name }) => words(name)));
+  const found: string[] = [];
+  for (const [, name = ""] of [...mine, ...told.matchAll(THEIR_DAY), ...told.matchAll(IN_IT)]) {
+    // "My uncle was there" gives no name.
+    if (/\s\p{Ll}/u.test(name) || isCrowd(name) || onlySpokenOf(name, told) || isTheirs(name, told) || words(name).every((word) => taken.has(word))) continue;
+    found.push(name.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase()));
+    for (const word of words(name)) taken.add(word);
+  }
+  return found;
+}
 
 // ---------------------------------------------------------------------------
 // How something was
@@ -274,8 +315,9 @@ const DID: Record<WorkMedium, LinkRole> = { movie: "watched", tv: "watched", boo
 const IS_WHERE = /^\s+(?:joint|place|spot|restaurant|shop|truck|bar|house|town|counter)\b/i;
 const COFFEE = /\bcoffee\b(?!\s+(?:shop|table|place|house|machine|beans|bar))/i;
 
-/** "Craving tacos", "we ran out of coffee": nothing anybody had. */
-const NOT_HAD = /\b(?:craving|in the mood for|hungry for|starving for|dreaming (?:of|about)|out of|no more|allergic to|sick of)\s+(?:some |any |a |the |good |real )*$/i;
+/** "Craving tacos", "we ran out of coffee", "she wouldn't touch her wine": nothing anybody had. */
+const NOT_HAD =
+  /\b(?:(?:craving|in the mood for|hungry for|starving for|dreaming (?:of|about)|out of|no more|allergic to|sick of)\s+(?:some |any |a |the |good |real )*|(?:(?:would|did|could|wo|do|does)n['’]t|refused to|refuses to|never) (?:even )?(?:touch|eat|drink|order|try)\s+(?:(?:some|any|a|the|her|his|their|my|our) )?)$/i;
 
 const HEARD: ReadonlySet<WorkMedium> = new Set(["album", "song", "podcast"]);
 const LIVE = /\b(?:concerts?|gigs?|live|band|tour|encore|opener|opened for|set ?list|stage|sang|sing(?:s|ing)?|songs?|music|played|singer|venue|festival|orchestra|symphony|choir)\b/i;
@@ -288,6 +330,14 @@ function seenOr(what: WorkMedium, name: string, told: string, isOut: boolean): W
 }
 
 const A_DREAM = /^\W*(?:\p{L}+\s+){0,4}(?:dream(?:t|ed)?|nightmare)\b/iu;
+
+/** "Dana and Sam Okafor" says no more of Dana than that, unless a Dana Okafor is in your log. */
+function asItStands(name: string, told: string, log: LogNames): string {
+  const [first = "", ...others] = name.split(/\s+/);
+  const last = others.at(-1);
+  if (!last || standsIn(told, name).length > 0 || meant(name, log.people).length > 0) return name;
+  return new RegExp(`(?<![\\p{L}\\p{N}])${literally(first)}(?:,\\s+\\p{Lu}\\p{L}+)*,?\\s+(?:and|&)\\s+\\p{Lu}[\\p{L}'’-]+\\s+${literally(last)}(?![\\p{L}\\p{N}])`, "iu").test(told) ? first : name;
+}
 
 /** The filled-in form as entries like those of a day, so that the rules for those go over them too. */
 export function entriesOf({ entries }: ExtractedNote, told: string, log: LogNames): ExtractedEntry[] {
@@ -305,9 +355,9 @@ export function entriesOf({ entries }: ExtractedNote, told: string, log: LogName
     const place = isNowhere ? null : entry.place;
     const hosts = place ? homeOf(place.name, log) : [];
     const isOut = entry.place !== null || entry.ate.length + entry.drank.length > 0;
-    const people = [...entry.people.flatMap((names) => names.split(/\s*(?:,|&|\+|\band\b)\s*/)), ...hosts].map((name) => name.trim()).filter(Boolean);
+    const people = [...entry.people.flatMap((names) => names.split(/\s*(?:,|&|\+|\band\b)\s*/)), ...hosts].map((name) => asItStands(name.trim(), told, log)).filter(Boolean);
     const [company, works] = [real([...new Set(people)].map((name) => ({ name }))), real(entry.works)];
-    const there = company.filter(({ name }) => !onlySpokenOf(name, told) && !isNobody(name, told, log));
+    const there = company.filter(({ name }) => !onlySpokenOf(name, told) && !isNobody(name, told, log) && !isTheirs(name, told) && !isWhereItWas(name, told, log));
     const done = works.map((work) => ({ ...work, what: seenOr(work.what, work.name, told, entry.place !== null) })).filter(({ name, what }) => isDone(name, told, named, what));
     // "Pizza" in "Pizza Palace" was not on the table, and neither were the kids.
     const menu = place ? told.replace(new RegExp(literally(place.name), "giu"), " ") : told;

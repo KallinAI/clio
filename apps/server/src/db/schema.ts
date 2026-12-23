@@ -681,6 +681,68 @@ export const entryPhotos = pgTable(
   ],
 );
 
+export const PHOTO_GROUP_STATES = ["waiting", "done", "skipped"] as const;
+
+/** What the entry of a note about old photos gets from them, next to what your words say. */
+export interface ShownInPhotos {
+  links: { role: LinkRole; thingId: string; detail: LinkDetail }[];
+  tags: string[];
+  photos: PhotoRef[];
+}
+
+/**
+ * Old photos from Immich in groups, to write a few words about one after the
+ * other (connect/groups.ts says what a group is). Those that wait are worked out
+ * anew whenever the photos are looked through. What was written about or skipped
+ * stays, so that it does not come up again.
+ */
+export const photoGroups = pgTable(
+  "photo_groups",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    state: text("state", { enum: PHOTO_GROUP_STATES }).notNull().default("waiting"),
+    /** Its place among those that wait. */
+    position: integer("position").notNull(),
+    day: date("day", { mode: "string" }).notNull(),
+    /** When the first and the last were taken, as the clock read there. */
+    startsLocal: text("starts_local").notNull(),
+    endsLocal: text("ends_local").notNull(),
+    /** What is gone through together: an album, or a trip. */
+    set: text("set").notNull(),
+    album: text("album"),
+    /** Where you were away. `key` is the one the photo import knows the town by. */
+    town: jsonb("town").$type<{ key: string; name: string; region: string | null; country: string | null; center: { latitude: number; longitude: number } }>(),
+    /** Where all of it was taken, when that was one place. */
+    spot: jsonb("spot").$type<{ latitude: number; longitude: number }>(),
+    /** Whom Immich recognizes, by their id and name there. */
+    people: jsonb("people").$type<{ id: string; name: string }[]>().notNull(),
+    /** Some of them, to look at and to keep with the entry. */
+    photos: jsonb("photos").$type<PhotoRef[]>().notNull(),
+    /** The one to look at first. */
+    lead: uuid("lead").notNull(),
+    /** All of them. */
+    photoIds: uuid("photo_ids").array().notNull(),
+    videos: integer("videos").notNull().default(0),
+    /** You left it for another day. */
+    laterAt: timestamp("later_at", { withTimezone: true }),
+    /** What you wrote or said about it. */
+    noteId: uuid("note_id").references(() => notes.id, { onDelete: "set null" }),
+    /** What its entry gets from the photos, once you wrote about them. */
+    shown: jsonb("shown").$type<ShownInPhotos>(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("photo_groups_waiting_idx").on(t.ownerId, t.position).where(sql`${t.state} = 'waiting'`),
+    index("photo_groups_owner_set_idx").on(t.ownerId, t.set),
+    uniqueIndex("photo_groups_note_idx").on(t.noteId).where(sql`${t.noteId} is not null`),
+    check("photo_groups_state_check", sql`${t.state} in (${inList(PHOTO_GROUP_STATES)})`),
+  ],
+);
+
 /** Calendar events an entry was built from. What they said is kept, since a calendar can change or go away. */
 export const entryEvents = pgTable(
   "entry_events",
@@ -767,6 +829,8 @@ export interface ConnectionData {
   userId?: string;
   /** Immich: recognized people never to suggest, such as yourself. */
   leaveOut?: string[];
+  /** Immich: when your photos were last put into groups to write about, and whether your albums could be seen then. */
+  grouped?: { at: string; albums: boolean };
   /** Calendar: where you were when you connected it, as a timezone name. */
   timezone?: string;
 }

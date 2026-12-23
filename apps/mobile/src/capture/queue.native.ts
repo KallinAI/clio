@@ -1,4 +1,4 @@
-import type { MediaUploadResult, NoteUpload } from "@clio/schema";
+import type { AboutPhotos, MediaUploadResult, NoteUpload } from "@clio/schema";
 import * as Crypto from "expo-crypto";
 import { Directory, File, Paths, UploadType } from "expo-file-system";
 import * as SQLite from "expo-sqlite";
@@ -36,6 +36,8 @@ interface NoteRow {
   text: string | null;
   /** The day it is about, when that is not the day it was written. */
   day: string | null;
+  /** The old photos it is about, as JSON. */
+  photos: string | null;
   created_ms: number;
   revision: number;
   dirty: number;
@@ -99,9 +101,11 @@ function database(): Promise<SQLite.SQLiteDatabase> {
     // Lives in the app's documents folder, so clearing the cache does not touch it.
     const db = await SQLite.openDatabaseAsync("capture.db");
     await db.execAsync(SCHEMA);
-    // A phone that had the app before notes could be about another day.
+    // A phone that had the app before notes could be about another day, or about old photos.
     const columns = await db.getAllAsync<{ name: string }>("select name from pragma_table_info('notes')");
-    if (!columns.some(({ name }) => name === "day")) await db.execAsync("alter table notes add column day text");
+    for (const added of ["day", "photos"]) {
+      if (!columns.some(({ name }) => name === added)) await db.execAsync(`alter table notes add column ${added} text`);
+    }
     return db;
   })().catch((error) => {
     opening = null;
@@ -182,6 +186,8 @@ async function recover(db: SQLite.SQLiteDatabase): Promise<void> {
   for (const row of stuck) await stage(db, row);
 }
 
+const photosOf = (note: NoteRow): AboutPhotos | null => (note.photos ? (JSON.parse(note.photos) as AboutPhotos) : null);
+
 function toLocalNote(note: NoteRow, files: AttachmentRow[]): LocalNote {
   const folder = captureFolder();
   return {
@@ -194,6 +200,7 @@ function toLocalNote(note: NoteRow, files: AttachmentRow[]): LocalNote {
         ? { lat: note.lat, lng: note.lng, ...(note.accuracy_m !== null ? { accuracyM: note.accuracy_m } : {}) }
         : null,
     text: note.text,
+    photos: photosOf(note),
     attachments: files.map((file) => ({
       clientId: file.client_id,
       kind: file.kind,
@@ -225,12 +232,12 @@ async function save(input: CaptureInput): Promise<LocalNote> {
     const clientId = Crypto.randomUUID();
     return { ...file, clientId, position, fileName: `${clientId}.${EXTENSIONS[file.mimeType] ?? "bin"}` };
   });
-  if (!text && files.length === 0) throw new Error("There is nothing to save yet.");
+  if (!text && files.length === 0 && !input.photos) throw new Error("There is nothing to save yet.");
 
   // 1. Write down what is being kept, including where each file currently is.
   await db.withExclusiveTransactionAsync(async (tx) => {
     await tx.runAsync(
-      "insert into notes (client_id, captured_at, timezone, lat, lng, accuracy_m, text, day, created_ms) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "insert into notes (client_id, captured_at, timezone, lat, lng, accuracy_m, text, day, photos, created_ms) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       noteId,
       now.toISOString(),
       timezone,
@@ -239,6 +246,7 @@ async function save(input: CaptureInput): Promise<LocalNote> {
       input.location?.accuracyM ?? null,
       text,
       input.day ?? null,
+      input.photos ? JSON.stringify(input.photos) : null,
       now.getTime(),
     );
     for (const file of files) {
@@ -346,6 +354,7 @@ async function uploadFile(row: AttachmentRow): Promise<MediaUploadResult> {
 
 async function sendNote(db: SQLite.SQLiteDatabase, note: NoteRow): Promise<void> {
   const files = (await attachmentsOf(db, note.client_id)).filter((file) => file.state !== "lost");
+  const photos = photosOf(note);
   const upload: NoteUpload = {
     capturedAt: note.captured_at,
     timezone: note.timezone,
@@ -355,6 +364,7 @@ async function sendNote(db: SQLite.SQLiteDatabase, note: NoteRow): Promise<void>
         : null,
     text: note.text,
     ...(note.day ? { day: note.day } : {}),
+    ...(photos ? { photos } : {}),
     attachments: files
       .filter((file) => file.state !== "staging")
       .map((file) => ({

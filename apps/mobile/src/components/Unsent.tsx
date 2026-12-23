@@ -41,6 +41,7 @@ export function Unsent({ day }: { day?: string }) {
         <View key={note.clientId} style={styles.card}>
           <Text style={styles.time}>{when(note)}</Text>
           {note.text ? <Text style={styles.text}>{note.text}</Text> : null}
+          {note.photos ? <Text style={styles.time}>About photos in Immich</Text> : null}
           <NoteFiles files={filesOf(note)} />
           {/* Being offline is said once, above, not on every note. */}
           {note.problem && note.problem !== UNREACHABLE ? <Text style={styles.time}>{note.problem}</Text> : null}

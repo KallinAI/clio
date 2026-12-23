@@ -1,7 +1,7 @@
 import type { ConnectionsDTO, PhotoPersonChange, ThingSummary } from "@clio/schema";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
-import { type ConnectionData, connectorAccounts, thingIds, things } from "../db/schema.ts";
+import { type ConnectionData, connectorAccounts, photoGroups, thingIds, things } from "../db/schema.ts";
 import type { Env } from "../env.ts";
 import { createVault, type Vault } from "../secrets.ts";
 import { type Calendars, createCalendars } from "./calendars.ts";
@@ -67,7 +67,7 @@ export async function openImmich(
   db: DbOrTx,
   connect: Connect,
   ownerId: string,
-): Promise<{ immich: Immich; key: string | null; userId: string; name: string | null; leaveOut: string[] } | null> {
+): Promise<{ immich: Immich; key: string | null; userId: string; name: string | null; leaveOut: string[]; grouped: ConnectionData["grouped"] } | null> {
   if (!connect.immich) return null;
   const account = await accountOf(db, ownerId);
   if (!account) return null;
@@ -77,6 +77,7 @@ export async function openImmich(
     userId: account.data.userId ?? "",
     name: account.name,
     leaveOut: account.data.leaveOut ?? [],
+    grouped: account.data.grouped,
   };
 }
 
@@ -126,7 +127,10 @@ export async function connectImmich(db: Db, connect: Connect, ownerId: string, k
       .from(connectorAccounts)
       .where(and(eq(connectorAccounts.ownerId, ownerId), eq(connectorAccounts.connector, "immich")))
       .for("update");
-    const data: ConnectionData = { ...(before?.data.userId === userId ? before.data : {}), userId };
+    const isSame = before?.data.userId === userId;
+    const data: ConnectionData = { ...(isSame ? before.data : {}), userId };
+    // Someone else's photos are in other groups. What was written about the ones before stays.
+    if (!isSame) await tx.delete(photoGroups).where(and(eq(photoGroups.ownerId, ownerId), ne(photoGroups.state, "done")));
     if (before) await tx.update(connectorAccounts).set({ secret, name, data }).where(eq(connectorAccounts.id, before.id));
     else await tx.insert(connectorAccounts).values({ ownerId, connector: "immich", secret, name, data });
   });
@@ -166,17 +170,18 @@ async function clearFace(tx: DbOrTx, ownerId: string, immichId: string): Promise
   await changeLeftOut(tx, ownerId, (ids) => ids.filter((id) => id !== immichId));
 }
 
-async function changeLeftOut(tx: DbOrTx, ownerId: string, change: (ids: string[]) => string[]): Promise<boolean> {
+const changeLeftOut = (tx: DbOrTx, ownerId: string, change: (ids: string[]) => string[]): Promise<boolean> =>
+  changeImmich(tx, ownerId, (data) => ({ ...data, leaveOut: change(data.leaveOut ?? []) }));
+
+/** Changes what is kept with your Immich key. False when there is none. */
+export async function changeImmich(tx: DbOrTx, ownerId: string, change: (data: ConnectionData) => ConnectionData): Promise<boolean> {
   const [account] = await tx
     .select({ id: connectorAccounts.id, data: connectorAccounts.data })
     .from(connectorAccounts)
     .where(and(eq(connectorAccounts.ownerId, ownerId), eq(connectorAccounts.connector, "immich")))
     .for("update");
   if (!account) return false;
-  await tx
-    .update(connectorAccounts)
-    .set({ data: { ...account.data, leaveOut: change(account.data.leaveOut ?? []) } })
-    .where(eq(connectorAccounts.id, account.id));
+  await tx.update(connectorAccounts).set({ data: change(account.data) }).where(eq(connectorAccounts.id, account.id));
   return true;
 }
 

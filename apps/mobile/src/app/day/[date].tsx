@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { type ComponentRef, useRef, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { AddToDay } from "@/components/AddToDay";
 import { ClioEntry } from "@/components/ClioEntry";
 import { DeletedNotes, PutOnLists } from "@/components/DayNotes";
@@ -182,37 +182,39 @@ function Day({ date, userId }: { date: string; userId: string }) {
   });
   if (draft && !draftInList) cards.push(editor);
 
-  const hint = data?.assistant
-    ? "It is in your log right away, and Clio fills in who, where and what."
-    : "It is in your log right away, in your own words. Clio can fill in who, where and what once a model is set up on the server.";
-  const main = data ? (
-    <>
-      {draft ? null : <AddToDay date={date} userId={userId} hint={entries.length === 0 ? hint : null} />}
-      <Unsent day={date} />
-      <View style={styles.column}>
-        {entries.length > 0 || draft ? <Text style={styles.heading}>What happened</Text> : null}
-        {cards}
-        {!draft ? (
-          <View style={styles.byHand}>
-            <TextLink label="Write an entry by hand" onPress={() => startDraft(newDraft(date))} />
-          </View>
-        ) : null}
-        {data.journal ? (
-          <View style={styles.card}>
-            <Text style={styles.small}>What you told about this day</Text>
-            <Text style={styles.text}>{data.journal}</Text>
-          </View>
-        ) : null}
-        {!draft ? (
-          <>
-            <PutOnLists notes={data.notes} asked={data.asked.filter(({ entryId }) => !entries.some(({ id }) => id === entryId))} />
-            <TickOffers date={date} offers={data.ticks} />
-            <RankOffers key={date} offers={data.ranks} />
-            <DeletedNotes notes={data.notes} onPutBack={(id) => putBack.mutate(id)} busy={putBack.isPending} problem={putBack.error?.message ?? null} />
-          </>
-        ) : null}
-      </View>
-    </>
+  const hint = !data
+    ? day.error && Platform.OS !== "web"
+      ? "You can write anyway. It waits on this phone until there is a connection."
+      : null
+    : entries.length > 0
+      ? null
+      : data.assistant
+        ? "It is in your log right away, and Clio fills in who, where and what."
+        : "It is in your log right away, in your own words. Clio can fill in who, where and what once a model is set up on the server.";
+  const told = data ? (
+    <View style={styles.column}>
+      {entries.length > 0 || draft ? <Text style={styles.heading}>What happened</Text> : null}
+      {cards}
+      {!draft ? (
+        <View style={styles.byHand}>
+          <TextLink label="Write an entry by hand" onPress={() => startDraft(newDraft(date))} />
+        </View>
+      ) : null}
+      {data.journal ? (
+        <View style={styles.card}>
+          <Text style={styles.small}>What you told about this day</Text>
+          <Text style={styles.text}>{data.journal}</Text>
+        </View>
+      ) : null}
+      {!draft ? (
+        <>
+          <PutOnLists notes={data.notes} asked={data.asked.filter(({ entryId }) => !entries.some(({ id }) => id === entryId))} />
+          <TickOffers date={date} offers={data.ticks} />
+          <RankOffers key={date} offers={data.ranks} />
+          <DeletedNotes notes={data.notes} onPutBack={(id) => putBack.mutate(id)} busy={putBack.isPending} problem={putBack.error?.message ?? null} />
+        </>
+      ) : null}
+    </View>
   ) : null;
 
   const stops = photos.data?.stops ?? [];
@@ -300,25 +302,22 @@ function Day({ date, userId }: { date: string; userId: string }) {
           </View>
         </View>
 
-        {day.isPending ? <ActivityIndicator color={theme.muted} style={styles.spinner} /> : null}
-        {day.error ? (
-          <View style={styles.banner}>
-            <Text style={styles.problem}>{day.error.message}</Text>
-            <TextLink label="Try again" onPress={() => void day.refetch()} />
+        {/* One layout however much is there yet, so that the box stays the same one while you type and the rest comes in. */}
+        <View style={beside ? styles.columns : styles.stacked}>
+          <View style={beside ? styles.mainSide : styles.stacked}>
+            {draft && data ? null : <AddToDay date={date} userId={userId} hint={hint} />}
+            <Unsent day={date} />
+            {day.isPending ? <ActivityIndicator color={theme.muted} style={styles.spinner} /> : null}
+            {day.error ? (
+              <View style={styles.banner}>
+                <Text style={styles.problem}>{day.error.message}</Text>
+                <TextLink label="Try again" onPress={() => void day.refetch()} />
+              </View>
+            ) : null}
+            {told}
           </View>
-        ) : null}
-
-        {beside ? (
-          <View style={styles.columns}>
-            <View style={styles.mainSide}>{main}</View>
-            <View style={styles.signalSide}>{signals}</View>
-          </View>
-        ) : (
-          <>
-            {main}
-            {signals}
-          </>
-        )}
+          {signals ? <View style={beside ? styles.signalSide : null}>{signals}</View> : null}
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -334,6 +333,7 @@ function makeStyles(theme: Theme) {
     dayTitle: { color: theme.text, fontSize: 24, fontWeight: "700" },
     nav: { flexDirection: "row", gap: space.xl, flexWrap: "wrap" },
     spinner: { marginVertical: space.xl },
+    stacked: { gap: space.lg },
     columns: { flexDirection: "row", alignItems: "flex-start", gap: space.xl },
     mainSide: { flex: 3, gap: space.lg },
     signalSide: { flex: 2 },

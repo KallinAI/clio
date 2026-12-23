@@ -21,6 +21,7 @@ import { freshId } from "./assist/match.ts";
 import type { Db, DbOrTx } from "./db/client.ts";
 import { days, entries, media, notes } from "./db/schema.ts";
 import { dismissNote, placeNote, wordsChanged } from "./placing.ts";
+import { claimGroup } from "./shown.ts";
 
 /** Every function here is scoped to one owner. Nothing reads or writes across accounts. */
 
@@ -154,7 +155,10 @@ export async function saveNote(
         .onConflictDoNothing({ target: [media.ownerId, media.clientId] });
     }
 
-    if (created) await placeNote(tx, ownerId, note.id);
+    if (created) {
+      if (input.photos) await claimGroup(tx, ownerId, note.id, input.photos);
+      await placeNote(tx, ownerId, note.id);
+    }
     const [now] = await tx.select().from(notes).where(eq(notes.id, note.id));
 
     const files = await tx

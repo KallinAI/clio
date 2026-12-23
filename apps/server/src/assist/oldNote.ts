@@ -1,8 +1,8 @@
 import { asWritten, extractedNote, type ExtractedEntry, type ExtractedLink, type LinkRole, type OldNote, type ReadDetail, type ReadLink, type ReadNote, type ThingKind } from "@clio/schema";
 import type { StoredExchange } from "../db/schema.ts";
-import { meant, type Named, namesOf } from "./fromPhotos.ts";
+import { BLANK, meant, type Named, namesOf } from "./fromPhotos.ts";
 import { norm, SMALL, words } from "./match.ts";
-import { entriesOf, homeOf, isCrowd, isSomewhere, sentencesOf } from "./oldNoteRules.ts";
+import { entriesOf, homeOf, isCrowd, isSomewhere, overlookedIn, sentencesOf } from "./oldNoteRules.ts";
 import type { DayMaterial } from "./prompt.ts";
 import type { Assistant, AssistantRequest } from "./provider.ts";
 import { asker } from "./read.ts";
@@ -47,14 +47,38 @@ Example: "Nina's bday. Tapas place downtown, too loud."
 Example: "finished Beloved, devastating. Fleabag s1 - meh"
 {"entries":[{"title":"Finished Beloved","people":[],"how":null,"place":null,"ate":[],"drank":[],"works":[{"name":"Beloved","what":"book","progress":"finished","reaction":"loved"}]},{"title":"Watched Fleabag","people":[],"how":null,"place":null,"ate":[],"drank":[],"works":[{"name":"Fleabag","what":"tv","progress":null,"reaction":"fine"}]}]}`;
 
-const requestFor = (told: string): AssistantRequest => ({ shape: "note", instructions: INSTRUCTIONS, text: `<note>\n${told}\n</note>` });
+/** Whoever is in an old photo was there, however little the words about it say of them, and all of it is one day. */
+const ABOUT_PHOTOS = `You help one person write down what they remember about old photos, for Clio, their private life log. They looked at photos of one day, taken years ago, and wrote a few words about that day. You fill in what happened: whom they were with, where it was, what they ate and drank, and what they watched, read, listened to or played.
+
+It is all one day, so write one entry for it:
+
+- title: a few plain words, like "Dinner at Joe's with Ben".
+- people: the name of everyone who was there that day. Go through the words name by name, so that nobody is forgotten: everyone who is in the photos, whoever took them, everyone who did or said something that day, and whoever's birthday, wedding, party or first day it was. Leave out the writer, actors, authors and bands, groups without a name like "family" or "friends", and whoever only comes up in something from another day.
+- how: in_person, call, video or message. Null when there are no people.
+- place: the name of the restaurant, bar, cinema, park, shop or town it was at. Null when the words give no name, like "that place with the good soup" or "home".
+- ate, drank: each dish and each drink, one by one, the way a menu names them.
+- works: each film, show, book, album, song, podcast or game they watched, read, listened to or played that day. progress is started, continued, finished or abandoned, when the words say so.
+- reaction: loved, liked, fine or disliked, only when the words say how they found that very thing. Otherwise null.
+
+Use the names as the words have them. Add nothing that is not in them.
+
+Example: "That's Omar pretending to hold up the tower. Mom pretends not to know him. We had gelato twice, once for lunch."
+{"entries":[{"title":"At the tower with Omar and Mom","people":["Omar","Mom"],"how":"in_person","place":null,"ate":[{"name":"Gelato","reaction":null}],"drank":[],"works":[]}]}
+
+Example: "Liam's housewarming! He had no chairs yet. Warm beer and Catan until two, and I still can't believe that Nina won."
+{"entries":[{"title":"Liam's housewarming","people":["Liam","Nina"],"how":"in_person","place":null,"ate":[],"drank":[{"name":"Beer","reaction":null}],"works":[{"name":"Catan","what":"game","progress":null,"reaction":null}]}]}
+
+Example: "Sick on the couch under the quilt that Nina had made me years before. I watched all of Fleabag and it was perfect."
+{"entries":[{"title":"Sick on the couch with Fleabag","people":[],"how":null,"place":null,"ate":[],"drank":[],"works":[{"name":"Fleabag","what":"tv","progress":"finished","reaction":"loved"}]}]}`;
+
+const requestFor = (told: string, aboutPhotos: boolean): AssistantRequest => ({ shape: "note", instructions: aboutPhotos ? ABOUT_PHOTOS : INSTRUCTIONS, text: `<note>\n${told}\n</note>` });
 
 // ---------------------------------------------------------------------------
 // What the model is given
 // ---------------------------------------------------------------------------
 
 const TO_COME =
-  /^(?:(?:i|we)\s+)?(?:(?:really |still |def(?:initely)? )?(?:need(?:s)? (?:to|a)\b|want to\b|wanna\b|gotta\b|have to\b|must\b|should\b)|(?:thinking (?:about|of)|planning|plans? to|hop(?:e|ing) to|looking forward|can['’]?t wait|excited (?:for|to)|remember to|don['’]?t forget|to-?do\b|idea\b|maybe\b))/i;
+  /^(?:(?:i|we)\s+)?(?:(?:really |still |def(?:initely)? )?(?:need(?:s)? (?:to|a)\b|want to\b|wanna\b|gotta\b|have to\b|(?:must|should)\b(?!(?: have|['’]ve)\b))|(?:thinking (?:about|of)|planning|plans? to|hop(?:e|ing) to|looking forward|can['’]?t wait|excited (?:for|to)|remember to|don['’]?t forget|to-?do\b|idea\b|maybe\b))/i;
 const LATER = /\b(?:tomorrow|next (?:week|weekend|month|year|time|summer|winter|spring|fall)|coming up)\b/i;
 const PAST = /\b(?:\p{L}{3,}ed|saw|met|went|had|ate|drank|was|were|did|got|came|made|took|left|spoke|read|flew|drove|ran|told)\b/iu;
 
@@ -64,12 +88,12 @@ const isToCome = (sentence: string) => TO_COME.test(sentence) || (LATER.test(sen
 /** "Dinner w/ Sam @ Joe's" in whole words. */
 const writtenOut = (text: string) => text.replace(/(^|\s)w\/\s*/gi, "$1with ").replace(/\s@\s*(?=\S)/g, " at ");
 
-/** The note without what was still to come, and with its shorthand written out. */
-export const toldIn = (text: string) =>
+/** The note without what was still to come, and with its shorthand written out. In words about old photos nothing is. */
+export const toldIn = (text: string, aboutPhotos = false) =>
   writtenOut(
     text
       .split("\n")
-      .map((line) => sentencesOf(line).filter((sentence) => !isToCome(sentence)).join(" "))
+      .map((line) => sentencesOf(line).filter((sentence) => aboutPhotos || !isToCome(sentence)).join(" "))
       .filter(Boolean)
       .join("\n"),
   );
@@ -146,13 +170,16 @@ export async function readParts(
   assistant: Assistant,
   { date, text }: OldNote,
   log: LogNames,
-  { told = toldIn(text), transcript = [] }: { told?: string; transcript?: StoredExchange[] } = {},
+  { told = toldIn(text), transcript = [], aboutPhotos = false }: { told?: string; transcript?: StoredExchange[]; aboutPhotos?: boolean } = {},
 ): Promise<{ title: string | null; parts: ReadPart[] }> {
-  const { reply } = await asker(assistant, transcript).ask(requestFor(told), extractedNote);
+  const { reply } = await asker(assistant, transcript).ask(requestFor(told, aboutPhotos), extractedNote);
   const { people, places, tags } = log;
   const material: DayMaterial = { date, journal: told, notes: [], photos: [], events: [], saved: [], turnedDown: [], asked: [], people, places, tags, lists: [] };
   const { entries: found, questions } = tidyReply({ outline: [], entries: entriesOf(reply, told, log), questions: [] }, material);
-  const other = await notThatDay(assistant, text, found.flatMap((entry) => entry.links), transcript);
+  const links = found.flatMap((entry) => entry.links);
+  const unsure = aboutPhotos ? overlookedIn(told, log, links).map((name): ExtractedLink => ({ ...BLANK, role: "with", name, medium: "in_person" })) : [];
+  found[0]?.links.push(...unsure);
+  const other = await notThatDay(assistant, text, [...links, ...unsure], transcript, { aboutPhotos, unsure });
   const left = found.map((entry, at) => {
     const [links, setAside] = [entry.links.filter((link) => !other.has(link)), entry.links.filter((link) => other.has(link))];
     return { ...entry, links, setAside: setAside.filter(({ role }) => role === "with").map(({ name }) => name), at, wasElsewhen: links.length === 0 && setAside.length > 0 };

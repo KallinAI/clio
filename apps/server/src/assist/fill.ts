@@ -4,7 +4,9 @@ import type { Db, DbOrTx } from "../db/client.ts";
 import { asked, notes } from "../db/schema.ts";
 import { saveEntry } from "../entries.ts";
 import { dropEntries, dropUnused, entriesOfNote, partOf, thingsIn, wordsOfNote } from "../placing.ts";
+import { shownIn } from "../shown.ts";
 import { SaveProblem } from "../things.ts";
+import type { Save } from "./change.ts";
 import { answerFromDay, applyAnswers, decisions } from "./clarify.ts";
 import { tieDetails } from "./details.ts";
 import { askGaps, askMedium, askWhich, type Doubt, keepDoubts, oftenWith, placesAround } from "./doubts.ts";
@@ -15,6 +17,7 @@ import { seeToLists } from "./onLists.ts";
 import { type Assistant, AssistantProblem } from "./provider.ts";
 import { type NotePart, type NoteReading, readNote } from "./readNote.ts";
 import { withStarters } from "./wishDrafts.ts";
+import { asOne, namedByPhotos, withShown } from "./withPhotos.ts";
 
 /**
  * Fills in the entries that notes are: who, where and what, from your words.
@@ -56,6 +59,12 @@ const asChecked = ({ role, kind, name, medium, detail }: ReadLink): CheckedEntry
   episodes: detail.episodes ?? null,
 });
 
+/** Whoever you name about old photos was there with you, unless your words say otherwise. */
+const wasThere = (part: NotePart): NotePart => ({
+  ...part,
+  links: part.links.map((link) => (link.role === "with" && (!link.detail.medium || link.detail.medium === "unknown") ? { ...link, detail: { ...link.detail, medium: "in_person" } } : link)),
+});
+
 /** One part of a note as an entry to save, and what it leaves to ask about names. */
 function drafted(note: NoteRow, entryId: string, { title, body, tags, details }: NotePart, built: readonly BuiltLink[], mine: readonly KnownThing[], decided: Record<string, string>) {
   const doubts: Doubt[] = [];
@@ -95,13 +104,15 @@ function drafted(note: NoteRow, entryId: string, { title, body, tags, details }:
 }
 
 /** Makes entries of a note the way it was read, in place of the one in its own words. */
-async function apply(tx: DbOrTx, note: NoteRow, reading: NoteReading): Promise<void> {
-  const { parts } = reading;
+async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteReading): Promise<void> {
   const { ownerId, id: noteId } = note;
+  // About old photos it is one entry with them, however much it tells.
+  const shown = await shownIn(tx, ownerId, noteId);
+  const parts = shown ? reading.parts.map(wasThere) : reading.parts;
   const its = await entriesOfNote(tx, noteId);
   // You were quicker, or it is part of an entry with other notes: that stays as it is.
   if (its.length === 0 || its.some((entry) => !entry.untouched || entry.noteIds.length > 1)) return;
-  const decided = await decisions(tx, ownerId, note.day);
+  const answered = await decisions(tx, ownerId, note.day);
   const before = await thingsIn(tx, its.map(({ id }) => id));
   // What it asked for on a list was seen to the first time. You may have taken it off again since.
   const isAgain = note.readVersion > 0;
@@ -109,22 +120,24 @@ async function apply(tx: DbOrTx, note: NoteRow, reading: NoteReading): Promise<v
   if (isAgain && parts.length === 0) return;
 
   const doubts: Doubt[] = [];
-  const asking = { ownerId, noteId, entryId: its[0]?.id ?? null, onlyList: parts.length === 0 || reading.onlyList };
-  const seen = isAgain ? null : await seeToLists(tx, asking, reading, decided);
+  const asking = { ownerId, noteId, entryId: its[0]?.id ?? null, onlyList: !shown && (parts.length === 0 || reading.onlyList) };
+  const seen = isAgain ? null : await seeToLists(tx, asking, reading, answered);
   doubts.push(...(seen?.doubts ?? []));
   if (parts.length === 0) {
-    // Nothing in it but what is on a list now. As long as something is not, it stays an entry.
-    if (seen?.done) await dropEntries(tx, its.map(({ id }) => id));
+    // Nothing in it but what is on a list now. As long as something is not, or there are photos, it stays an entry.
+    if (seen?.done && !shown) await dropEntries(tx, its.map(({ id }) => id));
     await keepDoubts(tx, ownerId, noteId, doubts);
     return;
   }
 
   const mine = await knownThings(tx, ownerId);
+  const decided = shown ? namedByPhotos(shown, parts, mine, answered) : answered;
   const near = { often: await oftenWith(tx, ownerId, mine), places: await placesAround(tx, ownerId, note, mine) };
   const gaps: Doubt[] = [];
   const kept: string[] = [];
+  const saves: Save[] = [];
   for (const [at, part] of parts.entries()) {
-    const entryId = its[at]?.id ?? freshId(noteId, `entry|${at + 1}`);
+    const entryId = its[shown ? 0 : at]?.id ?? freshId(noteId, `entry|${at + 1}`);
     const entry: CheckedEntry = { title: part.title ?? "", body: part.body, tags: [], notes: [], photos: [], links: part.links.map(asChecked) };
     const links = buildLinks(noteId, entry, mine, decided);
     const placeId = links.find(({ link }) => link.role === "at")?.link.thing.id ?? null;
@@ -135,15 +148,25 @@ async function apply(tx: DbOrTx, note: NoteRow, reading: NoteReading): Promise<v
       return nearly.length > 0 ? { ...one, candidates: nearly, nearly: true } : one;
     });
     const { save, doubts: names } = drafted(note, entryId, part, built, mine, decided);
+    doubts.push(...names);
+    if (shown) {
+      // The photos say who was there and where, so there is no more to ask.
+      saves.push(save);
+      continue;
+    }
     await saveEntry(tx, ownerId, entryId, save, { sourceId: partOf(noteId, at) });
     kept.push(entryId);
-    doubts.push(...names);
     // Whoever comes up in it as if from another day is the first guess at who "we" are.
     const setAside = part.setAside.flatMap((name) => {
       const found = resolveName(mine, { kind: "person", name, placeId: null }, undefined);
       return found.type === "known" ? [found.thing] : found.type === "unsure" ? found.candidates : [];
     });
     gaps.push(...askGaps({ entryId, part, links: built }, { ...near, often: [...new Set([...setAside, ...near.often])].slice(0, 4) }));
+  }
+  const [first, ...others] = saves;
+  if (shown && first && its[0]) {
+    await saveEntry(tx, ownerId, its[0].id, withShown(asOne([first, ...others], words), shown), { sourceId: partOf(noteId, 0) });
+    kept.push(its[0].id);
   }
   await dropEntries(tx, its.map(({ id }) => id).filter((id) => !kept.includes(id)));
   await applyAnswers(tx, ownerId, noteId, kept);
@@ -218,12 +241,13 @@ export async function readNext(db: Db, assistant: Assistant, now: Date = new Dat
       return "done";
     }
     const [names, own] = [await namesInLog(db, note.ownerId), await listsOf(db, note.ownerId)];
-    const reading = await readNote(assistant, { date: note.day, text: words }, { ...names, lists: withStarters(own), filled: await filledOf(db, note.ownerId), inUse: await tagsInUse(db, note.ownerId) });
+    const aboutPhotos = (await shownIn(db, note.ownerId, note.id)) !== null;
+    const reading = await readNote(assistant, { date: note.day, text: words, aboutPhotos }, { ...names, lists: withStarters(own), filled: await filledOf(db, note.ownerId), inUse: await tagsInUse(db, note.ownerId) });
     await db.transaction(async (tx) => {
       const [now] = await tx.select().from(notes).where(waiting).for("update");
       // Its words changed meanwhile, or it was deleted. In the first case it is still waiting, and read again.
       if (!now || (await wordsOfNote(tx, now)) !== words) return;
-      if (now.status !== "dismissed") await apply(tx, now, reading);
+      if (now.status !== "dismissed") await apply(tx, now, words, reading);
       await tx.update(notes).set(finish).where(eq(notes.id, id));
     });
     return "done";

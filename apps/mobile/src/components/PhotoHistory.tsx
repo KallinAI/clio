@@ -50,7 +50,12 @@ export function PhotosCard({ isConnected, onStart }: { isConnected: boolean; onS
         Who you were with and where, from the photos you took over the years: the people Immich recognizes, trips away from home, and the places in your log. You pick who and what counts.
       </Text>
       {isConnected ? (
-        <BigButton label="Look through my photos" onPress={onStart} />
+        <>
+          <BigButton label="Look through my photos" onPress={onStart} />
+          <Link href="/photos" style={styles.link}>
+            Or write a few words about them, a day at a time ›
+          </Link>
+        </>
       ) : (
         <Link href="/connections" style={styles.link}>
           Connect Immich first ›

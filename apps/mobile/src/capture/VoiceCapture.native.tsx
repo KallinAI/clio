@@ -1,3 +1,4 @@
+import type { AboutPhotos } from "@clio/schema";
 import {
   getRecordingPermissionsAsync,
   RecordingPresets,
@@ -24,7 +25,7 @@ function clock(ms: number): string {
 }
 
 /** Recording starts by itself when the screen opens. One tap stops and keeps it. */
-export function VoiceCapture({ day, onDone }: { day?: string | undefined; onDone: () => void }) {
+export function VoiceCapture({ day, photos, onDone }: { day?: string | undefined; photos?: AboutPhotos | undefined; onDone: () => void }) {
   const theme = useTheme();
   const recorder = useAudioRecorder(SPEECH);
   const state = useAudioRecorderState(recorder, 250);
@@ -93,6 +94,7 @@ export function VoiceCapture({ day, onDone }: { day?: string | undefined; onDone
       const note = await queue.save({
         files: [{ uri, kind: "audio", mimeType: "audio/mp4", durationMs: Math.round(durationMs) }],
         ...(await whereAndWhen()),
+        ...(photos ? { photos } : {}),
       });
       setSavedId(note.clientId);
     } catch (error) {

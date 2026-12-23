@@ -156,6 +156,17 @@ export function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+/** "34 photos, 2 videos". */
+export function countPhotos({ photos, videos }: { photos: number; videos: number }): string {
+  return [photos > 0 ? plural(photos, "photo", "photos") : null, videos > 0 ? plural(videos, "video", "videos") : null].filter((part) => part !== null).join(", ");
+}
+
+/** "9:12 AM to 6:40 PM", from two times on a clock. Just one when they are the same. */
+export function clockSpan(from: string, to: string): string {
+  const [first, last] = [formatClock(from), formatClock(to)];
+  return first === last ? first : `${first} to ${last}`;
+}
+
 export const ROLE_WORDS: Record<LinkRole, string> = {
   at: "at",
   with: "with",

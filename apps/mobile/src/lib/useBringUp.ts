@@ -1,5 +1,5 @@
 import { type ComponentRef, type RefObject, useEffect, useEffectEvent, useRef } from "react";
-import { Keyboard, type ScrollView, useWindowDimensions, type View } from "react-native";
+import { Keyboard, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView, useWindowDimensions, type View } from "react-native";
 import { space } from "./theme";
 
 /**
@@ -54,6 +54,55 @@ export function useRoomToType(onGrow: MakeRoom | undefined) {
       onBlur: () => {
         typing.current = false;
       },
+    },
+  };
+}
+
+/**
+ * For a box with its button under it, below something you look at while you
+ * type: scrolls only as far as it takes to see the button above the keyboard,
+ * also when the box grows. `page` goes on the page, `part` around the box and
+ * the button, `box` on the box. `toTop` is for when the next thing to type about
+ * takes its place: a box that goes away while you are in it does not say so.
+ */
+export function useButtonInSight(scroller: RefObject<ComponentRef<typeof ScrollView> | null>) {
+  const part = useRef<ComponentRef<typeof View>>(null);
+  const typing = useRef(false);
+  const height = useRef(0);
+  const top = useRef(0);
+  function show() {
+    const page = scroller.current?.getInnerViewRef();
+    if (!typing.current || !page) return;
+    part.current?.measureLayout(page, (_x, y, _width, its) => {
+      const missing = y + its + space.md - height.current;
+      if (missing > top.current) scroller.current?.scrollTo({ y: missing, animated: true });
+    });
+  }
+  return {
+    page: {
+      // The keyboard takes its place by making the page smaller.
+      onLayout: ({ nativeEvent }: LayoutChangeEvent) => {
+        height.current = nativeEvent.layout.height;
+        show();
+      },
+      onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+        top.current = nativeEvent.contentOffset.y;
+      },
+      scrollEventThrottle: 16,
+    },
+    part: { ref: part, onLayout: show },
+    box: {
+      onFocus: () => {
+        typing.current = true;
+        show();
+      },
+      onBlur: () => {
+        typing.current = false;
+      },
+    },
+    toTop: () => {
+      typing.current = false;
+      scroller.current?.scrollTo({ y: 0, animated: false });
     },
   };
 }

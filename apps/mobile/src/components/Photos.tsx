@@ -7,12 +7,28 @@ import { plural } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
 
+/** Where a picture in Immich is loaded from. `headers` are those of useSessionHeaders. */
+export const photoSource = (id: string, size: "small" | "large", headers: Record<string, string> | null) => ({ uri: api.photoUrl(id, size), headers: headers ?? undefined });
+
 /**
  * Photos that live in Immich, as a strip of small pictures. Tap one to see it
- * larger. A long strip starts with its first few. With `onRemove` each can be
- * taken out.
+ * larger, unless the page has its own idea of that (`onOpen`, with the one it
+ * shows in `open`). A long strip starts with its first few. With `onRemove` each
+ * can be taken out.
  */
-export function Photos({ photos, onRemove, atFirst = 8 }: { photos: PhotoRef[]; onRemove?: (id: string) => void; atFirst?: number }) {
+export function Photos({
+  photos,
+  onRemove,
+  onOpen,
+  open = null,
+  atFirst = 8,
+}: {
+  photos: PhotoRef[];
+  onRemove?: (id: string) => void;
+  onOpen?: (id: string) => void;
+  open?: string | null;
+  atFirst?: number;
+}) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const headers = useSessionHeaders();
@@ -21,7 +37,6 @@ export function Photos({ photos, onRemove, atFirst = 8 }: { photos: PhotoRef[]; 
   // Never a strip that ends in "1 more": that one fits where the words would be.
   const shown = all || photos.length <= atFirst + 1 ? photos : photos.slice(0, atFirst);
   const hidden = photos.length - shown.length;
-  const source = (id: string, size: "small" | "large") => ({ uri: api.photoUrl(id, size), headers: headers ?? undefined });
 
   return (
     <>
@@ -29,7 +44,7 @@ export function Photos({ photos, onRemove, atFirst = 8 }: { photos: PhotoRef[]; 
         {shown.map((photo) => (
           <View key={photo.id}>
             {headers ? (
-              <Thumb photo={photo} source={source(photo.id, "small")} onOpen={() => setViewing(photo.id)} theme={theme} />
+              <Thumb photo={photo} source={photoSource(photo.id, "small", headers)} isOpen={photo.id === open} onOpen={() => (onOpen ?? setViewing)(photo.id)} theme={theme} />
             ) : (
               <View style={styles.thumb} />
             )}
@@ -58,25 +73,34 @@ export function Photos({ photos, onRemove, atFirst = 8 }: { photos: PhotoRef[]; 
         ) : null}
       </View>
 
-      <Modal visible={viewing !== null} transparent animationType="fade" onRequestClose={() => setViewing(null)}>
-        <Pressable style={styles.viewer} onPress={() => setViewing(null)} accessibilityRole="button" accessibilityLabel="Close photo">
-          {viewing && headers ? (
-            <Image
-              source={source(viewing, "large")}
-              placeholder={source(viewing, "small")}
-              placeholderContentFit="contain"
-              style={styles.full}
-              contentFit="contain"
-              cachePolicy="disk"
-            />
-          ) : null}
-        </Pressable>
-      </Modal>
+      <PhotoViewer id={viewing} onClose={() => setViewing(null)} />
     </>
   );
 }
 
-function Thumb(props: { photo: PhotoRef; source: { uri: string; headers?: Record<string, string> }; onOpen: () => void; theme: Theme }) {
+/** One photo as large as the screen. Tap it to close. */
+export function PhotoViewer({ id, onClose }: { id: string | null; onClose: () => void }) {
+  const styles = makeStyles(useTheme());
+  const headers = useSessionHeaders();
+  return (
+    <Modal visible={id !== null} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={styles.viewer} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close photo">
+        {id && headers ? (
+          <Image
+            source={photoSource(id, "large", headers)}
+            placeholder={photoSource(id, "small", headers)}
+            placeholderContentFit="contain"
+            style={styles.full}
+            contentFit="contain"
+            cachePolicy="disk"
+          />
+        ) : null}
+      </Pressable>
+    </Modal>
+  );
+}
+
+function Thumb(props: { photo: PhotoRef; source: { uri: string; headers?: Record<string, string> }; isOpen: boolean; onOpen: () => void; theme: Theme }) {
   const styles = makeStyles(props.theme);
   // Deleted in Immich since, or Immich is not answering. The entry still knows when and where it was.
   const [missing, setMissing] = useState(false);
@@ -96,7 +120,7 @@ function Thumb(props: { photo: PhotoRef; source: { uri: string; headers?: Record
     >
       <Image
         source={props.source}
-        style={styles.thumb}
+        style={props.isOpen ? styles.thumbOpen : styles.thumb}
         contentFit="cover"
         cachePolicy="disk"
         recyclingKey={props.photo.id}
@@ -112,6 +136,7 @@ function makeStyles(theme: Theme) {
   return StyleSheet.create({
     strip: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.xs },
     thumb: { width: 84, height: 84, borderRadius: 12, backgroundColor: theme.chip },
+    thumbOpen: { width: 84, height: 84, borderRadius: 12, backgroundColor: theme.chip, borderWidth: 3, borderColor: theme.accent },
     center: { alignItems: "center", justifyContent: "center", padding: space.xs },
     more: { color: theme.accent, fontSize: 17, fontWeight: "700" },
     missing: { color: theme.muted, fontSize: 12, textAlign: "center" },

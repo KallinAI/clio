@@ -13,11 +13,19 @@ export const queue: CaptureQueue = {
   worksOffline: false,
   async save(input) {
     if (input.files?.length) throw new Error("Photos and voice notes are captured on the phone.");
-    if (!input.text?.trim()) throw new Error("There is nothing to save yet.");
+    const text = input.text?.trim() ? input.text : null;
+    if (!text && !input.photos) throw new Error("There is nothing to save yet.");
     const clientId = input.id ?? crypto.randomUUID();
     const capturedAt = new Date().toISOString();
     const timezone = thisTimezone();
-    await api.putNote(clientId, { capturedAt, timezone, text: input.text, location: input.location ?? null, ...(input.day ? { day: input.day } : {}) });
+    await api.putNote(clientId, {
+      capturedAt,
+      timezone,
+      text,
+      location: input.location ?? null,
+      ...(input.day ? { day: input.day } : {}),
+      ...(input.photos ? { photos: input.photos } : {}),
+    });
     for (const listener of listeners) listener();
     return {
       clientId,
@@ -25,7 +33,8 @@ export const queue: CaptureQueue = {
       timezone,
       day: input.day ?? dateOf(capturedAt),
       location: input.location ?? null,
-      text: input.text,
+      text,
+      photos: input.photos ?? null,
       attachments: [],
       synced: true,
       problem: null,

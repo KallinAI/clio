@@ -14,6 +14,9 @@ const id = z.uuid().toLowerCase();
 /** What an Immich key has to allow, and all it should: reading photos, people and your own user. */
 export const IMMICH_PERMISSIONS = ["asset.read", "asset.view", "person.read", "user.read"] as const;
 
+/** What it does better with, but not worse without: your albums are groups of photos already. */
+export const IMMICH_EXTRAS = ["album.read"] as const;
+
 export const immichConnect = z.strictObject({ key: z.string().trim().min(1).max(500) });
 
 /**

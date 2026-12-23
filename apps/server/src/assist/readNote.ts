@@ -47,7 +47,7 @@ export interface NoteReading {
 
 export async function readNote(
   assistant: Assistant,
-  { date, text }: { date: string; text: string },
+  { date, text, aboutPhotos = false }: { date: string; text: string; aboutPhotos?: boolean },
   log: LogNames & { lists: KnownList[]; filled?: FilledList[]; inUse: OwnTag[] },
   transcript: StoredExchange[] = [],
 ): Promise<NoteReading> {
@@ -60,8 +60,10 @@ export async function readNote(
       return null;
     }
   };
+  // "I've wanted to go back ever since" is about the photos, and puts nothing on a list unless it says so.
+  const isOnlyTold = aboutPhotos && !/\blists?\b/i.test(text);
   // What goes on a list that fills itself is something of that day with a tag on it, and becomes an entry.
-  const { filled = [] } = log;
+  const filled = isOnlyTold ? [] : (log.filled ?? []);
   const asOrdinary = filled.map(({ name }) => ({ name, ranked: false, ticksOff: false, suggests: null }));
   const apart = oneListEach(text, [...log.lists, ...asOrdinary]);
   const logged = forTheLog(apart, log.lists, filled);
@@ -82,7 +84,7 @@ export async function readNote(
   let wishes: CheckedWish[] = [];
   const whole: DayMaterial = { date, journal: rest, notes: [], photos: [], events: [], saved: [], turnedDown: [], asked: [], ...log };
   // What still speaks of the new list, like "we should make a list of films", wants nothing on another one.
-  const lines = linesThatAsk(whole).filter(({ sentences }) => !list || !sentences.includes(asks?.sentences[asks.at] ?? ""));
+  const lines = (isOnlyTold ? [] : linesThatAsk(whole)).filter(({ sentences }) => !list || !sentences.includes(asks?.sentences[asks.at] ?? ""));
   const picked = lines.length > 0 ? await askAbout(wishRequest(lines, log.lists), wishExtraction) : null;
   if (picked) {
     wishes = checkWishes(picked.items, lines, whole);
@@ -104,14 +106,14 @@ export async function readNote(
   };
   if (rest === "" && (list || wishes.length > 0 || things.length > 0)) return { parts: await inLog(), wishes, list, onlyList };
 
-  const told = toldIn(rest);
-  const { title, parts: found } = told === "" ? { title: null, parts: [] } : await readParts(assistant, { date, text: own }, log, { told, transcript });
+  const told = toldIn(rest, aboutPhotos);
+  const { title, parts: found } = told === "" ? { title: null, parts: [] } : await readParts(assistant, { date, text: own }, log, { told, transcript, aboutPhotos });
   // "Lunch with Dana, then a film with Sam" is one sentence for two entries. Then each needs a title that is only about itself.
   const isShared = found.length > 1 && found.some(({ words }) => words === "");
   const parts = found.map(({ title: its, words, ...more }): NotePart => (isShared ? { title: its, body: words || null, tags: tagsIn(words, log.tags), details: [], words, links: more.links, where: more.where, setAside: more.setAside } : whatIs(words, its, more)));
   if (parts.length === 0) parts.push(whatIs(own, title));
 
-  await tagParts(assistant, rest, parts, log.inUse, transcript);
+  await tagParts(assistant, rest, parts, log.inUse, transcript, aboutPhotos);
   // "Dana gave me a scarf. Put it on my gifts list."
   for (const { before, tag } of logged) {
     const part = before === null ? undefined : (partFor({ tag, words: before }, parts) ?? parts.at(-1));

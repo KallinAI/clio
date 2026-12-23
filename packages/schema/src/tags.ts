@@ -75,7 +75,7 @@ export interface TagDetailDTO {
 }
 
 /** What a tag is called. A comma parts tags where several are typed. */
-const tagName = z.string().trim().min(1).max(60).regex(/^[^#,][^,]*$/, "A tag has no comma in it, and no # in front");
+export const tagName = z.string().trim().min(1).max(60).regex(/^[^#,][^,]*$/, "A tag has no comma in it, and no # in front");
 
 export const detailName = z.string().trim().min(1).max(40);
 

@@ -5,6 +5,7 @@ import { TRIAL_DETAILS, UNSEEN_DETAILS, wrongInDetails } from "../assist/detailT
 import { FILLED_LISTS, TRIAL_FILLED, UNSEEN_FILLED, wrongInFilled } from "../assist/filledTrial.ts";
 import { asksForList, checkList, listOfTagged, listRequest, withoutList } from "../assist/newLists.ts";
 import { LISTS_THERE, TAGS_THERE, TRIAL_NEW_LISTS, UNSEEN_NEW_LISTS, wrongNewList } from "../assist/newListTrial.ts";
+import { TRIAL_PHOTO_WORDS, UNSEEN_PHOTO_WORDS } from "../assist/photoTrial.ts";
 import { AssistantProblem, createAssistant } from "../assist/provider.ts";
 import { readQuestion } from "../assist/question.ts";
 import { LIBRARY_LISTS, LIBRARY_QUESTIONS, TRIAL_LIBRARY, UNSEEN_WITH_LIBRARY } from "../assist/libraryTrial.ts";
@@ -44,6 +45,7 @@ import { loadModelSettings } from "../env.ts";
  *   --notes       parts of old notes instead of days
  *   --long        notes of a whole paragraph instead of days
  *   --other-days  notes that speak of another day as well, a plan or a memory
+ *   --old-photos  what somebody writes about old photos
  *   --together    the notes of a day, and which of them are about the same thing
  *   --tags        notes, and what each gets tagged with
  *   --own-tags    the same with tags that somebody says the purpose of
@@ -58,8 +60,8 @@ const args = process.argv.slice(2);
 const overrides: Record<string, string> = {};
 const numbers = { "--times": 1, "--at-once": 1 };
 let show = false;
-type Other = "questions" | "lists" | "new-lists" | "filled" | "both" | "notes" | "long" | "other-days" | "together" | "tags" | "own-tags" | "old-tags" | "details" | "tag-questions";
-const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--filled", "--both", "--notes", "--long", "--other-days", "--together", "--tags", "--own-tags", "--old-tags", "--details", "--tag-questions"];
+type Other = "questions" | "lists" | "new-lists" | "filled" | "both" | "notes" | "long" | "other-days" | "old-photos" | "together" | "tags" | "own-tags" | "old-tags" | "details" | "tag-questions";
+const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--filled", "--both", "--notes", "--long", "--other-days", "--old-photos", "--together", "--tags", "--own-tags", "--old-tags", "--details", "--tag-questions"];
 let instead: Other | null = null;
 let unseen = false;
 let library = false;
@@ -75,7 +77,7 @@ for (let index = 0; index < args.length; index++) {
   else if (arg === "--only" && args[index + 1]) only = (args[++index] as string).toLowerCase();
   else if ((arg === "--times" || arg === "--at-once") && Number(args[index + 1]) >= 1) numbers[arg] = Math.floor(Number(args[++index]));
   else {
-    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--new-lists|--filled|--both|--notes|--long|--other-days|--together|--tags|--own-tags|--old-tags|--details|--tag-questions] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
+    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--new-lists|--filled|--both|--notes|--long|--other-days|--old-photos|--together|--tags|--own-tags|--old-tags|--details|--tag-questions] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
     process.exit(2);
   }
 }
@@ -99,6 +101,19 @@ if (instead === "notes" || instead === "long" || instead === "other-days") {
     const result = wrongInOldNote(got, each);
     [facts, right] = [facts + result.facts, right + result.right];
     return { got: got.entries, wrong: result.wrong };
+  });
+  console.log(`Of who, where and what was in them, ${right} of ${facts} came out right (${Math.round((100 * right) / Math.max(facts, 1))}%).`);
+  process.exit(0);
+}
+if (instead === "old-photos") {
+  let [facts, right] = [0, 0];
+  await tryEach(unseen ? UNSEEN_PHOTO_WORDS : TRIAL_PHOTO_WORDS, "words about old photos", (each) => each.text, async (each) => {
+    const { parts } = await readNote(assistant!, { date: each.date, text: each.text, aboutPhotos: true }, { ...TRIAL_NAMES, lists: [], inUse: [] });
+    // However much there is to tell, it is one entry with the photos.
+    const got = { title: null, body: each.text, tags: [], links: parts.flatMap((part) => part.links) };
+    const result = wrongInOldNote({ entries: [got] } as unknown as Parameters<typeof wrongInOldNote>[0], each);
+    [facts, right] = [facts + result.facts, right + result.right];
+    return { got: parts, wrong: result.wrong };
   });
   console.log(`Of who, where and what was in them, ${right} of ${facts} came out right (${Math.round((100 * right) / Math.max(facts, 1))}%).`);
   process.exit(0);

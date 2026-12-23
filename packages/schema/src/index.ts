@@ -16,6 +16,7 @@ export * from "./oldNotes.ts";
 export * from "./pasted.ts";
 export * from "./pastedFile.ts";
 export { NOT_FOR_THE_LOG, sortIn, useIn } from "./pastedLines.ts";
+export * from "./photoGroups.ts";
 export * from "./photoHistory.ts";
 export * from "./questions.ts";
 export * from "./sessions.ts";

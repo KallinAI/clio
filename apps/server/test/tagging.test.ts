@@ -33,7 +33,7 @@ async function tags(text: string, answer: Answer = [], own: OwnTag[] = [], when:
       return { value: { tags: answer }, model: null, usage: null };
     },
   };
-  const found = await whichTags(assistant, text, own, [], parts);
+  const found = await whichTags(assistant, text, own, [], { parts });
   return { asked, found, got: found.map(({ tag }) => tag) };
 }
 

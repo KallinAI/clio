@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, ne, notExists, or, sql } from "drizzle-orm";
 import { madeFor } from "./assist/wishDrafts.ts";
 import type { DbOrTx } from "./db/client.ts";
 import { asked, entries, entryLinks, entrySources, listItems, lists, media, notes, taggings, taggingValues } from "./db/schema.ts";
+import { putShown } from "./shown.ts";
 
 /**
  * A note is an entry from the moment it arrives, in its own words, and Clio
@@ -124,6 +125,7 @@ export async function placeNote(tx: DbOrTx, ownerId: string, noteId: string, rea
     .returning({ id: entries.id });
   if (!entry) throw new Error("a note could not be made an entry");
   await tx.insert(entrySources).values({ entryId: entry.id, noteId: note.id });
+  await putShown(tx, ownerId, note.id, entry.id);
   await tx.update(notes).set({ status: "used", readState: reading, readAttempts: 0, readNextAt: null, readError: null }).where(eq(notes.id, note.id));
 }
 
@@ -165,6 +167,7 @@ export async function wordsChanged(tx: DbOrTx, ownerId: string, noteId: string):
   const before = await thingsIn(tx, its.map(({ id }) => id));
   await dropEntries(tx, others.map(({ id }) => id));
   await reduceTo(tx, first.id, words);
+  await putShown(tx, ownerId, note.id, first.id);
   await tx.delete(asked).where(and(eq(asked.noteId, note.id), eq(asked.state, "open")));
   await dropUnused(tx, ownerId, before);
   await tx.update(notes).set({ readState: "waiting", readVersion: 0, readAttempts: 0, readNextAt: null, readError: null }).where(eq(notes.id, note.id));

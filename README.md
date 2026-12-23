@@ -11,7 +11,7 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Progress
 
-Last updated 2026-12-23. Phases 0 to 4 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so is bringing in years of photos. A queue of old photos to write about is next.
+Last updated 2026-12-23. Phases 0 to 4 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are years of photos: who and where from all of them, and a queue to write a few words about the ones that matter. Google Timeline is next.
 
 | Phase | Status | Still open |
 |---|---|---|
@@ -20,7 +20,7 @@ Last updated 2026-12-23. Phases 0 to 4 are built and running on the server, and 
 | 2. From notes to entries: the assistant, photos, calendar | Built | A week of real days. Who and where from photos and the calendar, once those are connected. Comparing the local model with cloud ones |
 | 3. Browse and search: pages, questions, covers | Built | Covers for films, which need a catalog |
 | 4. Lists and rankings | Built | |
-| 5. Bringing in old records | **6 of 8** | The second list below |
+| 5. Bringing in old records | **7 of 8** | The second list below |
 | 6. Sharing trips and albums | Not started | |
 | 7. Extras: iPhone, Jellyfin, Audiobookshelf and others | Not started | Optional, one at a time |
 
@@ -48,8 +48,8 @@ Phase 5, part by part:
 - [x] Dated notes, like "5/12/19 dinner with Sam", read by the assistant
 - [x] Export: the whole log as one file, which can be imported again
 - [x] Years of photos from Immich: who you were with and where you were away from home, for the years before your log begins
-- [ ] A queue of old photos to write about: group by group, a few words become an entry on the day they were taken. **Next**
-- [ ] Google Timeline
+- [x] A queue of old photos to write about: group by group, a few words become an entry on the day they were taken, with the photos, who and where
+- [ ] Google Timeline. **Next**
 
 Waiting on the owner:
 
@@ -108,6 +108,7 @@ Old records:
 - Pasting lists out of your old notes, headings, check marks, ratings and all: books to read, favorite restaurants, birthdays. You see how each line was read and can put it right before it is saved
 - Pasting old notes with dates, like "5/12/19 - dinner w/ Sam at Joe's, short rib was amazing". The assistant works out who, where and what, and the tags: "xmas: gave Omar a kettle" goes on your list of gifts. Your own words stay as they are. You see each next to what it made of it, and a name you correct is right everywhere
 - Your years of photos in Immich, looked through for who you were with and which towns you were in. You pick who and what counts, and every such day from before your log begins becomes an entry with its photos: "Chicago, with Grandma". Being at home does not count, and Clio works out where that was and when you moved
+- Old photos to write about, one group after the other: first the albums you made in Immich, then trips, then evenings with people. You see the photos with who, where and when, type or say a few words, and that day has an entry in your words with the photos on it. "I remember this one, Marcus drove us" puts Marcus there. A group can wait for later or be skipped, and you can stop whenever you like
 - Downloading everything as one zip file: your whole log as plain text, with the photos and recordings of your quick notes. Imported again, it makes the same log on another server, or brings back what you deleted by mistake
 
 Running it:

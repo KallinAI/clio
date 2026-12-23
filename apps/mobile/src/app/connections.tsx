@@ -1,6 +1,6 @@
-import { type ConnectionsDTO, IMMICH_PERMISSIONS } from "@clio/schema";
+import { type ConnectionsDTO, IMMICH_EXTRAS, IMMICH_PERMISSIONS } from "@clio/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Stack } from "expo-router";
+import { Link, Stack } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
@@ -90,6 +90,9 @@ function Immich({ immich, theme }: { immich: ConnectionsDTO["immich"]; theme: Th
       {immich.connected ? (
         <>
           <Text style={styles.on}>Connected{immich.name ? ` to ${immich.name}'s photos` : ""}.</Text>
+          <Link href="/photos" style={styles.link}>
+            Write about your old photos ›
+          </Link>
           {leaving ? (
             <View style={styles.question}>
               <Text style={styles.text}>Disconnect Immich? Entries keep pointing at their photos, but the pictures stop showing until you connect again.</Text>
@@ -111,7 +114,7 @@ function Immich({ immich, theme }: { immich: ConnectionsDTO["immich"]; theme: Th
       {!immich.connected || replacing ? (
         <View style={styles.steps}>
           <Text style={styles.text}>1. In Immich, open Account Settings, then API Keys, and make a new key.</Text>
-          <Text style={styles.text}>2. Give it only these permissions: {listed(IMMICH_PERMISSIONS)}. They let Clio look and nothing else.</Text>
+          <Text style={styles.text}>2. Give it only these permissions: {listed([...IMMICH_PERMISSIONS, ...IMMICH_EXTRAS])}. They let Clio look and nothing else.</Text>
           <Text style={styles.text}>3. Immich shows the key once. Copy it and paste it here.</Text>
           <Field
             label="Immich key"
@@ -266,6 +269,7 @@ function makeStyles(theme: Theme) {
     heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
     text: { color: theme.text, fontSize: 15, lineHeight: 22 },
     on: { color: theme.accent, fontSize: 15, fontWeight: "600" },
+    link: { color: theme.accent, fontSize: 15, fontWeight: "600" },
     muted: { color: theme.muted, fontSize: 15, lineHeight: 21 },
     small: { color: theme.muted, fontSize: 13, lineHeight: 18 },
     label: { color: theme.muted, fontSize: 13, fontWeight: "600" },

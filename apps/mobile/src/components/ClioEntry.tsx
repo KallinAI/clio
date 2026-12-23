@@ -46,7 +46,9 @@ export function ClioEntry(props: {
   const unheard = files.filter((file) => file.transcriptState === "failed").map(({ id }) => id);
   const unread = assistant ? notes.find((note) => note.reading === "failed") : undefined;
   // "Just my words" can be taken back, for as long as it is still nothing but those.
-  const plain = assistant && first?.reading === "off" && notes.length === 1 && !entry.filledIn && entry.links.length === 0 ? first : undefined;
+  // An entry about old photos has who and where from those.
+  const nothingMore = entry.links.length === 0 || entry.sources.photos.length > 0;
+  const plain = assistant && first?.reading === "off" && notes.length === 1 && !entry.filledIn && nothingMore ? first : undefined;
   const coming = stillToCome(notes, assistant);
   const state = files.some((file) => !file.stored)
     ? "Its files are still on their way."

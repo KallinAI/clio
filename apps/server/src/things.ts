@@ -1,6 +1,7 @@
 import { CATALOGS, type newThing, type SameNameProblem, TAG_STARTERS, type thingChange, thingDataProblems, type ThingKind } from "@clio/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
+import { distance, middle, pointOf, SAME_SPOT_M } from "./connect/stops.ts";
 import type { Db, DbOrTx } from "./db/client.ts";
 import { tagDetails, taggings, tags, thingIds, things } from "./db/schema.ts";
 import { refKey, worksKnownAs } from "./lookup/works.ts";
@@ -218,4 +219,25 @@ export async function changeThing(db: Db, ownerId: string, thingId: string, inpu
     await tx.delete(taggings).where(and(eq(taggings.targetType, "thing"), eq(taggings.targetId, thingId)));
     await tagTarget(tx, ownerId, "thing", thingId, input.tags);
   });
+}
+
+/**
+ * A place learns where it is from the photos of the first entry at it that has
+ * any, so that a later stop there can suggest it. What it already knows is
+ * never changed, and photos from all over town teach it nothing. The town it is
+ * in may be on the entry too, but with two places there is no telling which. It
+ * is no change of yours, so `updated_at` stays.
+ */
+export async function learnWhere(tx: DbOrTx, placeIds: readonly string[], photos: readonly { latitude: number | null; longitude: number | null }[]): Promise<void> {
+  const points = photos.map(pointOf).filter((point) => point !== null);
+  const center = middle(points);
+  if (placeIds.length === 0 || !center || points.some((point) => distance(point, center) > SAME_SPOT_M)) return;
+  const its = await tx.select({ id: things.id, data: things.data }).from(things).where(inArray(things.id, [...placeIds])).for("update");
+  const [place, another] = its.filter(({ data }) => data.category !== "city");
+  if (!place || another || place.data.latitude !== undefined || place.data.longitude !== undefined) return;
+  const round = (degrees: number) => Math.round(degrees * 1e6) / 1e6;
+  await tx
+    .update(things)
+    .set({ data: { ...place.data, latitude: round(center.latitude), longitude: round(center.longitude) }, updatedAt: sql`${things.updatedAt}` })
+    .where(eq(things.id, place.id));
 }

@@ -55,7 +55,7 @@ export interface SeenPlace extends SeenOnDays {
 }
 
 export interface FoundInPhotos {
-  /** How many photos of yours were taken with a camera, from the year it starts with. */
+  /** How many photos a camera of yours took that say who or where, from the year it starts with. */
   photos: number;
   /** The day your log begins. The photos from then on are on the page of their day. Null when it has not begun. */
   logSince: string | null;

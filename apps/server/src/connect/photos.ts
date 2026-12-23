@@ -14,7 +14,7 @@ import { distance, groupStops, mostCommon, type Point, type Stop } from "./stops
 const AT_PLACE_M = 150;
 const MAX_PLACES = 4;
 
-const RECONNECT = "The Immich key can no longer be read. Connect Immich again.";
+export const RECONNECT = "The Immich key can no longer be read. Connect Immich again.";
 
 /**
  * A day's photos, fresh from Immich and grouped into stops. Nothing is kept:
@@ -124,7 +124,7 @@ function peopleIn(stop: Stop): { id: string; name: string }[] {
 }
 
 /** People in the log who might be meant by a name in Immich: the same name, or one that holds the other. */
-function goingBy(name: string, persons: readonly NamedThing[]): ThingSummary[] {
+export function goingBy(name: string, persons: readonly NamedThing[]): ThingSummary[] {
   const wanted = words(name);
   if (wanted.length === 0) return [];
   const holds = (outer: string[], inner: string[]) => inner.length > 0 && inner.every((word) => outer.includes(word));

@@ -28,7 +28,8 @@ function mergedDetail(before: LinkDetail, after: LinkDetail): LinkDetail {
   return { ...before, ...rest, ...(medium && (medium !== "unknown" || !before.medium) ? { medium } : {}) };
 }
 
-function once(links: Save["links"]): Save["links"] {
+/** Each of them once, with all that is said about it. */
+export function once(links: Save["links"]): Save["links"] {
   const kept: Save["links"] = [];
   for (const link of links) {
     const there = kept.find(({ role, thingId }) => role === link.role && thingId === link.thingId);

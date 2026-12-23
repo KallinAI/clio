@@ -95,6 +95,8 @@ export const assistant: Assistant = {
   },
 };
 
+/** What the server is set up with. To be filled in before the first test. */
+export const settings: Record<string, string> = {};
 export let ctx: TestContext;
 export let cookie: string;
 export let other: string;
@@ -102,7 +104,7 @@ export let ownerId: string;
 export let known: Record<string, string> = {};
 
 beforeAll(async () => {
-  ctx = await createTestContext({}, { assistant });
+  ctx = await createTestContext(settings, { assistant });
   for (const email of ["owner@example.com", "other@example.com"]) await createUser(ctx.db, { email, name: "Someone" });
   cookie = await ctx.login("owner@example.com");
   other = await ctx.login("other@example.com");

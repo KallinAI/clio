@@ -4,6 +4,7 @@ import type { TagWithDetails } from "./details.ts";
 import { norm, SMALL, words } from "./match.ts";
 import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
 import { asker } from "./read.ts";
+import { LOOKING_BACK } from "./thatDay.ts";
 
 /**
  * What a note is tagged with, from what it means and not from a word in it:
@@ -178,9 +179,9 @@ const SECOND_LOOK = `Someone wrote a note about their day. After it come stateme
 
 First copy the few words of the note that say it, as "words".`;
 
-export const secondLook = (text: string, tags: readonly NotedTag[]): AssistantRequest => ({
+export const secondLook = (text: string, tags: readonly NotedTag[], aboutPhotos = false): AssistantRequest => ({
   shape: "when",
-  instructions: SECOND_LOOK,
+  instructions: aboutPhotos ? LOOKING_BACK : SECOND_LOOK,
   text: `<note>\n${text}\n</note>\n<statements>\n${tags.map(({ tag }, at) => `${at + 1}. ${STATEMENT[norm(tag)]}`).join("\n")}\n</statements>`,
 });
 
@@ -326,7 +327,13 @@ const orNothing = (problem: AssistantProblem) => {
 };
 
 /** The tags of a note, each with the words that say so. One that comes to several entries has the words of each as its parts. */
-export async function whichTags(assistant: Assistant, text: string, own: readonly OwnTag[], transcript: StoredExchange[] = [], parts: readonly string[] = []): Promise<NotedTag[]> {
+export async function whichTags(
+  assistant: Assistant,
+  text: string,
+  own: readonly OwnTag[],
+  transcript: StoredExchange[] = [],
+  { parts = [], aboutPhotos = false }: { parts?: readonly string[]; aboutPhotos?: boolean } = {},
+): Promise<NotedTag[]> {
   const asking = asker(assistant, transcript);
   const { ask } = asking;
   const asMeant = await meantTags(asking, text, own.filter(({ about, byHand }) => about && !byHand).slice(0, MOST_MEANT), parts);
@@ -347,7 +354,7 @@ export async function whichTags(assistant: Assistant, text: string, own: readonl
   const fitting = mine.length > 0 ? await ask(fitRequest(text, mine), fittingTags).catch(orNothing) : null;
   const fits = new Map(mine.map(({ name }, at) => [name, fitting?.reply.tags.find(({ number }) => number === at + 1)]));
   const unsure = [...(needsSecondLook(text) ? first.filter(({ tag }) => STATEMENT[norm(tag)] !== undefined && !plain.some((one) => one.tag === tag)) : []), ...missed];
-  const looked = unsure.length > 0 ? await ask(secondLook(text, unsure), saidWhen).catch(orNothing) : null;
+  const looked = unsure.length > 0 ? await ask(secondLook(text, unsure, aboutPhotos), saidWhen).catch(orNothing) : null;
   const wrong = new Set(
     unsure.filter((one, at) => {
       const its = looked?.reply.statements.find(({ number }) => number === at + 1);

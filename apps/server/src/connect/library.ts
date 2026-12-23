@@ -10,6 +10,8 @@ export interface Libraries {
   read(ownerId: string, photos: (onRead: (count: number) => void) => Promise<ImmichPhoto[]>): void;
   /** Null when it has not been read, or a while ago. */
   open(ownerId: string): Library | null;
+  /** How far the reading is, without keeping it any longer for that. */
+  progress(ownerId: string): Library | null;
   forget(ownerId: string): void;
 }
 
@@ -53,6 +55,7 @@ export function createLibraries(): Libraries {
       if (library) keep(ownerId, library);
       return library;
     },
+    progress: (ownerId) => libraries.get(ownerId)?.library ?? null,
     forget(ownerId) {
       clearTimeout(libraries.get(ownerId)?.timer);
       libraries.delete(ownerId);
