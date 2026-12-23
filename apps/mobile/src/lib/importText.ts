@@ -31,30 +31,40 @@ export function comesIn(report: ImportReport): string[] {
   return [
     ...(report.kinds.length > 0 ? [newThings(report)] : []),
     ...(inserted.entries > 0 ? [`${plural(inserted.entries, "entry", "entries")}${when}`] : []),
-    ...lists.flatMap(({ name, made, added }) => (added > 0 ? [`${added} on ${made ? "a new list" : "your list"}, “${name}”`] : made ? [`An empty list, “${name}”`] : [])),
+    ...(inserted.tags > 0 ? [plural(inserted.tags, "tag", "tags")] : []),
+    ...lists.flatMap(({ name, made, tag, added }) =>
+      added > 0 ? [`${added} on ${made ? "a new list" : "your list"}, “${name}”`] : !made ? [] : [tag === null ? `An empty list, “${name}”` : `A list that fills itself with everything tagged #${tag}, “${name}”`],
+    ),
     ...(inserted.days > 0 ? [`${plural(inserted.days, "day", "days")}, with what you told and whether you were done with ${inserted.days === 1 ? "it" : "them"}`] : []),
   ];
 }
 
 /** What stays as it is, a line for each. */
 export function staysPut({ matched, skipped, lists, notes }: ImportReport): string[] {
-  const { things, entries, days } = skipped;
-  const before = [...(things > 0 ? [plural(things, "thing", "things")] : []), ...(entries > 0 ? [plural(entries, "entry", "entries")] : []), ...(days > 0 ? [plural(days, "day", "days")] : [])];
+  const { things, entries, days, tags } = skipped;
+  const before = [
+    ...(things > 0 ? [plural(things, "thing", "things")] : []),
+    ...(entries > 0 ? [plural(entries, "entry", "entries")] : []),
+    ...(days > 0 ? [plural(days, "day", "days")] : []),
+    ...(tags > 0 ? [plural(tags, "tag", "tags")] : []),
+  ];
+  const isOne = things + entries + days + tags === 1;
   return [
     ...(matched.things > 0 ? [`${matched.things === 1 ? "One is something" : `${matched.things} are things`} you have already. Nothing about ${matched.things === 1 ? "it" : "them"} changes.`] : []),
-    ...(before.length > 0 ? [`${listed(before)} came in before, or you wrote ${things + entries + days === 1 ? "it" : "them"} down yourself. ${things + entries + days === 1 ? "It stays as it is" : "They stay as they are"}.`] : []),
+    ...(before.length > 0 ? [`${listed(before)} came in before, or you wrote ${isOne ? "it" : "them"} down yourself. ${isOne ? "It stays as it is" : "They stay as they are"}.`] : []),
     ...lists.flatMap(({ name, gone }) => (gone > 0 ? [`${gone} on your list “${name}” ${gone === 1 ? "is" : "are"} no longer on it in the file. ${gone === 1 ? "It stays" : "They stay"} on yours.`] : [])),
     ...(notes > 0 ? [`${plural(notes, "quick note", "quick notes")} in the file ${notes === 1 ? "is" : "are"} not brought in. What you made of ${notes === 1 ? "it" : "them"} is.`] : []),
   ];
 }
 
 /** What an import brought in or took away, in one go: "312 things, 240 entries and 75 on lists". */
-export function counts({ things, entries, items, days }: ImportCounts): string {
+export function counts({ things, entries, items, days, tags }: ImportCounts): string {
   const parts = [
     ...(things > 0 ? [plural(things, "thing", "things")] : []),
     ...(entries > 0 ? [plural(entries, "entry", "entries")] : []),
     ...(items > 0 ? [`${items} on lists`] : []),
     ...(days > 0 ? [plural(days, "day", "days")] : []),
+    ...(tags > 0 ? [plural(tags, "tag", "tags")] : []),
   ];
   return parts.length > 0 ? listed(parts) : "nothing";
 }

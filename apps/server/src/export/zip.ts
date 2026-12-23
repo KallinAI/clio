@@ -37,6 +37,7 @@ export async function zipOf(log: CollectedLog, today: string): Promise<{ stream:
 const COUNTED: { type: ImportRecord["type"]; one: string; many: string }[] = [
   { type: "entry", one: "entry", many: "entries" },
   { type: "thing", one: "person, place, dish or title", many: "people, places, dishes and titles" },
+  { type: "tag", one: "tag", many: "tags" },
   { type: "list", one: "list", many: "lists" },
   { type: "day", one: "day you told about or finished", many: "days you told about or finished" },
   { type: "note", one: "quick note", many: "quick notes" },

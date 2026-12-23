@@ -10,13 +10,33 @@ import {
   type ImportList,
   type ImportNote,
   type ImportRecord,
+  type ImportTag,
+  type ImportTagDetail,
   type ImportThing,
   THING_KINDS,
   withoutEmpty,
 } from "@clio/schema";
 import { and, asc, eq, isNotNull, ne, or, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
-import { comparisons, days, entries, entryEvents, entryLinks, entryPhotos, entrySources, listItems, lists, media, notes, taggings, tags, thingIds, things } from "../db/schema.ts";
+import {
+  comparisons,
+  days,
+  entries,
+  entryEvents,
+  entryLinks,
+  entryPhotos,
+  entrySources,
+  listItems,
+  lists,
+  media,
+  notes,
+  tagDetails,
+  taggings,
+  taggingValues,
+  tags,
+  thingIds,
+  things,
+} from "../db/schema.ts";
 
 /**
  * Everything in one log, as records of the import format: all you recorded, and
@@ -56,7 +76,7 @@ export const recordsNow = async (tx: DbOrTx, ownerId: string): Promise<ImportRec
 
 /** `files` are the names of the notes' files in the export, by their ids. */
 function recordsOf(log: Awaited<ReturnType<typeof readLog>>, files: ReadonlyMap<string, string>): ImportRecord[] {
-  const tagsOf = (type: "thing" | "entry", id: string) => (log.tags.get(`${type} ${id}`) ?? []).map(({ name }) => name).sort(inOrder);
+  const tagsOf = (type: "thing" | "entry", id: string) => (log.tagged.get(`${type} ${id}`) ?? []).map(({ name }) => name).sort(inOrder);
   /** What is written with each id, one as itself and several as a list. */
   const outside = (id: string) => {
     const bySource = Map.groupBy(log.ids.get(id) ?? [], ({ source }) => source);
@@ -79,6 +99,18 @@ function recordsOf(log: Awaited<ReturnType<typeof readLog>>, files: ReadonlyMap<
         data: { ...thing.data, ...(thing.placeId ? { place: thing.placeId } : {}) },
         ids: outside(thing.id),
         tags: tagsOf("thing", thing.id),
+      }),
+    );
+  }
+  for (const { id, name, about, byHand } of log.tags) {
+    records.push(
+      withoutEmpty<ImportTag>({
+        type: "tag",
+        id,
+        name,
+        about: about ?? undefined,
+        byHand: byHand || undefined,
+        details: (log.details.get(id) ?? []).map((detail) => ({ id: detail.id, name: detail.name, kind: detail.kind })),
       }),
     );
   }
@@ -111,6 +143,7 @@ function recordsOf(log: Awaited<ReturnType<typeof readLog>>, files: ReadonlyMap<
         body: entry.body ?? undefined,
         links: (log.links.get(entry.id) ?? []).map(({ thingId, role, detail }) => withoutEmpty({ thing: thingId, role, detail })),
         tags: tagsOf("entry", entry.id),
+        tagDetails: (log.values.get(entry.id) ?? []).map(({ tag, detail, thingId, words }) => withoutEmpty<ImportTagDetail>({ tag, detail, thing: thingId ?? undefined, words: words ?? undefined })),
         written: entry.createdAt.toISOString(),
         photos: (log.photos.get(entry.id) ?? []).map(({ immichId, kind, takenAt, lat, lng }) => ({ id: immichId, kind, takenAt: takenAt.toISOString(), latitude: lat, longitude: lng })),
         events: (log.events.get(entry.id) ?? []).map(({ eventId, title, startsAt }) => ({ id: eventId, title, startsAt: startsAt?.toISOString() ?? null })),
@@ -129,6 +162,7 @@ function recordsOf(log: Awaited<ReturnType<typeof readLog>>, files: ReadonlyMap<
         ranked: list.ranked || undefined,
         ticksOff: list.ticksOff || undefined,
         suggests: list.suggests ?? undefined,
+        tag: log.tags.find(({ id }) => id === list.tagId)?.name,
         items: (log.items.get(list.id) ?? []).map((item) =>
           withoutEmpty<ImportItem>({
             thing: item.thingId ?? undefined,
@@ -175,6 +209,20 @@ async function readLog(tx: DbOrTx, ownerId: string) {
     .from(taggings)
     .innerJoin(tags, eq(tags.id, taggings.tagId))
     .where(eq(tags.ownerId, ownerId));
+  const myTags = await tx.select({ id: tags.id, name: tags.name, about: tags.about, byHand: tags.byHand }).from(tags).where(eq(tags.ownerId, ownerId));
+  const details = await tx
+    .select({ id: tagDetails.id, tagId: tagDetails.tagId, name: tagDetails.name, kind: tagDetails.kind })
+    .from(tagDetails)
+    .innerJoin(tags, eq(tags.id, tagDetails.tagId))
+    .where(eq(tags.ownerId, ownerId))
+    .orderBy(asc(tagDetails.position), asc(tagDetails.id));
+  const values = await tx
+    .select({ entryId: taggingValues.targetId, tag: tags.name, detail: tagDetails.name, thingId: taggingValues.thingId, words: taggingValues.words })
+    .from(taggingValues)
+    .innerJoin(tagDetails, eq(tagDetails.id, taggingValues.detailId))
+    .innerJoin(tags, eq(tags.id, taggingValues.tagId))
+    .where(and(eq(tags.ownerId, ownerId), eq(taggingValues.targetType, "entry")))
+    .orderBy(asc(tagDetails.position), asc(tagDetails.id), asc(taggingValues.position), asc(taggingValues.id));
 
   const mine = and(eq(entries.ownerId, ownerId), eq(entries.status, "confirmed"));
   const myEntries = await tx
@@ -232,7 +280,7 @@ async function readLog(tx: DbOrTx, ownerId: string) {
     .orderBy(asc(notes.capturedAt), asc(notes.id), asc(media.position), asc(media.id));
 
   const myLists = await tx
-    .select({ id: lists.id, name: lists.name, description: lists.description, ranked: lists.ranked, ticksOff: lists.ticksOff, suggests: lists.suggests, leaveOut: lists.leaveOut, noteId: lists.noteId })
+    .select({ id: lists.id, name: lists.name, description: lists.description, ranked: lists.ranked, ticksOff: lists.ticksOff, suggests: lists.suggests, tagId: lists.tagId, leaveOut: lists.leaveOut, noteId: lists.noteId })
     .from(lists)
     .where(eq(lists.ownerId, ownerId));
   const items = await tx
@@ -266,7 +314,10 @@ async function readLog(tx: DbOrTx, ownerId: string) {
     // A dish comes after the places, because it names one.
     things: myThings.sort((a, b) => THING_KINDS.indexOf(a.kind) - THING_KINDS.indexOf(b.kind) || byName(a, b)),
     ids: Map.groupBy(ids.sort((a, b) => inOrder(a.source, b.source) || inOrder(a.externalId, b.externalId)), ({ thingId }) => thingId),
-    tags: Map.groupBy(tagged, ({ type, id }) => `${type} ${id}`),
+    tagged: Map.groupBy(tagged, ({ type, id }) => `${type} ${id}`),
+    tags: myTags.sort(byName),
+    details: Map.groupBy(details, ({ tagId }) => tagId),
+    values: Map.groupBy(values.sort((a, b) => inOrder(a.tag, b.tag)), ({ entryId }) => entryId),
     entries: myEntries,
     links: Map.groupBy(links, ({ entryId }) => entryId),
     photos: Map.groupBy(photos, ({ entryId }) => entryId),

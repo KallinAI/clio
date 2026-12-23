@@ -81,7 +81,8 @@ export async function changeTag(db: Db, ownerId: string, called: string, { name 
     // It has its new name already when only the answer to an earlier try was lost.
     const [there] = await tx.select({ id: tags.id }).from(tags).where(and(eq(tags.ownerId, ownerId), sameName(called)));
     const tag = await tagNamed(tx, ownerId, there ? called : name);
-    if (about !== undefined || byHand !== undefined) await tx.update(tags).set({ ...(about !== undefined ? { about: about || null } : {}), ...(byHand !== undefined ? { byHand } : {}) }).where(eq(tags.id, tag.id));
+    // Also when only its details change: a tag that nobody touched goes when its import is undone.
+    await tx.update(tags).set({ ...(about !== undefined ? { about: about || null } : {}), ...(byHand !== undefined ? { byHand } : {}), updatedAt: new Date() }).where(eq(tags.id, tag.id));
     if (details) await changeDetails(tx, tag.id, details);
     if (name === called || name === tag.name) return tag.name;
     await renameTag(tx, ownerId, tag, name);

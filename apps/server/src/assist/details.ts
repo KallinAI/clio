@@ -99,6 +99,9 @@ function withoutWho(said: string, text: string): string {
 /** "Two wine glasses and a corkscrew" are two things, "mac and cheese" is one. */
 const apart = (said: string) => said.split(/,?\s+and\s+(?=(?:a|an|the|some|two|three|four|five|six|my|his|her|their)\s)/i);
 
+/** "Got her a kettle, the red one" tells of one thing. In small letters: Air Force Ones are shoes. */
+const POINTS_BACK = /^ones?(?!\p{L})|(?<!\p{L})ones?$/u;
+
 /** Whether the note has these words, one after the other. */
 function isIn(said: string, text: string): boolean {
   const [inner, outer] = [words(said), words(text)];
@@ -122,8 +125,9 @@ export function heldAgainst(said: string, kind: DetailKind, text: string): strin
 export function checkDetails(found: readonly { detail: string; said: readonly string[] }[], text: string, tag: TagWithDetails): SaidDetail[] {
   const all = tag.details.flatMap(({ name, kind }) => {
     const its = found.filter(({ detail }) => norm(detail) === norm(name)).flatMap(({ said }) => said);
-    const kept = its.flatMap(apart).flatMap((said) => heldAgainst(said, kind, text) ?? []);
-    return fullest(kept).slice(0, MOST_SAID).map((said) => ({ tag: tag.name, detail: name, kind, words: said }));
+    const kept = fullest(its.flatMap(apart).flatMap((said) => heldAgainst(said, kind, text) ?? []));
+    const itself = kept.filter((said) => !POINTS_BACK.test(said));
+    return (itself.length > 0 ? itself : kept).slice(0, MOST_SAID).map((said) => ({ tag: tag.name, detail: name, kind, words: said }));
   });
   // Nobody is at both ends: "the necklace for our anniversary" is from me, and to somebody it does not name.
   const isOnlyMe = (name: string) => all.some(({ detail }) => detail === name) && all.every(({ detail, words: said }) => detail !== name || said === "me");

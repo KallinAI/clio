@@ -77,6 +77,8 @@ export interface TagDetailDTO {
 /** What a tag is called. A comma parts tags where several are typed. */
 const tagName = z.string().trim().min(1).max(60).regex(/^[^#,][^,]*$/, "A tag has no comma in it, and no # in front");
 
+export const detailName = z.string().trim().min(1).max(40);
+
 /**
  * A tag as it should be after saving. What is left out stays as it is. The
  * details are all there will be, in their order. The app makes up the id of a
@@ -90,7 +92,7 @@ export const tagSave = z
     about: z.string().trim().max(200).nullable().optional(),
     /** Whether Clio leaves it to you. Otherwise it puts the tag on what fits by itself. */
     byHand: z.boolean().optional(),
-    details: z.array(z.strictObject({ id, name: z.string().trim().min(1).max(40), kind: z.enum(DETAIL_KINDS) })).max(12).optional(),
+    details: z.array(z.strictObject({ id, name: detailName, kind: z.enum(DETAIL_KINDS) })).max(12).optional(),
   })
   .superRefine(({ details = [] }, ctx) => {
     details.forEach(({ id: its, name }, at) => {
@@ -108,7 +110,7 @@ export type TagSave = z.input<typeof tagSave>;
 export const tagValueSave = z
   .strictObject({
     tag: z.string().trim().min(1).max(60),
-    detail: z.string().trim().min(1).max(40),
+    detail: detailName,
     thingId: id.optional(),
     words: z.string().trim().min(1).max(300).optional(),
   })

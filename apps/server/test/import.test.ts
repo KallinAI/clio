@@ -184,8 +184,8 @@ describe("lists in a file", () => {
     const report = await importText(t.db, mine, FILE);
     expect(report).toMatchObject({ ok: true, errors: [], inserted: { things: 4, entries: 0, lists: 2, items: 3 }, kinds: [{ kind: "work", medium: "book", count: 2 }, { kind: "person" }, { kind: "place" }] });
     expect(report.lists).toEqual([
-      { name: "Favorite books", made: true, added: 2, there: 0, gone: 0 },
-      { name: "Restaurants to try", made: true, added: 1, there: 0, gone: 0 },
+      { name: "Favorite books", made: true, tag: null, added: 2, there: 0, gone: 0 },
+      { name: "Restaurants to try", made: true, tag: null, added: 1, there: 0, gone: 0 },
     ]);
     const books = await page("Favorite books");
     expect(books).toMatchObject({ ranked: true, ticksOff: false, suggests: null });
@@ -207,7 +207,7 @@ describe("lists in a file", () => {
     expect(await importText(t.db, mine, FILE)).toMatchObject({ ok: true, inserted: { things: 0, lists: 0, items: 0 }, skipped: { things: 4, lists: 2, items: 3 }, conflicts: [] });
     const more = FILE.replace('"items":["w:b","w:a"]', '"items":["w:c","w:a"]').replace('{"type":"list","id":"l:books"', '{"type":"thing","id":"w:c","kind":"work","name":"Mansfield Park","data":{"medium":"book"}}\n{"type":"list","id":"l:books"');
     const report = await importText(t.db, mine, more);
-    expect(report.lists[0]).toEqual({ name: "Favorite books", made: false, added: 1, there: 1, gone: 1 });
+    expect(report.lists[0]).toEqual({ name: "Favorite books", made: false, tag: null, added: 1, there: 1, gone: 1 });
     expect((await page("Favorite books"))?.items.map(({ thing }) => thing.name)).toEqual(["Persuasion", "Emma", "Mansfield Park"]);
   });
 
@@ -398,8 +398,8 @@ describe("importing from the app", () => {
       candidates: [{ id: "book:1", likely: "new" }],
     });
     expect(look.lists).toEqual([
-      { name: "Favorite books", made: true, added: 1, there: 0, gone: 0 },
-      { name: "To read", made: false, added: 1, there: 0, gone: 0 },
+      { name: "Favorite books", made: true, tag: null, added: 1, there: 0, gone: 0 },
+      { name: "To read", made: false, tag: null, added: 1, there: 0, gone: 0 },
     ]);
     expect(await everything()).toEqual(before);
 
@@ -417,7 +417,8 @@ describe("importing from the app", () => {
   it("is undone without a trace, and can come in again", async () => {
     const [latest] = (await (await send("GET", "/api/imports")).json()) as ImportBatchDTO[];
     const undone = (await (await send("DELETE", `/api/imports/${latest?.id}`)).json()) as ImportUndoneDTO;
-    expect(undone).toMatchObject({ removed: { things: 3, entries: 2, lists: 1, items: 2 }, kept: [] });
+    // The shelf "classics" had become a tag.
+    expect(undone).toMatchObject({ removed: { things: 3, entries: 2, lists: 1, items: 2, tags: 1 }, kept: [] });
     expect(undone.imports.map(({ source }) => source)).toEqual(["mine"]);
     expect(await everything()).toEqual({ things: ["Dune"], entries: [], lists: ["To read"] });
     const left = await t.db.execute<{ n: number }>(sql`select count(*)::int as n from taggings where target_id not in (select id from things union select id from entries)`);
@@ -437,7 +438,7 @@ describe("importing from the app", () => {
     await send("PUT", "/api/entries/33333333-3333-4333-8333-333333333333", { date: "2026-12-22", title: "Emma again", links: [{ role: "read", thingId: emma, detail: {} }] });
 
     const undone = (await (await send("DELETE", "/api/imports/22222222-2222-4222-8222-222222222222")).json()) as ImportUndoneDTO;
-    expect(undone.removed).toEqual({ things: 1, entries: 1, lists: 1, items: 2, days: 0 });
+    expect(undone.removed).toEqual({ things: 1, entries: 1, lists: 1, items: 2, days: 0, tags: 1 });
     expect(undone.kept.map(({ type, name }) => `${type} ${name}`)).toEqual(["entry Read Dune on the beach", "thing Dune", "thing Emma"]);
     expect(undone.imports[0]).toMatchObject({ source: "goodreads" });
     expect(undone.imports[0]?.undoneAt).not.toBeNull();

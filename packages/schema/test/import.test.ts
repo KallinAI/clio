@@ -111,10 +111,33 @@ describe("backfill format", () => {
     expect(errors[0]?.message).toContain("Duplicate");
   });
 
-  it("reports broken JSON and record types that come later, without throwing", () => {
+  it("reports broken JSON and records it does not know, without throwing", () => {
     const errors = errorsOf(HEADER, "{not json", '{"type":"gift","id":"g:1","description":"Wool blanket"}');
     expect(errors.map((e) => e.line)).toEqual([2, 3]);
-    expect(errors[1]?.message).toContain("not supported yet");
+    expect(errors[1]?.message).toBe('There is no record of type "gift"');
+  });
+
+  it("holds what an entry says for a tag against its tags", () => {
+    const gift = (more: object) => JSON.stringify({ type: "entry", id: "g", date: "2019-12-25", ...more });
+    const said = [{ tag: "Gift", detail: "What it is", words: "wool blanket" }];
+    expect(errorsOf(HEADER, gift({ tags: ["gift"], tagDetails: said }))).toEqual([]);
+    expect(errorsOf(HEADER, gift({ tagDetails: said }))).toEqual([{ line: 2, message: 'tagDetails.0: "Gift" is not one of its tags' }]);
+    expect(errorsOf(HEADER, gift({ tags: ["gift"], tagDetails: [{ tag: "gift", detail: "To" }] }))[0]?.message).toContain("Either a thing or words");
+  });
+
+  it("wants one record for a tag, and each detail once", () => {
+    const tag = (id: string, name: string, details?: object[]) => JSON.stringify({ type: "tag", id, name, ...(details ? { details } : {}) });
+    expect(errorsOf(HEADER, tag("a", "hike", [{ name: "Trail", kind: "place" }, { name: "Miles", kind: "words" }]))).toEqual([]);
+    expect(errorsOf(HEADER, tag("a", "hike"), tag("b", "Hike"))).toEqual([{ line: 3, message: '"Hike" is the same tag as on line 2' }]);
+    expect(errorsOf(HEADER, tag("a", "hike", [{ name: "Trail", kind: "words" }, { name: "trail", kind: "words" }]))[0]?.message).toContain('Two details are called "trail"');
+    // Not what the app would let you call one, but what is in a log has to come in again.
+    expect(errorsOf(HEADER, tag("a", "hike, long"))).toEqual([]);
+  });
+
+  it("puts nothing on a list that fills itself", () => {
+    const list = (more: object) => JSON.stringify({ type: "list", id: "l", name: "Gifts", tag: "gift", ...more });
+    expect(errorsOf(HEADER, list({}))).toEqual([]);
+    for (const more of [{ items: [{ line: "Socks" }] }, { ranked: true }, { ticksOff: true }]) expect(errorsOf(HEADER, list(more))[0]?.message).toContain("fills itself");
   });
 
   it("ignores blank lines and keeps real line numbers", () => {

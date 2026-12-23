@@ -285,7 +285,7 @@ describe("the books an earlier import put on a list", () => {
     expect(report.entries?.latest).toEqual([{ date: "unknown", title: "Read Walden" }]);
 
     const undone = (await undoImport(old.db, "me", "00000000-0000-4000-8000-000000000900")) as ImportUndoneDTO;
-    expect(undone.removed).toEqual({ things: 3, entries: 2, lists: 2, items: 4, days: 0 });
+    expect(undone.removed).toEqual({ things: 3, entries: 2, lists: 2, items: 4, days: 0, tags: 0 });
     expect(await rows(sql`select title from entries order by title`)).toEqual([{ title: "Dune again" }, { title: "Started Emma" }]);
   });
 });

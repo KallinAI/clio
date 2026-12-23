@@ -38,6 +38,9 @@ import {
   lists,
   media,
   notes,
+  tagDetails,
+  taggingValues,
+  tags,
   thingIds,
   things,
   user,
@@ -47,6 +50,7 @@ import { recordsNow } from "../export/log.ts";
 import { hintOf, KIND_WORDS, type NamedThing, sameNameThings, tagTargets } from "../things.ts";
 import { readGoodreads } from "./goodreads.ts";
 import { saidIn } from "./said.ts";
+import { type MyTag, tagsOf } from "./tags.ts";
 
 /**
  * Brings in records from a file. It only adds: what this source imported before
@@ -79,7 +83,7 @@ export const readImport = (format: ImportFormat, text: string): ParsedImport => 
 /** Imports a file in the format of this project. */
 export const importText = (db: Db, ownerId: string, text: string, options: ImportOptions = {}) => importRecordsOf(db, ownerId, parseImportText(text), options);
 
-export const noCounts = (): ImportCounts => ({ things: 0, entries: 0, lists: 0, items: 0, days: 0 });
+export const noCounts = (): ImportCounts => ({ things: 0, entries: 0, lists: 0, items: 0, days: 0, tags: 0 });
 
 export async function importRecordsOf(db: Db, ownerId: string, parsed: ParsedImport, options: ImportOptions = {}): Promise<ImportReport> {
   const dryRun = options.dryRun ?? false;
@@ -114,6 +118,8 @@ export async function importRecordsOf(db: Db, ownerId: string, parsed: ParsedImp
     await insertAll(tx, entryPhotos, rows.photos);
     await insertAll(tx, entryEvents, rows.events);
     await insertAll(tx, entrySources, rows.sources);
+    await insertAll(tx, tags, rows.tags.map((row) => ({ ...row, ownerId })));
+    await insertAll(tx, tagDetails, rows.tagDetails);
     await insertAll(tx, lists, rows.lists.map((row) => ({ ...row, ownerId })));
     await insertAll(tx, listItems, rows.items);
     await insertAll(tx, comparisons, rows.comparisons);
@@ -121,6 +127,7 @@ export async function importRecordsOf(db: Db, ownerId: string, parsed: ParsedImp
     await settleNotes(tx, ownerId, [...new Set([...rows.sources, ...rows.items, ...rows.lists].flatMap(({ noteId }) => noteId ?? []))], "place");
     await tagTargets(tx, ownerId, "thing", rows.thingTags);
     await tagTargets(tx, ownerId, "entry", rows.entryTags);
+    await insertAll(tx, taggingValues, rows.values);
     const records = rows.records.map((row) => ({ ...row, batchId, ownerId, source }));
     // What was imported before and is gone since can be made again, and its record says what it is now.
     for (const [type, its] of Map.groupBy(records, (record) => record.type)) {
@@ -197,6 +204,8 @@ interface MyList {
   id: string;
   name: string;
   ranked: boolean;
+  /** It fills itself with whatever has this tag. */
+  tag: string | null;
   /** The items on it, by `onList`. */
   items: Map<string, string>;
   /** The place of the last one. */
@@ -226,14 +235,25 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, parsed: Pars
     .select({ type: importRecords.type, sourceId: importRecords.sourceId, record: importRecords.record, targetId: importRecords.targetId })
     .from(importRecords)
     .where(and(eq(importRecords.ownerId, ownerId), eq(importRecords.source, source)));
+  const myTags = new Map<string, MyTag>();
+  for (const { id, name, detail } of await tx
+    .select({ id: tags.id, name: tags.name, detail: { id: tagDetails.id, name: tagDetails.name, kind: tagDetails.kind } })
+    .from(tags)
+    .leftJoin(tagDetails, eq(tagDetails.tagId, tags.id))
+    .where(eq(tags.ownerId, ownerId))
+    .orderBy(tags.id, tagDetails.position, tagDetails.id)) {
+    const tag = myTags.get(id) ?? { id, name, details: [] };
+    if (detail) tag.details.push(detail);
+    myTags.set(id, tag);
+  }
   const listRows = await tx
-    .select({ id: lists.id, name: lists.name, ranked: lists.ranked, itemId: listItems.id, thingId: listItems.thingId, line: listItems.line, position: listItems.position })
+    .select({ id: lists.id, name: lists.name, ranked: lists.ranked, tagId: lists.tagId, itemId: listItems.id, thingId: listItems.thingId, line: listItems.line, position: listItems.position })
     .from(lists)
     .leftJoin(listItems, eq(listItems.listId, lists.id))
     .where(eq(lists.ownerId, ownerId));
   const listsById = new Map<string, MyList>();
-  for (const { id, name, ranked, itemId, thingId, line, position } of listRows) {
-    const list = listsById.get(id) ?? { id, name, ranked, items: new Map(), last: 0, made: false };
+  for (const { id, name, ranked, tagId, itemId, thingId, line, position } of listRows) {
+    const list = listsById.get(id) ?? { id, name, ranked, tag: myTags.get(tagId ?? "")?.name ?? null, items: new Map(), last: 0, made: false };
     if (itemId && position !== null) {
       list.last = list.items.size > 0 ? Math.max(list.last, position) : position;
       list.items.set(onList(thingId, line), itemId);
@@ -252,8 +272,9 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, parsed: Pars
             precision: entries.datePrecision,
             title: entries.title,
             body: entries.body,
-            // With the tables named, because a query of one table writes its columns without.
-            links: sql<string[]>`array(select l.role || ' ' || l.thing_id from entry_links l where l.entry_id = entries.id)`,
+            links: LINKS,
+            details: DETAILS,
+            tags: sql<string[]>`array(select g.tag_id::text from taggings g where g.target_type = 'entry' and g.target_id = entries.id)`,
           })
           .from(entries)
           .where(
@@ -263,7 +284,7 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, parsed: Pars
   // What you did, whenever that was. Having begun a book is not having read it.
   const did = hasUndated
     ? await tx
-        .select({ id: entries.id, links: sql<string[]>`array_agg(${entryLinks.role} || ' ' || ${entryLinks.thingId})` })
+        .select({ id: entries.id, links: sql<string[]>`array_agg(${entryLinks.role} || ' ' || ${entryLinks.thingId})`, details: DETAILS })
         .from(entries)
         .innerJoin(entryLinks, eq(entryLinks.entryId, entries.id))
         .where(and(eq(entries.ownerId, ownerId), eq(entries.status, "confirmed"), sql`coalesce(${entryLinks.detail} ->> 'progress', '') not in ('started', 'continued')`))
@@ -274,6 +295,7 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, parsed: Pars
   return {
     things: mine,
     byId,
+    tags: [...myTags.values()],
     byOutsideId: Map.groupBy(ids, ({ source: from, externalId }) => `${from}:${externalId}`),
     // What an export brought in and you deleted since is as if it had never been there: it can be brought back.
     records: new Map(records.filter(({ targetId }) => !exported || byId.has(targetId) || exported.here.has(targetId)).map((row) => [recordKey(row.type, row.sourceId), row])),
@@ -284,20 +306,29 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, parsed: Pars
   };
 }
 
+/** What an entry says, a piece each, so that two can be compared. The tables are named, because a query of one table writes its columns without. */
+const LINKS = sql<string[]>`array(select l.role || ' ' || l.thing_id from entry_links l where l.entry_id = entries.id)`;
+const DETAILS = sql<string[]>`array(select v.detail_id || ' ' || coalesce(v.thing_id::text, lower(v.words)) from tagging_values v where v.target_type = 'entry' and v.target_id = entries.id)`;
+
 /** What only an export asks for. */
 async function readForExport(tx: DbOrTx, ownerId: string, parsed: ParsedImport, listsById: Map<string, MyList>) {
   /** What the log says now, under the ids an export of it would have. */
   const now = new Map<string, { record: Record<string, unknown>; targetId: string }>();
   const put = (type: RecordType, sourceId: string, record: object, targetId: string) => now.set(recordKey(type, sourceId), { record: asJson(record), targetId });
   const myDays = new Map((await tx.select({ id: days.id, day: days.day }).from(days).where(eq(days.ownerId, ownerId))).map(({ id, day }) => [day, id]));
+  // One from before tags were in it says nothing of what they fill, and that is no difference.
+  const hasTags = parsed.tags.length > 0;
   for (const record of await recordsNow(tx, ownerId)) {
     if (record.type === "list") {
       // An empty one is written without any.
-      const { items = [], ...itself } = record;
-      put("list", record.id, itself, record.id);
+      const { items = [], tag, ...itself } = record;
+      put("list", record.id, { ...itself, ...(hasTags && tag ? { tag } : {}) }, record.id);
       for (const item of items) put("item", itemKey(record.id, item), item, listsById.get(record.id)?.items.get(onList(item.thing, item.line)) ?? "");
     } else if (record.type === "day") put("day", record.id, record, myDays.get(record.id) ?? "");
-    else if (record.type === "thing" || record.type === "entry") put(record.type, record.id, record, record.id);
+    else if (record.type === "entry") {
+      const { tagDetails: said, ...itself } = record;
+      put("entry", record.id, { ...itself, ...(hasTags && said ? { tagDetails: said } : {}) }, record.id);
+    } else if (record.type === "thing" || record.type === "tag") put(record.type, record.id, record, record.id);
   }
 
   const some = (ids: readonly string[]) => sql`any(${sql.param(ids.filter(isId))}::uuid[])`;
@@ -306,6 +337,8 @@ async function readForExport(tx: DbOrTx, ownerId: string, parsed: ParsedImport, 
     ...(await tx.select({ id: things.id }).from(things).where(sql`${things.id} = ${some(parsed.things.map(({ record }) => record.id))}`)),
     ...(await tx.select({ id: entries.id }).from(entries).where(sql`${entries.id} = ${some(parsed.entries.map(({ record }) => record.id))}`)),
     ...(await tx.select({ id: lists.id }).from(lists).where(sql`${lists.id} = ${some(parsed.lists.map(({ record }) => record.id))}`)),
+    ...(await tx.select({ id: tags.id }).from(tags).where(sql`${tags.id} = ${some(parsed.tags.map(({ record }) => record.id))}`)),
+    ...(await tx.select({ id: tagDetails.id }).from(tagDetails).where(sql`${tagDetails.id} = ${some(parsed.tags.flatMap(({ record }) => (record.details ?? []).flatMap(({ id }) => id ?? [])))}`)),
   ];
   const noted = [
     ...parsed.notes.map(({ record }) => record.id),
@@ -343,6 +376,9 @@ interface Rows {
   photos: (typeof entryPhotos.$inferInsert)[];
   events: (typeof entryEvents.$inferInsert)[];
   sources: (typeof entrySources.$inferInsert)[];
+  tags: New<typeof tags, "ownerId">[];
+  tagDetails: (typeof tagDetails.$inferInsert)[];
+  values: (typeof taggingValues.$inferInsert)[];
   lists: New<typeof lists, "ownerId">[];
   items: (typeof listItems.$inferInsert)[];
   comparisons: (typeof comparisons.$inferInsert)[];
@@ -369,6 +405,9 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     photos: [],
     events: [],
     sources: [],
+    tags: [],
+    tagDetails: [],
+    values: [],
     lists: [],
     items: [],
     comparisons: [],
@@ -378,7 +417,11 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     records: [],
   };
   /** The id something new gets: the one it had where it was exported, unless that is someone else's here. */
-  const newId = (fileId: string) => (exported && isId(fileId) && !exported.taken.has(fileId) ? fileId : randomUUID());
+  const newId = (fileId: string) => {
+    if (!exported || !isId(fileId) || exported.taken.has(fileId)) return randomUUID();
+    exported.taken.add(fileId);
+    return fileId;
+  };
   /** What a record is in the log, and what it said there: now for an export, and otherwise when it was imported. */
   const recorded = (type: RecordType, sourceId: string) => exported?.now.get(recordKey(type, sourceId)) ?? log.records.get(recordKey(type, sourceId));
   /** An export has a record for everything there was, so nothing else in it is something that has one. */
@@ -396,11 +439,18 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
   };
   const nameOf = (fileId: string) => names.get(fileId) ?? lookUp(fileId)?.name ?? fileId;
 
+  const tagged = tagsOf(log.tags, parsed.tags.map(({ record }) => record), exported !== null, newId);
+  // All that are known by their ids go first, because another one can have the name of one of them by now.
+  for (const { record } of parsed.tags) tagged.know(record, recorded("tag", record.id)?.targetId);
+  /** The tags of a record by the names they have here, made when there are none. */
+  const tagsHere = (its: readonly string[]) => its.filter((name) => norm(name)).map((name) => tagged.called(name).name);
+
   /** Whether a record is in the log already. If it says something else now than what is recorded, that is reported. */
   function knownBefore(type: RecordType, sourceId: string, record: object, about: { line: number; name: string }): boolean {
     const before = recorded(type, sourceId);
     if (!before) return false;
-    const now = asJson(record);
+    // What an export says is held against the log as it is, where a tag may have another name since.
+    const now = asJson(exported?.now.has(recordKey(type, sourceId)) ? tagged.withNamesHere(record) : record);
     if (before.record === null || isDeepStrictEqual(before.record, now)) skipped[COUNTED[type]] += 1;
     else {
       const [was, is] = [saidIn(type, before.record, nameOf), saidIn(type, now, nameOf)];
@@ -418,6 +468,15 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
   const remember = (type: RecordType, sourceId: string, record: object, targetId: string, made: boolean) => {
     rows.records.push({ type, sourceId, record: record as Record<string, unknown>, targetId, made });
   };
+
+  for (const { line, record } of parsed.tags) {
+    if (knownBefore("tag", record.id, record, { line, name: `#${record.name}` })) continue;
+    const there = tagged.find(record.name);
+    if (there) {
+      skipped.tags += 1;
+      remember("tag", record.id, record, there.id, false);
+    } else tagged.called(record.name);
+  }
 
   const kinds = new Map<string, ImportReport["kinds"][number]>();
   // Dishes point at places, so places and everything else go first.
@@ -494,7 +553,7 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     resolved.set(record.id, { id, kind: record.kind, name: record.name });
     rows.things.push({ id, kind: record.kind, name: record.name, aliases: record.aliases ?? [], data, placeId, sourceId: record.id });
     rows.thingIds.push(...outsideIds.map((outside) => ({ thingId: id, ...outside })));
-    if (record.tags) rows.thingTags.push({ id, names: record.tags });
+    if (record.tags) rows.thingTags.push({ id, names: tagsHere(record.tags) });
     remember("thing", record.id, record, id, true);
     inserted.things += 1;
     const medium = record.kind === "work" ? ((data.medium as WorkMedium | undefined) ?? null) : null;
@@ -529,6 +588,20 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
       }
       return [];
     });
+    /** What it says for the details of its tags, each once. */
+    const said = new Map<string, Rows["values"][number]>();
+    (record.tagDetails ?? []).forEach(({ tag: tagName, detail: called, thing: fileId, words = "" }, position) => {
+      const its = tagged.detailOf(tagName, called);
+      const thing = fileId === undefined ? null : lookUp(fileId);
+      if (!its) problems.push(`tagDetails.${position}: the tag "${tagName}" has no detail "${called}"`);
+      if (thing === undefined) problems.push(`tagDetails.${position}.thing: nothing with id "${fileId}"`);
+      if (!its || thing === undefined) return;
+      const { tag, detail } = its;
+      // A place where only a person can stand is still there by its name.
+      const what = thing?.kind === detail.kind ? { thingId: thing.id } : { words: (thing?.name ?? words).slice(0, 300) };
+      const key = `${detail.id} ${what.thingId ?? norm(what.words ?? "")}`;
+      if (!said.has(key)) said.set(key, { tagId: tag.id, targetType: "entry", targetId: entryId, detailId: detail.id, ...what, position });
+    });
     if (problems.length > 0) {
       // Something it needs could not be read either, and that is said already.
       errors.push(...problems.map((message) => ({ line, message })));
@@ -540,13 +613,16 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     const [title, body] = [record.title ?? null, record.body ?? null];
     const isFromHere = (record.fromNotes ?? []).some((id) => exported?.notes.has(id)) || (record.fromFiles ?? []).some((id) => exported?.files.has(id));
     // A note that is only a photo stays where it was exported, and there is nothing else to its entry.
-    if (exported && !title && !body && links.length === 0 && !record.photos?.length && !record.events?.length && !isFromHere) continue;
+    if (exported && !title && !body && links.length === 0 && !record.tags?.length && !record.photos?.length && !record.events?.length && !isFromHere) continue;
     const its = links.map(({ role, thingId }) => `${role} ${thingId}`);
-    const hasIts = (entry: { links: string[] }) => its.length > 0 && its.every((link) => entry.links.includes(link));
+    const hasIts = (entry: { links: string[]; details: string[] }) => its.every((link) => entry.links.includes(link)) && [...said.keys()].every((detail) => entry.details.includes(detail));
+    /** One that is about nothing goes by its words, and without any by its tags. */
+    const isAlike = (entry: { title: string | null; body: string | null; tags: string[] }) =>
+      entry.title === title && entry.body === body && (Boolean(title ?? body) || said.size > 0 || (record.tags ?? []).every((name) => entry.tags.includes(tagged.find(name)?.id ?? "")));
     // The same thing done on the same day was written down by hand already. Without a date, having done it at all is enough.
     const already =
-      log.sameDays.get(`${when.datePrecision} ${when.day}`)?.find((entry) => !isItself(entry) && (its.length > 0 ? hasIts(entry) : entry.title === title && entry.body === body)) ??
-      (when.day === null ? log.did.find((entry) => !isItself(entry) && hasIts(entry)) : undefined);
+      log.sameDays.get(`${when.datePrecision} ${when.day}`)?.find((entry) => !isItself(entry) && hasIts(entry) && (its.length > 0 || isAlike(entry))) ??
+      (when.day === null && its.length > 0 ? log.did.find((entry) => !isItself(entry) && hasIts(entry)) : undefined);
     remember("entry", record.id, record, already?.id ?? entryId, !already);
     entryIds.set(record.id, already?.id ?? entryId);
     if (already) {
@@ -561,13 +637,14 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     for (const { id, title: called, startsAt } of once(record.events ?? [])) rows.events.push({ entryId, eventId: id, title: called, startsAt: startsAt === null ? null : new Date(startsAt) });
     for (const noteId of new Set(record.fromNotes)) if (exported?.notes.has(noteId)) rows.sources.push({ entryId, noteId });
     for (const mediaId of new Set(record.fromFiles)) if (exported?.files.has(mediaId)) rows.sources.push({ entryId, mediaId });
-    if (record.tags) rows.entryTags.push({ id: entryId, names: record.tags });
+    if (record.tags) rows.entryTags.push({ id: entryId, names: tagsHere(record.tags) });
+    rows.values.push(...said.values());
     inserted.entries += 1;
     fresh.push({ day: when.day, date: record.date, title });
     // In an export, two that say the same are two that were written down.
     if (exported) continue;
     const finished = links.filter(({ detail }) => detail?.progress !== "started" && detail?.progress !== "continued");
-    log.did.push({ id: entryId, links: finished.map(({ role, thingId }) => `${role} ${thingId}`) });
+    log.did.push({ id: entryId, links: finished.map(({ role, thingId }) => `${role} ${thingId}`), details: [...said.keys()] });
   }
   if (fresh.length > 0) {
     const dated = fresh.flatMap(({ day, ...one }) => (day === null ? [] : [{ day, ...one }])).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
@@ -593,7 +670,8 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     if (!before) {
       if (list) skipped.lists += 1;
       else {
-        list = { id: newId(record.id), name: record.name, ranked: record.ranked ?? false, items: new Map(), last: 0, made: true };
+        const fillsWith = record.tag === undefined ? null : tagged.called(record.tag);
+        list = { id: newId(record.id), name: record.name, ranked: record.ranked ?? false, tag: fillsWith?.name ?? null, items: new Map(), last: 0, made: true };
         log.lists.set(list.id, list);
         rows.lists.push({
           id: list.id,
@@ -601,7 +679,8 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
           description: record.description ?? null,
           ranked: list.ranked,
           ticksOff: record.ticksOff ?? false,
-          suggests: record.suggests ?? null,
+          suggests: tagged.withNamesHere(itself).suggests ?? null,
+          tagId: fillsWith?.id ?? null,
           leaveOut: [...new Set((record.leaveOut ?? []).flatMap((fileId) => lookUp(fileId)?.id ?? []))],
           noteId: record.fromNote !== undefined && exported?.notes.has(record.fromNote) ? record.fromNote : null,
         });
@@ -611,8 +690,12 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
       remember("list", record.id, itself, list.id, list.made);
     }
     if (!list) continue;
+    if (list.tag !== null && items.length > 0) {
+      errors.push({ line, message: `Your list "${list.name}" fills itself from #${list.tag}, so nothing can be put on it. Give one of the two another name first.` });
+      continue;
+    }
 
-    const went: ImportedList = { name: list.name, made: list.made, added: 0, there: 0, gone: 0 };
+    const went: ImportedList = { name: list.name, made: list.made, tag: list.tag, added: 0, there: 0, gone: 0 };
     const inFile = new Set<string>();
     items.forEach((item, at) => {
       const thing = item.thing === undefined ? null : lookUp(item.thing);
@@ -678,6 +761,20 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
   }
   report.notes = parsed.notes.filter(({ record }) => !exported?.notes.has(record.id)).length;
 
+  const rowOf = (tag: MyTag, detail: MyTag["details"][number]) => ({ ...detail, tagId: tag.id, position: tag.details.indexOf(detail) });
+  for (const { tag, record } of tagged.made) {
+    rows.tags.push({ id: tag.id, name: tag.name, about: record?.about ?? null, byHand: record?.byHand ?? false });
+    rows.tagDetails.push(...tag.details.map((detail) => rowOf(tag, detail)));
+    remember("tag", record?.id ?? `#${norm(tag.name)}`, record ?? { type: "tag", name: tag.name }, tag.id, true);
+    inserted.tags += 1;
+  }
+  // One that a tag got which was there already is taken off it again by undoing this.
+  for (const { tag, detail } of tagged.added) {
+    if (tagged.made.some((one) => one.tag === tag)) continue;
+    rows.tagDetails.push(rowOf(tag, detail));
+    remember("tag", JSON.stringify([tag.name, detail.name]), { type: "tag", name: tag.name, details: [detail] }, detail.id, true);
+  }
+
   errors.sort((a, b) => a.line - b.line);
   // Whether two of a name are one is never decided here.
   const undecided = candidates.some(({ decided }) => decided === null) && !report.dryRun && !options.allowNameMatches;
@@ -685,7 +782,7 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
   return { report, rows };
 }
 
-const COUNTED: Record<RecordType, keyof ImportCounts> = { thing: "things", entry: "entries", list: "lists", item: "items", day: "days" };
+const COUNTED: Record<RecordType, keyof ImportCounts> = { thing: "things", entry: "entries", list: "lists", item: "items", day: "days", tag: "tags" };
 
 /** Each once, by its id. */
 const once = <T extends { id: string }>(all: readonly T[]) => new Map(all.map((one) => [one.id, one])).values();

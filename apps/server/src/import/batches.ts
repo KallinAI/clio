@@ -2,7 +2,7 @@ import { type ImportBatchDTO, type ImportUndoneDTO, PASTED_SOURCE } from "@clio/
 import { and, desc, eq, inArray, isNotNull, like, notExists, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Db, DbOrTx } from "../db/client.ts";
-import { days, entries, entryLinks, entrySources, importBatches, importRecords, listItems, lists, taggings, taggingValues, thingIds, things } from "../db/schema.ts";
+import { days, entries, entryLinks, entrySources, importBatches, importRecords, listItems, lists, tagDetails, taggings, taggingValues, tags, thingIds, things } from "../db/schema.ts";
 import { settleNotes } from "../placing.ts";
 import { newestFirst } from "../queries.ts";
 import { noCounts } from "./load.ts";
@@ -33,7 +33,7 @@ export async function knownNotes(db: DbOrTx, ownerId: string, keys: readonly str
 }
 
 /** Nothing was done with a row since it was made. Compared here, where the times keep their full precision. */
-const untouched = (row: typeof days | typeof entries | typeof lists | typeof listItems | typeof things) => sql`${row.updatedAt} = ${row.createdAt}`;
+const untouched = (row: typeof days | typeof entries | typeof lists | typeof listItems | typeof tags | typeof things) => sql`${row.updatedAt} = ${row.createdAt}`;
 
 /**
  * Takes an import out of the log again. What you changed since stays, and so
@@ -113,11 +113,33 @@ export async function undoImport(db: Db, ownerId: string, batchId: string): Prom
     removed.things = goneThings.length;
     await untag(goneThings);
 
+    // A detail that a tag of yours got, unless something says it by now or the tag was changed.
+    await tx.delete(tagDetails).where(
+      and(
+        inArray(tagDetails.id, madeHere("tag")),
+        sql`not exists (select 1 from ${taggingValues} where ${taggingValues.detailId} = ${tagDetails.id})`,
+        sql`exists (select 1 from ${tags}, ${importBatches} where ${tags.id} = ${tagDetails.tagId} and ${importBatches.id} = ${batchId} and ${tags.updatedAt} <= ${importBatches.createdAt})`,
+      ),
+    );
+    const goneTags = await tx
+      .delete(tags)
+      .where(
+        and(
+          eq(tags.ownerId, ownerId),
+          inArray(tags.id, madeHere("tag")),
+          untouched(tags),
+          sql`not exists (select 1 from ${taggings} where ${taggings.tagId} = ${tags.id})`,
+          sql`not exists (select 1 from ${lists} where ${lists.tagId} = ${tags.id})`,
+        ),
+      )
+      .returning({ id: tags.id });
+    removed.tags = goneTags.length;
+
     await settleNotes(tx, ownerId, noted.flatMap(({ noteId }) => noteId ?? []), "dismiss");
 
     // Only what is still there is remembered, so that the file does not bring it in a second time.
     const isIn = (type: (typeof importRecords.$inferSelect)["type"], table: SQL) => sql`(${importRecords.type} = ${type} and exists (select 1 from ${table} as its where its.id = ${importRecords.targetId}))`;
-    const stayed = or(isIn("thing", sql`${things}`), isIn("entry", sql`${entries}`), isIn("list", sql`${lists}`), isIn("item", sql`${listItems}`), isIn("day", sql`${days}`)) as SQL;
+    const stayed = or(isIn("thing", sql`${things}`), isIn("entry", sql`${entries}`), isIn("list", sql`${lists}`), isIn("item", sql`${listItems}`), isIn("day", sql`${days}`), isIn("tag", sql`${tags}`), isIn("tag", sql`${tagDetails}`)) as SQL;
     await tx.delete(importRecords).where(and(eq(importRecords.batchId, batchId), or(eq(importRecords.made, false), sql`not (${stayed})`)));
 
     const rest = await tx.select({ type: importRecords.type, targetId: importRecords.targetId }).from(importRecords).where(eq(importRecords.batchId, batchId));
@@ -135,8 +157,17 @@ export async function undoImport(db: Db, ownerId: string, batchId: string): Prom
           .orderBy(...newestFirst),
         day: await tx.select({ id: days.id, name: days.day }).from(days).where(inArray(days.id, ids("day"))).orderBy(desc(days.day)),
         thing: await tx.select({ id: things.id, name: things.name }).from(things).where(inArray(things.id, ids("thing"))).orderBy(things.name),
+        tag: [
+          ...(await tx.select({ id: tags.id, name: sql<string>`'#' || ${tags.name}` }).from(tags).where(inArray(tags.id, ids("tag"))).orderBy(tags.name)),
+          ...(await tx
+            .select({ id: tagDetails.id, name: sql<string>`${tagDetails.name} || ' (#' || ${tags.name} || ')'` })
+            .from(tagDetails)
+            .innerJoin(tags, eq(tags.id, tagDetails.tagId))
+            .where(inArray(tagDetails.id, ids("tag")))
+            .orderBy(tags.name, tagDetails.position)),
+        ],
       };
-      for (const type of ["list", "entry", "day", "thing"] as const) kept.push(...named[type].map((one) => ({ type, ...one })));
+      for (const type of ["list", "entry", "day", "thing", "tag"] as const) kept.push(...named[type].map((one) => ({ type, ...one })));
     }
     return { removed, kept, imports: await listImports(tx, ownerId) };
   });

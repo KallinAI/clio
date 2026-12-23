@@ -344,7 +344,10 @@ One JSON object per line, in the same shapes the app uses. The identifiers in th
 {"type":"thing","id":"w:medium-raw","kind":"work","name":"Medium Raw","data":{"medium":"book","creators":["Anthony Bourdain"]},"ids":{"isbn13":"9780000000000"}}
 {"type":"entry","id":"e:joes-2019-05","date":"2019-05","title":"Dinner at Joe's","links":[{"thing":"pl:joes","role":"at"},{"thing":"p:grandma","role":"with","detail":{"medium":"in_person"}},{"thing":"d:short-rib","role":"ate","detail":{"reaction":"loved"}}],"tags":["birthday"]}
 {"type":"entry","id":"e:medium-raw-2026","date":"2026-12","links":[{"thing":"w:medium-raw","role":"read","detail":{"progress":"started","format":"print"}}]}
+{"type":"tag","id":"t:gift","name":"gift","about":"Presents I gave and got","details":[{"name":"What it is","kind":"words"},{"name":"From","kind":"person"},{"name":"To","kind":"person"}]}
+{"type":"entry","id":"e:blanket-2025","date":"2025-12-25","tags":["gift"],"tagDetails":[{"tag":"gift","detail":"What it is","words":"wool blanket"},{"tag":"gift","detail":"From","words":"me"},{"tag":"gift","detail":"To","thing":"p:grandma"}]}
 {"type":"list","id":"l:favorite-books","name":"Favorite books","ranked":true,"items":["w:medium-raw"]}
+{"type":"list","id":"l:gifts","name":"Gifts","tag":"gift"}
 {"type":"list","id":"l:to-try","name":"Restaurants to try","ticksOff":true,"suggests":{"kind":"place","category":"restaurant"},"items":[{"thing":"pl:joes","note":"Get the short rib","suggestedBy":"p:grandma","done":"2019-05"}]}
 ```
 
@@ -356,7 +359,10 @@ Rules:
 - A thing matches an existing thing only by an outside id or by the same source and `id`. A name or alias match is listed as a candidate for you to decide, and the decision is remembered for the next time.
 - A `with` link must state its medium.
 - An entry says when it was, as `date`: a day, a month, a year, or `"unknown"`. Leaving it out is a mistake.
-- A thing may have `tags`, like an entry.
+- A thing may have `tags`, like an entry. A tag goes by its name, whatever its capitals, and needs no record of its own.
+- What an entry says for the details of its tags is in `tagDetails`, each a `thing` or `words`. Whoever writes is `"me"`. "Gift", "car" and "concert" have their usual details. For any others a `tag` record says what a tag has details for and of what kind: `words`, `person`, `place`, `dish` or `work`. It can also say what the tag is for (`about`) and that Clio leaves it to you (`byHand`).
+- A tag you have already stays as it is. It only gets a detail that something in the file needs.
+- A list with a `tag` fills itself with whatever has that tag, and has no items.
 - A list item is either a thing's `id` or an object with `thing` and optional `note`, `suggestedBy`, `done`, `reaction` and `added` (the day it was put there). Plain words have `line` in place of `thing`: `{"line":"Passport"}`. A list may hold things of any kind. Its items may come in over several imports, and a list you have by the same name gets them after its own.
 - Unknown fields are rejected with the line number. A file with any mistake in it changes nothing.
 - A dry run reports what would change without changing it.
@@ -369,6 +375,7 @@ What only an export says, under the source `clio`. Another source can leave all 
 - The ids are the log's own. Importing one keeps them where they are free, so a record whose id is in the log is that very thing, and one you deleted since comes back.
 - An entry also has `written` (the moment it was written down), `photos` and `events` (what it was built from in Immich and the calendar), and `fromNotes` and `fromFiles` (the quick notes it was built from).
 - A thing on a list also has `doneBy` and `notBy` (the entries that did it, and the ones you said did not), `guess` (on a ranked list, its place is not settled) and `fromNote`. A list also has `fromNote` (the note that asked for it), `leaveOut` (things you did not want on it) and `better` (which of two was better, in the order you said so).
+- Every tag has a record, and its details have ids. So a tag or a detail that has another name since is still the same one.
 - `{"type":"day","id":"2026-12-20","status":"reviewed","told":"..."}` is what you told about a day and whether you are done with it.
 - `{"type":"note",...}` is a quick note with its files. Notes are there to be read and are not imported.
 
@@ -912,9 +919,18 @@ How well it does, scored as before:
 | 30 more kept apart from the next ones, tried once | 26 |
 | All of those, and the 39 the rules were first written for, since then | 99 of 102 |
 
+The details in imports and exports, built 2026-12-23:
+
+- An export has every tag with what it is for, whether Clio leaves it to you, and its details, and every entry with what it says there. Before this, an export knew that something was a gift but not from whom, and a gift with no other words got lost on the way back in.
+- In an empty log the file makes the same tags and the same lists that fill themselves. In your own log a tag or a detail that has another name by now is known again, so old gifts come back under the names of today.
+- A file from anywhere else can bring old gifts along, with who they were from and for. A name in there that is nobody in the file or your log stays a word.
+- Two gifts of one day are two, unless they say the same. Something else on that day that only has the same tag is no reason to leave one out.
+- Undoing an import takes the tags out again that it made, as long as nothing else has them and you did not change them. Before this they stayed behind.
+- The whole of a real log went out and into an empty one this way, came out the same, and left nothing when it was undone.
+
 Still to build:
 
-- The import format and the export have the details too, so old gifts can come in from notes or a file. Until then an export has the tag of an entry and not what it says for its details.
+- Tags for old notes that are pasted, so that an old gift is a gift with its details. So far only the names of people, places and titles are read out of them.
 
 ### Phase 5: backfill
 

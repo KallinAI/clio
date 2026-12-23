@@ -70,6 +70,11 @@ describe("what a note says for the details of a tag", () => {
       "To: Leah",
     ]);
     expect(check("Got Leo mac and cheese socks", { "What it is": ["mac and cheese socks"] })).toEqual(["What it is: mac and cheese socks"]);
+    // What only points back is not another thing, unless it is all there is.
+    expect(check("Got Dana a kettle for her birthday, the red one", { "What it is": ["a kettle", "the red one"] })).toEqual(["What it is: kettle"]);
+    expect(check("Two mugs for Leo, the ones with the foxes", { "What it is": ["Two mugs", "the ones with the foxes"] })).toEqual(["What it is: Two mugs"]);
+    expect(check("Got Dana the red one", { "What it is": ["the red one"] })).toEqual(["What it is: red one"]);
+    expect(check("Air Force Ones and a hat for Theo", { "What it is": ["Air Force Ones", "a hat"] })).toEqual(["What it is: Air Force Ones", "What it is: hat"]);
     expect(fullest(["blanket", "wool blanket", "Blanket", "Wool blanket", "scarf"])).toEqual(["wool blanket", "scarf"]);
   });
 

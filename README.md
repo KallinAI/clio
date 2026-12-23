@@ -19,7 +19,7 @@ Last updated 2026-12-23. Phases 0 to 4 are built and running on the server, and 
 | 1. Quick capture: notes, photos and voice from the phone | Built | Checked on an emulated phone, not yet on a real one |
 | 2. From notes to entries: the assistant, photos, calendar | Built | A week of real days. Who and where from photos and the calendar, once those are connected. Comparing the local model with cloud ones |
 | 3. Browse and search: pages, questions, covers | Built | Covers for films, which need a catalog |
-| 4. Lists and rankings | Built, being extended | The details of a tag in imports and exports, see below |
+| 4. Lists and rankings | Built, being extended | Tags for old notes, see below |
 | 5. Bringing in old records | **5 of 8** | The second list below |
 | 6. Sharing trips and albums | Not started | |
 | 7. Extras: iPhone, Jellyfin, Audiobookshelf and others | Not started | Optional, one at a time |
@@ -37,7 +37,8 @@ What the first real day asked for, in this order:
 - [x] Starting such a list and adding to it by saying so: "make a list of all my gifts", "add a blanket for Mom to my gifts list"
 - [x] A page with all your tags. Say what one is for in your own words and Clio goes by that, give it another name, leave it to yourself, or delete it
 - [x] Questions about them, like "What did I give Mom last year?" or "How much was the last oil change?"
-- [ ] The details in imports and exports. **Next**
+- [x] Tags and their details in imports and exports, so nothing about a gift is lost on the way out or back in
+- [ ] Tags for old notes that you paste, with their details. **Next**
 
 Phase 5, part by part:
 

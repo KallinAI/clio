@@ -1,71 +1,19 @@
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
-import {
-  type DayDTO,
-  type EntryDTO,
-  type EntrySave,
-  type ImportReport,
-  type ImportUndoneDTO,
-  type ListItemAdd,
-  type ListItemChange,
-  type ListPageDTO,
-  type ListSave,
-  type NewThing,
-  type NoteUploadResult,
-  parseImportText,
-  textInZip,
-  type ThingPageDTO,
-} from "@clio/schema";
+import { type DayDTO, type EntryDTO, type ListPageDTO, type NewThing, type NoteUploadResult, parseImportText, type TagPageDTO, textInZip, type ThingPageDTO } from "@clio/schema";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ZipFile } from "yazl";
 import { days, entries, lists, notes, thingIds } from "../src/db/schema.ts";
-import { collectLog, linesOf } from "../src/export/log.ts";
+import { collectLog } from "../src/export/log.ts";
 import { zipOf } from "../src/export/zip.ts";
-import { createUser, findUserByEmail } from "../src/users.ts";
-import { BASE_URL, createTestContext, type TestContext } from "./helpers.ts";
+import { createTestContext, type TestContext } from "./helpers.ts";
+import { type Person, person, records } from "./person.ts";
 
 /** Everything in a log as one file, and that file brought in again. */
 
 const TODAY = "2026-12-22";
 
-/** One person's log on one server. */
-async function person(ctx: TestContext, email: string) {
-  await createUser(ctx.db, { email, name: "Someone" });
-  const cookie = await ctx.login(email);
-  const id = (await findUserByEmail(ctx.db, email))?.id ?? "";
-  async function send<T>(method: string, path: string, body?: unknown, status?: number): Promise<T> {
-    const isBytes = body instanceof Uint8Array;
-    const res = await ctx.app.request(path, {
-      method,
-      headers: { "content-type": isBytes ? "application/octet-stream" : "application/json", origin: BASE_URL, cookie },
-      body: body === undefined ? undefined : isBytes ? body : JSON.stringify(body),
-    });
-    const text = await res.text();
-    if (status) expect(res.status, text).toBe(status);
-    else expect(res.status, text).toBeLessThan(300);
-    return JSON.parse(text) as T;
-  }
-  const exported = async () => linesOf((await collectLog(ctx.db, id, ctx.env.UPLOADS_DIR)).records);
-  return {
-    ctx,
-    id,
-    cookie,
-    send,
-    get: <T>(path: string) => send<T>("GET", path),
-    entry: (save: EntrySave, entryId: string = randomUUID()) => send<EntryDTO>("PUT", `/api/entries/${entryId}`, save),
-    list: (save: ListSave) => send<ListPageDTO>("PUT", `/api/lists/${randomUUID()}`, save),
-    put: (list: { id: string }, item: ListItemAdd) => send<ListPageDTO>("PUT", `/api/lists/${list.id}/items/${randomUUID()}`, item),
-    change: (list: { id: string }, item: string, body: ListItemChange) => send<ListPageDTO>("PATCH", `/api/lists/${list.id}/items/${item}`, body),
-    exported,
-    look: (text: string) => send<ImportReport>("POST", "/api/imports/look", { format: "clio", text }),
-    bring: (text: string, batch: string = randomUUID()) => send<ImportReport>("PUT", `/api/imports/${batch}`, { format: "clio", filename: "clio-2026-12-22.zip", text }),
-    undo: (batch: string) => send<ImportUndoneDTO>("DELETE", `/api/imports/${batch}`),
-  };
-}
-type Person = Awaited<ReturnType<typeof person>>;
-
-const records = (text: string) => text.trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown> & { type: string; id: string });
 /** An export without quick notes and without what points at them, which is what an import brings back. */
 const withoutNotes = (text: string) =>
   records(text)
@@ -78,6 +26,7 @@ const withoutNotes = (text: string) =>
 const [joes, rib, okafor, otherSam, dune, emma, babel, chicago] = Array.from({ length: 8 }, () => randomUUID()) as [string, string, string, string, string, string, string, string];
 const [face, photo] = [randomUUID(), randomUUID()];
 const [dinner, coffee, secondCoffee, readDune] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+const [teapot, scarf, gifts] = [randomUUID(), randomUUID(), randomUUID()];
 const picture = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8, 0xff, 0xd9]);
 const book = (id: string, name: string, more: Record<string, unknown> = {}): NewThing => ({ id, kind: "work", name, data: { medium: "book", ...more } });
 
@@ -184,6 +133,26 @@ beforeAll(async () => {
   await here.db.update(lists).set({ noteId: note.id, updatedAt: sql`${lists.updatedAt}` }).where(eq(lists.id, page.id));
   packing = page.id;
 
+  // What a tag is for, who puts it on, and details of your own. One that is on nothing is still one of your tags.
+  await me.tag("Trail", { about: "Hikes, and where they start", byHand: true, details: [{ id: randomUUID(), name: "Starts at", kind: "place" }, { id: randomUUID(), name: "Miles", kind: "words" }] });
+  await me.tag("car", {});
+  // Two gifts of one day, one with nothing to say but what it says for its tag, and a list that fills itself with them.
+  await me.entry(
+    {
+      date: "2025-12-25",
+      tags: ["gift"],
+      tagValues: [
+        { tag: "gift", detail: "What it is", words: "teapot" },
+        { tag: "gift", detail: "From", words: "me" },
+        { tag: "gift", detail: "To", thingId: okafor },
+        { tag: "gift", detail: "To", thingId: otherSam },
+      ],
+    },
+    teapot,
+  );
+  await me.entry({ date: "2025-12-25", title: "A scarf from Sam", tags: ["gift", "Trail"], tagValues: [{ tag: "Trail", detail: "Miles", words: "4" }, { tag: "gift", detail: "From", thingId: okafor }, { tag: "Trail", detail: "Starts at", thingId: chicago }] }, scarf);
+  await me.send("PUT", `/api/lists/${gifts}`, { name: "Gifts", description: "Given and got", tag: "gift" });
+
   // Days: one told about and done with, one skipped, one only told about, one opened again.
   const say = (date: string, journal: string) => me.send("PUT", `/api/days/${date}/journal`, { text: journal });
   const mark = async (date: string, status: string) => me.send("PUT", `/api/days/${date}`, { status, asOf: (await me.get<DayDTO>(`/api/days/${date}`)).asOf });
@@ -229,9 +198,35 @@ describe("an export", () => {
       events: [{ id: "a".repeat(32), title: "Dinner with Sam", startsAt: "2026-12-21T01:00:00.000Z" }],
       fromNotes: [noteId],
     });
-    expect(all.filter(({ type }) => type === "entry").map(({ date }) => date)).toEqual(["2014", "2019-05", "2026-12-12", "2026-12-18", "2026-12-19", "2026-12-19", "2026-12-20", "2026-12-21", "unknown", "unknown"]);
+    expect(all.filter(({ type }) => type === "entry").map(({ date }) => date)).toEqual(["2014", "2019-05", "2025-12-25", "2025-12-25", "2026-12-12", "2026-12-18", "2026-12-19", "2026-12-19", "2026-12-20", "2026-12-21", "unknown", "unknown"]);
     // The other note is an entry in its own words.
     expect(all.find(({ date }) => date === "2026-12-21")).toMatchObject({ title: "Someone told me to read Babel", fromNotes: [expect.any(String)] });
+    // Tags with what they are for and what they say more about, and what entries say there.
+    const detail = (name: string, kind = "words") => ({ id: expect.any(String), name, kind });
+    expect(all.filter(({ type }) => type === "tag").map(({ type: _type, id: _id, ...tag }) => tag)).toEqual([
+      { name: "birthday" },
+      { name: "car", details: [detail("What was done"), detail("Cost")] },
+      { name: "Family" },
+      { name: "friend" },
+      { name: "gift", details: [detail("What it is"), detail("From", "person"), detail("To", "person"), detail("Occasion")] },
+      { name: "Trail", about: "Hikes, and where they start", byHand: true, details: [detail("Starts at", "place"), detail("Miles")] },
+    ]);
+    expect(one(teapot)).toEqual({
+      type: "entry",
+      id: teapot,
+      date: "2025-12-25",
+      tags: ["gift"],
+      tagDetails: [
+        { tag: "gift", detail: "What it is", words: "teapot" },
+        { tag: "gift", detail: "From", words: "me" },
+        { tag: "gift", detail: "To", thing: okafor },
+        { tag: "gift", detail: "To", thing: otherSam },
+      ],
+      written: expect.any(String),
+    });
+    // In the order of the tags and of their details, however they were saved.
+    expect(one(scarf)).toMatchObject({ tags: ["Trail", "gift"], tagDetails: [{ detail: "Starts at", thing: chicago }, { detail: "Miles", words: "4" }, { detail: "From", thing: okafor }] });
+    expect(one(gifts)).toEqual({ type: "list", id: gifts, name: "Gifts", description: "Given and got", tag: "gift" });
     expect(all.filter(({ type }) => type === "day")).toEqual([
       { type: "day", id: "2026-12-17", status: "skipped" },
       { type: "day", id: "2026-12-19", status: "open", told: "Two coffees" },
@@ -286,7 +281,7 @@ describe("an export", () => {
     expect(await textInZip(zip, "log.jsonl")).toBe(text);
     expect(await textInZip(zip, "2026-12-20 19.04.11.jpg")).toBe(new TextDecoder().decode(picture));
     const about = (await textInZip(zip, "READ ME.txt")) ?? "";
-    for (const line of ["  10 entries", "  9 people, places, dishes and titles", "  4 lists", "  3 days you told about or finished", "  2 quick notes", "  1 photo or recording from your quick notes", "1 file is not in here"]) expect(about).toContain(line);
+    for (const line of ["  12 entries", "  9 people, places, dishes and titles", "  6 tags", "  5 lists", "  3 days you told about or finished", "  2 quick notes", "  1 photo or recording from your quick notes", "1 file is not in here"]) expect(about).toContain(line);
   });
 
   it("needs a login", async () => {
@@ -308,7 +303,7 @@ describe("an export", () => {
 describe("an export that is imported", () => {
   it("adds nothing to the log it is from", async () => {
     const report = await me.look(text);
-    expect(report).toMatchObject({ ok: true, errors: [], candidates: [], conflicts: [], notes: 0, inserted: { things: 0, entries: 0, lists: 0, items: 0, days: 0 }, skipped: { things: 9, entries: 10, lists: 4, items: 9, days: 3 } });
+    expect(report).toMatchObject({ ok: true, errors: [], candidates: [], conflicts: [], notes: 0, inserted: { things: 0, entries: 0, lists: 0, items: 0, days: 0, tags: 0 }, skipped: { things: 9, entries: 12, lists: 5, items: 9, days: 3, tags: 6 } });
     const batch = randomUUID();
     await me.bring(text, batch);
     expect(await me.exported()).toBe(text);
@@ -320,7 +315,7 @@ describe("an export that is imported", () => {
     const again = await person(there, "me@example.com");
     const empty = await again.exported();
     const look = await again.look(text);
-    expect(look).toMatchObject({ ok: true, candidates: [], conflicts: [], notes: 2, inserted: { things: 9, entries: 10, lists: 4, items: 9, days: 3 } });
+    expect(look).toMatchObject({ ok: true, candidates: [], conflicts: [], notes: 2, inserted: { things: 9, entries: 12, lists: 5, items: 9, days: 3, tags: 6 } });
     const batch = randomUUID();
     const report = await again.bring(text, batch);
     expect(report).toMatchObject({ ok: true, inserted: look.inserted });
@@ -334,13 +329,17 @@ describe("an export that is imported", () => {
     const page = (list: string, whose: Person) => whose.get<ListPageDTO>(`/api/lists/${list}`);
     const names = ({ items }: ListPageDTO) => items.map(({ thing, against, done, note }) => [thing.name, against.length, done?.date, done?.entryId, note]);
     for (const list of [favorites, toRead]) expect(names(await page(list, again))).toEqual(names(await page(list, me)));
+    expect(await again.get<TagPageDTO>("/api/tags/trail")).toEqual(await me.get<TagPageDTO>("/api/tags/trail"));
+    const { tagged } = await page(gifts, again);
+    expect(tagged?.items).toHaveLength(2);
+    expect(tagged).toEqual((await page(gifts, me)).tagged);
     const { times, last } = await again.get<ThingPageDTO>(`/api/things/${dune}`);
     expect({ times, last }).toEqual((({ times, last }) => ({ times, last }))(await me.get<ThingPageDTO>(`/api/things/${dune}`)));
     expect((await again.get<DayDTO>("/api/days/2026-12-20")).status).toBe("reviewed");
     // Nothing on the day asks about what was settled long ago.
     expect((await again.get<DayDTO>("/api/days/2026-12-20")).ranks).toEqual([]);
 
-    expect(await again.look(copy)).toMatchObject({ conflicts: [], inserted: { things: 0, entries: 0, lists: 0, items: 0, days: 0 } });
+    expect(await again.look(copy)).toMatchObject({ conflicts: [], inserted: { things: 0, entries: 0, lists: 0, items: 0, days: 0, tags: 0 } });
     const undone = await again.undo(batch);
     expect(undone).toMatchObject({ removed: look.inserted, kept: [], imports: [] });
     expect(await again.exported()).toBe(empty);
@@ -353,7 +352,7 @@ describe("an export that is imported", () => {
     await again.send("PUT", "/api/days/2026-12-19/journal", { text: "Two coffees, and cake" });
     await again.entry({ date: "2026-12-22", title: "Lunch at Joe's", links: [{ thingId: joes, role: "at" }] });
     const { removed, kept } = await again.undo(batch);
-    expect(removed).toMatchObject({ entries: 10, days: 2, things: 8 });
+    expect(removed).toMatchObject({ entries: 12, days: 2, things: 8, tags: 6 });
     expect(kept).toEqual([
       { type: "day", id: expect.any(String), name: "2026-12-19" },
       { type: "thing", id: joes, name: "Joe's" },
@@ -380,7 +379,7 @@ describe("an export that is imported", () => {
     await mine.send("PUT", "/api/days/2026-12-20/journal", { text: "Something else" });
 
     const look = await mine.look(whole);
-    expect(look.inserted).toEqual({ things: 0, entries: 2, lists: 1, items: 4, days: 0 });
+    expect(look.inserted).toEqual({ things: 0, entries: 2, lists: 1, items: 4, days: 0, tags: 0 });
     expect(look.candidates).toEqual([]);
     expect(look.conflicts.map(({ type, name, changes }) => ({ type, name, changes }))).toEqual([
       { type: "entry", name: "Dinner at Joe's", changes: [{ what: "Title", was: "Dinner at Joe's, again", is: "Dinner at Joe's" }] },
@@ -404,7 +403,7 @@ describe("an export that is imported", () => {
     const before = await me.exported();
     const batch = randomUUID();
     const report = await other.bring(text, batch);
-    expect(report).toMatchObject({ ok: true, notes: 2, inserted: { things: 9, entries: 10, lists: 4, items: 9, days: 3 } });
+    expect(report).toMatchObject({ ok: true, notes: 2, inserted: { things: 9, entries: 12, lists: 5, items: 9, days: 3, tags: 6 } });
     expect(await me.exported()).toBe(before);
     const its = await other.exported();
     expect(its).not.toContain(dune);
@@ -412,7 +411,7 @@ describe("an export that is imported", () => {
     const shape = (all: ReturnType<typeof records>) => all.map(({ type, name, title, date, told }) => [type, name, title, date, told].join("|")).sort();
     expect(shape(records(its)).filter((line) => !/Not yours|Somebody/.test(line))).toEqual(shape(withoutNotes(text) as ReturnType<typeof records>));
 
-    expect((await other.look(text)).inserted).toEqual({ things: 0, entries: 0, lists: 0, items: 0, days: 0 });
+    expect((await other.look(text)).inserted).toEqual({ things: 0, entries: 0, lists: 0, items: 0, days: 0, tags: 0 });
     const coffees = records(its).filter(({ title }) => title === "Coffee");
     await other.send("DELETE", `/api/entries/${coffees[0]?.id}`);
     expect((await other.look(text)).inserted).toMatchObject({ things: 0, entries: 1 });

@@ -156,7 +156,7 @@ export const importBatches = pgTable("import_batches", {
 });
 
 /** What a record of an import file became. A thing on a list is one by itself, so that a list can grow from one import to the next. */
-export const IMPORTED_TYPES = ["thing", "entry", "list", "item", "day"] as const;
+export const IMPORTED_TYPES = ["thing", "entry", "list", "item", "day", "tag"] as const;
 
 /**
  * Every record that was imported, as the file had it, and what it is in the
@@ -180,7 +180,7 @@ export const importRecords = pgTable(
     sourceId: text("source_id").notNull(),
     /** Null for what was imported before this was kept. */
     record: jsonb("record").$type<Record<string, unknown>>(),
-    /** The thing, entry, list, list item or day. It may be gone by now. */
+    /** The thing, entry, list, list item, day or tag, or a detail that a tag got. It may be gone by now. */
     targetId: uuid("target_id").notNull(),
     /** This import made it. Otherwise it was in the log already. */
     made: boolean("made").notNull(),
@@ -326,6 +326,8 @@ export const tags = pgTable(
     about: text("about"),
     /** Only the owner puts it on. Clio never does by itself. */
     byHand: boolean("by_hand").notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
   },
   // "Gift" and "gift" are the same tag. The first one written says how it is spelled.
   (t) => [uniqueIndex("tags_owner_name_idx").on(t.ownerId, sql`lower(${t.name})`)],

@@ -6,6 +6,7 @@ import { DAY_STATUSES } from "./days.ts";
 import { linkDetail, linkDetailProblems, linkRole, REACTIONS } from "./links.ts";
 import { listLine, listSuggests } from "./lists.ts";
 import { mediaKind, noteLocation, noteStatus } from "./notes.ts";
+import { DETAIL_KINDS, detailName } from "./tags.ts";
 import { thingDataByKind, type ThingKind, thingKind, type WorkMedium } from "./things.ts";
 
 /**
@@ -65,6 +66,42 @@ export const importThing = z
     }
   });
 
+/** Not as strict as the app about what a tag is called. One that came in from somewhere has to come in again. */
+const tagName = z.string().trim().min(1);
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * What there is to say about a tag: what it is for, who puts it on, and what it
+ * says more about. A tag needs none of this to be on something.
+ */
+export const importTag = z
+  .strictObject({
+    type: z.literal("tag"),
+    id: recordId,
+    name: tagName,
+    about: z.string().trim().min(1).max(200).optional(),
+    /** Clio leaves it to you. */
+    byHand: z.literal(true).optional(),
+    /** In their order. An entry goes by the first one in a list. The ids are only in an export. */
+    details: z.array(z.strictObject({ id: recordId.optional(), name: detailName, kind: z.enum(DETAIL_KINDS) })).optional(),
+  })
+  .superRefine(({ details = [] }, ctx) => {
+    details.forEach(({ name }, at) => {
+      if (details.findIndex((one) => sameName(one.name, name)) !== at) ctx.addIssue({ code: "custom", path: ["details", at], message: `Two details are called "${name}"` });
+    });
+  });
+
+/** What an entry says for one detail of one of its tags. A detail that holds several things is there several times. */
+export const importTagDetail = z
+  .strictObject({
+    tag: tagName,
+    detail: detailName,
+    thing: recordId.optional(),
+    /** In place of a thing. Whoever writes is "me". */
+    words: z.string().trim().min(1).max(300).optional(),
+  })
+  .refine(({ thing, words }) => (thing === undefined) !== (words === undefined), { message: "Either a thing or words" });
+
 export const importLink = z
   .strictObject({
     thing: recordId,
@@ -77,24 +114,32 @@ export const importLink = z
     }
   });
 
-export const importEntry = z.strictObject({
-  type: z.literal("entry"),
-  id: recordId,
-  /** As exactly as it is known. "unknown" for something you did without knowing when; it has to say so. */
-  date: entryDate,
-  title: z.string().min(1).optional(),
-  body: z.string().optional(),
-  links: z.array(importLink).optional(),
-  tags: z.array(z.string().min(1)).optional(),
-  /** Export: when it was written down. */
-  written: moment.optional(),
-  /** Export: the photos in Immich and the calendar events it was built from. */
-  photos: z.array(photoRef).optional(),
-  events: z.array(eventRef).optional(),
-  /** Export: the quick notes it was built from, or single files of them. */
-  fromNotes: z.array(recordId).optional(),
-  fromFiles: z.array(recordId).optional(),
-});
+export const importEntry = z
+  .strictObject({
+    type: z.literal("entry"),
+    id: recordId,
+    /** As exactly as it is known. "unknown" for something you did without knowing when; it has to say so. */
+    date: entryDate,
+    title: z.string().min(1).optional(),
+    body: z.string().optional(),
+    links: z.array(importLink).optional(),
+    tags: z.array(z.string().min(1)).optional(),
+    /** What it says for the details of its tags: that a gift is for Mom. */
+    tagDetails: z.array(importTagDetail).optional(),
+    /** Export: when it was written down. */
+    written: moment.optional(),
+    /** Export: the photos in Immich and the calendar events it was built from. */
+    photos: z.array(photoRef).optional(),
+    events: z.array(eventRef).optional(),
+    /** Export: the quick notes it was built from, or single files of them. */
+    fromNotes: z.array(recordId).optional(),
+    fromFiles: z.array(recordId).optional(),
+  })
+  .superRefine(({ tags = [], tagDetails = [] }, ctx) => {
+    tagDetails.forEach(({ tag }, at) => {
+      if (!tags.some((one) => sameName(one, tag))) ctx.addIssue({ code: "custom", path: ["tagDetails", at], message: `"${tag}" is not one of its tags` });
+    });
+  });
 
 /** Something on a list. One that is only on it, with nothing else to say, is written as its id alone. */
 export const importItem = z.preprocess(
@@ -134,6 +179,8 @@ export const importList = z
     ranked: z.boolean().optional(),
     ticksOff: z.boolean().optional(),
     suggests: listSuggests.optional(),
+    /** It fills itself with whatever has this tag, and has no items of its own. */
+    tag: tagName.optional(),
     /** In their order, the first on top. */
     items: z.array(importItem).default([]),
     /** Export: things you do not want on it, as you said when asked. */
@@ -144,6 +191,9 @@ export const importList = z
     fromNote: recordId.optional(),
   })
   .superRefine((list, ctx) => {
+    if (list.tag !== undefined && (list.items.length > 0 || list.ranked || list.ticksOff)) {
+      ctx.addIssue({ code: "custom", path: ["tag"], message: "A list that fills itself from a tag has no items, is not ranked and does not tick off" });
+    }
     const seen = new Set<string>();
     list.items.forEach(({ thing, line }, at) => {
       const what = thing ?? `line ${line?.toLowerCase()}`;
@@ -187,10 +237,15 @@ export const importNote = z.strictObject({
     .optional(),
 });
 
-export const importRecord = z.discriminatedUnion("type", [importHeader, importThing, importEntry, importList, importDay, importNote]);
+const RECORDS = [importHeader, importThing, importTag, importEntry, importList, importDay, importNote] as const;
+export const importRecord = z.discriminatedUnion("type", RECORDS);
+/** What a line can be. */
+const TYPES = RECORDS.map((record) => record.shape.type.value);
 
 export type ImportHeader = z.infer<typeof importHeader>;
 export type ImportThing = z.infer<typeof importThing>;
+export type ImportTag = z.infer<typeof importTag>;
+export type ImportTagDetail = z.infer<typeof importTagDetail>;
 export type ImportLink = z.infer<typeof importLink>;
 export type ImportEntry = z.infer<typeof importEntry>;
 export type ImportItem = z.infer<typeof importItem>;
@@ -198,9 +253,6 @@ export type ImportList = z.infer<typeof importList>;
 export type ImportDay = z.infer<typeof importDay>;
 export type ImportNote = z.infer<typeof importNote>;
 export type ImportRecord = z.infer<typeof importRecord>;
-
-/** Record types the format defines but this build does not load yet. */
-const LATER_TYPES = new Set(["gift"]);
 
 export interface ImportLineError {
   line: number;
@@ -210,6 +262,7 @@ export interface ImportLineError {
 export interface ParsedImport {
   header: ImportHeader | null;
   things: { line: number; record: ImportThing }[];
+  tags: { line: number; record: ImportTag }[];
   entries: { line: number; record: ImportEntry }[];
   lists: { line: number; record: ImportList }[];
   days: { line: number; record: ImportDay }[];
@@ -234,14 +287,14 @@ export function parseImportText(text: string): ParsedImport {
 
 /** Holds records against the format. Whatever turned another kind of file into them goes through here as well. */
 export function checkImport(records: readonly { line: number; json: unknown }[], errors: readonly ImportLineError[] = []): ParsedImport {
-  const out: ParsedImport = { header: null, things: [], entries: [], lists: [], days: [], notes: [], errors: [...errors] };
+  const out: ParsedImport = { header: null, things: [], tags: [], entries: [], lists: [], days: [], notes: [], errors: [...errors] };
   const NO_HEADER = "The first line must be the header";
   let sawFirstRecord = false;
 
   for (const { line, json } of records) {
     const type = typeof json === "object" && json !== null ? (json as { type?: unknown }).type : undefined;
-    if (typeof type === "string" && LATER_TYPES.has(type)) {
-      out.errors.push({ line, message: `Records of type "${type}" are not supported yet` });
+    if (typeof type === "string" && !TYPES.some((one) => one === type)) {
+      out.errors.push({ line, message: `There is no record of type "${type}"` });
       continue;
     }
 
@@ -264,6 +317,7 @@ export function checkImport(records: readonly { line: number; json: unknown }[],
       if (out.header) out.errors.push({ line, message: "Only one header is allowed" });
       else out.header = record;
     } else if (record.type === "thing") out.things.push({ line, record });
+    else if (record.type === "tag") out.tags.push({ line, record });
     else if (record.type === "entry") out.entries.push({ line, record });
     else if (record.type === "list") out.lists.push({ line, record });
     else if (record.type === "day") out.days.push({ line, record });
@@ -273,11 +327,18 @@ export function checkImport(records: readonly { line: number; json: unknown }[],
   if (!out.header && out.errors.every(({ message }) => message !== NO_HEADER)) out.errors.push({ line: 1, message: NO_HEADER });
 
   const seen = new Map<string, number>();
-  for (const { line, record } of [...out.things, ...out.entries, ...out.lists, ...out.days, ...out.notes]) {
+  for (const { line, record } of [...out.things, ...out.tags, ...out.entries, ...out.lists, ...out.days, ...out.notes]) {
     const key = `${record.type}\u0000${record.id}`;
     const first = seen.get(key);
     if (first !== undefined) out.errors.push({ line, message: `Duplicate ${record.type} id "${record.id}" (first used on line ${first})` });
     else seen.set(key, line);
+  }
+
+  const tags = new Map<string, number>();
+  for (const { line, record } of out.tags) {
+    const name = record.name.toLowerCase();
+    if (tags.has(name)) out.errors.push({ line, message: `"${record.name}" is the same tag as on line ${tags.get(name)}` });
+    else tags.set(name, line);
   }
 
   out.errors.sort((a, b) => a.line - b.line);
@@ -312,6 +373,7 @@ export interface ImportCounts {
   items: number;
   /** Days you told about or are done with. */
   days: number;
+  tags: number;
 }
 
 /** A thing with a few words to tell it from another of the same name. */
@@ -340,7 +402,7 @@ export interface ImportCandidate {
  */
 export interface ImportConflict {
   line: number;
-  type: "thing" | "entry" | "list" | "item" | "day";
+  type: "thing" | "entry" | "list" | "item" | "day" | "tag";
   name: string;
   changes: { what: string; was: string | null; is: string | null }[];
   /** What it is in the log. */
@@ -351,6 +413,8 @@ export interface ImportedList {
   name: string;
   /** False when things go on a list you have already. */
   made: boolean;
+  /** It fills itself with whatever has this tag. */
+  tag: string | null;
   added: number;
   /** On it already. */
   there: number;
@@ -400,6 +464,6 @@ export interface ImportBatchDTO {
 export interface ImportUndoneDTO {
   removed: ImportCounts;
   /** A day goes by its date. */
-  kept: { type: "thing" | "entry" | "list" | "day"; id: string; name: string }[];
+  kept: { type: "thing" | "entry" | "list" | "day" | "tag"; id: string; name: string }[];
   imports: ImportBatchDTO[];
 }

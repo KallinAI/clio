@@ -1,4 +1,16 @@
-import { type ImportConflict, type ImportDay, type ImportEntry, type ImportItem, type ImportList, type ImportThing, type LinkRole, type Reaction, UNKNOWN_DATE } from "@clio/schema";
+import {
+  type DetailKind,
+  type ImportConflict,
+  type ImportDay,
+  type ImportEntry,
+  type ImportItem,
+  type ImportList,
+  type ImportTag,
+  type ImportThing,
+  type LinkRole,
+  type Reaction,
+  UNKNOWN_DATE,
+} from "@clio/schema";
 
 /**
  * What a record of a file says, in words and point by point, so that two
@@ -17,8 +29,11 @@ const ROLES: Record<LinkRole, string> = {
   mentioned: "mentioned",
 };
 const REACTIONS: Record<Reaction, string> = { loved: "loved it", liked: "liked it", fine: "it was fine", disliked: "didn't like it" };
+const DETAILS: Record<DetailKind, string> = { words: "words", person: "a person", place: "a place", dish: "a dish", work: "a title" };
 
 const list = (values: readonly string[] | undefined) => (values && values.length > 0 ? values.join(", ") : undefined);
+/** For what has no order of its own. */
+const sorted = (values: readonly string[] | undefined) => values && [...values].sort();
 /** "original_language" and "ticksOff" become words. */
 const spaced = (key: string) => {
   const words = key.replaceAll("_", " ").replace(/(?<=[a-z])[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`);
@@ -33,9 +48,9 @@ export function saidIn(type: ImportConflict["type"], record: Record<string, unkn
     said.push(["Name", name], ["Also called", list(aliases)]);
     for (const [key, value] of Object.entries(data)) said.push([spaced(key), key === "place" ? nameOf(String(value)) : plain(value)]);
     for (const [key, value] of Object.entries(ids)) said.push([`Number in ${key}`, plain(value)]);
-    said.push(["Tags", list(tags)]);
+    said.push(["Tags", list(sorted(tags))]);
   } else if (type === "entry") {
-    const { date, title, body, links = [], tags } = record as unknown as ImportEntry;
+    const { date, title, body, links = [], tags, tagDetails = [] } = record as unknown as ImportEntry;
     said.push(["Date", date === UNKNOWN_DATE ? undefined : date], ["Title", title], ["Text", body]);
     const words = links.map(({ role, thing, detail = {} }) => {
       const { reaction, ...rest } = detail;
@@ -44,11 +59,16 @@ export function saidIn(type: ImportConflict["type"], record: Record<string, unkn
       const about = [...parts.map(([, value]) => plain(value).replaceAll("_", " ")), ...(reaction ? [REACTIONS[reaction]] : [])];
       return `${ROLES[role]} ${nameOf(thing)}${about.length > 0 ? ` (${about.join(", ")})` : ""}`;
     });
-    said.push(["What", list(words)], ["Tags", list(tags)]);
+    said.push(["What", list(words)], ["Tags", list(sorted(tags))]);
+    said.push(["Details", list(sorted(tagDetails.map(({ tag, detail, thing, words = "" }) => `${detail}: ${thing === undefined ? words : nameOf(thing)} (#${tag})`)))]);
+  } else if (type === "tag") {
+    const { name, about, byHand, details = [] } = record as unknown as ImportTag;
+    said.push(["Name", name], ["What it is for", about], ["Clio leaves it to you", plain(byHand ?? false)]);
+    said.push(["Details", list(details.map((detail) => `${detail.name} (${DETAILS[detail.kind]})`))]);
   } else if (type === "list") {
-    const { name, description, ranked, ticksOff, suggests } = record as unknown as Omit<ImportList, "items">;
+    const { name, description, ranked, ticksOff, suggests, tag } = record as unknown as Omit<ImportList, "items">;
     said.push(["Name", name], ["Description", description], ["Ranked", plain(ranked ?? false)], ["Ticked off", plain(ticksOff ?? false)]);
-    said.push(["Mostly for", suggests ? list(Object.values(suggests)) : undefined]);
+    said.push(["Mostly for", suggests ? list(Object.values(suggests)) : undefined], ["Fills itself from", tag && `#${tag}`]);
   } else if (type === "day") {
     said.push(["What you told", (record as unknown as ImportDay).told]);
   } else {
