@@ -67,7 +67,7 @@ Example, with the lists "Movie night" (films and shows still to see), "Books" (b
 
 /** Taking something off a list is done on the list. */
 const TAKES_OFF = /\b(take|took|remove[ds]?|delete[ds]?|cross(ed)?|tick(ed)?|check(ed)?|scratch(ed)?)\b.*\b(off|from)\b|\boff (of )?(my|the|our|that|this) ([\w'’-]+ ){0,3}\w*lists?\b/i;
-const SAYS_LIST = /\b\w*lists?\b/i;
+export const SAYS_LIST = /\b\w*lists?\b/i;
 
 /** A sentence that sounds like something for a list. */
 interface Line {
@@ -80,7 +80,8 @@ interface Line {
 
 export const sentencesOf = (text: string) => text.split(/(?<=[.!?])\s+(?=[\p{Lu}\d"“])|\n+/u).map((sentence) => sentence.trim()).filter(Boolean);
 
-function asks(sentence: string, lists: readonly KnownList[]): boolean {
+/** Whether a sentence sounds like something for a list. */
+export function asks(sentence: string, lists: readonly KnownList[]): boolean {
   if (TAKES_OFF.test(sentence)) return false;
   return SAYS_LIST.test(sentence) || WANTS.test(sentence) || IS_TOLD.test(sentence) || listPhrase(sentence, lists) !== null;
 }
@@ -125,6 +126,43 @@ export function wishRequest(lines: readonly Line[], lists: readonly KnownList[])
 }
 
 // ---------------------------------------------------------------------------
+// Two lists in one sentence
+// ---------------------------------------------------------------------------
+
+const NEXT = /\s*,\s+(?:(?:and|then|also)\s+)*|\s+(?:and|then|also)\s+(?:(?:then|also)\s+)*/gi;
+/** What stands before "on my watch list". */
+const WHAT_GOES = /^(.*?\S)\s+(?:on|to|onto|in|into)\s+(?:my|the|our)\s+\S/i;
+/** Then it is a sentence of its own, and not one more thing for a list. A title has these in capitals. */
+const SAYS_MORE = /\b(?:is|are|was|were|has|have|had|says?|said|goes|go|went|wants?|needs?|i|we|she|he|they|it|call|text|ask|then)\b|['’]s(?=\s\p{Ll})/u;
+
+/** Whether some words speak of one of the lists, or of a list there is not yet. */
+function speaksOfOne(piece: string, lists: readonly KnownList[]): boolean {
+  const { phrase, among } = listSaid({ text: piece, sentences: [piece], note: null }, lists);
+  if (phrase === null || NO_SUCH_LIST.test(piece)) return false;
+  return SAYS_LIST.test(piece) || (among ?? []).some(({ name }) => words(phrase).every((word) => SMALL.has(word) || words(name).some((other) => isSameWord(other, word))));
+}
+
+/**
+ * "Add milk to the grocery list and Dune to my watch list" as two sentences,
+ * since everything in one sentence goes on the one list it names.
+ */
+export function oneListEach(text: string, lists: readonly KnownList[]): string {
+  const apart = (sentence: string): string => {
+    for (const { 0: between, index } of sentence.matchAll(NEXT)) {
+      const [first, rest] = [sentence.slice(0, index), sentence.slice(index + between.length)];
+      const hasVerb = new RegExp(`^${PUTS.source}`, "i").test(rest);
+      const verb = [...first.matchAll(new RegExp(PUTS.source, "gi"))].at(-1)?.[0];
+      const what = WHAT_GOES.exec(rest)?.[1];
+      if (what === undefined || (!hasVerb && (!verb || SAYS_MORE.test(what)))) continue;
+      const next = hasVerb ? capital(rest) : `${capital((verb ?? "").toLowerCase())} ${rest}`;
+      if (speaksOfOne(first, lists) && speaksOfOne(next, lists)) return `${first}. ${apart(next)}`;
+    }
+    return sentence;
+  };
+  return sentencesOf(text).reduce((left, sentence) => left.replace(sentence, () => apart(sentence)), text);
+}
+
+// ---------------------------------------------------------------------------
 // Checking what the model made of them
 // ---------------------------------------------------------------------------
 
@@ -164,7 +202,7 @@ export function namesList(phrase: string, list: KnownList): number {
   return list.ranked || list.ticksOff ? like : like - 0.5;
 }
 
-const PUTS = /\b(?:add|put|stick|throw)\b/i;
+export const PUTS = /\b(?:add|put|stick|throw)\b/i;
 /** Up to where the list itself is spoken of: "sunscreen for the" in "sunscreen for the packing list". */
 const BEFORE_IT = /^.*\b(?:on|onto|in|into|for|my|the|our|a|an|this|that|to(?!\s+(?:do|read|watch|try|buy|see|eat|play|visit|go|listen|cook)\b))\s+/i;
 
@@ -222,7 +260,7 @@ interface Said {
 }
 
 /** Which list a line speaks of. */
-function listSaid({ sentences }: Line, lists: readonly KnownList[]): Said {
+export function listSaid({ sentences }: Line, lists: readonly KnownList[]): Said {
   const asking = sentences.at(-1) ?? "";
   const phrase = listPhrase(asking, lists);
   if (phrase === null) return { phrase, named: false, among: null, called: null };
@@ -319,7 +357,8 @@ function kindOn(list: KnownList | null, { called }: Said, wish: ExtractedWish): 
   return !isWords && (wish.kind === "work" || wish.kind === "place") ? wish.kind : "other";
 }
 
-const PLEASE = String.raw`(?:(?:oh|and|but|so|also|then|now|just|please|pls|ok(?:ay)?|hey|clio|(?:can|could|would) you|let['’]?s|(?:(?:i|we) )?(?:should|need to|have to|must|want to|gotta)|remember to|remind me to|don['’]?t forget to|(?:she|he|they|\p{L}+) (?:said|says|told me|asked me|reminded me|wants me) to)\b[\s,]*)*`;
+/** What may lead up to it: "also remind me to". */
+export const PLEASE = String.raw`(?:(?:oh|and|but|so|also|then|now|just|please|pls|ok(?:ay)?|hey|clio|(?:can|could|would) you|let['’]?s|(?:(?:i|we) )?(?:should|need to|have to|must|want to|gotta)|remember to|remind me to|don['’]?t forget to|(?:she|he|they|\p{L}+) (?:said|says|told me|asked me|reminded me|wants me) to)\b[\s,]*)*`;
 /** At the start of a sentence, or after what it says about the day: "long day at work, add bread to the grocery list". */
 const PART = String.raw`(?:^|[,;:–—]\s+|\s-\s+|\s(?=(?:and|then|also)\s))`;
 const NOTHING_NAMED = /^(?:it|that|them|this|those|these|both|one|some|more|all|everything|something|stuff|things)$/i;

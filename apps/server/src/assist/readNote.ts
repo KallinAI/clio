@@ -3,14 +3,15 @@ import type { ZodType } from "zod";
 import type { StoredExchange } from "../db/schema.ts";
 import { inOwnWords } from "../placing.ts";
 import { readDetails, type SaidDetail, withDetails } from "./details.ts";
+import { type FilledList, forTheLog, withoutLogged } from "./filled.ts";
 import { norm } from "./match.ts";
-import { asksForList, checkList, listRequest, withoutList } from "./newLists.ts";
+import { asksForList, checkList, listOfTagged, listRequest, withoutList } from "./newLists.ts";
 import { type LogNames, readParts, toldIn } from "./oldNote.ts";
 import type { DayMaterial } from "./prompt.ts";
 import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
 import { asker } from "./read.ts";
 import { type OwnTag, partOfTag, whichTags } from "./tagging.ts";
-import { checkWishes, type KnownList, linesThatAsk, wishRequest, withoutWishes } from "./wishes.ts";
+import { checkWishes, type KnownList, linesThatAsk, oneListEach, wishRequest, withoutWishes } from "./wishes.ts";
 
 /**
  * Has a model read a note of yours: first what it wants on your lists, by itself,
@@ -52,7 +53,7 @@ const tagsIn = (words: string, inUse: readonly string[]) => [
 export async function readNote(
   assistant: Assistant,
   { date, text }: { date: string; text: string },
-  log: LogNames & { lists: KnownList[]; inUse: OwnTag[] },
+  log: LogNames & { lists: KnownList[]; filled?: FilledList[]; inUse: OwnTag[] },
   transcript: StoredExchange[] = [],
 ): Promise<NoteReading> {
   // When nothing can be made of an answer about lists, the note is read with everything in it, as if nobody had asked.
@@ -64,13 +65,24 @@ export async function readNote(
       return null;
     }
   };
-  let rest = text;
+  // What goes on a list that fills itself is something of that day with a tag on it, and becomes an entry.
+  const { filled = [] } = log;
+  const asOrdinary = filled.map(({ name }) => ({ name, ranked: false, ticksOff: false, suggests: null }));
+  const apart = oneListEach(text, [...log.lists, ...asOrdinary]);
+  const logged = forTheLog(apart, log.lists, filled);
+  let rest = withoutLogged(apart, logged);
+  /** The words that the entries of the day share among them. What is put on another list stays in there, since it is no entry. */
+  let own = logged.length > 0 ? rest : text;
 
-  const asks = asksForList(text, log.lists);
-  const wanted = asks && (await askAbout(listRequest(asks), extractedList));
-  const list = asks && wanted ? checkList(wanted, asks) : null;
-  if (asks && list) rest = withoutList(asks, text, list);
-  const onlyList = asks !== null && list !== null && withoutList({ ...asks, outright: true }, text, list) === "";
+  const asks = asksForList(rest, [...log.lists, ...asOrdinary]);
+  const tagged = asks && listOfTagged(asks, log.inUse);
+  const wanted = asks && !tagged && (await askAbout(listRequest(asks), extractedList));
+  const list = tagged?.list ?? (asks && wanted ? checkList(wanted, asks) : null);
+  const things = [...(tagged ? tagged.things.map((thing) => ({ ...thing, tag: tagged.list.tag ?? "" })) : []), ...logged.flatMap(({ things: its, tag }) => its.map((thing) => ({ ...thing, tag })))];
+  for (const sentence of tagged?.after ?? []) rest = rest.replace(sentence, "").trim();
+  const onlyList = things.length === 0 && asks !== null && list !== null && withoutList({ ...asks, outright: true }, rest, list) === "";
+  if (asks && list) rest = withoutList(asks, rest, list);
+  if (tagged) own = rest;
 
   let wishes: CheckedWish[] = [];
   const whole: DayMaterial = { date, journal: rest, notes: [], photos: [], events: [], saved: [], turnedDown: [], asked: [], ...log };
@@ -81,18 +93,28 @@ export async function readNote(
     wishes = checkWishes(picked.items, lines, whole);
     rest = withoutWishes(whole, lines, wishes).rest.journal;
   }
-  if (rest === "" && (list || wishes.length > 0)) return { parts: [], wishes, list, onlyList };
-
   const whatIs = (words: string, title: string | null, { links = [], where = null, setAside = [] }: Partial<Pick<NotePart, "links" | "where" | "setAside">> = {}): NotePart => {
-    const own = inOwnWords(words);
-    return { title: own.title ?? (title || null), body: own.body, tags: tagsIn(words, log.tags), details: [], links, words, where, setAside };
+    const its = inOwnWords(words);
+    return { title: its.title ?? (title || null), body: its.body, tags: tagsIn(words, log.tags), details: [], links, words, where, setAside };
   };
+  /** What they want on a list that fills itself, each an entry with its tag. Who is named in one was not there because of that. */
+  const inLog = async (): Promise<NotePart[]> => {
+    const its: NotePart[] = [];
+    for (const { words, said, tag } of things) {
+      const details = withDetails(tag, log.inUse);
+      const part = whatIs(words, null);
+      its.push({ ...part, tags: [...new Set([tag, ...part.tags])], details: details ? await readDetails(assistant, said, details, transcript) : [] });
+    }
+    return its;
+  };
+  if (rest === "" && (list || wishes.length > 0 || things.length > 0)) return { parts: await inLog(), wishes, list, onlyList };
+
   const told = toldIn(rest);
-  const { title, parts: found } = told === "" ? { title: null, parts: [] } : await readParts(assistant, { date, text }, log, { told, transcript });
+  const { title, parts: found } = told === "" ? { title: null, parts: [] } : await readParts(assistant, { date, text: own }, log, { told, transcript });
   // "Lunch with Dana, then a film with Sam" is one sentence for two entries. Then each needs a title that is only about itself.
   const isShared = found.length > 1 && found.some(({ words }) => words === "");
   const parts = found.map(({ title: its, words, ...more }): NotePart => (isShared ? { title: its, body: words || null, tags: tagsIn(words, log.tags), details: [], words, links: more.links, where: more.where, setAside: more.setAside } : whatIs(words, its, more)));
-  if (parts.length === 0) parts.push(whatIs(text, title));
+  if (parts.length === 0) parts.push(whatIs(own, title));
 
   const about = parts.map((part) => ({ title: part.title, words: part.words, names: part.links.map(({ name }) => name) }));
   for (const tagged of await whichTags(assistant, rest, log.inUse, transcript)) {
@@ -101,11 +123,16 @@ export async function readNote(
     const isFilm = norm(tagged.tag) === "concert" && part?.links.some(({ role, name }) => role === "watched" && norm(tagged.words).includes(norm(name)));
     if (part && !isFilm && !part.tags.some((tag) => norm(tag) === norm(tagged.tag))) part.tags.push(tagged.tag);
   }
+  // "Dana gave me a scarf. Put it on my gifts list."
+  for (const { before, tag } of logged) {
+    const part = before === null ? undefined : (parts[partOfTag({ tag, words: before }, about)] ?? parts.at(-1));
+    if (part && !part.tags.some((one) => norm(one) === norm(tag))) part.tags.push(tag);
+  }
   for (const part of parts) {
     for (const tag of part.tags) {
       const its = withDetails(tag, log.inUse);
       if (its) part.details.push(...(await readDetails(assistant, rest, its, transcript)));
     }
   }
-  return { parts, wishes, list, onlyList };
+  return { parts: [...parts, ...(await inLog())], wishes, list, onlyList };
 }

@@ -8,7 +8,7 @@ import {
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { openQuestions } from "./assist/clarify.ts";
 import type { Db } from "./db/client.ts";
-import { days, entries, entrySources, listItems, lists, notes, things } from "./db/schema.ts";
+import { days, entries, entrySources, listItems, lists, notes, tags, things } from "./db/schema.ts";
 import { lineAsThing, rankOffers, tickOffers } from "./lists.ts";
 import { mediaForNotes, toNoteDTO } from "./notes.ts";
 import { hydrateEntries } from "./queries.ts";
@@ -77,7 +77,12 @@ export async function getDay(db: Db, ownerId: string, date: string, assistant = 
       : [];
   const madeRows =
     noteIds.length > 0
-      ? await db.select({ noteId: lists.noteId, id: lists.id, title: lists.name }).from(lists).where(and(eq(lists.ownerId, ownerId), inArray(lists.noteId, noteIds))).orderBy(asc(lists.name))
+      ? await db
+          .select({ noteId: lists.noteId, id: lists.id, title: lists.name, tag: tags.name })
+          .from(lists)
+          .leftJoin(tags, eq(tags.id, lists.tagId))
+          .where(and(eq(lists.ownerId, ownerId), inArray(lists.noteId, noteIds)))
+          .orderBy(asc(lists.name))
       : [];
 
   const entryRows = await db
@@ -97,7 +102,7 @@ export async function getDay(db: Db, ownerId: string, date: string, assistant = 
         late: false,
         usedIn: [
           ...usedRows.filter(({ noteId }) => noteId === note.id).map(({ id, title, day, precision }) => ({ id, title, date: formatEntryDate(day, precision) })),
-          ...madeRows.filter(({ noteId }) => noteId === note.id).map(({ id, title }) => ({ id, title, date, list: true as const, made: true as const })),
+          ...madeRows.filter(({ noteId }) => noteId === note.id).map(({ id, title, tag }) => ({ id, title, date, list: true as const, made: true as const, ...(tag === null ? {} : { tag }) })),
           ...wishedRows.filter(({ noteId }) => noteId === note.id).map(({ id, title, thing, item, line }) => ({ id, title, date, list: true as const, thing: thing ?? lineAsThing(item, line), item })),
         ],
       };

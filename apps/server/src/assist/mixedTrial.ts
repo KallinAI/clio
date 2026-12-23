@@ -40,6 +40,10 @@ export const TRIAL_MIXED: TrialMixed[] = [
   note("Big storm tonight, add batteries to the grocery list", [], ["Batteries > Groceries"]),
   note("Lunch with Sam, add socks and a hat to the packing list, then drinks with Dana at Joe's", ["with Sam", "with Dana", "at Joe's Diner"], ["Socks > Packing for Austin", "Hat > Packing for Austin"], [1, 2]),
   note("Sam and I watched Arrival, start a list of films to see with Sam: Dune, Sicario", ["watched Arrival :movie", "with Sam"], [], [1, 1], { name: "Films to see with Sam", items: ["Dune", "Sicario"] }),
+  note("Add milk to the grocery list and Dune to my watch list", [], ["Milk > Groceries", "Dune > To watch"], [0, 0]),
+  note("Lunch with Dana. Put socks on the packing list and Babel on my reading list", ["with Dana"], ["Socks > Packing for Austin", "Babel > To read"]),
+  note("add eggs to the groceries and put arrival on my watch list", [], ["Eggs > Groceries", "Arrival > To watch"], [0, 0]),
+  note("Packing for Austin: socks, sunscreen", [], ["Socks > Packing for Austin", "Sunscreen > Packing for Austin"], [0, 0]),
   note("Dinner with Priya, then make a packing list for Lisbon: passport, charger", ["with Priya"], [], [1, 1], { name: "Packing for Lisbon/Packing list for Lisbon", items: ["Passport", "Charger"] }),
 ];
 

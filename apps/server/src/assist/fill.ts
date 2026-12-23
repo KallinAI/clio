@@ -9,7 +9,7 @@ import { answerFromDay, applyAnswers, decisions } from "./clarify.ts";
 import { tieDetails } from "./details.ts";
 import { askGaps, askMedium, askWhich, type Doubt, keepDoubts, oftenWith, placesAround } from "./doubts.ts";
 import { BLANK } from "./fromPhotos.ts";
-import { knownThings, listsOf, namesInLog, tagsInUse } from "./known.ts";
+import { filledOf, knownThings, listsOf, namesInLog, tagsInUse } from "./known.ts";
 import { type BuiltLink, buildLinks, freshId, type KnownThing, nearlyCalled, norm, resolveName } from "./match.ts";
 import { seeToLists } from "./onLists.ts";
 import { type Assistant, AssistantProblem } from "./provider.ts";
@@ -218,7 +218,7 @@ export async function readNext(db: Db, assistant: Assistant, now: Date = new Dat
       return "done";
     }
     const [names, own] = [await namesInLog(db, note.ownerId), await listsOf(db, note.ownerId)];
-    const reading = await readNote(assistant, { date: note.day, text: words }, { ...names, lists: withStarters(own), inUse: await tagsInUse(db, note.ownerId) });
+    const reading = await readNote(assistant, { date: note.day, text: words }, { ...names, lists: withStarters(own), filled: await filledOf(db, note.ownerId), inUse: await tagsInUse(db, note.ownerId) });
     await db.transaction(async (tx) => {
       const [now] = await tx.select().from(notes).where(waiting).for("update");
       // Its words changed meanwhile, or it was deleted. In the first case it is still waiting, and read again.

@@ -1,8 +1,10 @@
-import { type AskedList, type CheckedWish, type ExtractedList, type LIST_HOLDS, type ListSuggests, NOT_FOR_THE_LOG, sortIn, useIn } from "@clio/schema";
-import { parted } from "./besides.ts";
+import { type AskedList, type CheckedWish, type ExtractedList, type LIST_HOLDS, type ListSuggests, NOT_FOR_THE_LOG, sortIn, TAG_STARTERS, useIn } from "@clio/schema";
+import { literally, parted } from "./besides.ts";
+import { type LoggedThing, thingsIn } from "./filled.ts";
 import { norm, SMALL, words } from "./match.ts";
 import type { AssistantRequest } from "./provider.ts";
-import { bare, inPlainWords, isOfWords, isSaid, isSameWord, type KnownList, namesList, nameOf, NO_SUCH_LIST, sentencesOf } from "./wishes.ts";
+import type { OwnTag } from "./tagging.ts";
+import { bare, inPlainWords, isOfWords, isSaid, isSameWord, type KnownList, namesList, nameOf, NO_SUCH_LIST, PUTS, SAYS_LIST, sentencesOf } from "./wishes.ts";
 
 /**
  * A new list, made because a note asks for one: "start a list of ramen places
@@ -143,9 +145,17 @@ function fromItsStart(name: string, sentence: string): string {
   return before && at > 0 && words(its.slice(0, at)).length <= 3 && !/[.,;:]/.test(its.slice(0, at)) ? its.slice(0, at + name.length) : name;
 }
 
+const FOR_WHAT = /^ for (?!(?:me|us|you|now|later|today|tonight|tomorrow)\b)[^:,.;!?\n]{2,40}(?=\s*(?:[:.!?\n]|$))/i;
+/** With what they say it is for: "wine list for the wedding", and not only "wine list". */
+function withItsEnd(name: string, sentence: string, items: readonly string[]): string {
+  const at = sentence.toLowerCase().indexOf(name.toLowerCase());
+  const its = name === "" || at < 0 ? undefined : FOR_WHAT.exec(sentence.slice(at + name.length))?.[0];
+  return its && !items.some((item) => its.toLowerCase().includes(item.trim().toLowerCase())) ? `${name}${its.trimEnd()}` : name;
+}
+
 /** What the list is called, without "a list of" and "my" in front. Null when that leaves nothing. */
-function calledIn(given: string, sentence: string, said: readonly string[]): string | null {
-  const name = fromItsStart(bare(given.replace(/[:\n].*$/s, "")), sentence)
+function calledIn(given: string, sentence: string, said: readonly string[], items: readonly string[]): string | null {
+  const name = withItsEnd(fromItsStart(bare(given.replace(/[:\n].*$/s, "")), sentence), sentence, items)
     .replace(/^(?:(?:a|an|the|my|our) )?(?:new )?(?:list (?:of|for|called|named|titled|with) )/i, "")
     .replace(/^(?:my|our|the|a|an|some) (?=\S)/i, "");
   const own = words(name).filter((word) => !SMALL.has(word) && !/^(?:new|list|lists)$/.test(word));
@@ -163,7 +173,7 @@ function isNamed(item: string, text: string): boolean {
 export function checkList(found: ExtractedList, { sentences, at, outright }: ListAsked): AskedList | null {
   const text = sentences.slice(at).join("\n");
   const said = words(text);
-  const name = calledIn(found.name, sentences[at] ?? "", said);
+  const name = calledIn(found.name, sentences[at] ?? "", said, found.items);
   if (!name) return null;
   const holds = whatFor(name, found.holds, found.items.length === 0);
   // A list called "Date night ideas" may have a restaurant on it and an evening of pottery. Only what goes by a name is a place.
@@ -202,14 +212,60 @@ const ASKING = new Set(
   "make start create begin open build set together write add put stick throw save give new list lists checklist called named titled please pls can could would will you want like love wanna let's lets hey okay ok clio note self just also top first last start end there with following things".split(" "),
 );
 
+// ---------------------------------------------------------------------------
+// A list of what is in the log already
+// ---------------------------------------------------------------------------
+
+/** What an entry with one of the usual tags is called. "Car" is only what one is about, so there is no list of cars. */
+const ONE_WITH: Record<string, readonly string[]> = { gift: ["gift", "present"], concert: ["concert", "gig"], exercise: ["workout"], travel: ["trip"], party: ["party"] };
+/** Before the word for it: "make me a list of every single". */
+const ASKS_FOR_ALL = new Set([...SMALL, ...ASKING, "all", "every", "each", "single", "any", "our", "should", "really", "need", "we", "ve", "d"]);
+/** After it, only that it happened: "I've been to so far". Whatever else is there narrows it down, or is still to come. */
+const THAT_HAPPENED = new Set("i we ve have had been to gave given got gotten received went gone did done made seen saw heard and or ever so far please in the my our log".split(" "));
+
+/** And what goes on it right away: "and add the blanket I gave Mom", "Put the scarf on it too." */
+const PUT_THERE = new RegExp(`(?:^|[,;]\\s*|\\s+(?=(?:and|then|also)\\s))(?:(?:and|then|also|please)\\s+)*${PUTS.source}\\s+(.+?)(?:\\s+(?:on|to|onto|in|into)\\s+(?:it|there|that|(?:the|this|that)\\s+(?:new\\s+)?(?:one|list)))?(?:\\s+(?:too|please|as well))?\\s*[.!?]*$`, "iu");
+
+const severalOf = (one: string) => (/[^aeiou]y$/i.test(one) ? `${one.slice(0, -1)}ies` : /(?:s|x|z|ch|sh)$/i.test(one) ? `${one}es` : `${one}s`);
+
+/**
+ * "Make a list of all my gifts" asks for what the log has already: such a list
+ * fills itself from the tag. "Gift ideas", "gifts for Theo" and "concerts to go
+ * to" do not. What they put on it in the same breath is something for the log.
+ */
+export function listOfTagged({ sentences, at, outright }: ListAsked, own: readonly OwnTag[]): { list: AskedList; things: LoggedThing[]; /** The sentences after it that say what goes there. */ after: string[] } | null {
+  const asking = sentences[at] ?? "";
+  const starters = TAG_STARTERS.flatMap(({ name }) => (ONE_WITH[name] ?? []).map((one) => ({ one, tag: own.find((tag) => norm(tag.name) === norm(name))?.name ?? name })));
+  for (const { one, tag } of [...own.map(({ name }) => ({ one: name, tag: name })), ...starters]) {
+    const several = /s$/i.test(one) ? one : severalOf(one);
+    const found = new RegExp(`(?<![\\p{L}\\p{N}])(?:${literally(several)}|(?<=\\b(?:every|each)\\s+(?:single\\s+)?)${literally(one)})(?![\\p{L}\\p{N}])`, "iu").exec(asking);
+    if (!found) continue;
+    const rest = asking.slice(found.index + found[0].length);
+    const put = PUT_THERE.exec(rest);
+    const about = put ? rest.slice(0, put.index) : rest;
+    const isOnly = words(asking.slice(0, found.index)).every((word) => ASKS_FOR_ALL.has(word)) && words(about).every((word) => THAT_HAPPENED.has(word));
+    // "To" at the end is where they have been, and before anything else what they mean to do.
+    if (!isOnly || /\bto\s+(?!so\b)\p{L}/iu.test(about)) continue;
+    const list = { name: capital(several), ranked: false, ticksOff: false, suggests: null, items: [], outright, tag };
+    if (!outright) return { list, things: [], after: [] };
+    const next = sentences.slice(at + 1);
+    const over = next.findIndex((sentence) => SAYS_LIST.test(sentence.replace(/\b(?:the|this|that)\s+(?:new\s+)?list\b/i, "")) || PUT_THERE.exec(sentence)?.index !== 0);
+    const after = over < 0 ? next : next.slice(0, over);
+    const things = [put?.[1], ...after.map((sentence) => PUT_THERE.exec(sentence)?.[1])].flatMap((what) => (what ? thingsIn(what, sentences.slice(0, at)) : []));
+    return { list, things, after };
+  }
+  return null;
+}
+
 /** The note without what is only about the list, for the day. */
-export function withoutList({ sentences, at, before, outright }: ListAsked, text: string, { name, items }: AskedList): string {
+export function withoutList({ sentences, at, before, outright }: ListAsked, text: string, { name, items, tag }: AskedList): string {
   if (!outright) return text;
   const names = [name, ...items.map((item) => item.name)];
   const used = new Set(names.flatMap(words));
   const isOver = (sentence: string) => words(sentence).every((word) => used.has(word) || SMALL.has(word) || ASKING.has(word));
   const asking = sentences[at] ?? "";
-  const day = [parted(before, { names: [], phrase: null }).day, parted(asking, { names, phrase: null }).day].filter(Boolean).join(", ");
+  // "Every concert I went to" tells of no day.
+  const day = [parted(before, { names: [], phrase: null }).day, tag === undefined ? parted(asking, { names, phrase: null }).day : ""].filter(Boolean).join(", ");
   const start = text.indexOf(before === "" ? asking : before);
   const whole = text.slice(start, text.indexOf(asking, start) + asking.length);
   return [[whole, day] as const, ...sentences.slice(at + 1).filter(isOver).map((sentence) => [sentence, ""] as const)]

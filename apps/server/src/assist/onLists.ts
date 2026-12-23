@@ -1,11 +1,11 @@
 import { type AskedList, belongsOn, type CheckedWish, listItemAdd, listSave } from "@clio/schema";
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { DbOrTx } from "../db/client.ts";
 import { type AskedAbout, listItems, lists, things } from "../db/schema.ts";
 import { addItem, saveList } from "../lists.ts";
 import type { NewThing } from "./change.ts";
 import { askWhich, type Doubt, listNames } from "./doubts.ts";
-import { knownThings, listsOf } from "./known.ts";
+import { filledOf, knownThings, listsOf } from "./known.ts";
 import { freshId, nameKey, norm } from "./match.ts";
 import { isSameList, listCalled } from "./newLists.ts";
 import { buildWish, type OwnList, STARTERS, whoWished, withStarters } from "./wishDrafts.ts";
@@ -126,11 +126,21 @@ export async function putAll(tx: DbOrTx, asking: Asking, wishes: readonly Checke
 /** Makes a list with what goes on it. One that goes by that name already is not made twice: things go on that one. */
 export async function makeList(tx: DbOrTx, asking: Asking, wanted: AskedList, wishes: readonly CheckedWish[] = [], options: Options = {}): Promise<Seen> {
   const { ownerId, noteId } = asking;
-  const { name, ranked, ticksOff, suggests, items } = wanted;
-  const there = (await listsOf(tx, ownerId)).find((list) => isSameList(list.name, name));
+  const { name, ranked, ticksOff, suggests, items, tag } = wanted;
+  const own = await listsOf(tx, ownerId);
+  const filled = await filledOf(tx, ownerId);
+  if (tag) {
+    // One is enough, whatever it is called.
+    if (filled.some((list) => norm(list.tag) === norm(tag))) return { done: false, doubts: [] };
+    const isTaken = (its: string) => own.some((list) => norm(list.name) === norm(its)) || filled.some((list) => norm(list.name) === norm(its));
+    const called = [name, `All ${name.toLowerCase()}`, `Everything tagged #${tag}`].find((its) => !isTaken(its));
+    if (!called) return { done: false, doubts: [] };
+    await saveList(tx, ownerId, freshId(noteId, `list|${norm(name)}`), listSave.parse({ name: called, tag }), noteId);
+    return { done: true, doubts: [] };
+  }
+  const there = own.find((list) => isSameList(list.name, name));
   // One that fills itself from a tag is there already, and nothing is put on it.
-  const filled = there ? [] : await tx.select({ name: lists.name }).from(lists).where(and(eq(lists.ownerId, ownerId), isNotNull(lists.tagId)));
-  if (filled.some((list) => isSameList(list.name, name))) return { done: false, doubts: [] };
+  if (!there && filled.some((list) => isSameList(list.name, name))) return { done: false, doubts: [] };
   const on = there ?? { id: freshId(noteId, `list|${norm(name)}`), name, ranked, ticksOff, suggests };
   if (!there) await saveList(tx, ownerId, on.id, listSave.parse({ name, ranked, ticksOff, suggests }), noteId);
   const sort = isOfWords(on) ? null : (on.suggests ?? suggests);
@@ -153,12 +163,19 @@ function askWhere({ entryId, onlyList }: Asking, wishes: CheckedWish[], fitting:
   return [{ kind: "list", entryId, text: `Which list ${names.length > 1 ? "do" : "does"} ${said} go on?`, choices: [...choices, NO_LIST], about }];
 }
 
+/** Whether there is such a list already. One that fills itself is known by its tag, whatever it is called. */
+async function isThere(tx: DbOrTx, ownerId: string, { name, tag }: AskedList): Promise<boolean> {
+  const filled = await filledOf(tx, ownerId);
+  if (tag) return filled.some((list) => norm(list.tag) === norm(tag));
+  return [...(await listsOf(tx, ownerId)), ...filled].some((list) => isSameList(list.name, name));
+}
+
 /** Sees to everything a note asks for on your lists. */
 export async function seeToLists(tx: DbOrTx, asking: Asking, wanted: { wishes: readonly CheckedWish[]; list: AskedList | null }, decided: Record<string, string>): Promise<Seen> {
   const seen: Seen[] = [];
   const { list, wishes } = wanted;
   if (list?.outright) seen.push(await makeList(tx, asking, list, [], { decided }));
-  else if (list && !(await listsOf(tx, asking.ownerId)).some(({ name }) => isSameList(name, list.name))) {
+  else if (list && !(await isThere(tx, asking.ownerId, list))) {
     const choices = [{ value: MAKE, label: "Yes, make it" }, { value: NO_LIST.value, label: "No" }];
     seen.push({ done: false, doubts: [{ kind: "list", entryId: asking.entryId, text: `Make a list called "${list.name}"?`, choices, about: { make: list, ...(asking.onlyList ? { onlyList: true as const } : {}) } }] });
   }

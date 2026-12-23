@@ -5,7 +5,7 @@ import type { DayMaterial } from "../src/assist/prompt.ts";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/assist/provider.ts";
 import { readDay } from "../src/assist/read.ts";
 import { buildWish, type ThingWish, withStarters } from "../src/assist/wishDrafts.ts";
-import { checkWishes, linesThatAsk, withoutWishes } from "../src/assist/wishes.ts";
+import { checkWishes, linesThatAsk, oneListEach, withoutWishes } from "../src/assist/wishes.ts";
 import { LIBRARY_LISTS } from "../src/assist/libraryTrial.ts";
 import { dayOf, PLAIN_LISTS, TRIAL_LISTS } from "../src/assist/wishTrial.ts";
 
@@ -31,6 +31,31 @@ describe("which sentences may ask for something on a list", () => {
   it("come with the sentence before them when they point back to it", () => {
     expect(linesOf("Had lunch with Priya. She told me to watch Past Lives.")).toEqual(["Had lunch with Priya. She told me to watch Past Lives."]);
     expect(linesOf("Had lunch with Priya. Add Dune to my watch list.")).toEqual(["Add Dune to my watch list."]);
+  });
+});
+
+describe("a sentence with two lists in it", () => {
+  it("is one for each of them", () => {
+    for (const [told, its] of [
+      ["Add milk to the grocery list and Dune to my watch list", "Add milk to the grocery list. Add Dune to my watch list"],
+      ["Add milk to the groceries and Dune to my watch list.", "Add milk to the groceries. Add Dune to my watch list."],
+      ["Lunch with Sam. Put socks on the packing list, Babel on my reading list and eggs on the groceries, please", "Lunch with Sam. Put socks on the packing list. Put Babel on my reading list. Put eggs on the groceries, please"],
+      ["Add Eat, Pray, Love to my reading list and milk and eggs to the grocery list", "Add Eat, Pray, Love to my reading list. Add milk and eggs to the grocery list"],
+      ["add milk and eggs to the grocery list and put dune on my watch list", "add milk and eggs to the grocery list. Put dune on my watch list"],
+      ["Dinner with Dana, add This Is Us to my watch list and olive oil to the groceries", "Dinner with Dana, add This Is Us to my watch list. Add olive oil to the groceries"],
+    ] as const) expect(oneListEach(told, PLAIN_LISTS), told).toBe(its);
+  });
+
+  it("stays whole when only one is meant", () => {
+    for (const told of [
+      "Add Dune to my watch list, Sam says to go to the early show",
+      "Add Dune to my watch list, Sam says it's on the list of best films",
+      "Add a blanket for Mom and a book for Dad to the gift ideas",
+      "Put the scarf on the shelf and Dune on my watch list",
+      "Put socks on the packing list and call Dana about the packing list",
+      "Lunch with Sam at Joe's, then we went to the lake and to the store",
+      "Add milk to the grocery list and eggs too",
+    ]) expect(oneListEach(told, PLAIN_LISTS), told).toBe(told);
   });
 });
 

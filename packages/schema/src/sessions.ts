@@ -110,6 +110,8 @@ export interface AskedList {
   items: { name: string; asWords: boolean }[];
   /** They told Clio to make it. "We should make a list" is only asked about. */
   outright: boolean;
+  /** It is one of what is in the log already, and fills itself with whatever has this tag. */
+  tag?: string;
 }
 
 /** A reply after the server has checked it and added what the photos and the calendar show. This is what is kept. */

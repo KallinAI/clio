@@ -1,5 +1,6 @@
 import type { AskedList, ListSuggests } from "@clio/schema";
 import { words } from "./match.ts";
+import type { OwnTag } from "./tagging.ts";
 import type { KnownList } from "./wishes.ts";
 import { TRIAL_LISTS } from "./wishTrial.ts";
 
@@ -22,7 +23,20 @@ interface RightList {
   items: (string | string[])[];
   /** They did not ask for it outright, so Clio only asks whether to make it. */
   ask?: true;
+  /** It shows what is in the log already, by this tag. */
+  tag?: string;
 }
+
+/** The tags somebody uses, two of them with details. */
+export const TAGS_THERE: OwnTag[] = [
+  { name: "hike", before: ["Devil's Lake with Marcus"], details: [{ name: "Trail", kind: "place" }] },
+  { name: "wine", before: ["The Barolo Eric brought"], details: [{ name: "Bottle", kind: "words" }] },
+  { name: "date night", before: ["Dinner at Luna Rossa with Dana"], details: [] },
+  { name: "garden", before: ["Planted the garlic"], details: [] },
+];
+
+/** One that shows what has a tag. */
+const filled = (name: string, tag: string): RightList => ({ name: [name], for: ["words"], use: ["plain"], items: [], tag });
 
 export interface TrialNewList {
   told: string;
@@ -68,6 +82,22 @@ export const TRIAL_NEW_LISTS: TrialNewList[] = [
   { told: "Put Kasama and Wasabi on a new list called Date nights", list: { name: ["Date nights"], for: ["restaurant", "words"], use: ["plain", "todo"], items: ["Kasama", "Wasabi"] } },
   { told: "Add Dune to my watch list.", list: null },
   { told: "Listened to a playlist Dana made and cleaned out the closet, then ticked half my list off.", list: null },
+
+  // What is in the log already, by its tag.
+  { told: "Make a list of all my gifts", list: filled("Gifts", "gift") },
+  { told: "start a list of gifts I've given and gotten", list: filled("Gifts", "gift") },
+  { told: "New list: concerts", list: filled("Concerts", "concert") },
+  { told: "Can you make me a list of every concert I've been to?", list: filled("Concerts", "concert") },
+  { told: "make a list of my workouts", list: filled("Workouts", "exercise") },
+  { told: "Make a list of all the hikes we've done", list: filled("Hikes", "hike") },
+  { told: "We should make a list of all our trips", list: { ...filled("Trips", "travel"), ask: true }, rest: "We should make a list of all our trips" },
+  // And what only sounds like it: things still to do, to give or to buy, or with something on it.
+  { told: "Make a list of gift ideas for Dana", list: { name: ["Gift ideas for Dana"], for: ["words"], use: ["todo"], items: [] } },
+  { told: "Start a list of gifts for Theo: kite, paint set", list: { name: ["Gifts for Theo"], for: ["words"], use: ["todo"], items: ["kite", "paint set"] } },
+  { told: "start a list of concerts to go to this summer", list: { name: ["Concerts to go to this summer"], for: ["words", "place"], use: ["todo"], items: [] } },
+  { told: "start a list of hikes to try", list: { name: ["Hikes to try"], for: ["place", "words"], use: ["todo"], items: [] } },
+  { told: "Make a list of cars to test drive", list: { name: ["Cars to test drive"], for: ["words"], use: ["todo"], items: [] } },
+  { told: "start a list of presents I still need to buy", list: { name: ["Presents I still need to buy", "Presents to buy"], for: ["words"], use: ["todo"], items: [] } },
 ];
 
 /** Kept apart: written before the instructions and the rules were, to see how it does on notes nobody tuned it for. */
@@ -94,6 +124,16 @@ export const UNSEEN_NEW_LISTS: TrialNewList[] = [
   { told: "Make a list of books I want to read this winter", list: { name: ["Books I want to read this winter"], for: ["book"], use: ["todo"], items: [] } },
   { told: "can you add a new list called Wines we liked and put the Barbera from Dana on it", list: { name: ["Wines we liked"], for: ["words", "dish"], use: ["plain", "todo"], items: [["Barbera from Dana", "Barbera"]] } },
   { told: "start a list hikes near the city starved rock indiana dunes matthiessen", list: { name: ["Hikes near the city"], for: ["place"], use: ["plain", "todo"], items: ["Starved Rock", "Indiana Dunes", "Matthiessen"] } },
+  { told: "please start a list of all the presents we've ever gotten", list: filled("Presents", "gift") },
+  { told: "Make a list called Gifts", list: filled("Gifts", "gift") },
+  { told: "I want a list of the concerts I went to", list: filled("Concerts", "concert") },
+  { told: "Make me a list of wines", list: filled("Wines", "wine") },
+  { told: "make a list of our date nights", list: filled("Date nights", "date night") },
+  { told: "Dinner with Priya. Make a list of all my parties", list: filled("Parties", "party"), rest: "Dinner with Priya." },
+  { told: "Start a list of gifts for Mom", list: { name: ["Gifts for Mom"], for: ["words"], use: ["todo", "plain"], items: [] } },
+  { told: "start a wine list for the wedding: Barbera, Chablis", list: { name: ["Wine list for the wedding", "Wine for the wedding", "Wedding wine list", "Wines for the wedding"], for: ["words", "dish"], use: ["plain", "todo"], items: ["Barbera", "Chablis"] } },
+  { told: "new list, date night ideas", list: { name: ["Date night ideas"], for: ["words"], use: ["todo"], items: [] } },
+  { told: "make a gift list for the holidays", list: { name: ["Gift list for the holidays", "Gifts for the holidays", "Gift list", "Holiday gifts", "Holiday gift list"], for: ["words"], use: ["todo", "plain"], items: [] } },
 ];
 
 const plain = (text: string) => words(text).filter((word, at) => at > 0 || !["a", "an", "the", "some", "my"].includes(word)).join(" ");
@@ -114,6 +154,7 @@ export function wrongNewList(found: AskedList | null, rest: string, right: Trial
   if (!found) return ["no list"];
   const wrong: string[] = [];
   if (!list.name.some((name) => isOneOf(found.name, name))) wrong.push(`called "${found.name}"`);
+  if (found.tag !== list.tag) wrong.push(found.tag ? `fills itself from ${found.tag}` : "does not fill itself");
   if (!list.for.includes(forOf(found.suggests))) wrong.push(`for ${forOf(found.suggests)}`);
   const use = found.ranked ? "best" : found.ticksOff ? "todo" : "plain";
   if (!list.use.includes(use)) wrong.push(`as ${use}`);

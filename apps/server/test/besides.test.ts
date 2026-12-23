@@ -61,6 +61,17 @@ describe("a sentence that says two things", () => {
     ]);
   });
 
+  it("does not take the name of a list in front for the day", () => {
+    partedAs([
+      ["gift ideas: a telescope for Theo", ["Telescope for Theo"], "gift ideas", ""],
+      ["Packing for Austin: socks, hat", ["Socks", "Hat"], "Packing for Austin", ""],
+      ["my camping shopping list: tent pegs", ["Tent pegs"], "camping shopping", ""],
+      ["favorite restaurants: add Lula Cafe", ["Lula Cafe"], "favorite restaurants", ""],
+      // What comes after it may still be the day.
+      ["Groceries: milk, eggs, then lunch with Dana at Lula", ["Milk", "Eggs"], "Groceries", "lunch with Dana at Lula"],
+    ]);
+  });
+
   it("knows a long name again by its halves", () => {
     partedAs([["start a list of songs for the wedding, September by Earth Wind and Fire, Dancing Queen", ["Songs for the wedding", "September by Earth Wind and Fire", "Dancing Queen"], null, ""]]);
   });

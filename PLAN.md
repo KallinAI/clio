@@ -271,7 +271,7 @@ One kind of list covers every use. A list is a name plus things, and two switche
 - **Plain words:** milk, a passport or a wool blanket go on a list as they are. They are on that list and nowhere else, with no page of their own.
 - **No entry needed:** a movie you have not watched or a restaurant you have not visited becomes a thing the moment it goes on a list. Nothing is logged for it until it happens.
 - **Adding:** from a thing's page, from any search result, from a lookup by title or name, by sharing a link into the app, or by saying so in a note ("add Dune to my watch list"), which puts it there.
-- **Making one by saying so:** "start a list of ramen places to try: Kasama, Wasabi" makes it, with both on it, from any note or from the box on the Lists page. One tap takes it back. "We should make a list of hikes" is only a thought, so that is asked about.
+- **Making one by saying so:** "start a list of ramen places to try: Kasama, Wasabi" makes it, with both on it, from any note or from the box on the Lists page. "Make a list of all my gifts" makes one that fills itself. One tap takes it back. "We should make a list of hikes" is only a thought, so that is asked about.
 - **Who suggested it:** an item can name the person who recommended it and carry a note.
 - **Ticking off:** when an entry matches an item on a ticks-off list (watched the film, read the book, ate at the restaurant), the day offers to tick it, and then asks for a reaction, which can place it on a ranked favorites list. Nothing is ticked silently, and a ticked item keeps its date and a link to the entry.
 - **Searching a list:** type to filter by name, and narrow by kind, medium, tag, creator, year, city or category of place, who suggested it, and done or not done. "Restaurants to try in Chicago" and "comedies on my watch list" are both one filter away.
@@ -290,7 +290,7 @@ A tag is a word on an entry or a thing. It can also have details, which you choo
 - **One system for all of them:** nothing in the app is made for gifts, or for any other tag. A new tag with new details needs no change to Clio.
 - **What a detail holds:** someone or something from the log, or plain words. The day and the year come from the entry.
 - **A page for each tag:** everything that has it, a line each, with what it says for the details. They are named, ordered, added and taken out there.
-- **A list that fills itself:** a list can show everything with a tag, with its details beside it. It can be narrowed by each detail and by year: gifts, to Mom, Christmas, 2025. What you log later is on it by itself.
+- **A list that fills itself:** a list can show everything with a tag, with its details beside it. It can be narrowed by each detail and by year: gifts, to Mom, Christmas, 2025. What you log later is on it by itself. "Add a blanket for Mom to my gifts list" logs it for today.
 - **Worked out from your notes:** you write the way you talk, and Clio finds the tags. "Gave Mom a wool blanket for Christmas" is a gift, from you, to Mom, for Christmas. A # is never needed, and what the note does not say stays empty.
 - **What has not happened yet** goes on an ordinary list that ticks off, such as "Gift ideas".
 
@@ -721,7 +721,7 @@ Looking titles up, built 2026-12-22. What was settled while building it:
 - Adding to a list from a thing's page, a search result or a lookup, without needing an entry. Adding by saying so in a note.
 - Making a new list by saying so, with the first things on it, and plain words on a list. Asked for and built on 2026-12-22.
 - Tags worked out from your notes, with no # needed. Asked for and built on 2026-12-22.
-- Tags with details, and lists that fill themselves from a tag. Asked for on 2026-12-22 in place of a phase for gifts. Built on 2026-12-23, and filled in by Clio from a note since the same day. Questions about them are next.
+- Tags with details, and lists that fill themselves from a tag. Asked for on 2026-12-22 in place of a phase for gifts. Built on 2026-12-23, and filled in by Clio from a note since the same day, as well as started and added to by saying so. Questions about them are next.
 - Filtering and searching inside a list, and list items in the main search and in plain-language questions.
 - The tick-off offer when a logged entry matches an item.
 - Reaction and comparison flow that gives an approximate position and refines it later.
@@ -858,9 +858,31 @@ Clio filling in the details, built 2026-12-23:
 - It works for any tag and any details, going by their names. "Trail", "Miles" and "With" are enough for "Devil's Lake with Marcus, six miles". A tag you have given details counts before anything has it.
 - On 63 made-up notes the small model on the server found all 152 details, with about 3 that the note does not say. Of the 75 in 28 notes kept apart until the rules were done it found 74, with 2 too many.
 
+Talking to a list that fills itself, built 2026-12-23:
+
+- "Make a list of all my gifts" makes one, with everything on it that has the tag. It works for the tags Clio knows and for your own ("a list of all our trips"). "Gift ideas" and "gifts for Theo" are still ordinary lists, of things that have not happened.
+- There is one such list for a tag, whatever it is called. When another list has the name already, the new one is called "All gifts".
+- "Add a blanket for Mom to my gifts list" is an entry of that day in those words, with the tag and its details. So is a line like "Gifts: a kite for Leo". Mom was not there because of that, so "when did I last see Mom" does not change.
+- "Dana gave me a scarf. Put it on my gifts list" is one entry and not two: the tag goes on what was told just before.
+- What became an entry of its own is taken out of the rest of the note, so nothing is in the log twice.
+- When an ordinary list could be meant too, such as "Gift ideas", that one comes first.
+- All of this is decided by rules. The model only reads the details.
+- It does not go by other days yet: "Add the scarf Dana gave me last Christmas to my gifts" is dated today. "Start a gifts list with a scarf and a kite" still makes an ordinary list.
+
+How well it does, scored as before:
+
+| Notes | Read right | Details found | Too many |
+|---|---|---|---|
+| 31 notes about lists that fill themselves, which the rules were written for | 31 | 42 of 42 | 0 |
+| 18 others kept apart, tried once | 16 | 19 of 20 | 0 |
+| 28 requests for a new list kept apart, 10 of them for one that fills itself, tried once | 26 | | |
+
+What was missed in the ones kept apart is right since.
+
+Trying it turned up three mistakes with ordinary lists, all there since saying so began: "add milk to the grocery list and Dune to my watch list" put both on one list, "Packing for Austin: socks, hat" also left an entry in the log, and "a wine list for the wedding" was called "Wine list". All three are put right.
+
 Still to build:
 
-- Starting a list that fills itself by saying so ("make a list of all my gifts"), and "add a blanket for Mom to my gifts", which is a gift of today.
 - What a tag is for, in your own words, which Clio goes by when it tags a note.
 - Questions that do not speak of the list: "What did Sam give me for my birthday?" The answer comes from the entries, as always.
 - The import format and the export have the details too, so old gifts can come in from notes or a file. Until then an export has the tag of an entry and not what it says for its details.

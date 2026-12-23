@@ -168,8 +168,10 @@ function detailed(text) {
   const told = section(text, 'note tag="gift"', "note");
   const [, from, to, what] = /(?:(\p{Lu}\p{Ll}+) )?\b(?:[Gg]ave|[Gg]ot|[Bb]ought) (me|\p{Lu}\p{Ll}+) (?:an? |the )?([\p{L} ]+?)(?= for |[.,!]|$)/u.exec(told) ?? [];
   const [, occasion] = /\bfor (?:his |her |their )?(birthday|Christmas|anniversary)/.exec(told) ?? [];
+  // "A blanket for Mom", the way it is said to go on a list of gifts.
+  const [, its, whom] = /^(?:an? |the )?([\p{L} ]+?) for (\p{Lu}\p{Ll}+)/iu.exec(told) ?? [];
   const say = (detail, said) => ({ detail, said: said ? [said] : [] });
-  return { details: what ? [say("What it is", what), say("From", from ?? "me"), say("To", to), say("Occasion", occasion)] : [] };
+  return { details: what ? [say("What it is", what), say("From", from ?? "me"), say("To", to), say("Occasion", occasion)] : its ? [say("What it is", its), say("To", whom)] : [] };
 }
 
 /** A tag of one's own belongs on a note that has the word. */

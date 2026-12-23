@@ -143,6 +143,97 @@ describe("a note that asks for a new list", () => {
   });
 });
 
+describe("a list that fills itself", () => {
+  const tagOf = async (name: string) => (await listsNow()).find((one) => one.name === name)?.tag;
+  /** What is on it from this day, with what each says for the details of the tag. */
+  const tagged = async (name: string, date: string) => (await pageOf(name))?.tagged?.items.filter((item) => item.date === date).map(({ title, values }) => [title, ...values.map(({ thing, words: its }) => thing?.name ?? its)].join(", "));
+  const gifts = () => send("PUT", `/api/lists/${randomUUID()}`, { name: "Gifts", tag: "gift" });
+
+  it("is made by saying so, with everything on it that has the tag, and can be taken back", async () => {
+    lined.notes.set("Got Dana", [form("A teapot for Dana")]);
+    lined.tags.set("Got Dana", ["gift"]);
+    lined.details.set("Got Dana", { "What it is": ["a teapot"], To: ["Dana"] });
+    await write("2026-08-01", "Got Dana a teapot");
+    const note = await write("2026-08-02", "Make a list of all my gifts");
+    expect(await tagOf("Gifts")).toBe("gift");
+    expect(await tagged("Gifts", "2026-08-01")).toEqual(["Got Dana a teapot, teapot, Dana Whitfield"]);
+    const view = await day("2026-08-02");
+    expect(view).toMatchObject({ entries: [], asked: [], notes: [{ status: "used" }] });
+    expect(view.notes[0]?.usedIn).toMatchObject([{ title: "Gifts", made: true, tag: "gift" }]);
+
+    // One is enough, whatever it is called.
+    await write("2026-08-03", "Start a list of all the presents we've gotten");
+    expect((await listsNow()).map(({ name }) => name)).toEqual(["Gifts"]);
+    expect((await day("2026-08-03")).entries).toHaveLength(1);
+
+    await send("POST", `/api/notes/${note.id}/own-words`);
+    expect(await listsNow()).toEqual([]);
+    expect((await day("2026-08-02")).entries).toMatchObject([{ title: "Make a list of all my gifts", tags: [] }]);
+  });
+
+  it("takes what they want on it as something of that day, with the tag", async () => {
+    await gifts();
+    lined.details.set("A blanket for Mom", { "What it is": ["a blanket"], From: ["me"], To: ["Mom"] });
+    const before = await names();
+    const note = await write("2026-08-04", "add a blanket for Mom to my gifts list");
+    const [entry] = (await day("2026-08-04")).entries;
+    expect(entry).toMatchObject({ title: "A blanket for Mom", tags: ["gift"], links: [], filledIn: true });
+    expect(await tagged("Gifts", "2026-08-04")).toEqual(["A blanket for Mom, blanket, me, Mom"]);
+    // Nothing else happened, so nothing is read for the day, and nobody is made of a name in it.
+    expect(read).toEqual([]);
+    expect(await names()).toEqual(before);
+
+    await send("POST", `/api/notes/${note.id}/own-words`);
+    expect((await day("2026-08-04")).entries).toMatchObject([{ title: "add a blanket for Mom to my gifts list", tags: [] }]);
+    expect(await tagged("Gifts", "2026-08-04")).toEqual([]);
+  });
+
+  it("gets what was told just before, and leaves the rest of the day alone", async () => {
+    await gifts();
+    lined.notes.set("Dana gave", [form("Dana gave me a scarf", { people: ["Dana"], how: "in_person" })]);
+    lined.details.set("Dana gave", { "What it is": ["a scarf"], From: ["Dana"], To: ["me"] });
+    await write("2026-08-05", "Dana gave me a scarf. Put it on my gifts list.");
+    const [entry, none] = (await day("2026-08-05")).entries;
+    expect(none).toBeUndefined();
+    expect(said(entry)).toEqual(["with Dana Whitfield in_person"]);
+    expect(entry).toMatchObject({ title: "Dana gave me a scarf", tags: ["gift"] });
+    expect(await tagged("Gifts", "2026-08-05")).toEqual(["Dana gave me a scarf, scarf, Dana Whitfield, me"]);
+
+    lined.notes.set("Lunch", [form("Lunch with Dana", { people: ["Dana"], how: "in_person" })]);
+    lined.details.set("A kite for Leo", { "What it is": ["a kite"], To: ["Leo"] });
+    await write("2026-08-06", "Lunch with Dana. Add a kite for Leo to my gifts list");
+    const entries = (await day("2026-08-06")).entries;
+    expect(entries.map(({ title, tags }) => [title, ...tags])).toEqual([["Lunch with Dana"], ["A kite for Leo", "gift"]]);
+    expect(entries.map(said)).toEqual([["with Dana Whitfield in_person"], []]);
+  });
+
+  it("is made with something on it in one go", async () => {
+    lined.details.set("The blanket I gave Mom", { "What it is": ["the blanket"], From: ["I"], To: ["Mom"] });
+    await write("2026-08-07", "Make a list of all my gifts and add the blanket I gave Mom");
+    expect(await tagged("Gifts", "2026-08-07")).toEqual(["The blanket I gave Mom, blanket, me, Mom"]);
+    expect(madeOf((await day("2026-08-07")).notes[0])).toEqual(["an entry", "made Gifts"]);
+  });
+
+  it("goes by another name when there is a list called that which things are put on", async () => {
+    await make("Gifts");
+    await write("2026-08-08", "Make a list of all my gifts");
+    expect((await listsNow()).map(({ name, tag }) => [name, tag]).sort()).toEqual([["All gifts", "gift"], ["Gifts", null]]);
+  });
+
+  it("is asked about when they only think of one", async () => {
+    await write("2026-08-09", "We should make a list of all our trips");
+    const view = await day("2026-08-09");
+    expect(view.entries).toHaveLength(1);
+    expect(view.asked).toMatchObject([{ kind: "list", text: 'Make a list called "Trips"?' }]);
+    await answer(view.asked[0], "make");
+    expect(await tagOf("Trips")).toBe("travel");
+    expect((await day("2026-08-09")).entries).toEqual([]);
+    // There is one now, so it is not asked again.
+    await write("2026-08-10", "We should make a list of all our trips");
+    expect((await day("2026-08-10")).asked).toEqual([]);
+  });
+});
+
 describe("plain words in a note", () => {
   it("start the list they name, as long as no other could be meant", async () => {
     await make("To read", { suggests: { kind: "work", medium: "book" } });

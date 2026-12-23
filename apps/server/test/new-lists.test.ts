@@ -49,6 +49,13 @@ describe("what a list is that a note asks for", () => {
     expect(read("Make a new list", { name: "Weekend plans" }).list).toBeNull();
   });
 
+  it("is called what they say it is for, too", () => {
+    expect(read("start a wine list for the wedding: Barbera, Chablis", { name: "Wine list", items: ["Barbera", "Chablis"] }).list?.name).toBe("Wine list for the wedding");
+    expect(read("Put together a list of board games for game night: Catan, Azul", { name: "Board games", items: ["Catan", "Azul"], holds: "games" }).list?.name).toBe("Board games for game night");
+    expect(read("Can you make a list of errands for me", { name: "Errands" }).list?.name).toBe("Errands");
+    expect(read("start a packing list for austin passport charger", { name: "Packing list", items: ["passport", "charger"] }).list?.name).toBe("Packing list");
+  });
+
   it("keeps plain words for what the log has no use for", () => {
     const { list } = read("New list: packing for Austin. Passport, phone charger", { name: "Packing for Austin", items: ["Passport", "phone charger"], holds: "places" });
     expect(list).toMatchObject({ suggests: null, ticksOff: true, items: [{ name: "Passport", asWords: true }, { name: "Phone charger", asWords: true }] });

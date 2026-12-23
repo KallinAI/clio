@@ -90,8 +90,12 @@ export function parted(sentence: string, { names, phrase }: AboutList): Parted {
   const end = /[.!?…]+["”'’)]*$/.exec(sentence)?.[0] ?? "";
   const list = theList(phrase);
   const cut: string[] = [];
+  // "Packing for Austin: socks, hat" begins with the list and not with the day.
+  const front = phrase?.trim() ? new RegExp(`^(?:(?:my|the|our)\\s+)?${literally(phrase.trim()).replace(/\s+/g, "\\s+")}(?:\\s*(?:check)?lists?)?\\s*:\\s*`, "iu").exec(sentence)?.[0] : undefined;
+  if (front) cut.push(front.trim());
+  const body = front ? `${MARK} ${sentence.slice(front.length)}` : sentence;
   // From "add" to the list, whatever is in between: "add milk, eggs and bread to the grocery list".
-  const marked = sentence.slice(0, sentence.length - end.length).replace(new RegExp(`${word(PUTS)}(?:(?!${word(PUTS)}).)*?${list}(?:\\s+(?:too|please|pls))?`, "giu"), (span) => {
+  const marked = body.slice(0, body.length - end.length).replace(new RegExp(`${word(PUTS)}(?:(?!${word(PUTS)}).)*?${list}(?:\\s+(?:too|please|pls))?`, "giu"), (span) => {
     if (!names.some((name) => isIn(span, name)) && !POINTS_BACK.test(span)) return span;
     cut.push(span);
     return ` ${MARK} `;

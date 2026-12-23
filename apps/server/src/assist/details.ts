@@ -83,6 +83,19 @@ const bare = (said: string, kind: DetailKind) => {
   return kind === "words" ? own.replace(AT, "") : own;
 };
 
+/** "She's always cold" says something about it, and is no answer. "They Might Be Giants" is a name. */
+const IS_SENTENCE = /^(?:[Ii]|[Yy]ou|[Hh]e|[Ss]he|[Ii]t|[Ww]e|[Tt]hey)(?:['’]\p{Ll}+)?\s+\p{Ll}/u;
+/** Who brought it is no part of what it was: "the Barolo Eric brought". */
+const WHO = /\s+(?:\p{Lu}[\p{L}'’-]*|he|she|we|they)$/u;
+const BROUGHT_IT =
+  /^\s+(?:had\s+)?(?:gave|got|brought|bought|made|sent|found|chose|picked|baked|knit(?:ted)?|sewed|wrote|drew|built|ordered|recommended)(?:\s+(?:me|us|him|her|them|over|along|back|home|for|from|to|at|last|yesterday|today|tonight|was|is|were|are|goes)(?!\p{L})|\s*[.,;:!?)]|\s*$)/iu;
+/** "Big Thief brought the house down" is not that: there it is what they brought that comes after. */
+function withoutWho(said: string, text: string): string {
+  const its = said.replace(WHO, "");
+  const at = text.toLowerCase().indexOf(said.toLowerCase());
+  return its !== said && at > 0 && /\b(?:the|an?|that|some)\s+$/i.test(text.slice(0, at)) && BROUGHT_IT.test(text.slice(at + said.length)) ? its : said;
+}
+
 /** "Two wine glasses and a corkscrew" are two things, "mac and cheese" is one. */
 const apart = (said: string) => said.split(/,?\s+and\s+(?=(?:a|an|the|some|two|three|four|five|six|my|his|her|their)\s)/i);
 
@@ -101,10 +114,10 @@ export function checkDetails(found: readonly { detail: string; said: readonly st
   const all = tag.details.flatMap(({ name, kind }) => {
     const its = found.filter(({ detail }) => norm(detail) === norm(name)).flatMap(({ said }) => said);
     const kept = its.flatMap(apart).flatMap((said) => {
-      const own = bare(said, kind);
+      const own = kind === "words" ? withoutWho(bare(said, kind), text) : bare(said, kind);
       if (ME.test(own) || ME.test(said.trim())) return kind === "person" ? ["me"] : [];
       if (WE.test(own)) return kind === "person" ? ["us"] : [];
-      if (own === "" || NOTHING.test(own) || words(own).length > MOST_WORDS) return [];
+      if (own === "" || NOTHING.test(own) || IS_SENTENCE.test(own) || words(own).length > MOST_WORDS) return [];
       return isIn(own, text) ? [own.slice(0, 300)] : [];
     });
     return fullest(kept).slice(0, MOST_SAID).map((said) => ({ tag: tag.name, detail: name, kind, words: said }));

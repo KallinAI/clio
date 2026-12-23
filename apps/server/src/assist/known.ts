@@ -4,6 +4,7 @@ import { alias } from "drizzle-orm/pg-core";
 import type { DbOrTx } from "../db/client.ts";
 import { lists, taggings, tags, things } from "../db/schema.ts";
 import { hintOf } from "../things.ts";
+import type { FilledList } from "./filled.ts";
 import type { KnownThing } from "./match.ts";
 import type { DayMaterial } from "./prompt.ts";
 import type { OwnTag } from "./tagging.ts";
@@ -73,6 +74,15 @@ export async function tagsInUse(db: DbOrTx, ownerId: string): Promise<OwnTag[]> 
     limit 40`);
   return rows.rows.map(({ name, before, details }) => ({ name, before: before ?? [], details }));
 }
+
+/** Your lists that fill themselves, each with its tag. */
+export const filledOf = (db: DbOrTx, ownerId: string): Promise<FilledList[]> =>
+  db
+    .select({ name: lists.name, tag: tags.name })
+    .from(lists)
+    .innerJoin(tags, eq(tags.id, lists.tagId))
+    .where(eq(lists.ownerId, ownerId))
+    .orderBy(sql`lower(${lists.name})`);
 
 /** Your lists that things are put on. One that fills itself from a tag is not among them. */
 export const listsOf = (db: DbOrTx, ownerId: string): Promise<OwnList[]> =>

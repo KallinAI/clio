@@ -47,6 +47,21 @@ describe("what a note says for the details of a tag", () => {
     expect(check(note, { "What was done": ["mechanic showed me something that looked like glitter in the fluid"] }, own("car", { "What was done": "words" }))).toEqual([]);
   });
 
+  it("leaves out who brought it, and what is said about it", () => {
+    const wine = own("wine", { Bottle: "words" });
+    expect(check("The Barolo Eric brought", { Bottle: ["Barolo Eric"] }, wine)).toEqual(["Bottle: Barolo"]);
+    expect(check("Opened the Malbec Hannah got us last year, so good", { Bottle: ["the Malbec Hannah"] }, wine)).toEqual(["Bottle: Malbec"]);
+    expect(check("A blanket for Mom because she's always cold", { "What it is": ["blanket"], To: ["Mom"], Occasion: ["she's always cold"] })).toEqual(["What it is: blanket", "To: Mom"]);
+    // Names that only look like that.
+    const concert = own("concert", { "Who played": "words" });
+    for (const [text, who] of [
+      ["Big Thief played for two hours", "Big Thief"],
+      ["The Black Keys brought the house down", "Black Keys"],
+      ["Saw They Might Be Giants with Sam", "They Might Be Giants"],
+      ["Taylor Swift brought out Phoebe", "Taylor Swift"],
+    ] as const) expect(check(text, { "Who played": [who] }, concert)).toEqual([`Who played: ${who}`]);
+  });
+
   it("takes several things apart, and says each once", () => {
     expect(check("Bought Marcus and Leah two wine glasses and a corkscrew", { "What it is": ["two wine glasses and a corkscrew"], To: ["Marcus", "Leah", "marcus"] })).toEqual([
       "What it is: two wine glasses",

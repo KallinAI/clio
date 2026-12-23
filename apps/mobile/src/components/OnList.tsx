@@ -7,7 +7,7 @@ import { type Theme, useTheme } from "@/lib/theme";
 const NAMED = 3;
 
 /** What a note did to a list, in a sentence that leads there: "“Milk” and “Eggs” are on Shopping list." */
-export function OnList({ change: { list, made, items } }: { change: ListChange }) {
+export function OnList({ change: { list, made, tag, items } }: { change: ListChange }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const itself = (
@@ -18,7 +18,7 @@ export function OnList({ change: { list, made, items } }: { change: ListChange }
   return made ? (
     <Text style={styles.text}>
       You have a new list, {itself}
-      {items.length === 0 ? "." : `, with ${items.length > NAMED ? `${items.length} things` : namesOf(items)} on it.`}
+      {tag !== null ? `. Everything tagged #${tag} is on it.` : items.length === 0 ? "." : `, with ${items.length > NAMED ? `${items.length} things` : namesOf(items)} on it.`}
     </Text>
   ) : (
     <Text style={styles.text}>

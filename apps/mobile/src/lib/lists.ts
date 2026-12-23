@@ -1,4 +1,4 @@
-import { type DayNoteDTO, likelyWith, type ListDTO, type ListItemDTO, type ListSuggests, type PlaceData, type ThingKind, type WorkData } from "@clio/schema";
+import { type DayNoteDTO, type EntryDTO, likelyWith, type ListDTO, type ListItemDTO, type ListSuggests, type PlaceData, type ThingKind, type WorkData } from "@clio/schema";
 import { norm } from "./draftThing";
 import { type Facet, groupFacets, hasAll, saysAll, type Trait } from "./facets";
 import { KIND_HEADINGS, KIND_WORDS, listed, PLACE_WORDS, plural, WORK_MEDIUM_WORDS, workWord } from "./format";
@@ -58,6 +58,8 @@ export interface ListChange {
   list: { id: string; name: string };
   /** There was no such list before. */
   made: boolean;
+  /** The tag it fills itself from. Null for one that things are put on. */
+  tag: string | null;
   /** What it put there, in the order that has on the list. */
   items: { id: string; name: string }[];
 }
@@ -65,12 +67,21 @@ export interface ListChange {
 /** What a note did to your lists, one after the other. */
 export function changesBy(note: DayNoteDTO): ListChange[] {
   const found = new Map<string, ListChange>();
-  for (const { id, title, list, made, thing, item } of note.usedIn) {
+  for (const { id, title, list, made, tag, thing, item } of note.usedIn) {
     if (!list) continue;
-    const change = found.get(id) ?? { list: { id, name: title ?? "a list" }, made: false, items: [] };
-    found.set(id, { ...change, made: change.made || made === true, items: thing && item ? [...change.items, { id: item, name: thing.name }] : change.items });
+    const change = found.get(id) ?? { list: { id, name: title ?? "a list" }, made: false, tag: null, items: [] };
+    found.set(id, { ...change, made: change.made || made === true, tag: tag ?? change.tag, items: thing && item ? [...change.items, { id: item, name: thing.name }] : change.items });
   }
   return [...found.values()];
+}
+
+/** The entries of a note that are on lists which fill themselves, list by list. */
+export function taggedBy(note: DayNoteDTO, entries: readonly EntryDTO[], lists: readonly ListDTO[]): ListChange[] {
+  const its = entries.filter((entry) => note.usedIn.some((use) => !use.list && use.id === entry.id));
+  return lists.flatMap(({ id, name, tag }) => {
+    const items = tag === null ? [] : its.filter((entry) => entry.tags.some((one) => norm(one) === norm(tag))).map((entry) => ({ id: entry.id, name: entry.title ?? entry.body ?? "" }));
+    return items.length > 0 ? [{ list: { id, name }, made: false, tag, items }] : [];
+  });
 }
 
 /** The names of a few things, and how many more there are: "“Milk”, “Eggs” and 3 more". */

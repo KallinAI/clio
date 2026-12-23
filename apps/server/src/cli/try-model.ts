@@ -1,8 +1,9 @@
 import { type CheckedReply, extractedList, wishExtraction } from "@clio/schema";
 import { readDetails } from "../assist/details.ts";
 import { TRIAL_DETAILS, UNSEEN_DETAILS, wrongInDetails } from "../assist/detailTrial.ts";
-import { asksForList, checkList, listRequest, withoutList } from "../assist/newLists.ts";
-import { LISTS_THERE, TRIAL_NEW_LISTS, UNSEEN_NEW_LISTS, wrongNewList } from "../assist/newListTrial.ts";
+import { FILLED_LISTS, TRIAL_FILLED, UNSEEN_FILLED, wrongInFilled } from "../assist/filledTrial.ts";
+import { asksForList, checkList, listOfTagged, listRequest, withoutList } from "../assist/newLists.ts";
+import { LISTS_THERE, TAGS_THERE, TRIAL_NEW_LISTS, UNSEEN_NEW_LISTS, wrongNewList } from "../assist/newListTrial.ts";
 import { AssistantProblem, createAssistant } from "../assist/provider.ts";
 import { readQuestion } from "../assist/question.ts";
 import { LIBRARY_LISTS, LIBRARY_QUESTIONS, TRIAL_LIBRARY, UNSEEN_WITH_LIBRARY } from "../assist/libraryTrial.ts";
@@ -35,6 +36,7 @@ import { loadModelSettings } from "../env.ts";
  *   --questions   questions about the log instead of days
  *   --lists       sentences that may ask for something on a list instead of days
  *   --new-lists   notes that may ask for a new list
+ *   --filled      notes that want something on a list that fills itself from a tag
  *   --both        notes that say what happened and what goes on a list in one breath
  *   --notes       parts of old notes instead of days
  *   --long        notes of a whole paragraph instead of days
@@ -50,8 +52,8 @@ const args = process.argv.slice(2);
 const overrides: Record<string, string> = {};
 const numbers = { "--times": 1, "--at-once": 1 };
 let show = false;
-type Other = "questions" | "lists" | "new-lists" | "both" | "notes" | "long" | "other-days" | "together" | "tags" | "details";
-const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--both", "--notes", "--long", "--other-days", "--together", "--tags", "--details"];
+type Other = "questions" | "lists" | "new-lists" | "filled" | "both" | "notes" | "long" | "other-days" | "together" | "tags" | "details";
+const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--filled", "--both", "--notes", "--long", "--other-days", "--together", "--tags", "--details"];
 let instead: Other | null = null;
 let unseen = false;
 let library = false;
@@ -67,7 +69,7 @@ for (let index = 0; index < args.length; index++) {
   else if (arg === "--only" && args[index + 1]) only = (args[++index] as string).toLowerCase();
   else if ((arg === "--times" || arg === "--at-once") && Number(args[index + 1]) >= 1) numbers[arg] = Math.floor(Number(args[++index]));
   else {
-    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--new-lists|--both|--notes|--long|--other-days|--together|--tags|--details] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
+    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--new-lists|--filled|--both|--notes|--long|--other-days|--together|--tags|--details] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
     process.exit(2);
   }
 }
@@ -137,6 +139,17 @@ if (instead === "details") {
   console.log(`${found} of ${facts} details were found, and ${extra} were filled in that the note does not say.`);
   process.exit(0);
 }
+if (instead === "filled") {
+  let [facts, found, extra] = [0, 0, 0];
+  await tryEach(unseen ? UNSEEN_FILLED : TRIAL_FILLED, "notes about lists that fill themselves", (each) => each.text, async (each) => {
+    const got = await readNote(assistant!, { date: "2026-12-10", text: each.text }, { ...TRIAL_NAMES, lists: PLAIN_LISTS, filled: FILLED_LISTS, inUse: TAGS_THERE });
+    const result = wrongInFilled(got, each);
+    [facts, found, extra] = [facts + result.facts, found + result.found, extra + result.extra];
+    return { got, wrong: result.wrong };
+  });
+  console.log(`${found} of ${facts} details were found, and ${extra} were filled in that the note does not say.`);
+  process.exit(0);
+}
 if (instead === "both") {
   let [facts, right] = [0, 0];
   await tryEach(unseen ? UNSEEN_MIXED : TRIAL_MIXED, "notes about the day and a list", (each) => each.text, async (each) => {
@@ -151,8 +164,9 @@ if (instead === "both") {
 if (instead === "new-lists") {
   await tryEach(unseen ? UNSEEN_NEW_LISTS : TRIAL_NEW_LISTS, "notes that may ask for a new list", (each) => each.told, async (each) => {
     const asks = asksForList(each.told, LISTS_THERE);
-    const found = asks ? extractedList.parse((await assistant!.extract(listRequest(asks))).value) : null;
-    const list = asks && found ? checkList(found, asks) : null;
+    const tagged = asks && listOfTagged(asks, TAGS_THERE);
+    const found = asks && !tagged ? extractedList.parse((await assistant!.extract(listRequest(asks))).value) : null;
+    const list = tagged?.list ?? (asks && found ? checkList(found, asks) : null);
     const rest = asks && list ? withoutList(asks, each.told, list) : each.told;
     return { got: { found, list, rest }, wrong: wrongNewList(list, rest, each) };
   });

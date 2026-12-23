@@ -10,7 +10,7 @@ import type { LocalNote } from "@/capture/types";
 import { BigButton } from "@/capture/ui";
 import { api } from "@/lib/api";
 import { keepWords, keptWords } from "@/lib/keep";
-import { changesBy } from "@/lib/lists";
+import { changesBy, taggedBy } from "@/lib/lists";
 import { stillToCome, useRefreshWhenRead } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
 import { space, type Theme, useTheme } from "@/lib/theme";
@@ -78,7 +78,7 @@ export function TellLists({ userId }: { userId: string }) {
           }}
         />
       ) : (
-        <Text style={styles.small}>Like “add Dune to my watch list” or “start a packing list for Austin: passport, charger”. You can say it in any note, too.</Text>
+        <Text style={styles.small}>Like “add Dune to my watch list”, “start a packing list for Austin: passport, charger” or “make a list of all my gifts”. You can say it in any note, too.</Text>
       )}
     </View>
   );
@@ -103,6 +103,7 @@ function WhatCame({ said, onUndone }: { said: LocalNote; onUndone: () => void })
   const note = noteIn(day.data);
   const isWaiting = !note || note.reading === "waiting";
   useRefreshWhenRead(isWaiting);
+  const lists = useQuery({ queryKey: ["log", "lists"], queryFn: api.lists });
 
   const again = useMutation({ mutationFn: (its: DayNoteDTO) => api.readNoteAgain(its.id), onSuccess: () => refreshLog(client) });
   const undo = useMutation({
@@ -132,6 +133,8 @@ function WhatCame({ said, onUndone }: { said: LocalNote; onUndone: () => void })
   }
 
   const changes = changesBy(note);
+  // "Add a blanket for Mom to my gifts list" is a gift of today, and on that list because of its tag.
+  const tagged = taggedBy(note, day.data?.entries ?? [], lists.data ?? []);
   const asked = (day.data?.asked ?? []).filter(({ noteId }) => noteId === note.id);
   const isEntry = note.usedIn.some((use) => !use.list);
   const inLog = (
@@ -141,11 +144,13 @@ function WhatCame({ said, onUndone }: { said: LocalNote; onUndone: () => void })
   );
   return (
     <View style={styles.card} accessibilityLiveRegion="polite">
-      {changes.map((change) => (
-        <OnList key={change.list.id} change={change} />
+      {[...changes, ...tagged].map((change) => (
+        <OnList key={`${change.list.id} ${change.made}`} change={change} />
       ))}
       {asked.length > 0 ? (
         <Asked questions={asked} />
+      ) : tagged.length > 0 ? (
+        <Text style={styles.body}>What you wrote is {inLog}, too.</Text>
       ) : changes.length === 0 ? (
         <Text style={styles.body}>
           {note.reading === "failed" ? "Clio could not read this. It is" : "Nothing new went on a list. What you wrote is"} {inLog}.
