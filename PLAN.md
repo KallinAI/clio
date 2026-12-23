@@ -594,12 +594,20 @@ The calendar feed, built 2026-12-22 and checked with a made-up calendar. What wa
 - On a day without notes, nothing is made up. Its photos and calendar stay on the day page, one tap from an entry, as now.
 - Notes that are still waiting when this is switched on go the same way.
 
+What the first real notes showed on 2026-12-22, to be put right first:
+
+- They were whole paragraphs, one about each thing, and each became an entry of its own with a fitting title.
+- One was shortened, and two of its sentences were gone from the suggestion. An entry's text has to be the note's own words, as with old notes, and never written by the model. That also makes long notes faster to read.
+- An author, an actor and someone from a book were suggested as people in the log. A new name that only comes up along with a book or a film is not someone the owner knows, and a show that is only compared with was not watched.
+- "4 stars" was not understood as how a book was, so the app asked about something that had been said.
+- It asked how home was, and who else was in a crowd. Where someone lives is asked once and then known, and a question has to be about something worth keeping.
+
 The review queue, asked for the same day, "to handle ambiguity and provide clarification after Clio goes over the whole day":
 
 - One page, on the phone and on the computer, with everything Clio was not sure about, from all days. The start page says how many questions there are.
 - It is filled at the end of the nightly run, so the rest of the day gets to answer first. "Sam" is not asked about when another note that day says "Sam Okafor".
 - The follow-up questions from step 2 stay, and the queue is a second way to them. When you tell about a day yourself, Clio asks right then, one question after the other. For a day nobody opened, the same questions wait in the queue, also about what is missing ("Who was at dinner?"), and are asked the same way. An answer in words is read right away and may lead to one more question.
-- The owner likes that flow but had not used it yet on 2026-12-22. Hear how it went on a real day before building the queue on it.
+- The owner likes that flow and tried it for the first time on 2026-12-22. Hear how it went before building the queue on it.
 - What goes in: a name that fits two people or places, a new name close to one you have, notes that were joined or split when that was not clear, who or where taken from photos or the calendar and not from your words, and a tag or a detail that was a guess.
 - Rules decide what counts as unsure. The model is not asked how sure it is.
 - A question shows your own words next to what Clio made of them. One tap answers it: right, one of the choices, or just my words. Or you write what it was, and Clio reads the entry again with that.
