@@ -13,12 +13,14 @@ import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { norm } from "@/lib/draftThing";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { useEndOfPage } from "@/lib/useBarBelow";
 import { useHasBack } from "@/lib/useHasBack";
 
 /** All your lists, and making a new one. */
 export default function ListsScreen() {
   const theme = useTheme();
   const styles = makeStyles(theme);
+  const end = useEndOfPage();
   const router = useRouter();
   const hasBack = useHasBack();
   const client = useQueryClient();
@@ -52,7 +54,7 @@ export default function ListsScreen() {
     <KeyboardAvoidingView style={styles.screen} behavior="padding">
       <ScrollView
         style={styles.screen}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, end]}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={lists.isRefetching && !lists.isPending} onRefresh={() => void lists.refetch()} tintColor={theme.muted} />}
       >

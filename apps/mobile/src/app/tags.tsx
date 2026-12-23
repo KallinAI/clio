@@ -11,12 +11,14 @@ import { norm } from "@/lib/draftThing";
 import { plural } from "@/lib/format";
 import { isInUse, whatFor } from "@/lib/tags";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { useEndOfPage } from "@/lib/useBarBelow";
 import { useHasBack } from "@/lib/useHasBack";
 
 /** All your tags, each with what it is for, and making a new one. */
 export default function TagsScreen() {
   const theme = useTheme();
   const styles = makeStyles(theme);
+  const end = useEndOfPage();
   const router = useRouter();
   const hasBack = useHasBack();
   const tags = useQuery({ queryKey: ["log", "tags"], queryFn: api.tags });
@@ -32,7 +34,7 @@ export default function TagsScreen() {
     <KeyboardAvoidingView style={styles.screen} behavior="padding">
       <ScrollView
         style={styles.screen}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, end]}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={tags.isRefetching && !tags.isPending} onRefresh={() => void tags.refetch()} tintColor={theme.muted} />}
       >

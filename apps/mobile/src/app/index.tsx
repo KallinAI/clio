@@ -21,6 +21,7 @@ import { lookAgainIn, notesOf, stillToCome, useRefreshWhenRead } from "@/lib/rea
 import { refreshLog } from "@/lib/refresh";
 import { SHARES } from "@/lib/shares";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { useEndOfPage } from "@/lib/useBarBelow";
 import {
   EVENING_HOURS,
   eveningAvailable,
@@ -41,6 +42,7 @@ const yearsBetween = (earlier: string, date: string) => Number(date.slice(0, 4))
 export default function HomeScreen() {
   const theme = useTheme();
   const styles = makeStyles(theme);
+  const end = useEndOfPage();
   const { data: session } = authClient.useSession();
   const client = useQueryClient();
   const now = today();
@@ -71,7 +73,7 @@ export default function HomeScreen() {
   return (
     <ScrollView
       style={styles.screen}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, end]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.muted} />}
     >
       <View style={styles.row}>

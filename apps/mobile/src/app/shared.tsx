@@ -6,12 +6,14 @@ import { TextLink } from "@/components/ui";
 import { api } from "@/lib/api";
 import { SHARES, stateOf } from "@/lib/shares";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { useEndOfPage } from "@/lib/useBarBelow";
 import { useHasBack } from "@/lib/useHasBack";
 
 /** Every page you shared, the ones that are up first. */
 export default function SharedScreen() {
   const theme = useTheme();
   const styles = makeStyles(theme);
+  const end = useEndOfPage();
   const router = useRouter();
   const hasBack = useHasBack();
   const showing = useIsFocused();
@@ -26,7 +28,7 @@ export default function SharedScreen() {
   return (
     <ScrollView
       style={styles.screen}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, end]}
       refreshControl={<RefreshControl refreshing={shares.isRefetching && !shares.isPending && !all.some(({ making }) => making)} onRefresh={() => void shares.refetch()} tintColor={theme.muted} />}
     >
       {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}

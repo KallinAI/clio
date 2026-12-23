@@ -19,6 +19,7 @@ import { norm } from "@/lib/draftThing";
 import { formatDay, formatMonth, KIND_HEADINGS, KIND_ORDER } from "@/lib/format";
 import { byMonth, useBackEnds } from "@/lib/picking";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { useEndOfPage } from "@/lib/useBarBelow";
 import { useHasBack } from "@/lib/useHasBack";
 
 /** How long typing has to stop before the search is sent. */
@@ -46,6 +47,7 @@ export default function LogScreen() {
   const params = useLocalSearchParams<{ q?: string; ask?: string; kind?: string; tag?: string; from?: string; to?: string; focus?: string; for?: string }>();
   const theme = useTheme();
   const styles = makeStyles(theme);
+  const end = useEndOfPage();
   const router = useRouter();
   const hasBack = useHasBack();
   const headerHeight = useHeaderHeight();
@@ -141,7 +143,7 @@ export default function LogScreen() {
     <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
       <ScrollView
         style={styles.screen}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, end]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         refreshControl={

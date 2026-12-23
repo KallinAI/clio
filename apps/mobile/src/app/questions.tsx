@@ -8,6 +8,7 @@ import { TextLink } from "@/components/ui";
 import { api } from "@/lib/api";
 import { formatDay } from "@/lib/format";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { useEndOfPage } from "@/lib/useBarBelow";
 import { useHasBack } from "@/lib/useHasBack";
 
 /**
@@ -17,6 +18,7 @@ import { useHasBack } from "@/lib/useHasBack";
 export default function QuestionsScreen() {
   const theme = useTheme();
   const styles = makeStyles(theme);
+  const end = useEndOfPage();
   const router = useRouter();
   const hasBack = useHasBack();
   const headerHeight = useHeaderHeight();
@@ -31,7 +33,7 @@ export default function QuestionsScreen() {
     <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
       <ScrollView
         style={styles.screen}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, end]}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={queue.isRefetching && !queue.isPending} onRefresh={() => void queue.refetch()} tintColor={theme.muted} />}
       >

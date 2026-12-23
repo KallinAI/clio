@@ -10,6 +10,7 @@ import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { draftFor, entryPage, keepDraft } from "@/lib/drafts";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { useEndOfPage } from "@/lib/useBarBelow";
 import { type MakeRoom, useBringUp } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 
@@ -19,6 +20,7 @@ export default function EntryScreen() {
   const id = typeof params.id === "string" ? params.id : "";
   const theme = useTheme();
   const styles = makeStyles(theme);
+  const end = useEndOfPage();
   const router = useRouter();
   const hasBack = useHasBack();
   const headerHeight = useHeaderHeight();
@@ -35,7 +37,7 @@ export default function EntryScreen() {
   return (
     // On a phone the keyboard would otherwise cover the box being typed in.
     <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
-      <ScrollView ref={scroller} style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scroller} style={styles.screen} contentContainerStyle={[styles.content, end]} keyboardShouldPersistTaps="handled">
         {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}
         {problem ? (
           <View style={styles.card}>

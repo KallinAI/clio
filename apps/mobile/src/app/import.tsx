@@ -19,6 +19,7 @@ import { daysName, entriesOf, hasYear, plainly, type ReviewedNote, toReview, wit
 import { firstLook, pastedName, type ReviewedList } from "@/lib/pasted";
 import { canPickFile, download, pickFile, type PickedFile, pickTimeline } from "@/lib/pickFile";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { useEndOfPage } from "@/lib/useBarBelow";
 import { useHasBack } from "@/lib/useHasBack";
 
 const GOODREADS_PAGE = "https://www.goodreads.com/review/import";
@@ -77,6 +78,7 @@ const HOUR_MS = 3_600_000;
 export default function ImportScreen() {
   const theme = useTheme();
   const styles = makeStyles(theme);
+  const end = useEndOfPage();
   const router = useRouter();
   const hasBack = useHasBack();
   const client = useQueryClient();
@@ -280,7 +282,7 @@ export default function ImportScreen() {
 
   const report = look.data;
   return (
-    <ScrollView ref={page} style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <ScrollView ref={page} style={styles.screen} contentContainerStyle={[styles.content, end]} keyboardShouldPersistTaps="handled">
       <Stack.Screen options={{ title: "Import and export" }} />
       {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}
 

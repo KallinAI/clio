@@ -9,6 +9,7 @@ import { queue } from "@/capture/queue";
 import type { CapturedFile } from "@/capture/types";
 import { BigButton, errorMessage, Problem } from "@/capture/ui";
 import { space, type Theme, useTheme } from "@/lib/theme";
+import { useEndOfPage } from "@/lib/useBarBelow";
 
 /** What was shared, sorted into words and files the log can keep. */
 interface Shared {
@@ -76,6 +77,7 @@ export default function ShareScreen() {
   const router = useRouter();
   const theme = useTheme();
   const styles = makeStyles(theme);
+  const end = useEndOfPage(space.xl);
   const headerHeight = useHeaderHeight();
   const incoming = useIncomingShare();
   const [shared, setShared] = useState<Shared | null>(null);
@@ -147,7 +149,7 @@ export default function ShareScreen() {
           )}
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[styles.content, end]} keyboardShouldPersistTaps="handled">
           {shared.files.length > 0 ? (
             <>
               <Text style={styles.muted}>{describe(shared.files)}</Text>

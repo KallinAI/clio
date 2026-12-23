@@ -14,6 +14,7 @@ import { authClient } from "@/lib/auth";
 import { formatDay } from "@/lib/format";
 import { PHOTO_GROUPS, useWrittenHere } from "@/lib/photoGroups";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { useEndOfPage } from "@/lib/useBarBelow";
 import { useButtonInSight, WIDE_FROM } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
@@ -36,6 +37,7 @@ interface Did {
 export default function OldPhotosScreen() {
   const theme = useTheme();
   const styles = makeStyles(theme);
+  const end = useEndOfPage();
   const router = useRouter();
   const hasBack = useHasBack();
   const headerHeight = useHeaderHeight();
@@ -98,7 +100,7 @@ export default function OldPhotosScreen() {
   return (
     // On a phone the keyboard would otherwise cover the box being typed in.
     <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
-      <ScrollView ref={page} {...sight.page} style={styles.screen} contentContainerStyle={[styles.content, wide && now ? styles.contentWide : null]} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={page} {...sight.page} style={styles.screen} contentContainerStyle={[styles.content, end, wide && now ? styles.contentWide : null]} keyboardShouldPersistTaps="handled">
         {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}
         {did ? (
           <View style={styles.did} accessibilityLiveRegion="polite">

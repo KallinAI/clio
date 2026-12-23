@@ -3,6 +3,7 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { useState } from "react";
 import { KeyboardAvoidingView, StyleSheet, Text, TextInput, View } from "react-native";
 import { space, useTheme } from "@/lib/theme";
+import { useBarBelow } from "@/lib/useBarBelow";
 import { useWhereAndWhen } from "./hooks";
 import { queue } from "./queue";
 import { BigButton, errorMessage, Problem } from "./ui";
@@ -17,6 +18,7 @@ export function NoteCapture({ day, onDone }: { day?: string | undefined; onDone:
   const [problem, setProblem] = useState<string | null>(null);
   const whereAndWhen = useWhereAndWhen(day);
   const headerHeight = useHeaderHeight();
+  const below = useBarBelow();
 
   async function save() {
     if (!text.trim() || busy) return;
@@ -50,7 +52,7 @@ export function NoteCapture({ day, onDone }: { day?: string | undefined; onDone:
         editable={!saved}
         textAlignVertical="top"
       />
-      <View style={styles.footer}>
+      <View style={[styles.footer, { paddingBottom: below + space.lg }]}>
         <Problem message={problem} />
         {saved ? (
           <Text style={[styles.saved, { color: theme.accent }]}>Saved</Text>

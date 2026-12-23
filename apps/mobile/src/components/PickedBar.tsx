@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BigButton } from "@/capture/ui";
 import { api } from "@/lib/api";
 import { norm } from "@/lib/draftThing";
@@ -11,6 +10,7 @@ import { refreshLog } from "@/lib/refresh";
 import { paramsOf, SHARES } from "@/lib/shares";
 import { isInUse, typedTags } from "@/lib/tags";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { useBarBelow } from "@/lib/useBarBelow";
 import { Chip, Field, TextLink } from "./ui";
 
 /** How many of your tags to offer. Typing finds the others. */
@@ -37,7 +37,7 @@ export function PickedBar(props: {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const client = useQueryClient();
-  const inset = useSafeAreaInsets().bottom;
+  const below = useBarBelow();
   const canShare = useQuery({ queryKey: SHARES, queryFn: api.shares }).data?.ready ?? false;
   const [naming, setNaming] = useState(false);
   const [last, setLast] = useState<Tagging | null>(null);
@@ -66,7 +66,7 @@ export function PickedBar(props: {
   const putOn = (tag: string) => put.mutate({ tag, entries: [...picks] });
 
   return (
-    <View style={[styles.bar, { paddingBottom: inset + space.md }]}>
+    <View style={[styles.bar, { paddingBottom: below + space.md }]}>
       <View style={styles.inside}>
         <View style={styles.top}>
           <Text style={styles.count} aria-live="polite">

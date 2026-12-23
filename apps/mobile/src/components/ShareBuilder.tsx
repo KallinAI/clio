@@ -66,7 +66,8 @@ export function ShareBuilder(props: {
   });
 
   const page = pageOf(choices, look.entries);
-  const photos = page.days.reduce((count, { parts }) => count + parts.reduce((sum, part) => sum + part.photos.length, 0), 0);
+  const parts = page.days.flatMap((day) => day.parts);
+  const photos = parts.reduce((count, part) => count + part.photos.length, 0);
   const names = namesOn(choices, look);
   const wordless = look.entries.filter((entry) => wordsOf(entry) !== "" && choices.entries.some(({ id, text }) => id === entry.id && text.trim() === ""));
   const shown = all || look.entries.length <= AT_FIRST + 5 ? look.entries : look.entries.slice(0, AT_FIRST);
@@ -75,7 +76,7 @@ export function ShareBuilder(props: {
   const send = (
     <View style={styles.section}>
       <Text style={styles.muted}>
-        {page.days.length === 0 ? "There is nothing on it yet." : `${choices.title.trim() === "" ? "It needs a title. " : ""}On it: ${plural(choices.entries.length, "entry", "entries")}${photos > 0 ? `, ${plural(photos, "photo", "photos")}` : ""}.`}{" "}
+        {page.days.length === 0 ? "There is nothing on it yet." : `${choices.title.trim() === "" ? "It needs a title. " : ""}On it: ${plural(parts.length, "entry", "entries")}${photos > 0 ? `, ${plural(photos, "photo", "photos")}` : ""}.`}{" "}
         {names.length > 0 ? `It names ${listed(names)}.` : "It names nobody you have in your log."}
       </Text>
       {problem ? <Text style={styles.problem}>{problem}</Text> : null}

@@ -22,6 +22,7 @@ import { eitherOf, formatDay, today } from "@/lib/format";
 import { lookAgainIn, stillToCome, useRefreshWhenRead } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
 import { space, type Theme, useTheme } from "@/lib/theme";
+import { useEndOfPage } from "@/lib/useBarBelow";
 import { useBringUp, WIDE_FROM } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 
@@ -59,6 +60,7 @@ export default function DayScreen() {
 function Day({ date, userId }: { date: string; userId: string }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
+  const end = useEndOfPage();
   const router = useRouter();
   const hasBack = useHasBack();
   const client = useQueryClient();
@@ -278,7 +280,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
       <ScrollView
         ref={scroller}
         style={styles.screen}
-        contentContainerStyle={[styles.content, beside && styles.contentWide]}
+        contentContainerStyle={[styles.content, end, beside && styles.contentWide]}
         keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl

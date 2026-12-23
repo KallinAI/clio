@@ -8,16 +8,18 @@ import { Field, TextLink } from "@/components/ui";
 import { api } from "@/lib/api";
 import { listed, thisTimezone } from "@/lib/format";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { useEndOfPage } from "@/lib/useBarBelow";
 
 /** Outside services that can add to a day. Each one is optional and can be taken away again. */
 export default function ConnectionsScreen() {
   const theme = useTheme();
   const styles = makeStyles(theme);
+  const end = useEndOfPage();
   const connections = useQuery({ queryKey: ["connections"], queryFn: api.connections });
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior="padding">
-      <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.screen} contentContainerStyle={[styles.content, end]} keyboardShouldPersistTaps="handled">
         <Stack.Screen options={{ title: "Connections" }} />
         <Text style={styles.muted}>
           Services Clio can look at to help you remember a day. What they know is shown next to your entries, and only goes into your log when you put it

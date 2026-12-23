@@ -16,6 +16,7 @@ import { norm } from "@/lib/draftThing";
 import { plural } from "@/lib/format";
 import { whatFor } from "@/lib/tags";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { useEndOfPage } from "@/lib/useBarBelow";
 import { type MakeRoom, useBringUp } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 
@@ -25,6 +26,7 @@ export default function TagScreen() {
   const name = typeof params.name === "string" ? params.name : "";
   const theme = useTheme();
   const styles = makeStyles(theme);
+  const end = useEndOfPage();
   const router = useRouter();
   const hasBack = useHasBack();
   const headerHeight = useHeaderHeight();
@@ -39,7 +41,7 @@ export default function TagScreen() {
       <ScrollView
         ref={scroller}
         style={styles.screen}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, end]}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={page.isRefetching && !page.isPending} onRefresh={() => void page.refetch()} tintColor={theme.muted} />}
       >

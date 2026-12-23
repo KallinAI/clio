@@ -22,6 +22,7 @@ import { type Facet, toggled } from "@/lib/facets";
 import { today } from "@/lib/format";
 import { facetGroups, fitsIn, howMany, pickerFor, ranksByAsking } from "@/lib/lists";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { useEndOfPage } from "@/lib/useBarBelow";
 import { type MakeRoom, useBringUp } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 
@@ -33,6 +34,7 @@ export default function ListScreen() {
   const id = typeof params.id === "string" ? params.id : "";
   const theme = useTheme();
   const styles = makeStyles(theme);
+  const end = useEndOfPage();
   const router = useRouter();
   const hasBack = useHasBack();
   const headerHeight = useHeaderHeight();
@@ -46,7 +48,7 @@ export default function ListScreen() {
       <ScrollView
         ref={scroller}
         style={styles.screen}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, end]}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={page.isRefetching && !page.isPending} onRefresh={() => void page.refetch()} tintColor={theme.muted} />}
       >
