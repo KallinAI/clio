@@ -22,7 +22,7 @@ export type NewThing = z.output<typeof newThing>;
 /** More than this about one entry is an interrogation. The names come first: what is saved depends on them. */
 export const MOST_QUESTIONS = 3;
 
-/** An entry as it is, ready to be saved with a change. Photos and events are left out, which keeps them. */
+/** An entry as it is, ready to be saved with a change. Photos, events and what it says for the details of its tags are left out, which keeps them. */
 export const asSave = (entry: EntryDTO): Save => ({
   date: entry.date,
   title: entry.title,
@@ -118,6 +118,7 @@ export async function moveDishes(tx: DbOrTx, ownerId: string, save: Save, placeI
         eq(things.source, "note"),
         sql`${things.placeId} is null and ${things.updatedAt} = ${things.createdAt}`,
         sql`(select count(*) from entry_links where thing_id = ${things.id}) = 1`,
+        sql`not exists (select 1 from tagging_values where thing_id = ${things.id})`,
         sql`not exists (select 1 from list_items where thing_id = ${things.id})`,
       ),
     );

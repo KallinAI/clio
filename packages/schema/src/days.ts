@@ -8,6 +8,7 @@ import type { ThingHit } from "./log.ts";
 import { type CatalogRef, catalogRef } from "./lookup.ts";
 import type { NoteDTO } from "./notes.ts";
 import type { AskedDTO } from "./questions.ts";
+import { tagValueSave } from "./tags.ts";
 import { thingDataByKind, thingKind } from "./things.ts";
 
 /**
@@ -93,6 +94,8 @@ export const entrySave = z
     /** Only confirmed entries are part of the log. */
     status: z.enum(ENTRY_STATUSES).default("confirmed"),
     tags: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
+    /** What it says for the details of its tags. Left out by an app that knows of none: the entry keeps what it says there. */
+    tagValues: z.array(tagValueSave).max(100).optional(),
     links: z.array(entryLinkSave).max(60).default([]),
     newThings: z.array(newThing).max(30).default([]),
     /** Quick notes this entry was built from. */
@@ -107,8 +110,8 @@ export const entrySave = z
     photoPeople: z.array(photoPersonNamed).max(30).default([]),
   })
   .superRefine((entry, ctx) => {
-    if (!entry.title?.trim() && !entry.body?.trim() && entry.links.length === 0) {
-      ctx.addIssue({ code: "custom", message: "An entry needs a title, some words or a link" });
+    if (!entry.title?.trim() && !entry.body?.trim() && entry.links.length === 0 && !entry.tagValues?.length) {
+      ctx.addIssue({ code: "custom", message: "An entry needs a title, some words, a link or a detail of a tag" });
     }
   });
 export type EntrySave = z.input<typeof entrySave>;

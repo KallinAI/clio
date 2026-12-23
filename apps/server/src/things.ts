@@ -1,8 +1,8 @@
-import { CATALOGS, type newThing, type SameNameProblem, type thingChange, thingDataProblems, type ThingKind } from "@clio/schema";
+import { CATALOGS, type newThing, type SameNameProblem, TAG_STARTERS, type thingChange, thingDataProblems, type ThingKind } from "@clio/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { taggings, tags, thingIds, things } from "./db/schema.ts";
+import { tagDetails, taggings, tags, thingIds, things } from "./db/schema.ts";
 import { refKey, worksKnownAs } from "./lookup/works.ts";
 
 /** A refusal the caller should pass on to the app as-is. */
@@ -147,6 +147,16 @@ export async function addThings(
   return byId;
 }
 
+/** Makes the tags there are not yet. Some come with details. "Gift" is the same tag as "gift", spelled the way it was first written. */
+export async function makeTags(tx: DbOrTx, ownerId: string, names: readonly string[]): Promise<void> {
+  // Sent as a whole list, so that it does not matter how many there are.
+  const made = await tx.execute<{ id: string; name: string }>(
+    sql`insert into ${tags} (owner_id, name) select ${ownerId}, name from unnest(${sql.param(names)}::text[]) as name on conflict do nothing returning id, name`,
+  );
+  const details = made.rows.flatMap(({ id, name }) => (TAG_STARTERS.find((starter) => starter.name === norm(name))?.details ?? []).map((detail, position) => ({ tagId: id, ...detail, position })));
+  if (details.length > 0) await tx.insert(tagDetails).values(details);
+}
+
 /** Puts tags on an entry or a thing, next to the ones it has. */
 export const tagTarget = (tx: DbOrTx, ownerId: string, targetType: "entry" | "thing", targetId: string, names: string[]): Promise<void> =>
   tagTargets(tx, ownerId, targetType, [{ id: targetId, names }]);
@@ -156,13 +166,12 @@ export async function tagTargets(tx: DbOrTx, ownerId: string, targetType: "entry
   const wanted = targets.flatMap(({ id, names }) => [...new Set(names.map((name) => name.trim()).filter(Boolean))].map((name) => ({ id, name })));
   const unique = [...new Set(wanted.map(({ name }) => name))];
   if (unique.length === 0) return;
-  // Sent as whole lists, so that it does not matter how many there are.
-  await tx.execute(sql`insert into ${tags} (owner_id, name) select ${ownerId}, name from unnest(${sql.param(unique)}::text[]) as name on conflict do nothing`);
+  await makeTags(tx, ownerId, unique);
   await tx.execute(sql`
     insert into ${taggings} (tag_id, target_type, target_id)
     select ${tags.id}, ${targetType}, wanted.id
     from unnest(${sql.param(wanted.map(({ id }) => id))}::uuid[], ${sql.param(wanted.map(({ name }) => name))}::text[]) as wanted(id, name)
-    join ${tags} on ${tags.ownerId} = ${ownerId} and ${tags.name} = wanted.name
+    join ${tags} on ${tags.ownerId} = ${ownerId} and lower(${tags.name}) = lower(wanted.name)
     on conflict do nothing`);
 }
 

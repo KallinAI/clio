@@ -33,6 +33,9 @@ import type {
   QuestionQueueDTO,
   ReadNote,
   SameNameProblem,
+  TagDTO,
+  TagPageDTO,
+  TagSave,
   ThingChange,
   ThingDTO,
   ThingPageDTO,
@@ -131,6 +134,12 @@ export const api = {
   thing: (id: string) => request<ThingPageDTO>("GET", `/api/things/${id}`),
   /** Corrects its name, what else it goes by, its facts and its tags. All of it is replaced. */
   changeThing: (id: string, change: ThingChange) => request<ThingPageDTO>("PUT", `/api/things/${id}`, change),
+  /** Your tags, each with what it says more about. */
+  tags: () => request<TagDTO[]>("GET", "/api/tags"),
+  /** One tag with everything that has it. */
+  tag: (name: string) => request<TagPageDTO>("GET", `/api/tags/${encodeURIComponent(name)}`),
+  /** Says what the details of a tag are. All of them are replaced. */
+  saveTag: (name: string, tag: TagSave) => request<TagPageDTO>("PUT", `/api/tags/${encodeURIComponent(name)}`, tag),
   lists: () => request<ListDTO[]>("GET", "/api/lists"),
   list: (id: string) => request<ListPageDTO>("GET", `/api/lists/${id}`),
   /** Everything about lists is safe to repeat: the app makes up the ids. Each change answers with the list as it is then. */

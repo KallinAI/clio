@@ -1,5 +1,5 @@
 import type { ThingKind, WorkMedium } from "@clio/schema";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { DbOrTx } from "../db/client.ts";
 import { lists, taggings, tags, things } from "../db/schema.ts";
@@ -69,9 +69,10 @@ export async function tagsInUse(db: DbOrTx, ownerId: string): Promise<OwnTag[]> 
   return rows.rows.map(({ name, before }) => ({ name, before: before ?? [] }));
 }
 
+/** Your lists that things are put on. One that fills itself from a tag is not among them. */
 export const listsOf = (db: DbOrTx, ownerId: string): Promise<OwnList[]> =>
   db
     .select({ id: lists.id, name: lists.name, ranked: lists.ranked, ticksOff: lists.ticksOff, suggests: lists.suggests })
     .from(lists)
-    .where(eq(lists.ownerId, ownerId))
+    .where(and(eq(lists.ownerId, ownerId), isNull(lists.tagId)))
     .orderBy(sql`lower(${lists.name})`);

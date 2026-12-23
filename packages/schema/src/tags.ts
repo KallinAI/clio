@@ -1,4 +1,12 @@
 import { z } from "zod";
+import type { ThingSummary } from "./api.ts";
+import type { EntryPrecision } from "./dates.ts";
+import type { ThingHit } from "./log.ts";
+import { THING_KINDS } from "./things.ts";
+
+/** What a detail of a tag holds: words, or someone or something from the log. */
+export const DETAIL_KINDS = ["words", ...THING_KINDS] as const;
+export type DetailKind = (typeof DETAIL_KINDS)[number];
 
 /**
  * Tags are words of your own on an entry, to find all of one kind later. Clio
@@ -9,20 +17,45 @@ export interface TagStarter {
   name: string;
   /** What it is for, as the model is told. */
   about: string;
+  /** The details it comes with. From then on they are yours to change, like those of any other tag. */
+  details?: readonly { name: string; kind: DetailKind }[];
 }
 
 export const TAG_STARTERS: readonly TagStarter[] = [
-  { name: "gift", about: "a present that was given, received, made or bought for someone" },
+  {
+    name: "gift",
+    about: "a present that was given, received, made or bought for someone",
+    details: [
+      { name: "What it is", kind: "words" },
+      { name: "From", kind: "person" },
+      { name: "To", kind: "person" },
+      { name: "Occasion", kind: "words" },
+    ],
+  },
   { name: "work", about: "the writer's job: what was done there, meetings, coworkers, the boss, an interview, a new job, a raise" },
   { name: "health", about: "a doctor or a dentist, being sick, pain, an injury, medicine" },
   { name: "exercise", about: "a run, the gym, a swim, a hike or a sport that the writer did" },
   { name: "travel", about: "a trip away from home, a flight, a hotel, or booking one" },
   { name: "home", about: "the writer's house or apartment: repairs, cleaning, furniture, the building, moving" },
-  { name: "car", about: "the writer's car: repairs, tires, gas, insurance" },
+  {
+    name: "car",
+    about: "the writer's car: repairs, tires, gas, insurance",
+    details: [
+      { name: "What was done", kind: "words" },
+      { name: "Cost", kind: "words" },
+    ],
+  },
   { name: "money", about: "bills, taxes, the bank, a loan, savings" },
   { name: "pet", about: "the writer's dog, cat or other animal" },
   { name: "cooking", about: "something the writer cooked or baked" },
-  { name: "concert", about: "live music the writer went to" },
+  {
+    name: "concert",
+    about: "live music the writer went to",
+    details: [
+      { name: "Who played", kind: "words" },
+      { name: "Seats", kind: "words" },
+    ],
+  },
   { name: "sports", about: "a game or match the writer watched" },
   { name: "party", about: "a party, a wedding, a birthday or another celebration" },
   { name: "holiday", about: "Christmas, Thanksgiving, New Year's Eve and other holidays, and getting ready for them" },
@@ -31,6 +64,109 @@ export const TAG_STARTERS: readonly TagStarter[] = [
 
 /** A tag that does not belong on an entry. */
 export const tagOff = z.object({ tag: z.string().trim().min(1).max(200) });
+
+const id = z.uuid().toLowerCase();
+
+/** One thing a tag can say more about: who a gift is from. Chosen once for the tag, filled in on each entry that has it. */
+export interface TagDetailDTO {
+  id: string;
+  name: string;
+  kind: DetailKind;
+}
+
+/**
+ * The details of a tag as they should be after saving, in their order. The app
+ * makes up the id of a new one. One that is left out goes, and with it what
+ * entries say there.
+ */
+export const tagSave = z
+  .strictObject({
+    details: z.array(z.strictObject({ id, name: z.string().trim().min(1).max(40), kind: z.enum(DETAIL_KINDS) })).max(12),
+  })
+  .superRefine(({ details }, ctx) => {
+    details.forEach(({ id: its, name }, at) => {
+      if (details.findIndex((one) => one.id === its) !== at) ctx.addIssue({ code: "custom", path: ["details", at, "id"], message: "Used twice" });
+      if (details.findIndex((one) => one.name.toLowerCase() === name.toLowerCase()) !== at) ctx.addIssue({ code: "custom", path: ["details", at, "name"], message: `Two details are called "${name}"` });
+    });
+  });
+export type TagSave = z.input<typeof tagSave>;
+
+/**
+ * What an entry says for a detail of one of its tags: someone or something from
+ * the log, or words, such as "me". The detail goes by its name, because one of a
+ * tag that is only made with this save has no id yet.
+ */
+export const tagValueSave = z
+  .strictObject({
+    tag: z.string().trim().min(1).max(60),
+    detail: z.string().trim().min(1).max(40),
+    thingId: id.optional(),
+    words: z.string().trim().min(1).max(300).optional(),
+  })
+  .refine(({ thingId, words }) => (thingId === undefined) !== (words === undefined), { message: "Either something in the log or words" });
+export type TagValueSave = z.input<typeof tagValueSave>;
+
+export interface TagValueDTO {
+  /** The tag it is about. */
+  tag: string;
+  detailId: string;
+  /** What the detail is called: "From". */
+  name: string;
+  kind: DetailKind;
+  /** Exactly one of these two is there. */
+  thing: ThingSummary | null;
+  words: string | null;
+}
+
+export interface TagDTO {
+  name: string;
+  details: TagDetailDTO[];
+  /** How many entries have it. */
+  entries: number;
+}
+
+/** An entry in a list of all that have a tag. */
+export interface TaggedDTO {
+  id: string;
+  date: string;
+  precision: EntryPrecision;
+  title: string | null;
+  /** The beginning of its text. */
+  body: string | null;
+  /** What it says for the details of this tag, in their order. */
+  values: TagValueDTO[];
+}
+
+/** Everything with a tag. */
+export interface TagPageDTO extends TagDTO {
+  /** Newest first. */
+  items: TaggedDTO[];
+  /** People, places and the rest that have the tag themselves. */
+  things: ThingHit[];
+  /** The lists that fill themselves from it. */
+  lists: { id: string; name: string }[];
+}
+
+/** What is said for a detail: "Mom", "Wool blanket". */
+export const valueText = ({ thing, words }: Pick<TagValueDTO, "thing" | "words">): string => thing?.name ?? words ?? "";
+
+/** What is said for each detail, several of one together. */
+export function byDetail<T extends { name: string }>(values: readonly T[]): { name: string; values: T[] }[] {
+  const found = new Map<string, T[]>();
+  for (const value of values) found.set(value.name, [...(found.get(value.name) ?? []), value]);
+  return [...found].map(([name, its]) => ({ name, values: its }));
+}
+
+/** An entry as one line of a list. It goes by what it says for the first detail of the tag, or else by its own words. */
+export function taggedLine({ title, body, values }: TaggedDTO, details: readonly TagDetailDTO[]): { name: string; rest: string[] } {
+  const [first] = details;
+  const naming = values.filter(({ detailId }) => detailId === first?.id);
+  const said = naming.map(valueText).join(", ");
+  return {
+    name: said ? `${said[0]?.toUpperCase() ?? ""}${said.slice(1)}` : (title ?? body ?? "An entry without words"),
+    rest: byDetail(values.filter((value) => !naming.includes(value))).map(({ name, values: its }) => `${name}: ${its.map(valueText).join(", ")}`),
+  };
+}
 
 /** The tags a model finds a note to be about, each with the words of the note that say so. */
 export const notedTags = z.object({ tags: z.array(z.object({ words: z.string(), tag: z.string() })) });

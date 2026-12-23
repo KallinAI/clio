@@ -8,6 +8,7 @@ import { space, type Theme, useTheme } from "@/lib/theme";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
 import { NoteFiles } from "./NoteFiles";
 import { Photos } from "./Photos";
+import { TagValues } from "./TagValues";
 import { TextLink } from "./ui";
 
 /**
@@ -18,7 +19,7 @@ import { TextLink } from "./ui";
  * On its own day, pass `onDay`: the date gives way to the `time` it was written,
  * and the text is shown whole.
  * Edit opens the entry by itself, except on its day, which has its own place to
- * change it (`onEdit`). A tag opens the log with only that tag, unless
+ * change it (`onEdit`). A tag opens its page with everything that has it, unless
  * the page has its own idea of it (`onTag`), as the log itself does. With
  * `onTagOff` each has a cross to take it off.
  * What Clio still wants to know about it goes below, as children.
@@ -111,7 +112,7 @@ export function EntryCard({
                 <Text style={onTagOff ? styles.tagged : [styles.chip, styles.tag]}>#{tag}</Text>
               </Pressable>
             ) : (
-              <Link key={tag} href={{ pathname: "/log", params: { tag } }} asChild>
+              <Link key={tag} href={{ pathname: "/tag/[name]", params: { name: tag } }} asChild>
                 <Pressable accessibilityRole="link" accessibilityLabel={`Everything with the tag ${tag}`}>
                   <Text style={onTagOff ? styles.tagged : [styles.chip, styles.tag]}>#{tag}</Text>
                 </Pressable>
@@ -130,6 +131,7 @@ export function EntryCard({
           })}
         </View>
       ) : null}
+      <TagValues values={entry.tagValues} />
       {media.length > 0 ? <SourceFiles media={media} /> : null}
       {entry.sources.photos.length > 0 ? <Photos photos={entry.sources.photos} atFirst={onDay ? 8 : 4} /> : null}
       {entry.filledIn ? <Text style={styles.small}>{joined > 1 ? `Put together from ${joined} notes and filled in by Clio.` : "Filled in by Clio."}</Text> : null}

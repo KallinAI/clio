@@ -20,10 +20,11 @@ import { and, asc, desc, eq, inArray, isNotNull, ne, or, type SQL, sql } from "d
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { comparisons, entries, entryLinks, listItems, lists, notes, things } from "./db/schema.ts";
+import { comparisons, entries, entryLinks, listItems, lists, notes, taggings, tags, things } from "./db/schema.ts";
 import { settleNotes } from "./placing.ts";
 import { countsForItsKind, newestFirst, tagsOfThing, thingHits } from "./queries.ts";
 import { type Answer, middleOf, nextAgainst, outdated, type Range, rangeOf } from "./ranking.ts";
+import { getTag, tagNamed } from "./tags.ts";
 import { addThings, type NamedThing, SaveProblem } from "./things.ts";
 
 /** Lists of things. Every function here is scoped to one owner. Nothing reads or writes across accounts. */
@@ -39,7 +40,7 @@ const ranksByAsking = and(eq(lists.ranked, true), eq(lists.ticksOff, false));
 
 /** Stands in for a thing where a list has only words. */
 export const lineAsThing = (itemId: string, line: string | null): ThingSummary => ({ id: itemId, kind: "work", name: line ?? "" });
-const lineAsHit = (itemId: string, line: string | null): ThingHit => ({
+export const lineAsHit = (itemId: string, line: string | null): ThingHit => ({
   ...lineAsThing(itemId, line),
   place: null,
   last: null,
@@ -54,12 +55,17 @@ const lineAsHit = (itemId: string, line: string | null): ThingHit => ({
 /** On a list that ticks off, what is done is counted by itself. Elsewhere being done means nothing. */
 const isDone = sql`(${lists.ticksOff} and ${listItems.doneOn} is not null)`;
 
+/** How much there is on a list that fills itself: every entry with its tag, and whatever else has that. */
+const TAGGED = sql<number>`(select count(*)::int from ${taggings} left join ${entries} on ${taggings.targetType} = 'entry' and ${entries.id} = ${taggings.targetId}
+  where ${taggings.tagId} = ${lists.tagId} and (${taggings.targetType} = 'thing' or ${entries.status} = 'confirmed'))`;
+
 /** Your lists by name, optionally only the ones that fit. */
 export async function listLists(db: DbOrTx, ownerId: string, where?: SQL): Promise<ListDTO[]> {
   const rows = await db
     .select({
       list: lists,
-      count: sql<number>`(count(${listItems.id}) filter (where not ${isDone}))::int`,
+      tag: sql<string | null>`(select ${tags.name} from ${tags} where ${tags.id} = ${lists.tagId})`,
+      count: sql<number>`case when ${lists.tagId} is null then (count(${listItems.id}) filter (where not ${isDone}))::int else ${TAGGED} end`,
       done: sql<number>`(count(${listItems.id}) filter (where ${isDone}))::int`,
     })
     .from(lists)
@@ -67,13 +73,14 @@ export async function listLists(db: DbOrTx, ownerId: string, where?: SQL): Promi
     .where(and(eq(lists.ownerId, ownerId), where))
     .groupBy(lists.id)
     .orderBy(sql`lower(${lists.name})`);
-  return rows.map(({ list, count, done }) => ({
+  return rows.map(({ list, tag, count, done }) => ({
     id: list.id,
     name: list.name,
     description: list.description,
     ranked: list.ranked,
     ticksOff: list.ticksOff,
     suggests: list.suggests,
+    tag,
     count,
     done,
   }));
@@ -289,6 +296,7 @@ function against(order: Order, thingId: string): string[] {
 export async function getList(db: Db, ownerId: string, listId: string): Promise<ListPageDTO | null> {
   const [list] = await listLists(db, ownerId, eq(lists.id, listId));
   if (!list) return null;
+  if (list.tag !== null) return { ...list, items: [], tagged: await getTag(db, ownerId, list.tag) };
 
   const friend = alias(things, "friend");
   const rows = await db
@@ -308,7 +316,7 @@ export async function getList(db: Db, ownerId: string, listId: string): Promise<
     .where(eq(listItems.listId, listId))
     .orderBy(asc(listItems.position), asc(listItems.id))
     .limit(MOST_ITEMS);
-  if (rows.length === 0) return { ...list, items: [] };
+  if (rows.length === 0) return { ...list, items: [], tagged: null };
 
   const thingIds = rows.flatMap(({ item }) => item.thingId ?? []);
   const asks = list.ranked && !list.ticksOff;
@@ -355,7 +363,7 @@ export async function getList(db: Db, ownerId: string, listId: string): Promise<
       },
     ];
   });
-  return { ...list, items };
+  return { ...list, items, tagged: null };
 }
 
 /** Saves a list's name and how it behaves. What is on it stays. The app makes up the id, so this can be sent again. `noteId` is the note that asked for it. */
@@ -366,13 +374,12 @@ export async function saveList(db: DbOrTx, ownerId: string, listId: string, inpu
       .from(lists)
       .where(and(eq(lists.ownerId, ownerId), ne(lists.id, listId), sql`lower(${lists.name}) = lower(${input.name})`));
     if (twin) throw new SaveProblem(409, `You already have a list called "${twin.name}".`);
-    const fields = {
-      name: input.name,
-      description: input.description || null,
-      ranked: input.ranked,
-      ticksOff: input.ticksOff,
-      suggests: input.suggests ?? null,
-    };
+    const [before] = await tx.select({ tagId: lists.tagId, items: sql<number>`(select count(*)::int from ${listItems} where ${listItems.listId} = ${listId})` }).from(lists).where(and(eq(lists.id, listId), eq(lists.ownerId, ownerId)));
+    if (input.tag !== undefined && before && before.items > 0) throw new SaveProblem(409, `There are things on "${input.name}" already. Make a new list for what is tagged #${input.tag}.`);
+    const tagId = input.tag === undefined ? (before?.tagId ?? null) : (await tagNamed(tx, ownerId, input.tag)).id;
+    // One that fills itself has no order of its own, and nothing on it to tick off.
+    const how = tagId === null ? { ranked: input.ranked, ticksOff: input.ticksOff, suggests: input.suggests ?? null } : { ranked: false, ticksOff: false, suggests: null };
+    const fields = { name: input.name, description: input.description || null, tagId, ...how };
     const made = await tx.insert(lists).values({ id: listId, ownerId, noteId, ...fields }).onConflictDoNothing({ target: lists.id }).returning({ id: lists.id });
     if (made[0]) return;
     const changed = await tx
@@ -424,7 +431,7 @@ async function notesAsking(tx: DbOrTx, ownerId: string, items: SQL, listId?: str
 /** Changes to one list go one after the other, so that no two of them work out positions at once. */
 async function lockList(tx: DbOrTx, ownerId: string, listId: string) {
   const [list] = await tx
-    .select({ id: lists.id, ranked: lists.ranked, asks: sql<boolean>`${ranksByAsking}` })
+    .select({ id: lists.id, name: lists.name, ranked: lists.ranked, tagId: lists.tagId, asks: sql<boolean>`${ranksByAsking}` })
     .from(lists)
     .where(and(eq(lists.id, listId), eq(lists.ownerId, ownerId)))
     .for("update");
@@ -545,6 +552,7 @@ export async function addItem(
 ): Promise<void> {
   await db.transaction(async (tx) => {
     const list = await lockList(tx, ownerId, listId);
+    if (list.tagId !== null) throw new SaveProblem(400, `"${list.name}" fills itself from a tag. Whatever you tag with it is on the list.`);
     const byId = await addThings(tx, ownerId, input.newThings, by);
     const { thingId = null, line = null } = input;
     const thing = thingId === null ? null : byId.get(thingId);

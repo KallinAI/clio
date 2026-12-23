@@ -11,7 +11,7 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Progress
 
-Last updated 2026-12-22. Phases 0 to 4 are built and running on the server, and the owner started using it that day. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and the rest of that change comes before the last parts of phase 5.
+Last updated 2026-12-23. Phases 0 to 4 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and the rest of that change comes before the last parts of phase 5.
 
 | Phase | Status | Still open |
 |---|---|---|
@@ -19,7 +19,7 @@ Last updated 2026-12-22. Phases 0 to 4 are built and running on the server, and 
 | 1. Quick capture: notes, photos and voice from the phone | Built | Checked on an emulated phone, not yet on a real one |
 | 2. From notes to entries: the assistant, photos, calendar | Built | A week of real days. Who and where from photos and the calendar, once those are connected. Comparing the local model with cloud ones |
 | 3. Browse and search: pages, questions, covers | Built | Covers for films, which need a catalog |
-| 4. Lists and rankings | Built, being extended | Tags with details and lists that fill themselves, see below. Checking the newest screens on a phone |
+| 4. Lists and rankings | Built, being extended | Clio filling in the details of a tag, and questions about them, see below |
 | 5. Bringing in old records | **5 of 8** | The second list below |
 | 6. Sharing trips and albums | Not started | |
 | 7. Extras: iPhone, Jellyfin, Audiobookshelf and others | Not started | Optional, one at a time |
@@ -32,7 +32,9 @@ What the first real day asked for, in this order:
 - [x] A run each night: notes about one thing become one entry, which can be taken apart again, and the rest of the day answers questions like "Which Sam?" first
 - [x] Tags worked out from your notes, with no # needed, and one tap to take a wrong one off
 - [x] Making a new list by saying so, and plain words on a list, like milk or a passport
-- [ ] Tags with details, and lists that fill themselves from a tag. Gifts will work this way. **Next**
+- [x] Tags with details, like who a gift is from and who it is for, and lists that fill themselves from a tag. Gifts work this way
+- [ ] Clio filling in those details from your notes. **Next**
+- [ ] Questions about them, like "What did I give Mom last year?", and the details in imports and exports
 
 Phase 5, part by part:
 
@@ -90,6 +92,8 @@ Lists:
 - Lists of anything: films to see, books to read, restaurants to try, things to pack, favorites in order. Nothing on a list has to be in the log yet. When an entry says you watched the film, it offers to tick it off. A list can be searched and narrowed down, by city or by who suggested it
 - Saying "add Dune to my watch list" or "Sam says I should read Babel" in a note, and it is on that list. "Had lunch with Sam and put Dune on my watch list" does both
 - A new list by saying so: "Start a list of ramen places to try: Kasama, Wasabi", or "add milk and eggs to the shopping list" when there is none yet. In any note, or in the box on the Lists page. It is there at once, and one tap takes it back
+- Tags that say more. A gift has what it is, who it is from, who it is for and the occasion, and a concert has who played. Which details a tag has is up to you, for any tag
+- Lists that fill themselves from a tag. Whatever is a gift is on your list of gifts, and it narrows down to Mom, to Christmas or to a year
 - Favorites in order. Say how somewhere new was, answer "which was better?" up to three times, and it has its place. When you go back, it asks whether that still holds
 
 Old records:

@@ -3,15 +3,15 @@ import { and, desc, eq, exists, isNotNull, ne, notInArray, or, type SQL, sql } f
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import { words } from "./assist/match.ts";
 import type { Db } from "./db/client.ts";
-import { days, entries, entryLinks, entryWords, listItems, lists, logWords, media, notes, taggings, tags, things } from "./db/schema.ts";
+import { days, entries, entryLinks, entryWords, listItems, lists, logWords, media, notes, taggings, taggingValues, tags, things } from "./db/schema.ts";
 import { listLists } from "./lists.ts";
 import { dishPlace, hydrateEntries, newestFirst, thingHits } from "./queries.ts";
 
 /**
  * Looking through the log. Words are looked for in everything an entry says:
- * its title, its text, its tags, and the names and other names of whoever and
- * whatever it is linked to, so "ramen Grandma" finds the dinner where one was a
- * dish and the other a guest.
+ * its title, its text, its tags with their details, and the names and other
+ * names of whoever and whatever it is linked to, so "ramen Grandma" finds the
+ * dinner where one was a dish and the other a guest.
  *
  * Each word is looked up by itself, in the indexes migration 0009 made. An
  * entry is found when all of them turn up somewhere in it. Names are read as
@@ -61,9 +61,18 @@ export function entriesSaying(db: Db, ownerId: string, look: Look): SQL {
       .from(entryLinks)
       .innerJoin(things, eq(things.id, entryLinks.thingId))
       .where(and(eq(things.ownerId, ownerId), sql`${logWords(namesOf(things))} @@ ${wanted}`))}
+    union all ${db
+      .select({ id: taggingValues.targetId })
+      .from(taggingValues)
+      .innerJoin(tags, eq(tags.id, taggingValues.tagId))
+      .leftJoin(things, eq(things.id, taggingValues.thingId))
+      .where(and(eq(tags.ownerId, ownerId), eq(taggingValues.targetType, "entry"), sql`${logWords(sql`concat_ws(' ', ${taggingValues.words}, ${namesOf(things)})`)} @@ ${wanted}`))}
     union all ${taggedWith(sql`${tags.ownerId} = ${ownerId} and ${logWords(tags.name)} @@ ${wanted}`)}) table found)`;
   return sql.join(look.map(word), sql` and `);
 }
+
+/** Entries with a tag. */
+export const entriesTagged = (ownerId: string, tag: string): SQL => sql`${entries.id} in (${taggedWith(sql`${tags.ownerId} = ${ownerId} and lower(${tags.name}) = lower(${tag})`)})`;
 
 const inYear = (day: typeof entries.day | typeof notes.day | typeof days.day, year: number | undefined) =>
   year === undefined ? undefined : sql`extract(year from ${day}) = ${year}`;
@@ -87,7 +96,7 @@ async function findEntries(db: Db, ownerId: string, query: LogQuery, look: Look 
                 .where(and(eq(entryLinks.entryId, entries.id), eq(things.kind, query.kind), ne(entryLinks.role, "mentioned"))),
             )
           : undefined,
-        query.tag ? sql`${entries.id} in (${taggedWith(sql`${tags.ownerId} = ${ownerId} and lower(${tags.name}) = lower(${query.tag})`)})` : undefined,
+        query.tag ? entriesTagged(ownerId, query.tag) : undefined,
         look ? entriesSaying(db, ownerId, look) : undefined,
       ),
     )

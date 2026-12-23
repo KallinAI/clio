@@ -115,7 +115,7 @@ function Thing({ page, theme }: { page: ThingPageDTO; theme: Theme }) {
           {tags.length > 0 ? (
             <View style={styles.tags}>
               {tags.map((tag) => (
-                <Link key={tag} href={{ pathname: "/log", params: { q: tag } }} asChild>
+                <Link key={tag} href={{ pathname: "/tag/[name]", params: { name: tag } }} asChild>
                   <Pressable accessibilityRole="link" accessibilityLabel={`Everything with the tag ${tag}`}>
                     <Text style={styles.tag}>#{tag}</Text>
                   </Pressable>

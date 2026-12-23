@@ -9,9 +9,10 @@ import type { z } from "zod";
 import { setFace } from "./connect/connections.ts";
 import { distance, middle, pointOf, SAME_SPOT_M } from "./connect/stops.ts";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { entries, entryEvents, entryLinks, entryPhotos, entrySources, media, notes, taggings, things } from "./db/schema.ts";
+import { entries, entryEvents, entryLinks, entryPhotos, entrySources, media, notes, taggings, tags, things } from "./db/schema.ts";
 import { dropEntries, dropUnused, settleNotes, takeOver, thingsIn } from "./placing.ts";
 import { hydrateEntries } from "./queries.ts";
+import { saveValues } from "./tags.ts";
 import { addThings, KIND_WORDS, SaveProblem, tagTarget } from "./things.ts";
 
 /** Every function here is scoped to one owner. Nothing reads or writes across accounts. */
@@ -92,7 +93,7 @@ export async function saveEntry(
       return { entryId, thingId: target.id, role: link.role, detail: link.detail, position };
     });
 
-    const usedHere = new Set([...input.links.map((link) => link.thingId), ...input.newThings.map((thing) => thing.placeId)]);
+    const usedHere = new Set([...input.links.map((link) => link.thingId), ...(input.tagValues ?? []).map((value) => value.thingId), ...input.newThings.map((thing) => thing.placeId)]);
     for (const thing of input.newThings) {
       if (!usedHere.has(thing.id)) throw new SaveProblem(400, `newThings: "${thing.name}" is not used by this entry`);
     }
@@ -100,10 +101,14 @@ export async function saveEntry(
     const linkedBefore = await thingsIn(tx, [entryId]);
     await tx.delete(entryLinks).where(eq(entryLinks.entryId, entryId));
     if (linkRows.length > 0) await tx.insert(entryLinks).values(linkRows);
-    await dropUnused(tx, ownerId, linkedBefore.filter((id) => !usedHere.has(id)));
 
-    await tx.delete(taggings).where(and(eq(taggings.targetType, "entry"), eq(taggings.targetId, entryId)));
+    // What it says for the details of a tag goes with the tag. An older app does not know of those, so the tags that stay are left alone.
+    await tx.execute(sql`
+      delete from ${taggings} using ${tags} where ${tags.id} = ${taggings.tagId} and ${taggings.targetType} = 'entry' and ${taggings.targetId} = ${entryId}
+        and lower(${tags.name}) not in (select lower(kept) from unnest(${sql.param(input.tags)}::text[]) as kept)`);
     await tagTarget(tx, ownerId, "entry", entryId, input.tags);
+    if (input.tagValues) await saveValues(tx, ownerId, entryId, input.tagValues, byId);
+    await dropUnused(tx, ownerId, linkedBefore.filter((id) => !usedHere.has(id)));
 
     const noteIds = [...new Set(input.noteIds)];
     const mediaIds = [...new Set(input.mediaIds)];

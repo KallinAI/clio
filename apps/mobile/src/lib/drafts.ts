@@ -15,6 +15,8 @@ const drafts = new Map<string, Draft>();
 const key = (userId: string, page: string) => `${userId} ${page}`;
 /** The page of one entry, where a day would stand. */
 export const entryPage = (entryId: string) => `entry ${entryId}`;
+/** The page of a tag, for something added there. */
+export const tagPage = (name: string) => `tag ${name.toLowerCase()}`;
 
 export function draftFor(userId: string, page: string): Draft | null {
   return drafts.get(key(userId, page)) ?? null;

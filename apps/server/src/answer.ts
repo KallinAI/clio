@@ -1,5 +1,5 @@
 import { type AnswerDTO, type AskRequest, type ContactMedium, type Deed, type EntryDTO, type InShort, type LinkRole, type ThingHit, type ThingKind, type ThingSummary, UNKNOWN_DATE, type WorkMedium } from "@clio/schema";
-import { and, asc, countDistinct, eq, exists, inArray, type SQL, sql } from "drizzle-orm";
+import { and, asc, countDistinct, eq, exists, inArray, or, type SQL, sql } from "drizzle-orm";
 import { answerFromLists } from "./answerLists.ts";
 import { words } from "./assist/match.ts";
 import type { Assistant } from "./assist/provider.ts";
@@ -8,7 +8,7 @@ import type { Db } from "./db/client.ts";
 import { entries, entryLinks, things } from "./db/schema.ts";
 import { listLists } from "./lists.ts";
 import { hydrateEntries, isOneOf, newestFirst, thingHits } from "./queries.ts";
-import { entriesSaying, lookFor } from "./search.ts";
+import { entriesSaying, entriesTagged, lookFor } from "./search.ts";
 
 /**
  * Answers a question about the log. A model reads the question and says what to
@@ -78,6 +78,9 @@ interface Name {
   things: LogName[];
 }
 
+/** A question for the log, asked of all of it or only of what has one of these tags. */
+type InLog = Asked & { tags?: readonly string[] };
+
 /** How an entry has to be linked to a thing of this kind for what was asked: seen, eaten, watched. */
 function howLinked(kind: ThingKind, did: Deed): SQL {
   const leaves = LEAVES[did];
@@ -128,7 +131,7 @@ function mustShowDeed({ did, show, words: looked }: Asked, names: readonly Name[
 }
 
 /** The condition an entry has to meet to be part of the answer. */
-function fits(db: Db, ownerId: string, asked: Asked, names: readonly Name[], today: string, withDeed: boolean): SQL | undefined {
+function fits(db: Db, ownerId: string, asked: InLog, names: readonly Name[], today: string, withDeed: boolean): SQL | undefined {
   const linked = (kind: ThingKind | null, ...how: (SQL | undefined)[]) =>
     exists(
       db
@@ -150,6 +153,7 @@ function fits(db: Db, ownerId: string, asked: Asked, names: readonly Name[], tod
     judgement && !names.some((name) => name.kind === about) ? linked(about, judgement) : undefined,
     deed && deed !== about ? linked(deed) : undefined,
     look ? entriesSaying(db, ownerId, look) : undefined,
+    asked.tags ? or(...asked.tags.map((tag) => entriesTagged(ownerId, tag))) : undefined,
     // What has no date is in no span of time.
     asked.from ? sql`${entries.day} >= ${asked.from}` : undefined,
     // A month or a year counts when all of it lies inside the span.
@@ -160,7 +164,7 @@ function fits(db: Db, ownerId: string, asked: Asked, names: readonly Name[], tod
 }
 
 /** The ways to ask, the closest to the question first. The next is only tried when nothing was found. */
-function attempts(asked: Asked, names: readonly Name[]): { asked: Asked; withDeed: boolean }[] {
+function attempts(asked: InLog, names: readonly Name[]): { asked: InLog; withDeed: boolean }[] {
   const firm = asked.words.filter((word) => !MEALS.has(word));
   const readings = firm.length < asked.words.length ? [asked, { ...asked, words: firm }] : [asked];
   return readings.flatMap((reading) => [
@@ -188,18 +192,16 @@ export async function answerReading(db: Db, ownerId: string, reading: Asked, log
     const exactly = asked.kind === "work" || asked.kind === "place" ? goBy((other) => within(own, other) && within(other, own)) : [];
     return { ...asked, things: exactly.length > 0 ? exactly : goBy((other) => within(own, other)) };
   });
-  if (reading.lists) {
-    const answer = await answerFromLists(db, ownerId, reading, reading.lists, names);
-    if (answer) return answer;
-  }
+  const onLists = reading.lists && (await answerFromLists(db, ownerId, reading, reading.lists, names));
+  if (onLists && "inShort" in onLists) return onLists;
   // You start a book once, so when you started it is the first time you read it, whether or not you said so then.
   const startOf = reading.progress === "started" && names.some((name) => name.kind === "work") && reading.show === "entries" && reading.want !== "count";
-  const question: Asked = startOf ? { ...reading, want: "first", progress: null } : reading;
+  const question: InLog = { ...reading, ...(startOf ? { want: "first" as const, progress: null } : {}), ...onLists };
   const earliest = question.want === "first";
   // Without a date it is neither the first nor the last time, so that goes to the end either way.
   const order = earliest ? [sql`${entries.day} asc nulls last`, ...newestFirst.slice(1, 3), asc(entries.createdAt), asc(entries.id)] : newestFirst;
 
-  let asked = question;
+  let asked: InLog = question;
   let withDeed = true;
   let ids: string[] = [];
   for (const attempt of attempts(question, names)) {
@@ -224,7 +226,7 @@ export async function answerReading(db: Db, ownerId: string, reading: Asked, log
       from: asked.from,
       to: asked.to,
       names: [...names.map((name) => ({ name: name.name, things: name.things.map(summary) })), ...asked.unknown.map((name) => ({ name, things: [] }))],
-      words: asked.words.filter((word) => !asked.unknown.some((name) => words(name).includes(word))),
+      words: [...(asked.tags ?? []), ...asked.words.filter((word) => !asked.unknown.some((name) => words(name).includes(word)))],
       best: asked.best,
     },
     entries: found,

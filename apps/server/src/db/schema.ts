@@ -5,6 +5,7 @@ import {
   DATE_PRECISIONS,
   ENTRY_PRECISIONS,
   DAY_STATUSES,
+  DETAIL_KINDS,
   ENTRY_STATUSES,
   LINK_ROLES,
   MEDIA_KINDS,
@@ -36,6 +37,7 @@ import {
   check,
   date,
   doublePrecision,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -321,7 +323,26 @@ export const tags = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
   },
-  (t) => [uniqueIndex("tags_owner_name_idx").on(t.ownerId, t.name)],
+  // "Gift" and "gift" are the same tag. The first one written says how it is spelled.
+  (t) => [uniqueIndex("tags_owner_name_idx").on(t.ownerId, sql`lower(${t.name})`)],
+);
+
+/** What a tag says more about: who a gift is from, who it is for. Chosen once for the tag. */
+export const tagDetails = pgTable(
+  "tag_details",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tagId: uuid("tag_id")
+      .notNull()
+      .references(() => tags.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    kind: text("kind", { enum: DETAIL_KINDS }).notNull(),
+    position: integer("position").notNull(),
+  },
+  (t) => [
+    uniqueIndex("tag_details_name_idx").on(t.tagId, sql`lower(${t.name})`),
+    check("tag_details_kind_check", sql`${t.kind} in (${inList(DETAIL_KINDS)})`),
+  ],
 );
 
 export const taggings = pgTable(
@@ -336,6 +357,30 @@ export const taggings = pgTable(
   (t) => [
     primaryKey({ columns: [t.tagId, t.targetType, t.targetId] }),
     index("taggings_target_idx").on(t.targetType, t.targetId),
+  ],
+);
+
+/** What an entry says for the details of a tag it has. It goes when the tag is taken off. */
+export const taggingValues = pgTable(
+  "tagging_values",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tagId: uuid("tag_id").notNull(),
+    targetType: text("target_type", { enum: ["entry", "thing"] }).notNull(),
+    targetId: uuid("target_id").notNull(),
+    detailId: uuid("detail_id")
+      .notNull()
+      .references(() => tagDetails.id, { onDelete: "cascade" }),
+    /** Someone or something from the log. Null for words. */
+    thingId: uuid("thing_id").references(() => things.id, { onDelete: "restrict" }),
+    words: text("words"),
+    position: integer("position").notNull(),
+  },
+  (t) => [
+    foreignKey({ name: "tagging_values_tagging_fk", columns: [t.tagId, t.targetType, t.targetId], foreignColumns: [taggings.tagId, taggings.targetType, taggings.targetId] }).onDelete("cascade"),
+    index("tagging_values_target_idx").on(t.targetType, t.targetId),
+    index("tagging_values_thing_idx").on(t.thingId),
+    check("tagging_values_what_check", sql`(${t.thingId} is null) <> (${t.words} is null)`),
   ],
 );
 
@@ -358,6 +403,8 @@ export const lists = pgTable(
     ticksOff: boolean("ticks_off").notNull().default(false),
     /** What it is mostly for. Null when that is anything. */
     suggests: jsonb("suggests").$type<ListSuggests>(),
+    /** It fills itself with whatever has this tag, and nothing is put on it. */
+    tagId: uuid("tag_id").references(() => tags.id, { onDelete: "cascade" }),
     /** Things you do not want on it, as you said when asked. */
     leaveOut: uuid("leave_out")
       .array()
@@ -368,7 +415,10 @@ export const lists = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [uniqueIndex("lists_owner_name_idx").on(t.ownerId, sql`lower(${t.name})`)],
+  (t) => [
+    uniqueIndex("lists_owner_name_idx").on(t.ownerId, sql`lower(${t.name})`),
+    check("lists_tag_check", sql`${t.tagId} is null or not (${t.ranked} or ${t.ticksOff})`),
+  ],
 );
 
 export const listItems = pgTable(

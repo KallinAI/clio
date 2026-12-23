@@ -4,6 +4,7 @@ import { partialDate } from "./dates.ts";
 import { newThing } from "./days.ts";
 import { REACTIONS, type Reaction } from "./links.ts";
 import type { ThingHit } from "./log.ts";
+import type { TagPageDTO } from "./tags.ts";
 import { PLACE_CATEGORIES, type PlaceData, thingDataByKind, type ThingKind, thingKind, WORK_MEDIA, type WorkData, type WorkMedium } from "./things.ts";
 
 /**
@@ -66,6 +67,11 @@ export const listSave = z.strictObject({
   ranked: z.boolean().default(false),
   ticksOff: z.boolean().default(false),
   suggests: listSuggests.nullish(),
+  /**
+   * The list fills itself with whatever has this tag. Such a list has no order
+   * of its own and nothing to tick off. Left out, a list stays the way it is.
+   */
+  tag: z.string().trim().min(1).max(60).optional(),
 });
 export type ListSave = z.input<typeof listSave>;
 
@@ -89,6 +95,7 @@ export const LIST_STARTERS: ListSave[] = [
   { name: "Favorite restaurants", ranked: true, suggests: { kind: "place", category: "restaurant" } },
   { name: "Favorite films", ranked: true, suggests: { kind: "work", medium: "movie" } },
   { name: "Favorite books", ranked: true, suggests: { kind: "work", medium: "book" } },
+  { name: "Gifts", tag: "gift" },
 ];
 
 /** How you found something, which says roughly where it goes on a ranked list. */
@@ -180,6 +187,8 @@ export interface ListDTO {
   ranked: boolean;
   ticksOff: boolean;
   suggests: ListSuggests | null;
+  /** The tag it fills itself from. Null for a list that things are put on. */
+  tag: string | null;
   /** How many things are on it. On a list that ticks off: how many are left. */
   count: number;
   /** On a list that ticks off: how many are done. */
@@ -216,8 +225,10 @@ export interface ListItemDTO {
 }
 
 export interface ListPageDTO extends ListDTO {
-  /** In the list's order. */
+  /** In the list's order. Empty for one that fills itself. */
   items: ListItemDTO[];
+  /** What is on a list that fills itself from a tag. */
+  tagged: TagPageDTO | null;
 }
 
 /** A list that something is on. */

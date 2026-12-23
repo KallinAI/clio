@@ -1,0 +1,308 @@
+import { randomUUID } from "node:crypto";
+import type { EntryDTO, EntrySave, ListPageDTO, ListSave, LogDTO, NewThing, TagDTO, TagPageDTO, TagSave, TagValueSave, ThingDTO, ThingPageDTO } from "@clio/schema";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { joinEntries } from "../src/assist/join.ts";
+import { entries, taggingValues, things, user } from "../src/db/schema.ts";
+import { createUser } from "../src/users.ts";
+import { BASE_URL, createTestContext, type TestContext } from "./helpers.ts";
+
+const OWNER = "owner@example.com";
+const OTHER = "other@example.com";
+
+let ctx: TestContext;
+let cookie: string;
+let otherCookie: string;
+let ownerId: string;
+
+beforeAll(async () => {
+  ctx = await createTestContext();
+  await createUser(ctx.db, { email: OWNER, name: "Owner" });
+  await createUser(ctx.db, { email: OTHER, name: "Other" });
+  cookie = await ctx.login(OWNER);
+  otherCookie = await ctx.login(OTHER);
+  const [owner] = await ctx.db.select({ id: user.id }).from(user).where(eq(user.email, OWNER));
+  ownerId = owner?.id ?? "";
+});
+afterAll(() => ctx.cleanup());
+
+const send = (method: string, path: string, body?: unknown, as: string = cookie) =>
+  ctx.app.request(path, {
+    method,
+    headers: { "content-type": "application/json", origin: BASE_URL, cookie: as },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+async function ok<T>(res: Response | Promise<Response>): Promise<T> {
+  const answer = await res;
+  const text = await answer.text();
+  expect(answer.status, text).toBeLessThan(300);
+  return JSON.parse(text) as T;
+}
+async function refusal(res: Response | Promise<Response>): Promise<{ status: number; error?: string }> {
+  const answer = await res;
+  return { status: answer.status, ...((await answer.json()) as { error?: string }) };
+}
+
+const save = (entry: EntrySave, id: string = randomUUID(), as = cookie) => ok<EntryDTO>(send("PUT", `/api/entries/${id}`, entry, as));
+const tagPage = (name: string, as = cookie) => ok<TagPageDTO>(send("GET", `/api/tags/${encodeURIComponent(name)}`, undefined, as));
+const setTag = (name: string, details: TagSave["details"], as = cookie) => send("PUT", `/api/tags/${encodeURIComponent(name)}`, { details }, as);
+const newList = (list: ListSave, id: string = randomUUID(), as = cookie) => send("PUT", `/api/lists/${id}`, list, as);
+const fresh = (kind: NewThing["kind"], name: string, more: Partial<NewThing> = {}): NewThing => ({ id: randomUUID(), kind, name, ...more });
+/** What an entry says, as short as it can be compared: "To: Mom". */
+const said = ({ tagValues }: Pick<EntryDTO, "tagValues">) => tagValues.map(({ name, thing, words }) => `${name}: ${thing?.name ?? words}`);
+const saidOf = (page: TagPageDTO) => page.items.map(({ values }) => said({ tagValues: values }));
+
+/** The details of a tag by name. */
+async function detailsOf(name: string, as = cookie): Promise<Record<string, string>> {
+  const tag = (await ok<TagDTO[]>(send("GET", "/api/tags", undefined, as))).find((one) => one.name === name);
+  if (!tag) throw new Error(`there is no tag ${name}`);
+  return Object.fromEntries(tag.details.map((detail) => [detail.name, detail.id]));
+}
+const value = (tag: string, detail: string, what: Pick<TagValueSave, "thingId" | "words">): TagValueSave => ({ tag, detail, ...what });
+
+describe("the details of a tag", () => {
+  it("come with some tags, the first time something is tagged with one", async () => {
+    await save({ date: "2026-12-01", title: "Got Mom a blanket", tags: ["gift", "family"] });
+    const all = await ok<TagDTO[]>(send("GET", "/api/tags"));
+    expect(all.find(({ name }) => name === "gift")).toMatchObject({
+      entries: 1,
+      details: [
+        { name: "What it is", kind: "words" },
+        { name: "From", kind: "person" },
+        { name: "To", kind: "person" },
+        { name: "Occasion", kind: "words" },
+      ],
+    });
+    expect(all.find(({ name }) => name === "family")).toMatchObject({ entries: 1, details: [] });
+  });
+
+  it("belong to one tag, however it is written", async () => {
+    const entry = await save({ date: "2026-12-02", title: "A scarf from Dana", tags: ["Gift", "GIFT"] });
+    expect(entry.tags).toEqual(["gift"]);
+    expect((await ok<TagDTO[]>(send("GET", "/api/tags"))).filter(({ name }) => name.toLowerCase() === "gift")).toHaveLength(1);
+    expect((await tagPage("GIFT")).items.map(({ title }) => title)).toEqual(["A scarf from Dana", "Got Mom a blanket"]);
+  });
+
+  it("are chosen for any tag, and changed later", async () => {
+    const [grape, place] = [randomUUID(), randomUUID()];
+    const made = await ok<TagPageDTO>(
+      setTag("wine", [
+        { id: grape, name: "Grape", kind: "words" },
+        { id: place, name: "Where", kind: "place" },
+      ]),
+    );
+    expect(made).toMatchObject({ name: "wine", entries: 0, items: [], details: [{ id: grape, name: "Grape" }, { id: place, name: "Where" }] });
+
+    const bar = fresh("place", "The Blue Door");
+    const entry = await save({
+      date: "2026-12-03",
+      title: "That red",
+      tags: ["wine"],
+      newThings: [bar],
+      tagValues: [value("Wine", "where", { thingId: bar.id }), value("wine", "Grape", { words: "Nebbiolo" })],
+    });
+    // In the order of the details, whatever order they came in.
+    expect(said(entry)).toEqual(["Grape: Nebbiolo", "Where: The Blue Door"]);
+
+    // The two trade names, and a third comes in between.
+    const rating = randomUUID();
+    const changed = await ok<TagPageDTO>(
+      setTag("wine", [
+        { id: grape, name: "Where", kind: "words" },
+        { id: rating, name: "How it was", kind: "words" },
+        { id: place, name: "Grape", kind: "place" },
+      ]),
+    );
+    expect(changed.details.map(({ name }) => name)).toEqual(["Where", "How it was", "Grape"]);
+    expect(saidOf(changed)).toEqual([["Where: Nebbiolo", "Grape: The Blue Door"]]);
+
+    // A place becomes its name where only words can stand, and what is left out goes.
+    const last = await ok<TagPageDTO>(setTag("wine", [{ id: place, name: "Where", kind: "words" }]));
+    expect(saidOf(last)).toEqual([["Where: The Blue Door"]]);
+    expect(last.items[0]?.values[0]).toMatchObject({ thing: null, words: "The Blue Door" });
+  });
+
+  it("are refused when two have one name, or when they belong to another tag", async () => {
+    expect(
+      await refusal(
+        setTag("tea", [
+          { id: randomUUID(), name: "Sort", kind: "words" },
+          { id: randomUUID(), name: "sort", kind: "words" },
+        ]),
+      ),
+    ).toMatchObject({ status: 400 });
+    const gift = await detailsOf("gift");
+    expect(await refusal(setTag("tea", [{ id: gift.From ?? "", name: "From", kind: "person" }]))).toMatchObject({ status: 400 });
+    expect(await refusal(setTag("tea", [{ id: gift.From ?? "", name: "From", kind: "person" }], otherCookie))).toMatchObject({ status: 400 });
+    expect((await tagPage("gift")).details.map(({ name }) => name)).toEqual(["What it is", "From", "To", "Occasion"]);
+  });
+});
+
+describe("what an entry says for them", () => {
+  it("can be said the first time a tag is used", async () => {
+    const entry = await save({ date: "2026-11-01", title: "Saw The National", tags: ["concert"], tagValues: [value("concert", "Who played", { words: "The National" })] });
+    expect(said(entry)).toEqual(["Who played: The National"]);
+  });
+
+  it("is someone from the log, or words", async () => {
+    const mom = fresh("person", "Mom");
+    const id = randomUUID();
+    const entry = await save(
+      {
+        date: "2025-12-24",
+        title: "Gave Mom a wool blanket",
+        tags: ["gift"],
+        newThings: [mom],
+        tagValues: [
+          value("gift", "From", { words: "me" }),
+          value("gift", "From", { words: "Me" }),
+          value("gift", "To", { thingId: mom.id }),
+          value("gift", "What it is", { words: "Wool blanket" }),
+          value("gift", "Occasion", { words: "Christmas" }),
+        ],
+      },
+      id,
+    );
+    expect(said(entry)).toEqual(["What it is: Wool blanket", "From: me", "To: Mom", "Occasion: Christmas"]);
+    expect(entry.tagValues[2]).toMatchObject({ tag: "gift", detailId: (await detailsOf("gift")).To, kind: "person", thing: { id: mom.id, kind: "person", name: "Mom" }, words: null });
+
+    // An app that does not know of them changes the title and leaves them alone.
+    expect(said(await save({ date: "2025-12-24", title: "A blanket for Mom", tags: ["gift", "family"] }, id))).toHaveLength(4);
+    // With the tag they go.
+    expect(said(await save({ date: "2025-12-24", title: "A blanket for Mom", tags: ["family"] }, id))).toEqual([]);
+    expect(said(await save({ date: "2025-12-24", title: "A blanket for Mom", tags: ["family", "gift"] }, id))).toEqual([]);
+    // Someone you added yourself stays in the log.
+    expect((await ok<ThingDTO[]>(send("GET", "/api/things?kind=person"))).map(({ name }) => name)).toContain("Mom");
+  });
+
+  it("fits the detail, and something new has to be used", async () => {
+    const place = fresh("place", "The Corner Shop");
+    const entry = { date: "2026-12-04", title: "A lamp", tags: ["gift"] };
+    expect(await refusal(send("PUT", `/api/entries/${randomUUID()}`, { ...entry, newThings: [place], tagValues: [value("gift", "From", { thingId: place.id })] }))).toMatchObject({
+      status: 400,
+      error: expect.stringContaining("The Corner Shop") as unknown,
+    });
+    expect(await refusal(send("PUT", `/api/entries/${randomUUID()}`, { ...entry, tagValues: [value("gift", "To", { thingId: randomUUID() })] }))).toMatchObject({ status: 400 });
+    expect(await refusal(send("PUT", `/api/entries/${randomUUID()}`, { ...entry, newThings: [fresh("person", "Nobody")] }))).toMatchObject({ status: 400 });
+    expect(await refusal(send("PUT", `/api/entries/${randomUUID()}`, { ...entry, tagValues: [{ tag: "gift", detail: "From" }] }))).toMatchObject({ status: 400 });
+  });
+
+  it("is left out for a tag it does not have, and for a detail that is gone", async () => {
+    const without = await save({ date: "2026-12-05", title: "Lunch", tags: ["family"], tagValues: [value("gift", "Occasion", { words: "Christmas" })] });
+    expect(said(without)).toEqual([]);
+    const gone = await save({ date: "2026-12-05", title: "A mug", tags: ["gift"], tagValues: [value("gift", "Holiday", { words: "Christmas" })] });
+    expect(said(gone)).toEqual([]);
+  });
+
+  it("is kept when several entries become one, each thing once", async () => {
+    const [mom] = (await ok<ThingDTO[]>(send("GET", "/api/things?kind=person"))).filter(({ name }) => name === "Mom");
+    const first = await save({ date: "2026-12-06", title: "Mom's present", tags: ["gift"], tagValues: [value("gift", "To", { thingId: mom?.id ?? "" }), value("gift", "What it is", { words: "a kettle" })] });
+    const second = await save({
+      date: "2026-12-06",
+      title: "Wrapped the kettle",
+      tags: ["gift"],
+      tagValues: [value("gift", "To", { thingId: mom?.id ?? "" }), value("gift", "What it is", { words: "A kettle" }), value("gift", "Occasion", { words: "her birthday" })],
+    });
+    const joined = await ctx.db.transaction((tx) => joinEntries(tx, ownerId, [first.id, second.id]));
+    expect(said(await ok<EntryDTO>(send("GET", `/api/entries/${joined}`)))).toEqual(["What it is: a kettle", "To: Mom", "Occasion: her birthday"]);
+  });
+
+  it("holds on to someone Clio made for it, and lets go with it", async () => {
+    const nora = randomUUID();
+    await ctx.db.insert(things).values({ id: nora, ownerId, kind: "person", name: "Nora", source: "note" });
+    const id = randomUUID();
+    await save({ date: "2026-12-07", title: "Socks", tags: ["gift"], links: [{ thingId: nora, role: "mentioned" }], tagValues: [value("gift", "From", { thingId: nora })] }, id);
+    const there = async () => (await ctx.db.select({ id: things.id }).from(things).where(eq(things.id, nora))).length === 1;
+    await save({ date: "2026-12-07", title: "Socks", tags: ["gift"] }, id);
+    expect(await there()).toBe(true);
+    await save({ date: "2026-12-07", title: "Socks", tags: [] }, id);
+    expect(await there()).toBe(false);
+  });
+});
+
+describe("a list that fills itself", () => {
+  const id = randomUUID();
+
+  it("has everything with its tag, the newest first and what has no date last", async () => {
+    await save({ date: "unknown", title: "A watch", tags: ["gift"], tagValues: [value("gift", "What it is", { words: "Watch" })] });
+    const list = await ok<ListPageDTO>(newList({ name: "Gifts", tag: "gift" }, id));
+    expect(list).toMatchObject({ name: "Gifts", tag: "gift", ranked: false, ticksOff: false, suggests: null, items: [], done: 0 });
+    expect(list.count).toBe(list.tagged?.items.length);
+    const dates = list.tagged?.items.map(({ date }) => date) ?? [];
+    expect(dates.at(-1)).toBe("unknown");
+    expect(dates.slice(0, -1)).toEqual([...dates.slice(0, -1)].sort().reverse());
+    expect(list.tagged?.lists).toEqual([{ id, name: "Gifts" }]);
+
+    await save({ date: "2026-12-20", title: "Got a book from Sam", tags: ["gift"] });
+    const now = await ok<ListPageDTO>(send("GET", `/api/lists/${id}`));
+    expect(now.count).toBe(list.count + 1);
+    expect(now.tagged?.items[0]?.title).toBe("Got a book from Sam");
+  });
+
+  it("counts people and places with the tag too", async () => {
+    const shop = fresh("place", "The Lamp Shop");
+    await save({ date: "2026-12-20", title: "Looked at lamps", newThings: [shop], links: [{ thingId: shop.id, role: "at" }] });
+    await ok(send("PUT", `/api/things/${shop.id}`, { name: shop.name, tags: ["Lamps"] }));
+    await save({ date: "2026-12-20", title: "Bought one", tags: ["lamps"] });
+    const list = await ok<ListPageDTO>(newList({ name: "Lamps", tag: "LAMPS" }));
+    expect(list).toMatchObject({ tag: "Lamps", count: 2, tagged: { items: [{ title: "Bought one" }], things: [{ name: "The Lamp Shop" }] } });
+  });
+
+  it("takes nothing by hand, and has no order", async () => {
+    expect(await refusal(send("PUT", `/api/lists/${id}/items/${randomUUID()}`, { line: "A blanket" }))).toMatchObject({ status: 400, error: expect.stringContaining("fills itself") as unknown });
+    // An app from before renames it, and knows nothing of the tag.
+    const renamed = await ok<ListPageDTO>(newList({ name: "All gifts", ranked: true, ticksOff: true, suggests: { kind: "work", medium: "book" } }, id));
+    expect(renamed).toMatchObject({ name: "All gifts", tag: "gift", ranked: false, ticksOff: false, suggests: null });
+    expect((await newList({ name: "Gifts", tag: "gift" }, id)).status).toBe(200);
+  });
+
+  it("is not made of one that has things on it, and makes a tag that is new", async () => {
+    const other = await ok<ListPageDTO>(newList({ name: "Groceries" }));
+    await ok(send("PUT", `/api/lists/${other.id}/items/${randomUUID()}`, { line: "Milk" }));
+    expect(await refusal(newList({ name: "Groceries", tag: "food" }, other.id))).toMatchObject({ status: 409 });
+    const hikes = await ok<ListPageDTO>(newList({ name: "Hikes", tag: "hike" }));
+    expect(hikes).toMatchObject({ tag: "hike", count: 0, tagged: { name: "hike", details: [], items: [] } });
+  });
+
+  it("leaves everything in the log when it is deleted", async () => {
+    const hikes = await ok<ListPageDTO>(newList({ name: "Walks", tag: "walk" }));
+    await save({ date: "2026-12-20", title: "Around the lake", tags: ["walk"] });
+    await ok(send("DELETE", `/api/lists/${hikes.id}`));
+    expect((await tagPage("walk")).items).toHaveLength(1);
+  });
+});
+
+describe("who and what is named there", () => {
+  it("is found by the search, and on the page of whoever it is, without counting as seen", async () => {
+    const aunt = fresh("person", "Aunt Carol");
+    const entry = await save({
+      date: "2026-12-21",
+      title: "A package came",
+      tags: ["gift"],
+      newThings: [aunt],
+      tagValues: [value("gift", "From", { thingId: aunt.id }), value("gift", "To", { words: "me" }), value("gift", "Occasion", { words: "Hanukkah" })],
+    });
+    const search = async (q: string) => (await ok<LogDTO>(send("GET", `/api/log?${new URLSearchParams({ q })}`))).entries.map(({ id }) => id);
+    expect(await search("carol package")).toEqual([entry.id]);
+    expect(await search("hanukkah")).toEqual([entry.id]);
+    const page = await ok<ThingPageDTO>(send("GET", `/api/things/${aunt.id}`));
+    expect(page.entries.map(({ id }) => id)).toEqual([entry.id]);
+    expect(page).toMatchObject({ last: null, times: 0 });
+  });
+
+  it("is nobody else's", async () => {
+    expect(await ok<TagDTO[]>(send("GET", "/api/tags", undefined, otherCookie))).toEqual([]);
+    expect((await send("GET", "/api/tags/gift", undefined, otherCookie)).status).toBe(404);
+    const theirs = await save({ date: "2026-12-21", title: "A hat", tags: ["gift"], tagValues: [value("gift", "From", { words: "Dana" })] }, randomUUID(), otherCookie);
+    expect(said(theirs)).toEqual(["From: Dana"]);
+    expect((await detailsOf("gift", otherCookie)).From).not.toBe((await detailsOf("gift")).From);
+    expect((await tagPage("gift", otherCookie)).items).toHaveLength(1);
+  });
+
+  it("goes with its entry", async () => {
+    const [entry] = (await tagPage("gift")).items.filter(({ values }) => values.length > 0);
+    await ok(send("DELETE", `/api/entries/${entry?.id}`));
+    expect(await ctx.db.select().from(taggingValues).where(eq(taggingValues.targetId, entry?.id ?? ""))).toEqual([]);
+    expect(await ctx.db.select().from(entries).where(eq(entries.id, entry?.id ?? ""))).toEqual([]);
+  });
+});

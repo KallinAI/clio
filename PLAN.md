@@ -127,7 +127,8 @@ Every table has an owner and provenance fields: `source` (manual, session, note,
 |---|---|---|
 | `things` | People, places, works, dishes | `kind`, `name`, `aliases`, `data` (fields per kind) |
 | `thing_ids` | Outside identifiers for matching | `thing`, `source` (tmdb, isbn13, google_place, immich_person, jellyfin), `external_id` |
-| `tags`, `taggings` | Freeform tags on entries and things. A tag can have details, filled in each time it is used (planned, see phase 4) | name, the details it has; on each use, what they are |
+| `tags`, `taggings` | Freeform tags on entries and things. One tag for a name, whatever its capitals | name |
+| `tag_details`, `tagging_values` | The details of a tag, and what an entry with it says for each | name and kind of a detail; someone or something from the log, or words |
 
 Fields per kind:
 
@@ -188,7 +189,7 @@ Dates carry their own precision: `2014`, `2014-06` and `2014-06-21` are all vali
 
 | Table | Holds | Key fields |
 |---|---|---|
-| `lists` | Any named collection of things | name, description, `ranked`, `ticks_off`, optional kind it suggests when adding (person, place, work, dish, and a medium or category within that), the note that asked for it |
+| `lists` | Any named collection of things | name, description, `ranked`, `ticks_off`, optional kind it suggests when adding (person, place, work, dish, and a medium or category within that), the tag it fills itself from (then nothing is put on it), the note that asked for it |
 | `list_items` | One thing on one list, or a line of plain words | thing or line, position, whether the position is provisional, when it got it, how you found it when no entry says, note, who suggested it (optional person), added date, done date and the entry that completed it |
 | `comparisons` | The "which was better" answers, the latest about each two | winner, loser, list |
 | `collections`, `collection_entries` | Trips and albums | kind, name, date range |
@@ -278,18 +279,19 @@ One kind of list covers every use. A list is a name plus things, and two switche
 
 ### Tags
 
-A tag is a word you put on an entry or a thing. It can also have details, which you choose once for the tag and fill in each time you use it. The details and the lists below are planned, see phase 4.
+A tag is a word on an entry or a thing. It can also have details, which you choose once for the tag and fill in each time it is used. Three tags come with some:
 
-| Tag | Details you might give it |
+| Tag | Its details to begin with |
 |---|---|
-| gift | what it is, from, to, holiday |
+| gift | what it is, from, to, occasion |
 | concert | who played, seats |
 | car | what was done, cost |
 
 - **One system for all of them:** nothing in the app is made for gifts, or for any other tag. A new tag with new details needs no change to Clio.
 - **What a detail holds:** someone or something from the log, or plain words. The day and the year come from the entry.
+- **A page for each tag:** everything that has it, a line each, with what it says for the details. They are named, ordered, added and taken out there.
 - **A list that fills itself:** a list can show everything with a tag, with its details beside it. It can be narrowed by each detail and by year: gifts, to Mom, Christmas, 2025. What you log later is on it by itself.
-- **Worked out from your notes:** you write the way you talk, and Clio finds the tags and fills in their details. "Gave Mom a wool blanket for Christmas" is a gift, to Mom, for Christmas. A # is never needed.
+- **Worked out from your notes:** you write the way you talk, and Clio finds the tags. "Gave Mom a wool blanket for Christmas" is a gift. A # is never needed. Filling in that it was to Mom and for Christmas is planned, see phase 4.
 - **What has not happened yet** goes on an ordinary list that ticks off, such as "Gift ideas".
 
 ### Ranking
@@ -719,7 +721,7 @@ Looking titles up, built 2026-12-22. What was settled while building it:
 - Adding to a list from a thing's page, a search result or a lookup, without needing an entry. Adding by saying so in a note.
 - Making a new list by saying so, with the first things on it, and plain words on a list. Asked for and built on 2026-12-22.
 - Tags worked out from your notes, with no # needed. Asked for and built on 2026-12-22.
-- Tags with details, and lists that fill themselves from a tag. Asked for on 2026-12-22 in place of a phase for gifts, not built yet.
+- Tags with details, and lists that fill themselves from a tag. Asked for on 2026-12-22 in place of a phase for gifts. By hand since 2026-12-23. Clio filling them in from a note, and questions about them, are next.
 - Filtering and searching inside a list, and list items in the main search and in plain-language questions.
 - The tick-off offer when a logged entry matches an item.
 - Reaction and comparison flow that gives an approximate position and refines it later.
@@ -837,15 +839,22 @@ Not built yet:
 - The same for old notes you paste, and for the queue of old photos.
 - When a tag is new, looking for older entries it fits too, shown together for one yes.
 
-Tags with details, and lists that fill themselves, asked for on 2026-12-22 and **not built yet**. Gifts were going to be a phase of their own. The owner wants them to be a tag like any other, on tags and lists that are good enough for it:
+Tags with details, and lists that fill themselves, asked for on 2026-12-22. Gifts were going to be a phase of their own. The owner wants them to be a tag like any other, on tags and lists that are good enough for it. Built 2026-12-23, by hand so far:
 
-- What works today: a tag is a word on an entry or a thing, and the log can be narrowed by a tag, a year and a kind. "Gave Mom a wool blanket #gift #christmas" already becomes an entry with both tags, tried on the local model, so gifts can be logged now.
-- What is missing: a tag cannot say who a gift is from and who it is for, and a list holds only what was put on it.
-- A tag gets its details on its own page: a name for each, and whether it is a person, a place, something else from the log, or words. Entries that had the tag before keep it, and what they do not say yet can be filled in from the list.
-- Giving a list a tag makes it fill itself. It shows what each entry says for the tag, and has a filter for every detail.
-- The assistant fills in the details from what you said, by the same rules as everything else: only what your words say, and you put it right before it is saved.
-- A question can use them: "What did Sam give me for my birthday?" The answer comes from the entries, as always.
-- The import format and the export have the details too, so old gifts can come in from notes or a file.
+- A tag has a page of its own with everything that has it. Pressing a tag anywhere opens it, except in the log, where it narrows the log down.
+- What a tag says more about is changed there: a name for each detail, and whether it is a person, a place, something else from the log, or words. In a list an entry goes by the first one, so a gift is "Wool blanket" and not "Got Mom a blanket for Christmas".
+- Taking a detail out takes what entries say there along, and that is asked about first. Giving it another kind keeps what was said as words.
+- An entry with a tag has room for its details wherever it is changed. Where a person goes, "Me" is one tap. Naming somebody there is not seeing them, so "when did I last see Mom" does not change.
+- A gift needs no other words. "Add something" on the page of the tag or of its list asks for the details first, and the date can be any year, so old gifts can go in by hand.
+- A list fills itself when it is given a tag, on its form or from the page of the tag. It has no order of its own and nothing to tick off, and nothing can be put on it: what gets the tag is on it. "Gifts" is one of the lists to start with.
+- A question about such a list is answered from the entries on it: "What's on my gifts list for Mom?"
+- Two tags that differ only by capitals are one now. Where there were two, the one used more kept its spelling.
+
+Still to build:
+
+- Clio fills in the details from what you wrote, by the same rules as everything else: only what your words say, and you can put it right.
+- Questions that do not speak of the list: "What did Sam give me for my birthday?" The answer comes from the entries, as always.
+- The import format and the export have the details too, so old gifts can come in from notes or a file. Until then an export has the tag of an entry and not what it says for its details.
 
 ### Phase 5: backfill
 

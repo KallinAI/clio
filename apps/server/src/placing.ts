@@ -1,7 +1,7 @@
 import { asWritten } from "@clio/schema";
 import { and, asc, eq, inArray, ne, notExists, or, sql } from "drizzle-orm";
 import type { DbOrTx } from "./db/client.ts";
-import { asked, entries, entryLinks, entrySources, listItems, lists, media, notes, taggings } from "./db/schema.ts";
+import { asked, entries, entryLinks, entrySources, listItems, lists, media, notes, taggings, taggingValues } from "./db/schema.ts";
 
 /**
  * A note is an entry from the moment it arrives, in its own words, and Clio
@@ -72,8 +72,12 @@ export async function entriesOfNote(tx: DbOrTx, noteId: string): Promise<PlacedE
 /** What entries say about people, places and the rest, by the ids of those. */
 export async function thingsIn(tx: DbOrTx, entryIds: readonly string[]): Promise<string[]> {
   if (entryIds.length === 0) return [];
-  const rows = await tx.selectDistinct({ id: entryLinks.thingId }).from(entryLinks).where(inArray(entryLinks.entryId, [...entryIds]));
-  return rows.map(({ id }) => id);
+  const linked = await tx.selectDistinct({ id: entryLinks.thingId }).from(entryLinks).where(inArray(entryLinks.entryId, [...entryIds]));
+  const named = await tx
+    .selectDistinct({ id: taggingValues.thingId })
+    .from(taggingValues)
+    .where(and(eq(taggingValues.targetType, "entry"), inArray(taggingValues.targetId, [...entryIds])));
+  return [...new Set([...linked, ...named].flatMap(({ id }) => id ?? []))];
 }
 
 export async function dropEntries(tx: DbOrTx, entryIds: readonly string[]): Promise<void> {
@@ -96,6 +100,7 @@ export async function dropUnused(tx: DbOrTx, ownerId: string, thingIds: readonly
       where t.owner_id = ${ownerId} and t.id = any(${sql.param([...thingIds])}::uuid[]) and t.kind ${kind}
         and t.source = 'note' and t.updated_at = t.created_at
         and not exists (select 1 from entry_links where thing_id = t.id)
+        and not exists (select 1 from tagging_values where thing_id = t.id)
         and not exists (select 1 from list_items where thing_id = t.id or suggested_by = t.id)
         and not exists (select 1 from things as dish where dish.place_id = t.id)
         and not exists (select 1 from thing_ids where thing_id = t.id)

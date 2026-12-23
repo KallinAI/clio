@@ -2,7 +2,7 @@ import { type ImportBatchDTO, type ImportUndoneDTO, PASTED_SOURCE } from "@clio/
 import { and, desc, eq, inArray, isNotNull, like, notExists, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Db, DbOrTx } from "../db/client.ts";
-import { days, entries, entryLinks, entrySources, importBatches, importRecords, listItems, lists, taggings, thingIds, things } from "../db/schema.ts";
+import { days, entries, entryLinks, entrySources, importBatches, importRecords, listItems, lists, taggings, taggingValues, thingIds, things } from "../db/schema.ts";
 import { settleNotes } from "../placing.ts";
 import { newestFirst } from "../queries.ts";
 import { noCounts } from "./load.ts";
@@ -70,6 +70,9 @@ export async function undoImport(db: Db, ownerId: string, batchId: string): Prom
       .where(and(eq(entries.ownerId, ownerId), inArray(entries.id, madeHere("entry")), untouched(entries)))
       .returning({ id: entries.id });
     removed.entries = goneEntries.length;
+    // Tags point at either kind and do not go by themselves.
+    const untag = (gone: readonly { id: string }[]) => tx.execute(sql`delete from ${taggings} where ${taggings.targetId} = any(${sql.param(gone.map(({ id }) => id))}::uuid[])`);
+    await untag(goneEntries);
 
     const goneItems = await tx.delete(listItems).where(and(inArray(listItems.id, madeHere("item")), untouched(listItems))).returning({ id: listItems.id });
     removed.items = goneItems.length;
@@ -90,6 +93,7 @@ export async function undoImport(db: Db, ownerId: string, batchId: string): Prom
     const dish = alias(things, "dish");
     const needed = or(
       sql`exists (select 1 from ${entryLinks} where ${entryLinks.thingId} = ${things.id})`,
+      sql`exists (select 1 from ${taggingValues} where ${taggingValues.thingId} = ${things.id})`,
       sql`exists (select 1 from ${listItems} where ${listItems.thingId} = ${things.id} or ${listItems.suggestedBy} = ${things.id})`,
       sql`exists (select 1 from ${things} as ${dish} where ${dish.placeId} = ${things.id})`,
       // A face in your photos that you said is this person, unless the file said so.
@@ -107,9 +111,7 @@ export async function undoImport(db: Db, ownerId: string, batchId: string): Prom
       );
     }
     removed.things = goneThings.length;
-
-    // Tags point at either kind and do not go by themselves.
-    await tx.execute(sql`delete from ${taggings} where ${taggings.targetId} = any(${sql.param([...goneEntries, ...goneThings].map(({ id }) => id))}::uuid[])`);
+    await untag(goneThings);
 
     await settleNotes(tx, ownerId, noted.flatMap(({ noteId }) => noteId ?? []), "dismiss");
 

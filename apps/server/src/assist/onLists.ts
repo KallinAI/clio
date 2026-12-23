@@ -1,5 +1,5 @@
-import { type AskedList, belongsOn, type CheckedWish, LIST_STARTERS, listItemAdd, listSave } from "@clio/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { type AskedList, belongsOn, type CheckedWish, listItemAdd, listSave } from "@clio/schema";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import type { DbOrTx } from "../db/client.ts";
 import { type AskedAbout, listItems, lists, things } from "../db/schema.ts";
 import { addItem, saveList } from "../lists.ts";
@@ -8,7 +8,7 @@ import { askWhich, type Doubt, listNames } from "./doubts.ts";
 import { knownThings, listsOf } from "./known.ts";
 import { freshId, nameKey, norm } from "./match.ts";
 import { isSameList, listCalled } from "./newLists.ts";
-import { buildWish, type OwnList, whoWished, withStarters } from "./wishDrafts.ts";
+import { buildWish, type OwnList, STARTERS, whoWished, withStarters } from "./wishDrafts.ts";
 import { isOfWords, isToDo, isUnderWay } from "./wishes.ts";
 
 /**
@@ -90,7 +90,7 @@ export async function putOnList(tx: DbOrTx, asking: Asking, wish: CheckedWish, {
   }
 
   if (list.fresh) {
-    const starter = LIST_STARTERS.find(({ name }) => name === list.name);
+    const starter = STARTERS.find(({ name }) => name === list.name);
     if (starter) await saveList(tx, ownerId, list.id, listSave.parse(starter));
   }
   const thingId = which && which !== "new" ? which : thing.id;
@@ -128,6 +128,9 @@ export async function makeList(tx: DbOrTx, asking: Asking, wanted: AskedList, wi
   const { ownerId, noteId } = asking;
   const { name, ranked, ticksOff, suggests, items } = wanted;
   const there = (await listsOf(tx, ownerId)).find((list) => isSameList(list.name, name));
+  // One that fills itself from a tag is there already, and nothing is put on it.
+  const filled = there ? [] : await tx.select({ name: lists.name }).from(lists).where(and(eq(lists.ownerId, ownerId), isNotNull(lists.tagId)));
+  if (filled.some((list) => isSameList(list.name, name))) return { done: false, doubts: [] };
   const on = there ?? { id: freshId(noteId, `list|${norm(name)}`), name, ranked, ticksOff, suggests };
   if (!there) await saveList(tx, ownerId, on.id, listSave.parse({ name, ranked, ticksOff, suggests }), noteId);
   const sort = isOfWords(on) ? null : (on.suggests ?? suggests);

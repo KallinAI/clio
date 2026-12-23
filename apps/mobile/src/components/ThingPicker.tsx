@@ -36,6 +36,8 @@ export function ThingPicker(props: {
   /** Where this is. A dish is looked for and made there. */
   place?: DraftThing | null;
   onPick: (thing: DraftThing) => void;
+  /** Told what is in the box, so that saving does not pass over a name that was typed and not picked. */
+  onType?: (text: string) => void;
   /** Takes the words as they are, for what the log has no use for. Left out where only something in the log will do. */
   onWords?: (words: string) => void;
   onCancel: () => void;
@@ -109,6 +111,7 @@ export function ThingPicker(props: {
         value={query}
         onChangeText={(text) => {
           setQuery(text);
+          props.onType?.(text);
           setAskingMedium(false);
           setLooking(null);
         }}
@@ -193,6 +196,12 @@ export function ThingPicker(props: {
               : `Add "${query.trim()}" as a new ${wordFor(main)}`}
           </Text>
           {main === "dish" && place ? <Text style={styles.resultNote}>It will belong to {place.name}.</Text> : null}
+        </Pressable>
+      ) : null}
+      {q !== "" && main && onWords && others.length === 0 ? (
+        <Pressable style={styles.result} onPress={() => onWords(query.trim())} accessibilityRole="button">
+          <Text style={styles.resultNew}>Only write "{query.trim()}"</Text>
+          <Text style={styles.resultNote}>Just the words, for what your log has no use for.</Text>
         </Pressable>
       ) : null}
       {q !== "" && others.length > 0 && !askingMedium ? (

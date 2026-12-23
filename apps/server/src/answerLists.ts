@@ -6,16 +6,20 @@ import {
   type ListItemDTO,
   type ListSuggests,
   type PlaceData,
+  type TagDetailDTO,
+  type TaggedDTO,
+  taggedLine,
   type ThingHit,
   type ThingKind,
   type ThingSummary,
+  UNKNOWN_DATE,
   type WorkData,
 } from "@clio/schema";
 import type { AskedLists } from "./assist/askedLists.ts";
 import { words } from "./assist/match.ts";
 import type { Asked } from "./assist/question.ts";
 import type { Db } from "./db/client.ts";
-import { getList, listLists } from "./lists.ts";
+import { getList, lineAsHit, listLists } from "./lists.ts";
 
 /**
  * Answers a question about your lists, such as "what's on my reading list that
@@ -37,6 +41,28 @@ interface Named {
 
 interface Row extends FoundOnList {
   list: ListDTO;
+  /** Set for an entry on a list that fills itself from a tag. */
+  entry?: TaggedDTO;
+}
+
+/** An entry on a list that fills itself, as the line it is there. What it says for the details of the tag is its note. */
+function asItem(entry: TaggedDTO, details: readonly TagDetailDTO[]): ListItemDTO {
+  const { name, rest } = taggedLine(entry, details);
+  return {
+    id: entry.id,
+    line: name,
+    thing: lineAsHit(entry.id, name),
+    data: {},
+    tags: [],
+    note: rest.join(" · ") || null,
+    suggestedBy: null,
+    // It is there since what it tells of happened. When that was not on a day that is known, nobody is told this.
+    addedAt: new Date(entry.precision === "day" ? `${entry.date}T12:00:00Z` : 0).toISOString(),
+    done: null,
+    maybeDone: null,
+    reaction: null,
+    against: [],
+  };
 }
 
 /** Whether it is the sort of thing they ask for. What nobody said the sort of counts as what its list is for. */
@@ -56,27 +82,37 @@ function isOfSort({ item: { thing, line, data }, list }: Row, sort: ListSuggests
 }
 
 /** The words of everything a list says about something: its name, where it is, who made it, its tags and your note. */
-function saying({ thing, data, tags, note }: ListItemDTO): string[] {
+function saying({ item: { thing, data, tags, note }, entry }: Row): string[] {
   const facts = Object.values(data).flat().filter((value) => typeof value === "string" || typeof value === "number");
-  return words([thing.name, thing.place?.name, note, ...tags, ...facts].filter((part) => part !== null && part !== undefined).join(" "));
+  return words([thing.name, thing.place?.name, note, ...tags, ...facts, entry?.title, entry?.body].filter((part) => part !== null && part !== undefined).join(" "));
 }
 
-const says = (item: ListItemDTO, wanted: readonly string[]) => {
-  const said = saying(item);
+const says = (row: Row, wanted: readonly string[]) => {
+  const said = saying(row);
   return wanted.every((word) => said.some((other) => other === word || (word.length > 3 && other.startsWith(word))));
 };
 
 /** Whether a date at whatever precision it is known lies in a span. */
-const isWithin = (date: string, from: string | null, to: string | null) => (!from || date >= from.slice(0, date.length)) && (!to || date <= to.slice(0, date.length));
+const isWithin = (date: string, from: string | null, to: string | null) => date !== UNKNOWN_DATE && (!from || date >= from.slice(0, date.length)) && (!to || date <= to.slice(0, date.length));
+
+/** What the entries themselves can say better than a list of them: those with one of these tags, and with these words in them. */
+export interface InTheLog {
+  tags: string[];
+  words: string[];
+}
 
 /** Null when the question may not have been about lists after all, and they have nothing that fits. */
-export async function answerFromLists(db: Db, ownerId: string, asked: Asked, about: AskedLists, names: readonly Named[]): Promise<AnswerDTO | null> {
+export async function answerFromLists(db: Db, ownerId: string, asked: Asked, about: AskedLists, names: readonly Named[]): Promise<AnswerDTO | InTheLog | null> {
   const all = await listLists(db, ownerId);
   const meant = about.missing ? [] : all.filter((list) => (about.on.length === 0 || about.on.includes(list.name)) && (!about.done || list.ticksOff));
+  // Nobody puts anything on a list that fills itself. When something was, and which restaurants were part of it, is in the entries.
+  const tags = meant.flatMap(({ tag }) => tag ?? []);
+  if (tags.length > 0 && tags.length === meant.length && (about.after === "when" || about.sort)) return { tags, words: about.words };
   const pages = await Promise.all(meant.map((list) => getList(db, ownerId, list.id)));
   const rows = pages.flatMap((page): Row[] => {
     if (!page) return [];
-    const { items, ...list } = page;
+    const { items, tagged, ...list } = page;
+    if (tagged) return tagged.items.map((entry) => ({ listId: list.id, list, item: asItem(entry, tagged.details), entry, rank: null }));
     const ranked = items.filter((item) => !list.ticksOff || !item.done);
     return items.map((item) => ({ listId: list.id, list, item, rank: list.ranked && ranked.includes(item) ? ranked.indexOf(item) + 1 : null }));
   });
@@ -84,28 +120,33 @@ export async function answerFromLists(db: Db, ownerId: string, asked: Asked, abo
   // Whether, where, when and who are about the thing itself, done or not. So is what somebody suggested, unless it says otherwise.
   const wanted = about.done ?? (about.after === "what" && !about.by ? false : null);
   const isDone = ({ list, item }: Row) => list.ticksOff && item.done !== null;
-  const when = asked.from || asked.to ? (about.done ? ({ item }: Row) => item.done?.date : about.added ? ({ item }: Row) => item.addedAt.slice(0, 10) : null) : null;
+  const timed = asked.from !== null || asked.to !== null ? about.done || about.added || meant.some(({ tag }) => tag !== null) : false;
+  /** The date that a time in the question is about. Undefined when it has nothing to do with this list. */
+  const when = ({ item, entry }: Row) => (entry ? entry.date : about.done ? (item.done?.date ?? "") : about.added ? item.addedAt.slice(0, 10) : undefined);
   const things = names.filter((name) => name.kind !== "person");
   const people = names.filter((name) => name.kind === "person");
   const among = (name: Named, ...its: (ThingSummary | null)[]) => its.some((one) => one !== null && name.things.some((thing) => thing.id === one.id));
+  const inDetails = ({ entry }: Row) => (entry?.values ?? []).map(({ thing }) => thing);
 
   const fits = (looked: readonly string[]) =>
-    rows.filter(
-      (row) =>
+    rows.filter((row) => {
+      const date = timed ? when(row) : undefined;
+      return (
         (wanted === null || isDone(row) === wanted) &&
-        isOfSort(row, about.sort) &&
-        things.every((name) => among(name, row.item.thing, row.item.thing.place)) &&
-        says(row.item, looked) &&
-        (!when || isWithin(when(row) ?? "", asked.from, asked.to)),
-    );
+        (row.entry !== undefined || isOfSort(row, about.sort)) &&
+        things.every((name) => among(name, row.item.thing, row.item.thing.place, ...inDetails(row))) &&
+        says(row, looked) &&
+        (date === undefined || isWithin(date, asked.from, asked.to))
+      );
+    });
   // A word that is said nowhere on the lists may be a way of speaking, so it is left out and that is said. A name counts always.
   const firm = about.words.filter((word) => about.unknown.some((name) => words(name).includes(word)));
   let looked = about.words;
   let fitting = fits(looked);
   if (fitting.length === 0 && about.sure && firm.length < looked.length) [looked, fitting] = [firm, fits(firm)];
-  const from = ({ item }: Row) => people.some((name) => among(name, item.suggestedBy, item.thing));
+  const from = (row: Row) => people.some((name) => among(name, row.item.suggestedBy, row.item.thing, ...inDetails(row)));
   // A name with no "recommended" can be who told you, someone the note speaks of, or whoever you want to go with, which no list knows.
-  const theirs = people.length === 0 ? [] : fitting.filter((row) => from(row) || (!about.by && people.some((name) => says(row.item, words(name.name)))));
+  const theirs = people.length === 0 ? [] : fitting.filter((row) => from(row) || (!about.by && people.some((name) => says(row, words(name.name)))));
   const known = people.length > 0 && (about.by || theirs.length > 0);
   const suggested = about.by && about.after === "what" ? fitting.filter(({ item }) => item.suggestedBy !== null) : fitting;
   const fit = known ? theirs : suggested;
@@ -128,8 +169,8 @@ export async function answerFromLists(db: Db, ownerId: string, asked: Asked, abo
       workMedium: about.sort?.medium ?? null,
       reaction: null,
       progress: null,
-      from: when ? asked.from : null,
-      to: when ? asked.to : null,
+      from: timed ? asked.from : null,
+      to: timed ? asked.to : null,
       names: [
         ...[...things, ...(known ? people : [])].map(({ name, things: its }) => ({ name, things: its.map(({ id, kind, name }) => ({ id, kind, name })) })),
         ...about.unknown.map((name) => ({ name, things: [] })),

@@ -76,7 +76,8 @@ export default function ImportScreen() {
   const [said, setSaid] = useState<Record<string, string>>({});
   const [done, setDone] = useState<ImportReport | null>(null);
 
-  const mine = useQuery({ queryKey: ["log", "lists"], queryFn: api.lists, enabled: canPickFile });
+  // Nothing can be put on a list that fills itself.
+  const mine = useQuery({ queryKey: ["log", "lists"], queryFn: api.lists, enabled: canPickFile, select: (lists) => lists.filter(({ tag }) => tag === null) });
   const picked = pasted ? fileOf(pasted) : fromFile;
   const sent = picked && { format: picked.format, filename: picked.file.name || undefined, text: picked.file.text };
   // What you put right in a pasted note changes what comes in. A file stays as it is, and can be large.

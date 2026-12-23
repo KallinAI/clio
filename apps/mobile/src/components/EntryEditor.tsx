@@ -13,16 +13,17 @@ import {
   type StopDTO,
   type ThingDTO,
   UNKNOWN_DATE,
+  valueText,
   type WorkData,
   type WorkMedium,
 } from "@clio/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { ApiError, api } from "@/lib/api";
-import { type DraftThing, thingOf, toNewThing } from "@/lib/draftThing";
+import { type DraftThing, norm, thingOf, toNewThing } from "@/lib/draftThing";
 import {
   describeLink,
   formatDate,
@@ -37,12 +38,14 @@ import {
   workWord,
 } from "@/lib/format";
 import { refreshLog } from "@/lib/refresh";
+import { typedTags } from "@/lib/tags";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import type { MakeRoom } from "@/lib/useBringUp";
 import { Cover } from "./Cover";
 import { Photos } from "./Photos";
 import { SameName } from "./SameName";
 import type { StopAnswers } from "./StopCard";
+import { type DraftValue, TagDetails } from "./TagDetails";
 import { ThingPicker } from "./ThingPicker";
 import { Chip, Field, TextLink } from "./ui";
 import { LOOKUPS, useLookupMedia, WorkLookup } from "./WorkLookup";
@@ -66,6 +69,8 @@ export interface Draft {
   title: string;
   body: string;
   tags: string;
+  /** What it says for the details of those tags. */
+  values: DraftValue[];
   links: DraftLink[];
   /** The quick notes it is built from. */
   notes: NoteDTO[];
@@ -86,6 +91,7 @@ export const newDraft = (date: string): Draft => ({
   title: "",
   body: "",
   tags: "",
+  values: [],
   links: [],
   notes: [],
   mediaIds: [],
@@ -154,6 +160,7 @@ export function draftOf(entry: EntryDTO): Draft {
     title: entry.title ?? "",
     body: entry.body ?? "",
     tags: entry.tags.join(", "),
+    values: entry.tagValues.map(({ tag, name, thing, words }) => ({ key: Crypto.randomUUID(), tag, detail: name, thing, words })),
     links: entry.links.map((link) => ({ key: Crypto.randomUUID(), role: link.role, detail: link.detail, thing: link.thing })),
     notes: entry.sources.notes,
     mediaIds: entry.sources.media.map((file) => file.id),
@@ -169,11 +176,11 @@ export function joinInto(draft: Draft, entry: EntryDTO): Draft {
   const all = <T,>(ours: T[], theirs: T[], key: (item: T) => string) => [...ours, ...theirs.filter((item) => !ours.some((mine) => key(mine) === key(item)))];
   // A title that Clio made up says nothing you said.
   const words = other.body && entry.filledIn ? [other.body] : [other.title, other.body];
-  const tags = [draft.tags, other.tags].flatMap((typed) => typed.split(",")).map((tag) => tag.trim());
   return {
     ...draft,
     body: [draft.body.trim(), ...words].filter(Boolean).join("\n\n"),
-    tags: [...new Set(tags.filter(Boolean))].join(", "),
+    tags: [...new Set([draft.tags, other.tags].flatMap(typedTags))].join(", "),
+    values: all(draft.values, other.values, (value) => norm([value.tag, value.detail, value.thing?.id ?? valueText(value)].join(" "))),
     links: all(draft.links, other.links, ({ role, thing }) => `${role} ${thing.id}`),
     notes: all(draft.notes, other.notes, ({ id }) => id),
     mediaIds: all(draft.mediaIds, other.mediaIds, (id) => id),
@@ -187,17 +194,18 @@ export function joinInto(draft: Draft, entry: EntryDTO): Draft {
 export function toSave(draft: Draft): EntrySave {
   // A new dish belongs to the place this entry is at.
   const place = draft.links.find((link) => link.role === "at")?.thing;
+  const tags = typedTags(draft.tags);
+  // A tag that was taken out takes what was said for it along.
+  const values = draft.values.filter((value) => valueText(value).trim() !== "" && tags.some((tag) => norm(tag) === norm(value.tag)));
   const fresh = new Map<string, DraftThing>();
-  for (const link of draft.links) if (link.thing.fresh) fresh.set(link.thing.id, link.thing);
+  for (const { thing } of [...draft.links, ...values]) if (thing?.fresh) fresh.set(thing.id, thing);
   return {
     date: readWhen(draft.when) ?? "",
     title: draft.title.trim() || null,
     body: draft.body.trim() || null,
     status: "confirmed",
-    tags: draft.tags
-      .split(",")
-      .map((tag) => tag.trim().replace(/^#/, ""))
-      .filter(Boolean),
+    tags,
+    tagValues: values.map((value) => ({ tag: value.tag, detail: value.detail, ...(value.thing ? { thingId: value.thing.id } : { words: valueText(value).trim() }) })),
     links: draft.links.map((link) => ({ thingId: link.thing.id, role: link.role, detail: link.detail })),
     newThings: [...fresh.values()].map((thing) => toNewThing(thing, place)),
     noteIds: draft.notes.map((note) => note.id),
@@ -213,7 +221,7 @@ export function toSave(draft: Draft): EntrySave {
 /** What is still missing, in plain words. Null when the entry can be saved. */
 export function whatIsMissing(draft: Draft): string | null {
   if (readWhen(draft.when) === null) return "Write when like Dec 21, 2026, May 2019 or 2019. Leave it empty if you don't know.";
-  if (!draft.title.trim() && !draft.body.trim() && draft.links.length === 0) {
+  if (!draft.title.trim() && !draft.body.trim() && draft.links.length === 0 && !toSave(draft).tagValues?.length) {
     return "Add a title, a few words, or someone or something it involved.";
   }
   const unsaid = draft.links.find((link) => link.role === "with" && !link.detail.medium);
@@ -277,12 +285,20 @@ export function EntryEditor(props: {
   onCancel: () => void;
   onDeleted: () => void;
   onGrow?: MakeRoom;
+  /** It is written for its tag, so the details of that are asked for first. */
+  detailsFirst?: boolean;
 }) {
   const { draft, onChange, things } = props;
   const theme = useTheme();
   const styles = makeStyles(theme);
   const client = useQueryClient();
-  const [adding, setAdding] = useState<LinkRole | null>(null);
+  const [adding, open] = useState<LinkRole | null>(null);
+  /** A name that is typed into a box and not picked yet. */
+  const typed = useRef("");
+  const setAdding = (role: LinkRole | null) => {
+    typed.current = "";
+    open(role);
+  };
   const [openLink, setOpenLink] = useState<string | null>(null);
   const [missing, setMissing] = useState<string | null>(null);
   const [sameName, setSameName] = useState<SameNameProblem["sameName"]>([]);
@@ -320,7 +336,8 @@ export function EntryEditor(props: {
   }
 
   function trySave() {
-    const problem = whatIsMissing(draft);
+    const name = typed.current.trim();
+    const problem = name ? `“${name}” is typed but not picked yet. Choose who or what that is, or press Cancel there.` : whatIsMissing(draft);
     setMissing(problem);
     if (problem) {
       const unsaid = draft.links.find((link) => link.role === "with" && !link.detail.medium);
@@ -349,6 +366,10 @@ export function EntryEditor(props: {
     change({ links: draft.links.map((link) => (link.key === key ? { ...link, detail } : link)) });
   }
 
+  /** What was said for the details of a tag, with one of the things in it put in place of another. */
+  const valuesWith = (newId: string, thing: (before: DraftThing) => DraftThing) =>
+    draft.values.map((value) => (value.thing?.id === newId ? { ...value, thing: thing(value.thing) } : value));
+
   /** "It is the one I already have": point the links at it instead of making that new thing. */
   function pickExisting(newId: string, existing: DraftThing) {
     const seen = new Set<string>();
@@ -360,7 +381,7 @@ export function EntryEditor(props: {
         seen.add(key);
         return true;
       });
-    change({ links });
+    change({ links, values: valuesWith(newId, () => existing) });
     setSameName(sameName.filter((item) => item.id !== newId));
     save.reset();
   }
@@ -372,19 +393,16 @@ export function EntryEditor(props: {
 
   /** "It is a different one": make it anyway, on purpose. */
   function keepAsNew(newId: string) {
-    change({
-      links: draft.links.map((link) =>
-        link.thing.id === newId && link.thing.fresh
-          ? { ...link, thing: { ...link.thing, fresh: { ...link.thing.fresh, allowSameName: true } } }
-          : link,
-      ),
-    });
+    const another = (thing: DraftThing): DraftThing => (thing.fresh ? { ...thing, fresh: { ...thing.fresh, allowSameName: true } } : thing);
+    change({ links: draft.links.map((link) => (link.thing.id === newId ? { ...link, thing: another(link.thing) } : link)), values: valuesWith(newId, another) });
     setSameName(sameName.filter((item) => item.id !== newId));
     save.reset();
   }
 
   const place = draft.links.find((link) => link.role === "at")?.thing ?? null;
+  const pending = [...draft.links.map((link) => link.thing), ...draft.values.flatMap(({ thing }) => thing ?? [])];
   const problem = missing ?? (sameName.length > 0 ? null : (save.error?.message ?? remove.error?.message ?? null));
+  const details = <TagDetails tags={typedTags(draft.tags)} values={draft.values} onChange={(values) => change({ values })} things={things} pending={pending} onType={(text) => (typed.current = text)} onGrow={props.onGrow} />;
 
   return (
     <View style={styles.card}>
@@ -434,6 +452,7 @@ export function EntryEditor(props: {
         </View>
       ) : null}
 
+      {props.detailsFirst ? details : null}
       <Field
         label="Title"
         value={draft.title}
@@ -470,9 +489,10 @@ export function EntryEditor(props: {
             kinds={ROLE_TARGET_KINDS[adding]}
             likely={LIKELY_MEDIA[adding]}
             things={things}
-            pending={draft.links.map((link) => link.thing)}
+            pending={pending}
             taken={new Set(draft.links.filter((link) => link.role === adding).map((link) => link.thing.id))}
             place={place}
+            onType={(text) => (typed.current = text)}
             onPick={(thing) => addLink(adding, thing)}
             onCancel={() => setAdding(null)}
             onGrow={props.onGrow}
@@ -493,6 +513,7 @@ export function EntryEditor(props: {
         placeholder="Separated by commas, like birthday, family"
         autoCapitalize="none"
       />
+      {props.detailsFirst ? null : details}
       <View style={styles.group}>
         <Field
           label="When"

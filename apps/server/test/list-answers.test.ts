@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AnswerDTO, AskedReading, ListItemAdd, ListPageDTO, ListSave, NewThing } from "@clio/schema";
+import type { AnswerDTO, AskedReading, EntrySave, ListItemAdd, ListPageDTO, ListSave, NewThing } from "@clio/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Assistant } from "../src/assist/provider.ts";
 import { createUser } from "../src/users.ts";
@@ -179,5 +179,49 @@ describe("questions about plain words on lists", () => {
   it("takes them for what their list is mostly for", async () => {
     expect(found(await ask("Which books are on my reading list?"))).toEqual(["The one about bees", "Babel", "Piranesi"]);
     expect(found(await ask("Which books are on my lists?"))).not.toContain("Passport");
+  });
+});
+
+describe("questions about a list that fills itself from a tag", () => {
+  beforeAll(async () => {
+    await send("PUT", `/api/lists/${randomUUID()}`, { name: "Gifts", tag: "gift" });
+    const gift = (date: string, says: Record<string, string | NewThing>, more: Partial<EntrySave> = {}) =>
+      send("PUT", `/api/entries/${randomUUID()}`, {
+        date,
+        tags: ["gift"],
+        newThings: Object.values(says).filter((value) => typeof value !== "string"),
+        tagValues: Object.entries(says).map(([detail, value]) => ({ tag: "gift", detail, ...(typeof value === "string" ? { words: value } : { thingId: value.id }) })),
+        ...more,
+      });
+    const mom = fresh("person", "Mom", {});
+    await gift("2025-12-25", { "What it is": "wool blanket", From: "me", To: mom, Occasion: "Christmas" });
+    await gift("2026-06-14", { "What it is": "cast iron pan", From: fresh("person", "Dana Whitfield"), To: "me" }, { title: "The housewarming" });
+    await gift("2026-12", { "What it is": "an atlas", To: mom });
+    await send("PUT", `/api/lists/${randomUUID()}`, { name: "Date nights", tag: "date night" });
+    const uchi = fresh("place", "Uchi", { category: "restaurant", city: "Austin" });
+    await send("PUT", `/api/entries/${randomUUID()}`, { date: "2026-10-03", title: "Tasting menu", tags: ["date night"], newThings: [], links: [{ thingId: uchi.id, role: "at" }] });
+    await send("PUT", `/api/entries/${randomUUID()}`, { date: "2026-11-07", title: "Dinner by myself", newThings: [], links: [{ thingId: ids.Kasama, role: "at" }] });
+  });
+
+  it("says what is on it, the latest first, with the details as its note", async () => {
+    const all = await ask("What's on my gifts list?");
+    expect(found(all)).toEqual(["An atlas", "Cast iron pan", "Wool blanket"]);
+    expect(all.fromLists?.found.map(({ item }) => item.note)).toEqual(["To: Mom", "From: Dana Whitfield · To: me", "From: me · To: Mom · Occasion: Christmas"]);
+    expect((await ask("How many things are on my gifts list?", { want: "count" })).inShort).toEqual({ type: "count", count: 3 });
+  });
+
+  it("goes by who it was for, by a word and by the time it was", async () => {
+    expect(found(await ask("What's on my gifts list for Mom?", { names: named("person", "Mom") }))).toEqual(["An atlas", "Wool blanket"]);
+    expect(found(await ask("What's on my gifts list from the housewarming?", { words: ["housewarming"] }))).toEqual(["Cast iron pan"]);
+    expect(found(await ask("What was on my gifts list last year?", { from: "2025-01-01", to: "2025-12-31" }))).toEqual(["Wool blanket"]);
+    expect((await ask("Is the blanket on my gifts list?", { words: ["blanket"] })).fromLists).toMatchObject({ total: 1 });
+  });
+
+  it("asks the log when something was, and what else was part of it", async () => {
+    const when = await ask("When did I put the blanket on my gifts list?", { want: "last", words: ["blanket"] });
+    expect(when).toMatchObject({ inShort: { type: "when", date: "2025-12-25" }, asked: { words: ["gift", "blanket"] } });
+    const where = await ask("Which restaurants are on my date nights list?", { show: "places", did: "went", words: ["date", "nights"] });
+    expect(where.fromLists).toBeUndefined();
+    expect(where.things.map(({ name }) => name)).toEqual(["Uchi"]);
   });
 });

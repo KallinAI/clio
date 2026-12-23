@@ -106,6 +106,8 @@ export async function joinEntries(tx: DbOrTx, ownerId: string, entryIds: readonl
     mediaIds: unique(all.flatMap(({ sources }) => sources.media.map(({ id }) => id))),
     photos: all.flatMap(({ sources }) => sources.photos),
     events: all.flatMap(({ sources }) => sources.events),
+    // What was one gift in two notes is one still: whatever each of them says about it counts.
+    tagValues: all.flatMap(({ tagValues }) => tagValues.map(({ tag, name, thing, words }) => ({ tag, detail: name, ...(thing ? { thingId: thing.id } : { words: words ?? "" }) }))).slice(0, 100),
   };
   // "Short rib is unreal" did not say where. Now it does.
   const places = save.links.filter(({ role }) => role === "at").map(({ thingId }) => thingId);

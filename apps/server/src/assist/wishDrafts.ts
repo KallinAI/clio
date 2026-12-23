@@ -8,7 +8,9 @@ export interface OwnList extends KnownList {
   id: string;
 }
 
-const starters = LIST_STARTERS.map((starter) => ({ ...starter, ranked: starter.ranked ?? false, ticksOff: starter.ticksOff ?? false, suggests: (starter.suggests as ListSuggests | undefined) ?? null }));
+/** The lists most people start with that things are put on. */
+export const STARTERS = LIST_STARTERS.filter(({ tag }) => tag === undefined);
+const starters = STARTERS.map((starter) => ({ ...starter, ranked: starter.ranked ?? false, ticksOff: starter.ticksOff ?? false, suggests: (starter.suggests as ListSuggests | undefined) ?? null }));
 
 /** Your lists, and the ones most people start with for what you have none of. The first "add Dune to my watch list" makes one. */
 export function withStarters(own: readonly KnownList[]): KnownList[] {
@@ -53,7 +55,7 @@ export function whoWished(sessionId: string, name: string, mine: readonly KnownT
 export function buildWish(sessionId: string, wish: ThingWish, mine: readonly KnownThing[], own: readonly OwnList[], decided: Record<string, string>): BuiltWish {
   const called = (list: { name: string }) => norm(list.name) === norm(wish.list ?? "");
   const list = own.find(called) ?? null;
-  const starter = list ? undefined : LIST_STARTERS.find(called);
+  const starter = list ? undefined : STARTERS.find(called);
   const target = list ?? starters.find(called) ?? null;
   return {
     thing: thingWished(sessionId, wish, target, mine),

@@ -1,5 +1,6 @@
 import { type DayNoteDTO, likelyWith, type ListDTO, type ListItemDTO, type ListSuggests, type PlaceData, type ThingKind, type WorkData } from "@clio/schema";
 import { norm } from "./draftThing";
+import { type Facet, groupFacets, hasAll, saysAll, type Trait } from "./facets";
 import { KIND_HEADINGS, KIND_WORDS, listed, PLACE_WORDS, plural, WORK_MEDIUM_WORDS, workWord } from "./format";
 
 /** What a list can be mostly for, as choices. */
@@ -78,61 +79,29 @@ export function namesOf(items: readonly { name: string }[], most = 3): string {
   return listed(names.length > most ? [...names.slice(0, most - 1), `${names.length - most + 1} more`] : names);
 }
 
-/** One thing a list can be narrowed down by, such as only what is in Chicago. */
-export interface Facet {
-  /** What it is about: only one of each group can be picked. */
-  group: string;
-  value: string;
-  label: string;
-  count: number;
-}
-
-function facetsOf(item: ListItemDTO): Omit<Facet, "count">[] {
+function traitsOf(item: ListItemDTO): Trait[] {
   const { line, thing, data } = item;
   const from = item.suggestedBy ? [{ group: "Suggested by", value: item.suggestedBy.id, label: item.suggestedBy.name }] : [];
   if (line !== null) return [{ group: "Kind", value: "line", label: "Just words" }, ...from];
   const { medium, creators, year } = data as Partial<WorkData>;
   const { category, city } = data as Partial<PlaceData>;
-  const found: Omit<Facet, "count">[] = [{ group: "Kind", value: thing.kind, label: KIND_HEADINGS[thing.kind] }];
+  const found: Trait[] = [{ group: "Kind", value: thing.kind, label: KIND_HEADINGS[thing.kind] }];
   if (thing.kind === "work" && medium) found.push({ group: "What", value: medium, label: WORK_MEDIUM_WORDS[medium] });
   if (thing.kind === "place" && category) found.push({ group: "What", value: category, label: PLACE_WORDS[category] });
   if (thing.kind === "place" && city) found.push({ group: "City", value: norm(city), label: city });
   if (thing.kind === "dish" && thing.place) found.push({ group: "Place", value: thing.place.id, label: thing.place.name });
   if (thing.kind === "work") for (const name of creators ?? []) found.push({ group: "By", value: norm(name), label: name });
-  if (thing.kind === "work" && year !== undefined) found.push({ group: "From", value: `${Math.floor(year / 10)}`, label: `${Math.floor(year / 10)}0s` });
+  if (thing.kind === "work" && year !== undefined) found.push({ group: "From", value: `${Math.floor(year / 10)}`, label: `${Math.floor(year / 10)}0s`, latestFirst: true });
   for (const tag of item.tags) found.push({ group: "Tag", value: norm(tag), label: `#${tag}` });
   return [...found, ...from];
 }
 
-/** What a list can be narrowed down by, under the name of each group. What everything on it has in common is left out. */
-export function facetGroups(items: ListItemDTO[]): { group: string; facets: Facet[] }[] {
-  const groups = new Map<string, Map<string, Facet>>();
-  for (const item of items) {
-    for (const facet of facetsOf(item)) {
-      const group = groups.get(facet.group) ?? new Map<string, Facet>();
-      groups.set(facet.group, group);
-      const known = group.get(facet.value);
-      if (known) known.count++;
-      else group.set(facet.value, { ...facet, count: 1 });
-    }
-  }
-  return [...groups]
-    .map(([group, facets]) => ({
-      group,
-      facets: [...facets.values()].filter(({ count }) => count < items.length).sort((a, b) => (group === "From" ? b.value.localeCompare(a.value) : b.count - a.count || a.label.localeCompare(b.label))),
-    }))
-    .filter(({ facets }) => facets.length > 0);
-}
+/** What a list can be narrowed down by. */
+export const facetGroups = (items: ListItemDTO[]) => groupFacets(items.map(traitsOf));
 
 /** Whether something on a list has everything that was picked, and says every word that was typed. */
 export function fitsIn(item: ListItemDTO, picked: Facet[], typed: string): boolean {
-  const its = facetsOf(item);
-  if (!picked.every((want) => its.some((facet) => facet.group === want.group && facet.value === want.value))) return false;
-  const says = plainText([item.thing.name, item.thing.place?.name, item.note, item.suggestedBy?.name, item.line === null ? KIND_WORDS[item.thing.kind] : null, ...its.map(({ label }) => label)].filter(Boolean).join(" "));
-  return plainText(typed)
-    .split(/\s+/)
-    .every((word) => says.includes(word));
+  const its = traitsOf(item);
+  const { line, thing, note, suggestedBy } = item;
+  return hasAll(its, picked) && saysAll([thing.name, thing.place?.name, note, suggestedBy?.name, line === null ? KIND_WORDS[thing.kind] : null, ...its.map(({ label }) => label)], typed);
 }
-
-/** Without accents and capitals, so "cafe" finds "Café". */
-const plainText = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();

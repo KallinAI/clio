@@ -31,6 +31,7 @@ import {
   type QuestionQueueDTO,
   suggestStart,
   tagOff,
+  tagSave,
   thingChange,
   thingKind,
 } from "@clio/schema";
@@ -74,6 +75,7 @@ import { changeNote, listNotes, openMedia, saveJournal, saveNote, storeMedia, te
 import { justOwnWords, readAgain, takeApart } from "./placing.ts";
 import { entriesById, getEntry, getThingPage, listEntries, listThings } from "./queries.ts";
 import { logFilters, onThisDay, searchLog } from "./search.ts";
+import { changeTag, getTag, listTags } from "./tags.ts";
 import { changeThing, SaveProblem } from "./things.ts";
 import { retryTranscript } from "./transcribe.ts";
 
@@ -261,6 +263,27 @@ export function createApp({ db, auth, env, connect, lookup, onRecordingStored, a
       const date = c.req.query("date") ?? "";
       if (!isDay(date)) return c.json({ error: "Expected a date like 2026-12-21" }, 400);
       return c.json(await onThisDay(db, c.get("user").id, date));
+    })
+    // Tags, with what each says more about.
+    .get("/tags", async (c) => c.json(await listTags(db, c.get("user").id)))
+    // One tag with everything that has it. PUT says what its details are, and makes a tag there is none of yet.
+    .on(["GET", "PUT"], "/tags/:name", async (c) => {
+      const name = z.string().trim().min(1).max(60).safeParse(c.req.param("name"));
+      if (!name.success || hasNul(name.data)) return c.json({ error: "Bad tag" }, 400);
+      const owner = c.get("user").id;
+      if (c.req.method === "PUT") {
+        const sent: unknown = await c.req.json().catch(() => null);
+        if (hasNul(sent)) return c.json({ error: "That text has a character that cannot be saved." }, 400);
+        const body = tagSave.safeParse(sent);
+        if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
+        try {
+          await changeTag(db, owner, name.data, body.data);
+        } catch (error) {
+          return refused(c, error);
+        }
+      }
+      const page = await getTag(db, owner, name.data);
+      return page ? c.json(page) : c.json({ error: "Nothing has this tag." }, 404);
     })
     // Lists of things. The app picks the ids of a list and of what goes on it, so everything here can be repeated safely.
     .get("/lists", async (c) => c.json(await listLists(db, c.get("user").id)))

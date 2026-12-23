@@ -156,6 +156,11 @@ export default function LogScreen() {
           <View style={styles.chips}>
             {year ? <Chip label={`${year} ×`} selected onPress={() => pick({ year: undefined })} accessibilityLabel={`Any year, not only ${year}`} /> : null}
             {tag ? <Chip label={`#${tag} ×`} selected onPress={() => pick({ tag: undefined })} accessibilityLabel={`Any tag, not only ${tag}`} /> : null}
+            {tag ? (
+              <Link href={{ pathname: "/tag/[name]", params: { name: tag } }} style={styles.link}>
+                All about #{tag} ›
+              </Link>
+            ) : null}
             {filters.data && (filters.data.years.length > 0 || filters.data.tags.length > 0) ? (
               <TextLink label={narrowing ? "Hide years and tags" : "Years and tags"} onPress={() => setNarrowing(!narrowing)} />
             ) : null}
@@ -313,5 +318,6 @@ function makeStyles(theme: Theme) {
     muted: { color: theme.muted, fontSize: 15, lineHeight: 21 },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
     more: { alignItems: "center", paddingVertical: space.md },
+    link: { color: theme.accent, fontSize: 15, fontWeight: "600" },
   });
 }

@@ -32,7 +32,7 @@ export function OnLists({ page: { thing, lists: on } }: { page: ThingPageDTO }) 
     },
   });
 
-  const others = (lists.data ?? []).filter((list) => !on.some(({ id }) => id === list.id));
+  const others = (lists.data ?? []).filter((list) => list.tag === null && !on.some(({ id }) => id === list.id));
   const fitting = others.filter((list) => belongsOn(list.suggests, thing));
   const offered = all || fitting.length === 0 ? others : fitting;
 

@@ -1,29 +1,32 @@
 import { belongsOn, type ListItemAdd, type ListItemDTO, type ListPageDTO, type SameNameProblem, THING_KINDS, UNKNOWN_DATE } from "@clio/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { Link, Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { type ComponentRef, useRef, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
+import { AddTagged } from "@/components/AddTagged";
 import { ListForm } from "@/components/ListForm";
 import { ListItem, type Move } from "@/components/ListItem";
+import { Narrow } from "@/components/Narrow";
 import { Placing } from "@/components/Placing";
 import { SameName } from "@/components/SameName";
+import { Tagged } from "@/components/Tagged";
 import { ThingPicker } from "@/components/ThingPicker";
-import { Chip, TextLink } from "@/components/ui";
+import { TextLink } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
+import { authClient } from "@/lib/auth";
 import { type DraftThing, toNewThing } from "@/lib/draftThing";
+import { type Facet, toggled } from "@/lib/facets";
 import { today } from "@/lib/format";
-import { type Facet, facetGroups, fitsIn, howMany, pickerFor, ranksByAsking } from "@/lib/lists";
+import { facetGroups, fitsIn, howMany, pickerFor, ranksByAsking } from "@/lib/lists";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { type MakeRoom, useBringUp } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 
 /** From this many things on, a list can be searched and narrowed down. Fewer are seen at a glance. */
 const LONG = 6;
-/** How many choices of one group to show before "More". */
-const FIRST_FACETS = 10;
 
 export default function ListScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
@@ -56,7 +59,7 @@ export default function ListScreen() {
             <TextLink label="Try again" onPress={() => void page.refetch()} />
           </View>
         ) : null}
-        {page.data ? <List key={id} list={page.data} theme={theme} onGrow={bringUp} onDeleted={() => (hasBack ? router.back() : router.replace("/lists"))} /> : null}
+        {page.data ? <ListPage key={id} list={page.data} theme={theme} onGrow={bringUp} onDeleted={() => (hasBack ? router.back() : router.replace("/lists"))} /> : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -71,11 +74,53 @@ interface Change {
   send: () => Promise<ListPageDTO>;
 }
 
-function List({ list, theme, onGrow, onDeleted }: { list: ListPageDTO; theme: Theme; onGrow: MakeRoom; onDeleted: () => void }) {
+interface Props {
+  list: ListPageDTO;
+  theme: Theme;
+  onGrow: MakeRoom;
+  onDeleted: () => void;
+}
+
+/** What it is called and how it behaves, and under that what is on it. */
+function ListPage({ list, theme, onGrow, onDeleted }: Props) {
+  const styles = makeStyles(theme);
+  const userId = authClient.useSession().data?.user.id;
+  const [settings, setSettings] = useState(false);
+  const { tagged } = list;
+
+  if (settings) return <ListForm list={list} onSaved={() => setSettings(false)} onCancel={() => setSettings(false)} onDeleted={onDeleted} />;
+  return (
+    <>
+      <View style={styles.top}>
+        <Text style={styles.name}>{list.name}</Text>
+        {list.description ? <Text style={styles.body}>{list.description}</Text> : null}
+        <View style={styles.links}>
+          <Text style={styles.muted}>{howMany(list)}</Text>
+          <TextLink label="Change" onPress={() => setSettings(true)} accessibilityLabel="Change this list" />
+          {tagged ? (
+            <Link href={{ pathname: "/tag/[name]", params: { name: tagged.name } }} style={styles.link}>
+              Fills itself from #{tagged.name} ›
+            </Link>
+          ) : null}
+        </View>
+      </View>
+      {tagged ? (
+        <>
+          {userId ? <AddTagged tag={tagged} userId={userId} onGrow={onGrow} /> : null}
+          <Tagged tag={tagged} />
+        </>
+      ) : (
+        <List list={list} theme={theme} onGrow={onGrow} />
+      )}
+    </>
+  );
+}
+
+/** What was put on a list. */
+function List({ list, theme, onGrow }: Omit<Props, "onDeleted">) {
   const styles = makeStyles(theme);
   const client = useQueryClient();
   const things = useQuery({ queryKey: ["things"], queryFn: api.things });
-  const [settings, setSettings] = useState(false);
   const [adding, setAdding] = useState(list.items.length === 0);
   /** What was added last, to take back, and how many so far: each one starts the box for a name afresh. */
   const [added, setAdded] = useState<{ item: string; name: string; count: number } | null>(null);
@@ -88,8 +133,6 @@ function List({ list, theme, onGrow, onDeleted }: { list: ListPageDTO; theme: Th
   const [justDone, setJustDone] = useState<string[]>([]);
   const [typed, setTyped] = useState("");
   const [picked, setPicked] = useState<Facet[]>([]);
-  const [narrowing, setNarrowing] = useState(false);
-  const [allOf, setAllOf] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
 
   const change = useMutation({
@@ -157,8 +200,6 @@ function List({ list, theme, onGrow, onDeleted }: { list: ListPageDTO; theme: Th
   const fits = (item: ListItemDTO) => !narrowed || fitsIn(item, picked, typed);
   const shown = left.filter(fits);
   const shownDone = done.filter(fits);
-  const isPicked = (facet: Facet) => picked.some(({ group, value }) => group === facet.group && value === facet.value);
-  const pick = (facet: Facet) => setPicked([...picked.filter(({ group }) => group !== facet.group), ...(isPicked(facet) ? [] : [facet])]);
 
   /** Up and down go by what is on the page: with the list narrowed down, up is above the one shown before it. */
   function movesOf(index: number): Move[] {
@@ -197,20 +238,9 @@ function List({ list, theme, onGrow, onDeleted }: { list: ListPageDTO; theme: Th
     </View>
   );
 
-  if (settings) return <ListForm list={list} onSaved={() => setSettings(false)} onCancel={() => setSettings(false)} onDeleted={onDeleted} />;
-
   const addProblem = problemOf(undefined);
   return (
     <>
-      <View style={styles.top}>
-        <Text style={styles.name}>{list.name}</Text>
-        {list.description ? <Text style={styles.body}>{list.description}</Text> : null}
-        <View style={styles.links}>
-          <Text style={styles.muted}>{howMany(list)}</Text>
-          <TextLink label="Change" onPress={() => setSettings(true)} accessibilityLabel="Change this list" />
-        </View>
-      </View>
-
       {adding ? (
         <ThingPicker
           key={added?.count}
@@ -267,45 +297,7 @@ function List({ list, theme, onGrow, onDeleted }: { list: ListPageDTO; theme: Th
       ) : null}
       {addProblem ? <Text style={styles.problem}>{addProblem}</Text> : null}
 
-      {long ? (
-        <View style={styles.section}>
-          <TextInput
-            style={styles.search}
-            value={typed}
-            onChangeText={setTyped}
-            placeholder="Find on this list"
-            placeholderTextColor={theme.muted}
-            accessibilityLabel="Find on this list"
-            autoCorrect={false}
-            maxLength={100}
-          />
-          <View style={styles.chips}>
-            {picked.map((facet) => (
-              <Chip key={facet.group} label={`${facet.label} ×`} selected onPress={() => pick(facet)} accessibilityLabel={`Not only ${facet.label}`} />
-            ))}
-            {groups.length > 0 ? <TextLink label={narrowing ? "Hide the choices" : "Narrow it down"} onPress={() => setNarrowing(!narrowing)} /> : null}
-          </View>
-          {narrowing
-            ? groups.map(({ group, facets }) => (
-                <View key={group} style={styles.facets}>
-                  <Text style={styles.label}>{group}</Text>
-                  <View style={styles.chips}>
-                    {(allOf === group ? facets : facets.slice(0, FIRST_FACETS)).map((facet) => (
-                      <Chip
-                        key={facet.value}
-                        label={`${facet.label} ${facet.count}`}
-                        selected={isPicked(facet)}
-                        onPress={() => pick(facet)}
-                        accessibilityLabel={`Only ${facet.label}, ${facet.count}`}
-                      />
-                    ))}
-                    {facets.length > FIRST_FACETS && allOf !== group ? <TextLink label="More" onPress={() => setAllOf(group)} accessibilityLabel={`More under ${group}`} /> : null}
-                  </View>
-                </View>
-              ))
-            : null}
-        </View>
-      ) : null}
+      {long ? <Narrow typed={typed} onType={setTyped} groups={groups} picked={picked} onPick={(facet) => setPicked(toggled(picked, facet))} /> : null}
 
       {shown.length > 0 ? rows(shown, true) : null}
       {shown.length === 0 && narrowed ? <Text style={styles.muted}>{shownDone.length > 0 ? "Only among what is done." : "Nothing on this list fits that."}</Text> : null}
@@ -331,23 +323,11 @@ function makeStyles(theme: Theme) {
     body: { color: theme.text, fontSize: 15, lineHeight: 22 },
     links: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.lg },
     muted: { color: theme.muted, fontSize: 15, lineHeight: 21 },
+    link: { color: theme.accent, fontSize: 15, fontWeight: "600" },
     section: { gap: space.sm },
-    facets: { gap: space.xs },
-    label: { color: theme.muted, fontSize: 13, fontWeight: "600" },
-    chips: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm },
     added: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md, backgroundColor: theme.chip, borderRadius: 14, padding: space.md },
     addedText: { color: theme.text, fontSize: 15, lineHeight: 21, flexShrink: 1 },
     card: { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 16, paddingHorizontal: space.md, paddingVertical: space.xs },
-    search: {
-      borderWidth: 1,
-      borderColor: theme.border,
-      backgroundColor: theme.surface,
-      color: theme.text,
-      borderRadius: 12,
-      paddingHorizontal: space.md,
-      paddingVertical: space.sm + 2,
-      fontSize: 16,
-    },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
   });
 }

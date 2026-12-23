@@ -12,16 +12,17 @@ import {
   type PhotoRef,
   type Progress,
   type Reaction,
+  type TagValueDTO,
   type ThingDTO,
   type ThingHit,
   type ThingKind,
   type ThingPageDTO,
   type WorkMedium,
 } from "@clio/schema";
-import { and, asc, count, desc, eq, exists, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, inArray, isNotNull, or, type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { entries, entryEvents, entryLinks, entryPhotos, entrySources, listItems, lists, media, notes, taggings, tags, things } from "./db/schema.ts";
+import { entries, entryEvents, entryLinks, entryPhotos, entrySources, listItems, lists, media, notes, tagDetails, taggings, taggingValues, tags, things } from "./db/schema.ts";
 import { catalogOf } from "./lookup/works.ts";
 import { mediaForNotes, toMediaDTO, toNoteDTO } from "./notes.ts";
 
@@ -100,6 +101,15 @@ function linkedTo(db: DbOrTx, thingId: string, how?: SQL): SQL {
   );
 }
 
+/** An entry that names this thing in a detail of a tag: a gift for Mom. That is no way of being with her. */
+const namedFor = (db: DbOrTx, thingId: string): SQL =>
+  exists(
+    db
+      .select({ id: taggingValues.id })
+      .from(taggingValues)
+      .where(and(eq(taggingValues.targetType, "entry"), eq(taggingValues.targetId, entries.id), eq(taggingValues.thingId, thingId))),
+  );
+
 /**
  * The log, newest first. Only confirmed entries are part of the log, so those
  * are what you get unless you ask for another status.
@@ -117,7 +127,7 @@ export async function listEntries(
       and(
         eq(entries.ownerId, ownerId),
         eq(entries.status, filter.status ?? "confirmed"),
-        filter.thingId ? linkedTo(db, filter.thingId) : undefined,
+        filter.thingId ? or(linkedTo(db, filter.thingId), namedFor(db, filter.thingId)) : undefined,
       ),
     )
     .orderBy(...newestFirst)
@@ -136,6 +146,35 @@ export async function getEntry(db: Db, ownerId: string, entryId: string): Promis
 export async function entriesById(db: Db, ownerId: string, ids: readonly string[]): Promise<EntryDTO[]> {
   if (ids.length === 0) return [];
   return hydrateEntries(db, ownerId, await db.select().from(entries).where(and(eq(entries.ownerId, ownerId), isOneOf(entries.id, ids))));
+}
+
+/** What entries say for the details of their tags, or of one of them, by entry. */
+export async function valuesOf(db: DbOrTx, entryIds: readonly string[], tag?: string): Promise<Map<string, TagValueDTO[]>> {
+  const found = new Map<string, TagValueDTO[]>();
+  if (entryIds.length === 0) return found;
+  const rows = await db
+    .select({
+      entryId: taggingValues.targetId,
+      tag: tags.name,
+      detailId: tagDetails.id,
+      name: tagDetails.name,
+      kind: tagDetails.kind,
+      words: taggingValues.words,
+      thingId: things.id,
+      thingKind: things.kind,
+      thingName: things.name,
+    })
+    .from(taggingValues)
+    .innerJoin(tagDetails, eq(tagDetails.id, taggingValues.detailId))
+    .innerJoin(tags, eq(tags.id, taggingValues.tagId))
+    .leftJoin(things, eq(things.id, taggingValues.thingId))
+    .where(and(eq(taggingValues.targetType, "entry"), isOneOf(taggingValues.targetId, entryIds), tag === undefined ? undefined : sql`lower(${tags.name}) = lower(${tag})`))
+    .orderBy(asc(tags.name), asc(tagDetails.position), asc(tagDetails.id), asc(taggingValues.position), asc(taggingValues.id));
+  for (const { entryId, thingId, thingKind, thingName, ...value } of rows) {
+    const thing = thingId && thingKind && thingName ? { id: thingId, kind: thingKind, name: thingName } : null;
+    found.set(entryId, [...(found.get(entryId) ?? []), { ...value, thing }]);
+  }
+  return found;
 }
 
 /** Turns entry rows into what the app reads: each with its links, tags and sources, in the order given. */
@@ -164,6 +203,7 @@ export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow
     .innerJoin(tags, eq(tags.id, taggings.tagId))
     .where(and(eq(taggings.targetType, "entry"), inArray(taggings.targetId, ids)))
     .orderBy(asc(tags.name));
+  const valuesByEntry = await valuesOf(db, ids);
 
   const sourceRows = await db
     .select({ entryId: entrySources.entryId, noteId: entrySources.noteId, mediaId: entrySources.mediaId })
@@ -251,6 +291,7 @@ export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow
     filledIn: r.clioAt !== null && (linksByEntry.has(r.id) || (r.title !== null && r.body !== null) || (tagsByEntry.get(r.id) ?? []).some((tag) => !`${r.title}\n${r.body}`.toLowerCase().includes(`#${tag.toLowerCase()}`))),
     links: linksByEntry.get(r.id) ?? [],
     tags: tagsByEntry.get(r.id) ?? [],
+    tagValues: valuesByEntry.get(r.id) ?? [],
     sources: {
       notes: inOrder(sourceNotes.get(r.id) ?? [], noteOrder)
         .map((id) => notesById.get(id))
