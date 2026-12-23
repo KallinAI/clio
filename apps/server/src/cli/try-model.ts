@@ -1,4 +1,6 @@
 import { type CheckedReply, extractedList, wishExtraction } from "@clio/schema";
+import { readDetails } from "../assist/details.ts";
+import { TRIAL_DETAILS, UNSEEN_DETAILS, wrongInDetails } from "../assist/detailTrial.ts";
 import { asksForList, checkList, listRequest, withoutList } from "../assist/newLists.ts";
 import { LISTS_THERE, TRIAL_NEW_LISTS, UNSEEN_NEW_LISTS, wrongNewList } from "../assist/newListTrial.ts";
 import { AssistantProblem, createAssistant } from "../assist/provider.ts";
@@ -39,6 +41,7 @@ import { loadModelSettings } from "../env.ts";
  *   --other-days  notes that speak of another day as well, a plan or a memory
  *   --together    the notes of a day, and which of them are about the same thing
  *   --tags        notes, and what each gets tagged with
+ *   --details     notes that have a tag, and what each says for the details of it
  *   --unseen      with one of those: the ones kept apart
  *   --library     the questions with a whole library in the log and questions about it, or the sentences with the lists that come with one
  */
@@ -47,8 +50,8 @@ const args = process.argv.slice(2);
 const overrides: Record<string, string> = {};
 const numbers = { "--times": 1, "--at-once": 1 };
 let show = false;
-type Other = "questions" | "lists" | "new-lists" | "both" | "notes" | "long" | "other-days" | "together" | "tags";
-const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--both", "--notes", "--long", "--other-days", "--together", "--tags"];
+type Other = "questions" | "lists" | "new-lists" | "both" | "notes" | "long" | "other-days" | "together" | "tags" | "details";
+const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--both", "--notes", "--long", "--other-days", "--together", "--tags", "--details"];
 let instead: Other | null = null;
 let unseen = false;
 let library = false;
@@ -64,7 +67,7 @@ for (let index = 0; index < args.length; index++) {
   else if (arg === "--only" && args[index + 1]) only = (args[++index] as string).toLowerCase();
   else if ((arg === "--times" || arg === "--at-once") && Number(args[index + 1]) >= 1) numbers[arg] = Math.floor(Number(args[++index]));
   else {
-    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--new-lists|--both|--notes|--long|--other-days|--together|--tags] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
+    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--new-lists|--both|--notes|--long|--other-days|--together|--tags|--details] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
     process.exit(2);
   }
 }
@@ -121,6 +124,17 @@ if (instead === "tags") {
     return { got, wrong: [...wrong.missed.map((tag) => `missed: ${tag}`), ...wrong.extra.map((tag) => `one too many: ${tag} (${got.find((one) => one.tag === tag)?.words})`)] };
   });
   console.log(`${found} of ${wanted} tags were found, and ${extra} were put on that do not belong.`);
+  process.exit(0);
+}
+if (instead === "details") {
+  let [facts, found, extra] = [0, 0, 0];
+  await tryEach(unseen ? UNSEEN_DETAILS : TRIAL_DETAILS, "notes with a tag that has details", (each) => each.text, async (each) => {
+    const got = await readDetails(assistant!, each.text, each.tag);
+    const result = wrongInDetails(got, each);
+    [facts, found, extra] = [facts + result.facts, found + result.found, extra + result.extra];
+    return { got: got.map(({ detail, words }) => `${detail}: ${words}`), wrong: result.wrong };
+  });
+  console.log(`${found} of ${facts} details were found, and ${extra} were filled in that the note does not say.`);
   process.exit(0);
 }
 if (instead === "both") {

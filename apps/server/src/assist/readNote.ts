@@ -2,6 +2,7 @@ import { type AskedList, type CheckedWish, extractedList, type ReadLink, wishExt
 import type { ZodType } from "zod";
 import type { StoredExchange } from "../db/schema.ts";
 import { inOwnWords } from "../placing.ts";
+import { readDetails, type SaidDetail, withDetails } from "./details.ts";
 import { norm } from "./match.ts";
 import { asksForList, checkList, listRequest, withoutList } from "./newLists.ts";
 import { type LogNames, readParts, toldIn } from "./oldNote.ts";
@@ -22,6 +23,8 @@ export interface NotePart {
   title: string | null;
   body: string | null;
   tags: string[];
+  /** What it says for the details of those tags. */
+  details: SaidDetail[];
   links: ReadLink[];
   /** Its share of your words, which the title or the text has. */
   words: string;
@@ -82,13 +85,13 @@ export async function readNote(
 
   const whatIs = (words: string, title: string | null, { links = [], where = null, setAside = [] }: Partial<Pick<NotePart, "links" | "where" | "setAside">> = {}): NotePart => {
     const own = inOwnWords(words);
-    return { title: own.title ?? (title || null), body: own.body, tags: tagsIn(words, log.tags), links, words, where, setAside };
+    return { title: own.title ?? (title || null), body: own.body, tags: tagsIn(words, log.tags), details: [], links, words, where, setAside };
   };
   const told = toldIn(rest);
   const { title, parts: found } = told === "" ? { title: null, parts: [] } : await readParts(assistant, { date, text }, log, { told, transcript });
   // "Lunch with Dana, then a film with Sam" is one sentence for two entries. Then each needs a title that is only about itself.
   const isShared = found.length > 1 && found.some(({ words }) => words === "");
-  const parts = found.map(({ title: its, words, ...more }): NotePart => (isShared ? { title: its, body: words || null, tags: tagsIn(words, log.tags), words, links: more.links, where: more.where, setAside: more.setAside } : whatIs(words, its, more)));
+  const parts = found.map(({ title: its, words, ...more }): NotePart => (isShared ? { title: its, body: words || null, tags: tagsIn(words, log.tags), details: [], words, links: more.links, where: more.where, setAside: more.setAside } : whatIs(words, its, more)));
   if (parts.length === 0) parts.push(whatIs(text, title));
 
   const about = parts.map((part) => ({ title: part.title, words: part.words, names: part.links.map(({ name }) => name) }));
@@ -97,6 +100,12 @@ export async function readNote(
     // "Saw Megalopolis at the Music Box": the reading has it as a film, so it was no concert.
     const isFilm = norm(tagged.tag) === "concert" && part?.links.some(({ role, name }) => role === "watched" && norm(tagged.words).includes(norm(name)));
     if (part && !isFilm && !part.tags.some((tag) => norm(tag) === norm(tagged.tag))) part.tags.push(tagged.tag);
+  }
+  for (const part of parts) {
+    for (const tag of part.tags) {
+      const its = withDetails(tag, log.inUse);
+      if (its) part.details.push(...(await readDetails(assistant, rest, its, transcript)));
+    }
   }
   return { parts, wishes, list, onlyList };
 }

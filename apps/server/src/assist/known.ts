@@ -55,18 +55,23 @@ export async function namesInLog(db: DbOrTx, ownerId: string): Promise<Pick<DayM
   return { people: named("person"), places: named("place"), tags: inUse.map((tag) => tag.name) };
 }
 
-/** The tags on entries, the most used first, each with what it was last used for. Where you had the say goes before what Clio made of it. */
+/**
+ * The tags on entries, the most used first, each with what it was last used for
+ * and what it says more about. Where you had the say goes before what Clio made
+ * of it. One you gave details to counts before anything has it.
+ */
 export async function tagsInUse(db: DbOrTx, ownerId: string): Promise<OwnTag[]> {
-  const rows = await db.execute<{ name: string; before: string[] | null }>(sql`
-    select t.name, (array_agg(left(coalesce(e.title, e.body), 80) order by (e.clio_at is distinct from e.updated_at) desc, e.day desc nulls last, e.id) filter (where coalesce(e.title, e.body) is not null))[1:2] as before
+  const rows = await db.execute<{ name: string; before: string[] | null; details: NonNullable<OwnTag["details"]> }>(sql`
+    select t.name, (array_agg(left(coalesce(e.title, e.body), 80) order by (e.clio_at is distinct from e.updated_at) desc, e.day desc nulls last, e.id) filter (where coalesce(e.title, e.body) is not null))[1:2] as before,
+      coalesce((select json_agg(json_build_object('name', d.name, 'kind', d.kind) order by d.position, d.id) from tag_details as d where d.tag_id = t.id), '[]') as details
     from tags as t
-    join taggings as g on g.tag_id = t.id and g.target_type = 'entry'
-    join entries as e on e.id = g.target_id
-    where t.owner_id = ${ownerId}
+    left join taggings as g on g.tag_id = t.id and g.target_type = 'entry'
+    left join entries as e on e.id = g.target_id
+    where t.owner_id = ${ownerId} and (e.id is not null or exists (select 1 from tag_details as d where d.tag_id = t.id))
     group by t.id, t.name
-    order by count(*) desc, t.name
+    order by count(e.id) desc, t.name
     limit 40`);
-  return rows.rows.map(({ name, before }) => ({ name, before: before ?? [] }));
+  return rows.rows.map(({ name, before, details }) => ({ name, before: before ?? [], details }));
 }
 
 /** Your lists that things are put on. One that fills itself from a tag is not among them. */

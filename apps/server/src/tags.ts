@@ -1,4 +1,4 @@
-import { formatEntryDate, type TagDetailDTO, type TagDTO, type TagPageDTO, type tagSave, type tagValueSave } from "@clio/schema";
+import { type DetailKind, formatEntryDate, type TagDetailDTO, type TagDTO, type TagPageDTO, type tagSave, type tagValueSave } from "@clio/schema";
 import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db, DbOrTx } from "./db/client.ts";
@@ -91,6 +91,13 @@ export async function changeTag(db: Db, ownerId: string, name: string, { details
     }
   });
 }
+
+/** A name in the details of an entry turned out to be someone or something: "Sam" is Sam Okafor. */
+export const tieWords = (tx: DbOrTx, entryId: string, { kind, name }: { kind: DetailKind; name: string }, thingId: string) =>
+  tx.execute(sql`
+    update ${taggingValues} set thing_id = ${thingId}, words = null from ${tagDetails}
+    where ${tagDetails.id} = ${taggingValues.detailId} and ${tagDetails.kind} = ${kind}
+      and ${taggingValues.targetType} = 'entry' and ${taggingValues.targetId} = ${entryId} and lower(${taggingValues.words}) = lower(${name})`);
 
 /** What an entry says for the details of its tags, in place of what it said there before. `byId` has everything in the log. */
 export async function saveValues(

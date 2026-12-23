@@ -1,5 +1,6 @@
 import { fittingTags, type NotedTag, notedTags, type SaidWhen, saidWhen, TAG_STARTERS } from "@clio/schema";
 import type { StoredExchange } from "../db/schema.ts";
+import type { TagWithDetails } from "./details.ts";
 import { norm, SMALL, words } from "./match.ts";
 import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
 import { asker } from "./read.ts";
@@ -17,6 +18,8 @@ export interface OwnTag {
   name: string;
   /** What was tagged with it before, in the words of an entry or two. */
   before: readonly string[];
+  /** What it says more about. */
+  details?: TagWithDetails["details"];
 }
 
 /** The ones every log begins with, spelled the way they are in this one. */

@@ -17,8 +17,8 @@ export interface TagStarter {
   name: string;
   /** What it is for, as the model is told. */
   about: string;
-  /** The details it comes with. From then on they are yours to change, like those of any other tag. */
-  details?: readonly { name: string; kind: DetailKind }[];
+  /** The details it comes with, and what the model is told of each. From then on they are yours to change, like those of any other tag. */
+  details?: readonly { name: string; kind: DetailKind; about: string }[];
 }
 
 export const TAG_STARTERS: readonly TagStarter[] = [
@@ -26,10 +26,10 @@ export const TAG_STARTERS: readonly TagStarter[] = [
     name: "gift",
     about: "a present that was given, received, made or bought for someone",
     details: [
-      { name: "What it is", kind: "words" },
-      { name: "From", kind: "person" },
-      { name: "To", kind: "person" },
-      { name: "Occasion", kind: "words" },
+      { name: "What it is", kind: "words", about: "the present itself" },
+      { name: "From", kind: "person", about: "who gave it, made it or bought it" },
+      { name: "To", kind: "person", about: "who got it, or will get it" },
+      { name: "Occasion", kind: "words", about: "what it was for, such as a birthday or Christmas" },
     ],
   },
   { name: "work", about: "the writer's job: what was done there, meetings, coworkers, the boss, an interview, a new job, a raise" },
@@ -41,8 +41,8 @@ export const TAG_STARTERS: readonly TagStarter[] = [
     name: "car",
     about: "the writer's car: repairs, tires, gas, insurance",
     details: [
-      { name: "What was done", kind: "words" },
-      { name: "Cost", kind: "words" },
+      { name: "What was done", kind: "words", about: "the repair, the service or the part that was replaced" },
+      { name: "Cost", kind: "words", about: "the amount of money" },
     ],
   },
   { name: "money", about: "bills, taxes, the bank, a loan, savings" },
@@ -52,8 +52,8 @@ export const TAG_STARTERS: readonly TagStarter[] = [
     name: "concert",
     about: "live music the writer went to",
     details: [
-      { name: "Who played", kind: "words" },
-      { name: "Seats", kind: "words" },
+      { name: "Who played", kind: "words", about: "the band or the musicians" },
+      { name: "Seats", kind: "words", about: "the section, the row or the seat numbers" },
     ],
   },
   { name: "sports", about: "a game or match the writer watched" },
@@ -171,6 +171,9 @@ export function taggedLine({ title, body, values }: TaggedDTO, details: readonly
 /** The tags a model finds a note to be about, each with the words of the note that say so. */
 export const notedTags = z.object({ tags: z.array(z.object({ words: z.string(), tag: z.string() })) });
 export type NotedTag = z.infer<typeof notedTags>["tags"][number];
+
+/** What a note says for each detail of a tag, copied from it. Nothing, where it does not say. */
+export const saidDetails = z.object({ details: z.array(z.object({ detail: z.string(), said: z.array(z.string()) })) });
 
 /** Whether tags of somebody's own belong on a note, after saying what each is for and what the note tells of. */
 export const fittingTags = z.object({ tags: z.array(z.object({ number: z.number().int(), for: z.string(), tells: z.string(), fits: z.boolean() })) });

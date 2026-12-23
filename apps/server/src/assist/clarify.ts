@@ -5,6 +5,7 @@ import { asked, entries, entryLinks, notes, things } from "../db/schema.ts";
 import { changeItem } from "../lists.ts";
 import { mediaForNotes } from "../notes.ts";
 import { dropEntries, entriesOfNote } from "../placing.ts";
+import { tieWords } from "../tags.ts";
 import { sameNameThings, SaveProblem } from "../things.ts";
 import { changeEntry, freshThing, moveDishes, put, putDishes } from "./change.ts";
 import { askWhich, type Doubt, NOBODY } from "./doubts.ts";
@@ -95,6 +96,7 @@ const which: Handler = async (tx, ownerId, question, answer) => {
     put(save, { role: link.role, thingId, detail: link.detail });
     if (link.kind === "place") putDishes(save, question.noteId, thingId, dishes, mine);
   });
+  if (question.entryId) await tieWords(tx, question.entryId, link, thingId);
   return { made };
 };
 

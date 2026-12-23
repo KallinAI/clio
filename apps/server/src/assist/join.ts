@@ -1,4 +1,4 @@
-import type { EntryDTO, LinkDetail, LinkRole } from "@clio/schema";
+import type { EntryDTO, LinkDetail, LinkRole, TagValueSave } from "@clio/schema";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { DbOrTx } from "../db/client.ts";
 import { asked, entries, listItems, notes } from "../db/schema.ts";
@@ -6,6 +6,7 @@ import { saveEntry } from "../entries.ts";
 import { dropEntries, dropUnused, isUntouched, thingsIn } from "../placing.ts";
 import { hydrateEntries } from "../queries.ts";
 import { asSave, MOST_QUESTIONS, moveDishes, type Save } from "./change.ts";
+import { fullest } from "./details.ts";
 import { knownThings } from "./known.ts";
 import { norm } from "./match.ts";
 
@@ -97,6 +98,9 @@ export async function joinEntries(tx: DbOrTx, ownerId: string, entryIds: readonl
   const noteIds = unique(all.flatMap(({ sources }) => sources.notes.map(({ id }) => id)));
   // A tag you took off one of them does not come back with another, unless you put it there.
   const off = (noteIds.length > 0 ? await tx.select({ tags: notes.tagsOff }).from(notes).where(inArray(notes.id, noteIds)) : []).flatMap(({ tags }) => tags.map(norm));
+  // What was one gift in two notes is one still: whatever each of them says about it counts, and "wool blanket" is what "blanket" was.
+  const said = all.flatMap(({ tagValues }) => tagValues.map(({ tag, name, thing, words }): TagValueSave => ({ tag, detail: name, ...(thing ? { thingId: thing.id } : { words: words ?? "" }) })));
+  const isBest = ({ tag, detail, words }: TagValueSave) => words === undefined || fullest(said.flatMap((one) => (one.tag === tag && one.detail === detail ? (one.words ?? []) : []))).includes(words);
   const save: Save = {
     ...asSave(main),
     body: body || null,
@@ -106,8 +110,7 @@ export async function joinEntries(tx: DbOrTx, ownerId: string, entryIds: readonl
     mediaIds: unique(all.flatMap(({ sources }) => sources.media.map(({ id }) => id))),
     photos: all.flatMap(({ sources }) => sources.photos),
     events: all.flatMap(({ sources }) => sources.events),
-    // What was one gift in two notes is one still: whatever each of them says about it counts.
-    tagValues: all.flatMap(({ tagValues }) => tagValues.map(({ tag, name, thing, words }) => ({ tag, detail: name, ...(thing ? { thingId: thing.id } : { words: words ?? "" }) }))).slice(0, 100),
+    tagValues: said.filter(isBest).slice(0, 100),
   };
   // "Short rib is unreal" did not say where. Now it does.
   const places = save.links.filter(({ role }) => role === "at").map(({ thingId }) => thingId);

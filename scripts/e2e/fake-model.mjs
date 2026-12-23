@@ -25,6 +25,9 @@
 // Given a part of an old note, it finds whoever is named after "with" or "called", Joe's with the
 // short rib, and a film after "watched". Anything else becomes an entry with nobody in it.
 //
+// Asked what a note says for the details of its tag, it knows presents: "Gave Dana a teapot for her birthday",
+// "Dana gave me a scarf". Of other tags it says nothing.
+//
 // Asked which notes of a day are about the same thing, it takes "dinner", "Joe's" and "short rib" for one dinner.
 //
 // Asked a question about the log, it knows a few by heart (see `questions` below). For one about
@@ -43,8 +46,8 @@ const blank = { kind: null, workMedium: null, medium: null, reaction: null, prog
 const link = (role, name, extra = {}) => ({ role, name, ...blank, ...extra });
 const entry = (title, links, extra = {}) => ({ title, body: null, tags: [], notes: [], photos: [], links, ...extra });
 
-function section(text, tag) {
-  return new RegExp(`<${tag}>\\n([\\s\\S]*?)\\n</${tag}>`).exec(text)?.[1] ?? "";
+function section(text, tag, end = tag) {
+  return new RegExp(`<${tag}>\\n([\\s\\S]*?)\\n</${end}>`).exec(text)?.[1] ?? "";
 }
 
 /** The number of the first group of photos that starts between two hours of the day. */
@@ -160,6 +163,15 @@ function tagged(text) {
   return { tags: TAGS.flatMap(([tag, word]) => sentences.filter((sentence) => word.test(sentence)).slice(0, 1).map((words) => ({ words, tag }))) };
 }
 
+/** What a present is, from whom, to whom and for what. */
+function detailed(text) {
+  const told = section(text, 'note tag="gift"', "note");
+  const [, from, to, what] = /(?:(\p{Lu}\p{Ll}+) )?\b(?:[Gg]ave|[Gg]ot|[Bb]ought) (me|\p{Lu}\p{Ll}+) (?:an? |the )?([\p{L} ]+?)(?= for |[.,!]|$)/u.exec(told) ?? [];
+  const [, occasion] = /\bfor (?:his |her |their )?(birthday|Christmas|anniversary)/.exec(told) ?? [];
+  const say = (detail, said) => ({ detail, said: said ? [said] : [] });
+  return { details: what ? [say("What it is", what), say("From", from ?? "me"), say("To", to), say("Occasion", occasion)] : [] };
+}
+
 /** A tag of one's own belongs on a note that has the word. */
 const fitting = (text) => ({ tags: section(text, "tags").split("\n").filter(Boolean).map((line, at) => ({ number: at + 1, for: line, tells: section(text, "note"), fits: section(text, "note").toLowerCase().includes((/^\d+\. ([^,]+)/.exec(line)?.[1] ?? line).toLowerCase()) })) });
 
@@ -213,12 +225,12 @@ createServer((req, res) => {
       res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "stand-in model is down" }));
       return;
     }
-    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(shape === "question" ? readQuestion(day) : shape === "lists" ? wanted(day) : shape === "newList" ? newList(day) : shape === "note" ? readNote(day) : shape === "when" ? whenWas(day) : shape === "together" ? together(day) : shape === "tags" ? tagged(day) : shape === "fits" ? fitting(day) : read(day));
+    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(shape === "question" ? readQuestion(day) : shape === "lists" ? wanted(day) : shape === "newList" ? newList(day) : shape === "note" ? readNote(day) : shape === "when" ? whenWas(day) : shape === "together" ? together(day) : shape === "tags" ? tagged(day) : shape === "fits" ? fitting(day) : shape === "details" ? detailed(day) : read(day));
     const answer = () =>
       res
         .writeHead(200, { "content-type": "application/json" })
         .end(JSON.stringify({ model: "stand-in", usage: { prompt_tokens: 0, completion_tokens: 0 }, choices: [{ finish_reason: "stop", message: { role: "assistant", content } }] }));
     // A note has many parts, and a real model takes about a second for each.
-    setTimeout(answer, /MODEL SLOW/.test(told) ? 8000 : shape === "note" ? 400 : ["when", "together", "tags", "fits"].includes(shape) ? 100 : 1200);
+    setTimeout(answer, /MODEL SLOW/.test(told) ? 8000 : shape === "note" ? 400 : ["when", "together", "tags", "fits", "details"].includes(shape) ? 100 : 1200);
   });
 }).listen(port, "127.0.0.1", () => console.log(`fake model service on http://127.0.0.1:${port}`));

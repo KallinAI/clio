@@ -6,10 +6,11 @@ import { saveEntry } from "../entries.ts";
 import { dropEntries, dropUnused, entriesOfNote, partOf, thingsIn, wordsOfNote } from "../placing.ts";
 import { SaveProblem } from "../things.ts";
 import { answerFromDay, applyAnswers, decisions } from "./clarify.ts";
+import { tieDetails } from "./details.ts";
 import { askGaps, askMedium, askWhich, type Doubt, keepDoubts, oftenWith, placesAround } from "./doubts.ts";
 import { BLANK } from "./fromPhotos.ts";
 import { knownThings, listsOf, namesInLog, tagsInUse } from "./known.ts";
-import { type BuiltLink, buildLinks, freshId, nearlyCalled, norm, resolveName } from "./match.ts";
+import { type BuiltLink, buildLinks, freshId, type KnownThing, nearlyCalled, norm, resolveName } from "./match.ts";
 import { seeToLists } from "./onLists.ts";
 import { type Assistant, AssistantProblem } from "./provider.ts";
 import { type NotePart, type NoteReading, readNote } from "./readNote.ts";
@@ -30,7 +31,9 @@ type NoteRow = typeof notes.$inferSelect;
  * Goes up by one when notes are read noticeably better than before. Recent ones
  * are then read again, as long as nobody has changed what came of them.
  */
-export const READING_VERSION = 5;
+export const READING_VERSION = 6;
+/** Version 6 is better at nothing but the details of tags, so what this one read is only read again where there are any. */
+const BEFORE_DETAILS = 5;
 /** How far back that goes, in days. What stands in the log for longer has been seen. */
 const READ_AGAIN_DAYS = 14;
 
@@ -54,7 +57,7 @@ const asChecked = ({ role, kind, name, medium, detail }: ReadLink): CheckedEntry
 });
 
 /** One part of a note as an entry to save, and what it leaves to ask about names. */
-function drafted(note: NoteRow, entryId: string, { title, body, tags }: NotePart, built: readonly BuiltLink[]) {
+function drafted(note: NoteRow, entryId: string, { title, body, tags, details }: NotePart, built: readonly BuiltLink[], mine: readonly KnownThing[], decided: Record<string, string>) {
   const doubts: Doubt[] = [];
   const at = built.find(({ link }) => link.role === "at");
   const placeId = at?.link.thing.id ?? null;
@@ -86,6 +89,7 @@ function drafted(note: NoteRow, entryId: string, { title, body, tags }: NotePart
     links: sure.slice(0, 60).map(({ link: { role, detail, thing } }) => ({ role, thingId: thing.id, detail: role === "with" && !detail.medium ? { ...detail, medium: "unknown" } : detail })),
     newThings: [...newThings.values()],
     noteIds: [note.id],
+    tagValues: tieDetails(details, sure, mine, decided),
   });
   return { save, doubts };
 }
@@ -130,7 +134,7 @@ async function apply(tx: DbOrTx, note: NoteRow, reading: NoteReading): Promise<v
       const nearly = nearlyCalled(mine, { kind, name, placeId: kind === "dish" ? placeId : null });
       return nearly.length > 0 ? { ...one, candidates: nearly, nearly: true } : one;
     });
-    const { save, doubts: names } = drafted(note, entryId, part, built);
+    const { save, doubts: names } = drafted(note, entryId, part, built, mine, decided);
     await saveEntry(tx, ownerId, entryId, save, { sourceId: partOf(noteId, at) });
     kept.push(entryId);
     doubts.push(...names);
@@ -153,7 +157,12 @@ export async function readBetter(db: DbOrTx): Promise<number> {
   const again = await db.execute(sql`
     update notes as n set read_state = 'waiting', read_attempts = 0, read_next_at = null, read_error = null
     where n.read_state = 'done' and n.read_version < ${READING_VERSION} and n.status = 'used' and n.day >= current_date - ${READ_AGAIN_DAYS}::int
-      and exists (select 1 from entry_sources as s where s.note_id = n.id)
+      and exists (
+        select 1 from entry_sources as s
+        where s.note_id = n.id and (n.read_version < ${BEFORE_DETAILS} or exists (
+          select 1 from taggings as g join tag_details as d on d.tag_id = g.tag_id where g.target_type = 'entry' and g.target_id = s.entry_id
+        ))
+      )
       and not exists (
         select 1 from entry_sources as s join entries as e on e.id = s.entry_id
         where s.note_id = n.id and (e.clio_at is distinct from e.updated_at or (select count(*) from entry_sources as o where o.entry_id = e.id and o.note_id is not null) > 1)

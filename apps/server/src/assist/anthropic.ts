@@ -15,7 +15,7 @@ export function anthropicAssistant(options: { apiKey: string; model: string; bas
     ...(options.baseURL ? { baseURL: options.baseURL } : {}),
   });
   // The reply is held to the shape of the shared record definitions by the API itself.
-  const formats = { day: zodOutputFormat(SHAPES.day), lists: zodOutputFormat(SHAPES.lists), newList: zodOutputFormat(SHAPES.newList), question: zodOutputFormat(SHAPES.question), note: zodOutputFormat(SHAPES.note), when: zodOutputFormat(SHAPES.when), tags: zodOutputFormat(SHAPES.tags), fits: zodOutputFormat(SHAPES.fits), together: zodOutputFormat(SHAPES.together) };
+  const formats = { day: zodOutputFormat(SHAPES.day), lists: zodOutputFormat(SHAPES.lists), newList: zodOutputFormat(SHAPES.newList), question: zodOutputFormat(SHAPES.question), note: zodOutputFormat(SHAPES.note), when: zodOutputFormat(SHAPES.when), tags: zodOutputFormat(SHAPES.tags), fits: zodOutputFormat(SHAPES.fits), details: zodOutputFormat(SHAPES.details), together: zodOutputFormat(SHAPES.together) };
 
   return {
     provider: "anthropic",

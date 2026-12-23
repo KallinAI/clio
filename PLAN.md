@@ -291,7 +291,7 @@ A tag is a word on an entry or a thing. It can also have details, which you choo
 - **What a detail holds:** someone or something from the log, or plain words. The day and the year come from the entry.
 - **A page for each tag:** everything that has it, a line each, with what it says for the details. They are named, ordered, added and taken out there.
 - **A list that fills itself:** a list can show everything with a tag, with its details beside it. It can be narrowed by each detail and by year: gifts, to Mom, Christmas, 2025. What you log later is on it by itself.
-- **Worked out from your notes:** you write the way you talk, and Clio finds the tags. "Gave Mom a wool blanket for Christmas" is a gift. A # is never needed. Filling in that it was to Mom and for Christmas is planned, see phase 4.
+- **Worked out from your notes:** you write the way you talk, and Clio finds the tags. "Gave Mom a wool blanket for Christmas" is a gift, from you, to Mom, for Christmas. A # is never needed, and what the note does not say stays empty.
 - **What has not happened yet** goes on an ordinary list that ticks off, such as "Gift ideas".
 
 ### Ranking
@@ -721,7 +721,7 @@ Looking titles up, built 2026-12-22. What was settled while building it:
 - Adding to a list from a thing's page, a search result or a lookup, without needing an entry. Adding by saying so in a note.
 - Making a new list by saying so, with the first things on it, and plain words on a list. Asked for and built on 2026-12-22.
 - Tags worked out from your notes, with no # needed. Asked for and built on 2026-12-22.
-- Tags with details, and lists that fill themselves from a tag. Asked for on 2026-12-22 in place of a phase for gifts. By hand since 2026-12-23. Clio filling them in from a note, and questions about them, are next.
+- Tags with details, and lists that fill themselves from a tag. Asked for on 2026-12-22 in place of a phase for gifts. Built on 2026-12-23, and filled in by Clio from a note since the same day. Questions about them are next.
 - Filtering and searching inside a list, and list items in the main search and in plain-language questions.
 - The tick-off offer when a logged entry matches an item.
 - Reaction and comparison flow that gives an approximate position and refines it later.
@@ -839,7 +839,7 @@ Not built yet:
 - The same for old notes you paste, and for the queue of old photos.
 - When a tag is new, looking for older entries it fits too, shown together for one yes.
 
-Tags with details, and lists that fill themselves, asked for on 2026-12-22. Gifts were going to be a phase of their own. The owner wants them to be a tag like any other, on tags and lists that are good enough for it. Built 2026-12-23, by hand so far:
+Tags with details, and lists that fill themselves, asked for on 2026-12-22. Gifts were going to be a phase of their own. The owner wants them to be a tag like any other, on tags and lists that are good enough for it. Built 2026-12-23:
 
 - A tag has a page of its own with everything that has it. Pressing a tag anywhere opens it, except in the log, where it narrows the log down.
 - What a tag says more about is changed there: a name for each detail, and whether it is a person, a place, something else from the log, or words. In a list an entry goes by the first one, so a gift is "Wool blanket" and not "Got Mom a blanket for Christmas".
@@ -850,9 +850,18 @@ Tags with details, and lists that fill themselves, asked for on 2026-12-22. Gift
 - A question about such a list is answered from the entries on it: "What's on my gifts list for Mom?"
 - Two tags that differ only by capitals are one now. Where there were two, the one used more kept its spelling.
 
+Clio filling in the details, built 2026-12-23:
+
+- When a note gets a tag with details, it is read once more for those alone. The model copies the words of the note for each, and rules hold them against the note. What it does not say stays empty.
+- Whoever writes is "me". A name is whoever goes by it on that entry or in your log, and someone the log does not know stays a word: nobody new is made for a detail. "Tessa's baby" is not Tessa.
+- The answer to "Which Sam?" holds for the gift as well. Two notes about one gift make one gift, and "wool blanket" takes the place of "blanket".
+- It works for any tag and any details, going by their names. "Trail", "Miles" and "With" are enough for "Devil's Lake with Marcus, six miles". A tag you have given details counts before anything has it.
+- On 63 made-up notes the small model on the server found all 152 details, with about 3 that the note does not say. Of the 75 in 28 notes kept apart until the rules were done it found 74, with 2 too many.
+
 Still to build:
 
-- Clio fills in the details from what you wrote, by the same rules as everything else: only what your words say, and you can put it right.
+- Starting a list that fills itself by saying so ("make a list of all my gifts"), and "add a blanket for Mom to my gifts", which is a gift of today.
+- What a tag is for, in your own words, which Clio goes by when it tags a note.
 - Questions that do not speak of the list: "What did Sam give me for my birthday?" The answer comes from the entries, as always.
 - The import format and the export have the details too, so old gifts can come in from notes or a file. Until then an export has the tag of an entry and not what it says for its details.
 

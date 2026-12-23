@@ -24,6 +24,8 @@ export const lined = {
   newLists: new Map<string, ExtractedList>(),
   /** What a note gets tagged with, by how its text begins. */
   tags: new Map<string, string[]>(),
+  /** What it says for the details of its tags, the same way. */
+  details: new Map<string, Record<string, string[]> | AssistantProblem>(),
   /** Asked which entries of a day are about the same thing: the beginning of a note, and that of the earlier one it goes with. */
   together: new Map<string, string>(),
 };
@@ -69,6 +71,11 @@ export const assistant: Assistant = {
       const wanted = [...lined.tags].flatMap(([start, tags]) => (told.includes(start) ? tags : []));
       return { value: { tags: [...text.matchAll(/^(\d+)\. ([^,\n]+)/gm)].map(([, number, name = ""]) => ({ number: Number(number), for: name, tells: told, fits: wanted.includes(name) })) }, model: null, usage: null };
     }
+    if (shape === "details") {
+      const its = [...lined.details].find(([start]) => text.includes(start))?.[1] ?? {};
+      if (its instanceof AssistantProblem) throw its;
+      return { value: { details: Object.entries(its).map(([detail, said]) => ({ detail, said })) }, model: null, usage: null };
+    }
     if (shape === "together") {
       const told = [...text.matchAll(/^(\d+)\. (?:\d\d:\d\d )?(.*)$/gm)].map(([, number, words = ""]) => ({ number: Number(number), words }));
       const same = (words: string) => told.find((one) => [...lined.together].some(([start, earlier]) => words.startsWith(start) && one.words.startsWith(earlier)))?.number ?? null;
@@ -112,6 +119,7 @@ beforeEach(() => {
   lined.lists.clear();
   lined.newLists.clear();
   lined.tags.clear();
+  lined.details.clear();
   lined.together.clear();
   elsewhen.clear();
   read.length = 0;
