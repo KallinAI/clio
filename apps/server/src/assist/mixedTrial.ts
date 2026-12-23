@@ -14,7 +14,7 @@ export interface TrialMixed {
   day: string[];
   /** How many entries it may be. None when it is only about a list. */
   entries: [least: number, most: number];
-  /** What goes on a list: "Dune > To watch". Several ways to put it have a "/" between them, and "?" is for one that is asked about. */
+  /** What goes on a list: "Dune > To watch", and "< Sam" behind it for who recommended it. Several ways to put it have a "/" between them, and "?" is for one that is asked about. */
   lists: string[];
   /** The new list it asks for, and what goes on it. A name can be put in several ways too. */
   made?: { name: string; items: string[] };
@@ -45,6 +45,12 @@ export const TRIAL_MIXED: TrialMixed[] = [
   note("add eggs to the groceries and put arrival on my watch list", [], ["Eggs > Groceries", "Arrival > To watch"], [0, 0]),
   note("Packing for Austin: socks, sunscreen", [], ["Socks > Packing for Austin", "Sunscreen > Packing for Austin"], [0, 0]),
   note("Dinner with Priya, then make a packing list for Lisbon: passport, charger", ["with Priya"], [], [1, 1], { name: "Packing for Lisbon/Packing list for Lisbon", items: ["Passport", "Charger"] }),
+  note("Long walk with Dana, she told me to read Piranesi", ["with Dana"], ["Piranesi > To read < Dana"]),
+  note("Lunch with Marcus at Joe's, he recommended Station Eleven to me", ["with Marcus", "at Joe's Diner"], ["Station Eleven > To read < Marcus"]),
+  note("Dinner with the neighbors, they recommended Perfect Days", ["?with neighbors"], ["Perfect Days > To watch"]),
+  note("Grandma called and said we have to try Lula Cafe", ["with Grandma Jo :call"], ["Lula Cafe > Restaurants to try < Grandma"]),
+  note("Theo came over after work and told me to watch Heat", ["with Theo"], ["Heat > To watch < Theo"]),
+  note("Dana came by and recommended we leave early tomorrow", ["with Dana"], []),
 ];
 
 /** Kept apart: written before the rules were, to see how they do on notes nobody tuned them for. */
@@ -65,6 +71,16 @@ export const UNSEEN_MIXED: TrialMixed[] = [
   note("movie night with sam we watched heat and sam said i have to see thief", ["with Sam", "watched Heat :movie"], ["Thief > To watch"]),
   note("Flight got delayed, add snacks to the packing list", [], ["Snacks > Packing for Austin"]),
   note("I'm craving tacos, I want to try Antique Taco", [], ["Antique Taco > Restaurants to try"], [0, 1]),
+  note("Brunch with Dana at Lula Cafe, she keeps raving about Past Lives", ["with Dana", "at Lula Cafe"], ["Past Lives > To watch < Dana"]),
+  note("Ran into Theo on the train and he said I should read The Overstory", ["with Theo", "?at train"], ["The Overstory > To read < Theo"]),
+  note("Movie night with Sam and Dana, we watched Heat and Dana recommended Sicario", ["with Sam", "with Dana", "watched Heat :movie"], ["Sicario > To watch < Dana"]),
+  note("Got a haircut, the barber told me to try Lao Peng You", ["?with barber"], ["Lao Peng You > Restaurants to try"]),
+  note("Coffee with Priya before work. She suggested Middlemarch and Stoner.", ["with Priya", "?drank coffee"], ["Middlemarch > To read < Priya", "Stoner > To read < Priya"]),
+  note("Drove Grandma to her checkup, on the way she told me about Derry Girls, sounds fun", ["with Grandma Jo"], ["Derry Girls > To watch < Grandma"]),
+  note("Long call with Alex, he suggested we try Kasama for his birthday", ["with Alex :call"], ["Kasama > Restaurants to try < Alex"]),
+  note("Dinner with Marcus, he told me about his new job at the hospital", ["with Marcus"], []),
+  note("Lunch with Sam, he suggested the window table and it was freezing", ["with Sam"], []),
+  note("Sam came over and we finished The Bear, he says I have to see Industry next", ["with Sam", "watched The Bear :tv finished"], ["Industry > To watch < Sam"]),
 ];
 
 const plain = (name: string) => words(name).join(" ");
@@ -75,12 +91,13 @@ export function wrongInMixed({ parts, wishes, list }: NoteReading, trial: TrialM
   // A note that is only about a list keeps its words with the list.
   const about = parts.length === 0 && entries[0] === 0 ? { facts: 0, right: 0, wrong: [] } : wrongInOldNote({ entries: parts.map(({ title, body, links }) => ({ title, body, links })) }, { date: "2026-12-10", text, right: day, entries });
   const wrong = [...about.wrong];
-  const wanted = lists.map((one) => one.split(" > ")).map(([names = "", on = ""]) => ({ names: names.split("/").map(plain), on }));
+  const wanted = lists.map((one) => one.split(/ [<>] /)).map(([names = "", on = "", by]) => ({ names: names.split("/").map(plain), on, by }));
   let right = about.right;
-  for (const { names, on } of wanted) {
+  for (const { names, on, by } of wanted) {
     const its = wishes.find(({ name }) => names.includes(plain(name)));
     if (!its) wrong.push(`not on a list: ${names[0]}`);
     else if ((its.list ?? "?") !== on) wrong.push(`${its.name} on ${its.list ?? its.called ?? "no list"}`);
+    else if (by && !words(its.suggestedBy ?? "").includes(plain(by))) wrong.push(`${its.name} from ${its.suggestedBy ?? "nobody"}`);
     else right++;
   }
   for (const wish of wishes) if (!wanted.some(({ names }) => names.includes(plain(wish.name)))) wrong.push(`${wish.name} on ${wish.list ?? wish.called ?? "no list"}`);

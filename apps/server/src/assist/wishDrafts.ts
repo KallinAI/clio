@@ -19,6 +19,10 @@ export function withStarters(own: readonly KnownList[]): KnownList[] {
   return [...own.map(({ name, ranked, ticksOff, suggests }) => ({ name, ranked, ticksOff, suggests })), ...starters.filter((starter) => !has(starter))];
 }
 
+const idOf = (sessionId: string, { name }: { name: string }) => freshId(sessionId, `list|${norm(name)}`);
+/** The ids that the usual lists get when one is made for what this note wants on it. */
+export const madeFor = (noteId: string) => STARTERS.map((starter) => idOf(noteId, starter));
+
 export type BuiltWish = Pick<WishDTO, "thing" | "list" | "suggestedBy">;
 /** Something the log can hold, and not just words. */
 export type ThingWish = CheckedWish & { kind: ThingKind };
@@ -59,7 +63,7 @@ export function buildWish(sessionId: string, wish: ThingWish, mine: readonly Kno
   const target = list ?? starters.find(called) ?? null;
   return {
     thing: thingWished(sessionId, wish, target, mine),
-    list: list ? { id: list.id, name: list.name } : starter ? { id: freshId(sessionId, `list|${norm(starter.name)}`), name: starter.name, fresh: starter satisfies ListSave } : null,
+    list: list ? { id: list.id, name: list.name } : starter ? { id: idOf(sessionId, starter), name: starter.name, fresh: starter satisfies ListSave } : null,
     suggestedBy: wish.suggestedBy ? whoWished(sessionId, wish.suggestedBy, mine, decided) : null,
   };
 }

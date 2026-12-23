@@ -806,6 +806,8 @@ How well it does, on made-up notes with their right answers written down before 
 | Both what happened and a list, in one breath | 14 of 16 | 34 of 34 |
 
 - Before the sentences were parted, 5 of 18 notes that say both came out right.
+- Recommendations were still overlooked in such notes: of "picked up Sam and we got pizza, he recommended The Bear" the model kept the pizza. Since 2026-12-23 it gets only the half that recommends something, with "Sam" in place of "he". Of 10 new notes kept apart for this, 6 came out right before and 7 the first time after. All but one are now: nothing in it says whether Past Lives is the film or the book.
+- The same day it turned out that "dinner with Sam and Dana, he recommended Dune" lost Dana, because a single word after "and" was taken for part of the wish. Everybody stays now.
 - A rule decides that a note asks for a new list, not the model. It is right on all of the made-up ones and stays quiet on the 300 other notes and questions in the tests.
 - What it does not do yet: take something off a list by saying so, or tick it off ("got the milk").
 

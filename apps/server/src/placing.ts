@@ -1,5 +1,6 @@
 import { asWritten } from "@clio/schema";
 import { and, asc, eq, inArray, ne, notExists, or, sql } from "drizzle-orm";
+import { madeFor } from "./assist/wishDrafts.ts";
 import type { DbOrTx } from "./db/client.ts";
 import { asked, entries, entryLinks, entrySources, listItems, lists, media, notes, taggings, taggingValues } from "./db/schema.ts";
 
@@ -183,10 +184,10 @@ export async function justOwnWords(tx: DbOrTx, ownerId: string, noteId: string):
     .delete(listItems)
     .where(and(inArray(listItems.noteId, noteIds), sql`${listItems.updatedAt} = ${listItems.createdAt}`))
     .returning({ thingId: listItems.thingId, suggestedBy: listItems.suggestedBy });
-  // A list it asked for goes too, unless you made it your own.
+  // A list it asked for goes too, unless you made it your own, and so does one of the usual ones that was made for what was on it.
   await tx
     .delete(lists)
-    .where(and(inArray(lists.noteId, noteIds), sql`${lists.updatedAt} = ${lists.createdAt}`, notExists(tx.select({ id: listItems.id }).from(listItems).where(eq(listItems.listId, lists.id)))));
+    .where(and(eq(lists.ownerId, ownerId), or(inArray(lists.noteId, noteIds), inArray(lists.id, noteIds.flatMap(madeFor))), sql`${lists.updatedAt} = ${lists.createdAt}`, notExists(tx.select({ id: listItems.id }).from(listItems).where(eq(listItems.listId, lists.id)))));
   const before = [...(await thingsIn(tx, joined.map(({ id }) => id))), ...wished.flatMap(({ thingId, suggestedBy }) => [thingId, suggestedBy].filter((id) => id !== null))];
   await tx.delete(asked).where(inArray(asked.noteId, noteIds));
 

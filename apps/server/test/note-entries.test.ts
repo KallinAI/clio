@@ -403,10 +403,10 @@ describe("a note that wants something on a list", () => {
     expect((await get<ListPageDTO>(`/api/lists/${list?.id}`)).items).toMatchObject([{ thing: { name: "Dune" }, suggestedBy: { name: "Dana Whitfield" } }]);
     expect(read).toEqual([]);
 
-    // Not what you meant: it is an entry in your words, and off the list.
+    // Not what you meant: it is an entry in your words, and the list that was only made for it is gone.
     await send("POST", `/api/notes/${note.id}/own-words`);
     expect((await day(date)).entries).toMatchObject([{ body: null, title: "Add Dune to my reading list, Dana says it's great" }]);
-    expect((await get<ListPageDTO>(`/api/lists/${list?.id}`)).items).toEqual([]);
+    expect((await listsNow()).map(({ name }) => name)).not.toContain("To read");
     expect(await names()).not.toContain("Dune");
   });
 

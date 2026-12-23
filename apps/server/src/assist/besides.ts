@@ -107,20 +107,15 @@ export function parted(sentence: string, { names, phrase }: AboutList): Parted {
   const texts = marked.split(BETWEEN);
   const between = [...marked.matchAll(new RegExp(BETWEEN, "giu"))].map(([its]) => its);
   let isAfter = false;
-  let day = "";
-  texts.forEach((given, at) => {
+  const pieces = texts.map((given, at) => {
     const text = given.trim();
     const before = between[at - 1] ?? "";
     if (before.includes(MARK)) isAfter = true;
-    if (text === "") return;
     const isBeforePut = (between[at] ?? "").includes(MARK);
-    if (tells(text)) {
-      const its = day === "" ? text.replace(/^(?:and|but|then|also|plus|so)\s+/i, "") : text;
-      day += day === "" ? its : `${before.includes(MARK) || before === "" ? ", " : before}${its}`;
-    } else cut.push(text);
+    return { text, before, of: text === "" ? ("nothing" as const) : tells(text) };
 
     /** Whether it tells of the day. When in doubt it does, as long as the list has not come up: what comes after is mostly a remark about that. */
-    function tells(piece: string): boolean {
+    function tells(piece: string): "day" | "list" | "either" {
       // "September by Earth Wind and Fire" comes in two pieces.
       const isPart = (name: string) => words(piece).every((one) => TELLS_NOTHING.has(one) || words(name).includes(one));
       const isNamed = names.some((name) => isIn(piece, name) || isPart(name));
@@ -132,12 +127,23 @@ export function parted(sentence: string, { names, phrase }: AboutList): Parted {
         .replace(GOES_BY, " ");
       const left = isBeforePut ? rest.replace(SAID_TO, " ") : rest;
       const says = words(left).filter((one) => !TELLS_NOTHING.has(one));
-      if (says.length === 0 || HELLO.test(piece)) return false;
+      if (says.length === 0 || HELLO.test(piece)) return "list";
       const isRemark = REMARK.test(piece);
-      if (DID.test(left) || (!isRemark && MEAL.test(left))) return true;
+      if (DID.test(left) || (!isRemark && MEAL.test(left))) return "day";
       if (isAbout) isAfter = true;
-      return !isAbout && !isRemark && !isAfter && says.length > 1;
+      if (isAbout || isRemark || isAfter) return "list";
+      return says.length > 1 ? "day" : "either";
     }
+  });
+
+  let day = "";
+  pieces.forEach(({ text, before, of }, at) => {
+    if (of === "nothing") return;
+    // One word goes with what is beside it: "and Dana" in "dinner with Sam and Dana", or the pizza in "pizza and beer with Marcus".
+    const isDay = of === "day" || (of === "either" && (day !== "" || pieces.slice(at).find((next) => next.of === "day" || next.of === "list")?.of === "day"));
+    if (!isDay) return void cut.push(text);
+    const its = day === "" ? text.replace(/^(?:and|but|then|also|plus|so)\s+/i, "") : text;
+    day += day === "" ? its : `${before.includes(MARK) || before === "" ? ", " : before}${its}`;
   });
   return { day: day === "" ? "" : `${day}${end}`, list: cut.join(" ") };
 }

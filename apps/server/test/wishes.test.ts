@@ -34,6 +34,28 @@ describe("which sentences may ask for something on a list", () => {
   });
 });
 
+describe("a sentence that recommends something, and tells of the day too", () => {
+  const told = (text: string) => linesThatAsk(dayOf(text)).map(({ told: half, text: whole }) => half ?? whole);
+
+  it("comes without the day, and with a name for he or she", () => {
+    expect(told("Picked up Sam from the airport and we got pizza at Pequod's, he recommended The Bear")).toEqual(["Sam recommended The Bear"]);
+    expect(told("Movie night with Sam and Dana, we watched Heat and Dana recommended Sicario")).toEqual(["and Dana recommended Sicario"]);
+    expect(told("Theo came over after work and told me to watch Heat")).toEqual(["Theo told me to watch Heat"]);
+    expect(told("Drove Grandma to her checkup, on the way she told me about Derry Girls, sounds fun")).toEqual(["on the way Grandma told me about Derry Girls, sounds fun"]);
+    expect(told("Coffee with Priya before work. She suggested Middlemarch and Stoner.")).toEqual(["Priya suggested Middlemarch and Stoner."]);
+  });
+
+  it("names nobody when it could be one of several, or nobody the note says", () => {
+    expect(told("Dinner with Sam and Dana, she recommended Dune")).toEqual(["she recommended Dune"]);
+    expect(told("Got a haircut, the barber told me to try Lao Peng You")).toEqual(["the barber told me to try Lao Peng You"]);
+    expect(told("Dinner with the neighbors, they recommended Perfect Days")).toEqual(["they recommended Perfect Days"]);
+  });
+
+  it("stays whole when the other half says what it is, or when it names a list", () => {
+    for (const text of ["We watched Severance last night, Dana recommended it", "Had lunch with Sam and put Dune on my watch list, he says I should see it", "Sam recommended Dune over lunch at Joe's"]) expect(told(text)).toEqual([text]);
+  });
+});
+
 describe("a sentence with two lists in it", () => {
   it("is one for each of them", () => {
     for (const [told, its] of [

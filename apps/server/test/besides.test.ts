@@ -22,6 +22,20 @@ describe("a sentence that says two things", () => {
     ]);
   });
 
+  it("keeps everybody who was there, and everything on the table", () => {
+    partedAs([
+      ["Dinner with Sam and Dana, he recommended Dune", ["Dune"], null, "Dinner with Sam and Dana"],
+      ["Movie night with Sam and Dana, we watched Heat and Dana recommended Sicario", ["Sicario"], null, "Movie night with Sam and Dana, we watched Heat"],
+      ["Coffee with Dana, Sam, and Priya, add milk to the grocery list", ["Milk"], "grocery", "Coffee with Dana, Sam, and Priya"],
+      ["Pizza and beer with Marcus, he told me to read Dune", ["Dune"], null, "Pizza and beer with Marcus"],
+      ["Saw Theo, Alex and Tessa and put Babel on my reading list", ["Babel"], "reading", "Saw Theo, Alex and Tessa"],
+      ["Tacos, chips and salsa at Big Star, I want to try Kasama next", ["Kasama"], null, "Tacos, chips and salsa at Big Star"],
+      // One word by itself is no day.
+      ["Ugh, add milk to the grocery list", ["Milk"], "grocery", ""],
+      ["Reminder: add milk and eggs to the grocery list", ["Milk", "Eggs"], "grocery", ""],
+    ]);
+  });
+
   it("keeps a day that is told without a verb, or in words nobody foresaw", () => {
     partedAs([
       ["Got tacos at Big Star, I want to try Kasama next", ["Kasama"], null, "Got tacos at Big Star"],

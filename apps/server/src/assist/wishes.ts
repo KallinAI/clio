@@ -71,8 +71,10 @@ export const SAYS_LIST = /\b\w*lists?\b/i;
 
 /** A sentence that sounds like something for a list. */
 interface Line {
-  /** What the model is given: the sentence, after the one it refers back to. */
+  /** The sentence, after the one it refers back to. */
   text: string;
+  /** What the model is given of it, when that is less. */
+  told?: string;
   sentences: string[];
   /** The number of the quick note it is in. Null in what they told of the day. */
   note: number | null;
@@ -86,6 +88,35 @@ export function asks(sentence: string, lists: readonly KnownList[]): boolean {
   return SAYS_LIST.test(sentence) || WANTS.test(sentence) || IS_TOLD.test(sentence) || listPhrase(sentence, lists) !== null;
 }
 
+/** Where half a sentence has "he recommended", or goes on with "and told me", whoever that was is in the other half. */
+const SPOKE = String.raw`(?:(?:also|just|really|always|keeps?|kept|was|is)\s+)*(?:says?|said|told|tells?|recommend|suggest|swears?|swore|rav)`;
+const SOMEONE = new RegExp(String.raw`^(?:(?:and|but|then|also|so)\s+)*(?:(?:he|she)\s+|(?=${SPOKE}))|(?<=\s)(?:he|she)\s+(?=${SPOKE})`, "i");
+/** Whom something was done with: "with Dana", "ran into Theo", "Theo came over". */
+const MET = [/\b(?:with|and|&|called|phoned|met|saw|visited|into|up|drove|from)\s+(\p{Lu}[\p{L}'’-]+)/gu, /^(\p{Lu}[\p{L}'’-]+)(?=\s+(?:came|called|phoned|texted|stopped|dropped|visited|joined|cooked)\b)/gu];
+
+/** The one person some words name, as they have it. Null when it could be one of several. */
+function onlyPerson(text: string, people: DayMaterial["people"]): string | null {
+  const known = new Set(people.flatMap((person) => [person.name, ...person.aliases]).flatMap((name) => [norm(name), norm(name.split(/\s/)[0] ?? name)]));
+  const named = [...[...text.matchAll(/[\p{L}'’-]+/gu)].map(([word]) => word).filter((word) => known.has(norm(word))), ...MET.flatMap((met) => [...text.matchAll(met)].flatMap(([, name = ""]) => name))];
+  const [only, ...others] = [...new Map(named.map((name) => [norm(name), name])).values()];
+  return others.length === 0 ? (only ?? null) : null;
+}
+
+/**
+ * Only what was recommended, out of a sentence that tells of the day too. Given all of
+ * "picked up Sam and we got pizza, he recommended The Bear", a model keeps to the pizza.
+ */
+function recommended(sentence: string, before: string | undefined, { lists, people }: DayMaterial): string | undefined {
+  if (SAYS_LIST.test(sentence) || listPhrase(sentence, lists) !== null) return undefined;
+  const day = parted(sentence, { names: [], phrase: null }).day.replace(/[.!?…]+$/, "");
+  const half = sentence.startsWith(day) ? sentence.slice(day.length).replace(/^[\s,;:–—-]+/, "") : "";
+  // "Watched Severance, Dana recommended it": what is meant is in the other half.
+  if (!IS_TOLD.test(half) || POINTS_AT_IT.test(half)) return undefined;
+  const who = SOMEONE.test(half) ? onlyPerson(day || (before ?? ""), people) : null;
+  if (day === "" && !who) return undefined;
+  return who ? half.replace(SOMEONE, `${who} `) : half;
+}
+
 /** The sentences of a day that may ask for something on a list. */
 export function linesThatAsk(material: DayMaterial): Line[] {
   const told = [{ text: material.journal, note: null }, ...material.notes.map(({ words: text }, index) => ({ text, note: index + 1 }))];
@@ -95,7 +126,8 @@ export function linesThatAsk(material: DayMaterial): Line[] {
       if (!asks(sentence, material.lists)) return [];
       const before = POINTS_BACK.test(sentence) ? sentences[index - 1] : undefined;
       const its = before === undefined ? [sentence] : [before, sentence];
-      return [{ text: its.join(" "), sentences: its, note }];
+      const part = recommended(sentence, before, material);
+      return [{ text: its.join(" "), ...(part ? { told: part } : {}), sentences: its, note }];
     });
   });
 }
@@ -121,7 +153,7 @@ export function wishRequest(lines: readonly Line[], lists: readonly KnownList[])
   return {
     shape: "lists",
     instructions: WISH_INSTRUCTIONS,
-    text: `<lists>\n${all.map(describeList).join("\n")}\n</lists>\n\n<lines>\n${lines.map(({ text }, index) => `${index + 1}. ${text}`).join("\n")}\n</lines>`,
+    text: `<lists>\n${all.map(describeList).join("\n")}\n</lists>\n\n<lines>\n${lines.map(({ text, told }, index) => `${index + 1}. ${told ?? text}`).join("\n")}\n</lines>`,
   };
 }
 
@@ -338,7 +370,7 @@ const SAYS = /(?:^|[\s,;(])(\p{Lu}[\p{L}'’-]+(?:\s\p{Lu}[\p{L}'’-]+)?)(?:\s(
 const NOBODY = new Set(["i", "me", "myself", "we", "she", "he", "they", "it", "everyone", "everybody", "someone", "somebody", "people", "my", "our", "who"]);
 
 /** Who told them about it, by the name in the sentence. Someone without a name, like "my brother", is left out. */
-function whoSaid(given: string | null, { text }: Line, people: DayMaterial["people"]): string | null {
+function whoSaid(given: string | null, { text, told }: Line, people: DayMaterial["people"]): string | null {
   const known = new Set(people.flatMap((person) => [person.name, ...person.aliases]).flatMap(words));
   const isNamed = (name: string) => {
     const own = words(name);
@@ -346,7 +378,7 @@ function whoSaid(given: string | null, { text }: Line, people: DayMaterial["peop
     return own.some((word) => known.has(word)) || new RegExp(`(^|[^\\p{L}])${literally(name.trim())}($|[^\\p{L}])`, "u").test(text) && /^\p{Lu}/u.test(name.trim());
   };
   // Of several people the first is kept: a list has room for one.
-  const candidates = [given, ...(given?.split(/\s*(?:,|&|\band\b)\s*/) ?? []), SAYS.exec(text)?.[1]];
+  const candidates = [given, ...(given?.split(/\s*(?:,|&|\band\b)\s*/) ?? []), SAYS.exec(told ?? text)?.[1]];
   return candidates.find((name): name is string => Boolean(name) && !/,|&|\band\b/.test(name as string) && isNamed(name as string))?.trim().slice(0, 200) ?? null;
 }
 

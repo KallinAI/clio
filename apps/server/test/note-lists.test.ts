@@ -122,6 +122,23 @@ describe("a note that asks for a new list", () => {
     expect((await day(date)).entries).toEqual([]);
   });
 
+  it("takes one of the usual lists along again that was only made for what goes back", async () => {
+    const dune = [{ name: "Dune", list: "To watch", workMedium: "movie" as const }];
+    lined.lists.set("Dune", dune);
+    const note = await write("2026-06-10", "Add Dune to my watch list");
+    expect(await on("To watch")).toEqual(["Dune"]);
+    await send("POST", `/api/notes/${note.id}/own-words`);
+    expect(await listsNow()).toEqual([]);
+
+    // Something else is on it by then, so it stays.
+    const again = await write("2026-06-11", "Add Dune to my watch list");
+    lined.lists.set("Heat", [{ name: "Heat", list: "To watch", workMedium: "movie" }]);
+    await write("2026-06-11", "Add Heat to my watch list");
+    expect(await on("To watch")).toEqual(["Heat", "Dune"]);
+    await send("POST", `/api/notes/${again.id}/own-words`);
+    expect(await on("To watch")).toEqual(["Heat"]);
+  });
+
   it("is left alone when the note is read again, even after you deleted the list", async () => {
     const date = "2026-06-08";
     lined.newLists.set("cabin", { name: "Cabin weekend", items: ["firewood"], holds: "something_else" });
