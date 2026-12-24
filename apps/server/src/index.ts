@@ -38,7 +38,7 @@ await shares.start();
 const app = createApp({ db, auth, env, connect, lookup, shares, onRecordingStored: transcription?.nudge, assistant, onNoteWaiting: reader?.nudge, modelTrouble: reader?.trouble });
 
 const server = serve({ fetch: app.fetch, hostname: env.HOST, port: env.PORT }, (info) => {
-  console.log(`Clio server listening on http://${info.address}:${info.port} (public address ${env.BASE_URL})`);
+  console.log(`Forget Me Not listening on http://${info.address}:${info.port} (public address ${env.BASE_URL})`);
   if (!env.SMTP_URL) console.log("No SMTP_URL set: login codes are printed to this log instead of emailed.");
   if (!transcriber) console.log("No TRANSCRIBE_URL set: voice notes are kept and wait to be transcribed.");
   console.log(env.SHARE_URL ? `Shared pages are at ${env.SHARE_URL}.` : "No SHARE_URL set: nothing can be shared.");

@@ -1,4 +1,4 @@
-import type { DayNoteDTO } from "@clio/schema";
+import type { DayNoteDTO } from "@forget-me-not/schema";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { DbOrTx } from "./db/client.ts";
 import { asked, type AskedAbout, type AskedBirthday, things } from "./db/schema.ts";
@@ -52,7 +52,7 @@ export async function takeBack(tx: DbOrTx, rows: readonly { ownerId: string; abo
   }
 }
 
-/** What Clio put on a page by itself because of some notes goes again, before they are read anew or left alone. What you answered stays. */
+/** What the assistant put on a page by itself because of some notes goes again, before they are read anew or left alone. What you answered stays. */
 export async function takeBackOfNotes(tx: DbOrTx, noteIds: readonly string[]): Promise<void> {
   const rows = await tx
     .delete(asked)

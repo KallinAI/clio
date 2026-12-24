@@ -1,4 +1,4 @@
-import { asWritten, type Company, extractedNote, type ExtractedEntry, type ExtractedLink, type ExtractedNote, type LinkRole, type OldNote, type ReadDetail, type ReadLink, type ReadNote, type ThingKind } from "@clio/schema";
+import { asWritten, type Company, extractedNote, type ExtractedEntry, type ExtractedLink, type ExtractedNote, type LinkRole, type OldNote, type ReadDetail, type ReadLink, type ReadNote, type ThingKind } from "@forget-me-not/schema";
 import { plainTown } from "../connect/towns.ts";
 import type { StoredExchange } from "../db/schema.ts";
 import { besidesBirthdays } from "./birthdaysSaid.ts";
@@ -30,7 +30,7 @@ import { isTheirStory, isWhereTheyAre, townsOfOthers, townsSaid } from "./townsS
 /** What the log knows already, as far as names go. */
 export type LogNames = Pick<DayMaterial, "people" | "places" | "tags">;
 
-const INSTRUCTIONS = `You move one person's old notes into Clio, their private life log. A note is a few words they jotted down about a day, often in shorthand and without whole sentences. You fill in what happened: whom they were with, where it was, what they ate and drank, and what they watched, read, listened to or played.
+const INSTRUCTIONS = `You move one person's old notes into their private life log. A note is a few words they jotted down about a day, often in shorthand and without whole sentences. You fill in what happened: whom they were with, where it was, what they ate and drank, and what they watched, read, listened to or played.
 
 Write one entry for each thing that happened. An evening out is one entry with the people, the place and the food in it. A call, a film, a book or a concert that has nothing to do with the rest is an entry of its own. Every note has at least one entry.
 
@@ -56,7 +56,7 @@ Example: "finished Beloved, devastating. Fleabag s1 - meh"
 {"entries":[{"title":"Finished Beloved","people":[],"how":null,"place":null,"ate":[],"drank":[],"works":[{"name":"Beloved","what":"book","progress":"finished","reaction":"loved"}]},{"title":"Watched Fleabag","people":[],"how":null,"place":null,"ate":[],"drank":[],"works":[{"name":"Fleabag","what":"tv","progress":null,"reaction":"fine"}]}]}`;
 
 /** Whoever is in an old photo was there, however little the words about it say of them, and all of it is one day. */
-const ABOUT_PHOTOS = `You help one person write down what they remember about old photos, for Clio, their private life log. They looked at photos of one day, taken years ago, and wrote a few words about that day. You fill in what happened: whom they were with, where it was, what they ate and drank, and what they watched, read, listened to or played.
+const ABOUT_PHOTOS = `You help one person write down what they remember about old photos, for their private life log. They looked at photos of one day, taken years ago, and wrote a few words about that day. You fill in what happened: whom they were with, where it was, what they ate and drank, and what they watched, read, listened to or played.
 
 It is all one day, so write one entry for it:
 

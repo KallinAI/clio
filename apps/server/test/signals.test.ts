@@ -179,7 +179,7 @@ const FROM_PHOTOS: Record<string, Day> = {
   },
   "nobody in the photos": { told: ["22:00 Dinner at Joe's | at Joe's Diner"], photos: ["19:05-20:10 joes"], right: ["photos 19:05"] },
   "photos that do not say where": { told: ["19:40 Dinner was great"], photos: ["19:05-20:10 nowhere Grandma"], right: ["with Grandma (photos); photos 19:05"] },
-  "a photo in Clio without words": { told: ["19:20 @lake"], photos: ["19:05-20:10 lake Grandma"], right: ["with Grandma (photos); photos 19:05"] },
+  "a photo on a note without words": { told: ["19:20 @lake"], photos: ["19:05-20:10 lake Grandma"], right: ["with Grandma (photos); photos 19:05"] },
   "photos before and after a long dinner": { told: ["22:00 Dinner at Joe's was great | at Joe's Diner"], photos: ["18:50-19:00 joes Grandma", "20:40-20:50 joes Lena"], right: ["with Grandma (photos); with Lena Fischer (photos); photos 18:50 20:40"] },
   "a dinner made at home": { told: ["20:30 Made lasagna for dinner | ate lasagna"], photos: ["18:40-19:30 home Lena"], right: ["with Lena Fischer (photos); photos 18:40"] },
   "a picnic, told an hour after": { told: ["15:00 The picnic was lovely"], photos: ["12:30-14:00 lake Omar"], right: ["with Omar Haddad (photos); photos 12:30"] },

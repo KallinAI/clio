@@ -1,4 +1,4 @@
-// Once a day is over, Clio takes who was there and where from the photos and the calendar. In a real browser.
+// Once a day is over, the assistant takes who was there and where from the photos and the calendar. In a real browser.
 //   node around.mjs <base> <email> <stack log> <shots folder>
 import { execFileSync } from "node:child_process";
 import { open } from "./session.mjs";
@@ -47,7 +47,7 @@ console.log(night());
 say("without connections nothing is added", said((await day(yesterday)).entries[0]) === "" && (await day(open1)).asked.length === 0);
 
 await page.goto(`${base}/connections`, { waitUntil: "networkidle" });
-say("the page says what becomes of it", await seen("Clio also takes from them who was there and where") && await has("Each night, the ones of something you wrote about go on that entry") && await has("When you wrote about it, Clio takes from it who was there and where."));
+say("the page says what becomes of it", await seen("it also takes from them who was there and where") && await has("Each night, the ones of something you wrote about go on that entry") && await has("When you wrote about it, your entry gets who was there and where from it."));
 await shot("around-connections");
 say("Immich is connected", (await api("PUT", "/api/connections/immich", { key: "stand-in-key" })).status === 200);
 const calendar = `http://${process.env.CALENDAR_LOCAL_HOSTS}/private-stand-in/basic.ics`;
@@ -59,7 +59,7 @@ console.log(night());
 await page.goto(`${base}/day/${yesterday}`, { waitUntil: "networkidle" });
 const entry = async (date, title) => (await day(date)).entries.find((one) => one.title === title);
 say("a concert that was planned says where it was", said(await entry(yesterday, "The concert was loud")) === "at The Blue Door", said(await entry(yesterday, "The concert was loud")));
-say("and the page says that this is from the calendar", await seen("Filled in by Clio. From your calendar: The Blue Door.", true));
+say("and the page says that this is from the calendar", await seen("Filled in for you. From your calendar: The Blue Door.", true));
 const plan = `Was this "Lunch with Sam" from your calendar? It was planned at Joe's Diner.`;
 say("a lunch that may be the one that was planned is asked about", await seen(plan, true) && said(await entry(yesterday, "Lunch was great")) === "");
 await shot("around-calendar");
@@ -78,7 +78,7 @@ say("with the photo next to the question", await until(async () => (await pictur
 await shot("around-face");
 await button(`${who} Yes, Riley Novak`).click();
 say("a yes puts them on the entry", await gone(who, true) && await until(async () => said(await entry(open1, "Dinner was so good")) === "with Riley Novak"), said(await entry(open1, "Dinner was so good")));
-say("and the page says that this is from the photos", await seen("Filled in by Clio. From your photos: Riley Novak.", true));
+say("and the page says that this is from the photos", await seen("Filled in for you. From your photos: Riley Novak.", true));
 say("the photo beside it knows them too", await seen("With Riley Novak", true) && !(await has("Who is that in your log?")));
 await shot("around-face-yes");
 

@@ -6,11 +6,13 @@ import { Icon } from "./Icon";
 
 export const library = require("@/assets/images/library.jpg");
 
-export function Brand({ size = 34 }: { size?: number }) {
+/** The flower and the name. `narrow` has the name in two lines, next to a larger flower. */
+export function Brand({ size = 27, narrow = false }: { size?: number; narrow?: boolean }) {
+  const flower = size * (narrow ? 2 : 1.35);
   return (
     <View style={styles.brand}>
-      <Image source={require("@/assets/images/book.png")} style={{ width: size * 1.24, height: size * 1.24 }} />
-      <Text style={{ color: walnut.ink, fontFamily: display, fontSize: size, letterSpacing: -1.4 }}>Clio</Text>
+      <Image source={require("@/assets/images/flower.png")} style={{ width: flower, height: flower }} />
+      <Text style={[styles.name, { fontSize: size, lineHeight: size * 1.1, letterSpacing: size * -0.03 }]}>{narrow ? "Forget\nMe Not" : "Forget Me Not"}</Text>
     </View>
   );
 }
@@ -38,6 +40,7 @@ export function LightSwitch({ label = false }: { label?: boolean }) {
 
 const styles = StyleSheet.create({
   brand: { flexDirection: "row", gap: space.sm, alignItems: "center" },
+  name: { color: walnut.ink, fontFamily: display, flexShrink: 1 },
   button: { minWidth: 40, minHeight: 40, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: space.md },
   pressed: { opacity: 0.65 },
   label: { fontSize: 14, color: walnut.quiet },

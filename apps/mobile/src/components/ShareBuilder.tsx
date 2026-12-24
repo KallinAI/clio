@@ -1,4 +1,4 @@
-import { aboutOf, daysAround, type LoosePhoto, namedIn, namesOn, pageOf, type ShareableEntry, type ShareChoices, type ShareDTO, type ShareLookDTO, type SharePhoto, versionOf, wordsOf } from "@clio/schema";
+import { aboutOf, daysAround, type LoosePhoto, namedIn, namesOn, pageOf, type ShareableEntry, type ShareChoices, type ShareDTO, type ShareLookDTO, type SharePhoto, versionOf, wordsOf } from "@forget-me-not/schema";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { useState } from "react";

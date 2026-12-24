@@ -1,4 +1,4 @@
-import type { CheckedEntry, CheckedLink } from "@clio/schema";
+import type { CheckedEntry, CheckedLink } from "@forget-me-not/schema";
 import { BLANK, fromAfar, meant, type Named, namesOf } from "./fromPhotos.ts";
 import { WITH } from "../connect/named.ts";
 import { words } from "./match.ts";

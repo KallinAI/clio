@@ -1,4 +1,4 @@
-import { addDays, type BirthdayDTO, comingReminders, type HolidayDTO } from "@clio/schema";
+import { addDays, type BirthdayDTO, comingReminders, type HolidayDTO } from "@forget-me-not/schema";
 import * as Notifications from "expo-notifications";
 import Storage from "expo-sqlite/kv-store";
 import { api } from "@/lib/api";

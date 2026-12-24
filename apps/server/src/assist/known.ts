@@ -1,4 +1,4 @@
-import type { ThingKind, WorkMedium } from "@clio/schema";
+import type { ThingKind, WorkMedium } from "@forget-me-not/schema";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { DbOrTx } from "../db/client.ts";
@@ -62,12 +62,12 @@ export async function namesInLog(db: DbOrTx, ownerId: string): Promise<Pick<DayM
 const MOST_TAGS = 40;
 
 /**
- * The tags on entries, the most used first, each with what it is for, what it was
- * last used for and what it says more about. Where you had the say goes before
- * what Clio made of it. One you said the purpose of or gave details to counts
- * before anything has it. All that you said something of are among them. Those
- * of trips are only there for their details, or they would crowd out the others.
- * The ones in `asked` are there in any case.
+ * The tags on entries, the most used first, each with what it is for, what it
+ * was last used for and what it says more about. Where you had the say goes
+ * before what the assistant made of it. One you said the purpose of or gave
+ * details to counts before anything has it. All that you said something of are
+ * among them. Those of trips are only there for their details, or they would
+ * crowd out the others. The ones in `asked` are there in any case.
  */
 export async function tagsInUse(db: DbOrTx, ownerId: string, asked: readonly string[] = []): Promise<OwnTag[]> {
   const rows = await db.execute<{ name: string; about: string | null; by_hand: boolean; before: string[] | null; details: NonNullable<OwnTag["details"]> }>(sql`

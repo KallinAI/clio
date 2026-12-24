@@ -3,7 +3,7 @@ import {
   type entrySave,
   parseEntryDate,
   ROLE_TARGET_KINDS,
-} from "@clio/schema";
+} from "@forget-me-not/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { setFace } from "./connect/connections.ts";
@@ -16,8 +16,8 @@ import { addThings, KIND_WORDS, learnWhere, SaveProblem, tagTarget } from "./thi
 
 /** Every function here is scoped to one owner. Nothing reads or writes across accounts. */
 
-/** Clio saves it, from a note, and not you. `sourceId` says which of the note's entries a new one is. */
-export interface ByClio {
+/** The assistant saves it, from a note, and not you. `sourceId` says which of the note's entries a new one is. */
+export interface ByAssistant {
   sourceId?: string;
   /** It may tell of several places, so where its photos were taken says nothing about any of them. */
   severalPlaces?: true;
@@ -29,7 +29,8 @@ export interface ByClio {
  * Saves a whole entry: its words, links, tags and what it was built from.
  * Whatever the entry had before is replaced. Things that do not exist yet are
  * made in the same step, so nothing new is created unless the entry is saved.
- * This is the one way in, for what you write and for what Clio fills in.
+ * This is the one way in, for what you write and for what the assistant fills
+ * in.
  *
  * Safe to repeat: the app makes up the ids of the entry and of any new thing,
  * so sending the same save twice changes nothing the second time.
@@ -43,7 +44,7 @@ export async function saveEntry(
   ownerId: string,
   entryId: string,
   input: z.output<typeof entrySave>,
-  byClio?: ByClio,
+  byAssistant?: ByAssistant,
 ): Promise<{ entry: EntryDTO; created: boolean }> {
   const when = parseEntryDate(input.date);
   if (!when) throw new SaveProblem(400, "date: Expected YYYY, YYYY-MM or YYYY-MM-DD");
@@ -53,13 +54,13 @@ export async function saveEntry(
     body: input.body?.trim() ? input.body.trim() : null,
     status: input.status,
     // What you save is yours from then on, whoever wrote it first.
-    clioAt: byClio ? sql`now()` : null,
+    clioAt: byAssistant ? sql`now()` : null,
   };
 
   return db.transaction(async (tx) => {
     const inserted = await tx
       .insert(entries)
-      .values({ id: entryId, ownerId, ...fields, ...(byClio ? { source: "note", sourceId: byClio.sourceId ?? null } : {}) })
+      .values({ id: entryId, ownerId, ...fields, ...(byAssistant ? { source: "note", sourceId: byAssistant.sourceId ?? null } : {}) })
       .onConflictDoNothing({ target: entries.id })
       .returning();
     let row = inserted[0];
@@ -73,7 +74,7 @@ export async function saveEntry(
       if (!found[0]) throw new SaveProblem(404, "No such entry.");
       const updated = await tx
         .update(entries)
-        .set({ ...fields, ...(byClio ? { updatedAt: sql`now()` } : {}) })
+        .set({ ...fields, ...(byAssistant ? { updatedAt: sql`now()` } : {}) })
         .where(eq(entries.id, entryId))
         .returning();
       row = updated[0];
@@ -81,7 +82,7 @@ export async function saveEntry(
     }
 
     // Things: the ones you already have, plus the ones this save makes.
-    const byId = await addThings(tx, ownerId, input.newThings, byClio ? "note" : "manual");
+    const byId = await addThings(tx, ownerId, input.newThings, byAssistant ? "note" : "manual");
 
     const linked = new Set<string>();
     const linkRows = input.links.map((link, position) => {
@@ -111,7 +112,7 @@ export async function saveEntry(
         and lower(${tags.name}) not in (select lower(kept) from unnest(${sql.param(input.tags)}::text[]) as kept)`);
     await tagTarget(tx, ownerId, "entry", entryId, input.tags);
     if (input.tagValues) await saveValues(tx, ownerId, entryId, input.tagValues, byId);
-    await dropUnused(tx, ownerId, linkedBefore.filter((id) => !usedHere.has(id) && !byClio?.keep?.includes(id)));
+    await dropUnused(tx, ownerId, linkedBefore.filter((id) => !usedHere.has(id) && !byAssistant?.keep?.includes(id)));
 
     const noteIds = [...new Set(input.noteIds)];
     const mediaIds = [...new Set(input.mediaIds)];
@@ -131,14 +132,14 @@ export async function saveEntry(
     }
 
     const before = await sourceNoteIds(tx, entryId);
-    if (!byClio) await dropGuesses(tx, entryId);
+    if (!byAssistant) await dropGuesses(tx, entryId);
     await tx.delete(entrySources).where(eq(entrySources.entryId, entryId));
     const sources = [
       ...noteIds.map((noteId) => ({ entryId, noteId })),
       ...mediaIds.map((mediaId) => ({ entryId, mediaId })),
     ];
     if (sources.length > 0) await tx.insert(entrySources).values(sources);
-    if (!byClio && input.status === "confirmed") await takeOver(tx, ownerId, entryId, noteIds.filter((id) => !before.includes(id)));
+    if (!byAssistant && input.status === "confirmed") await takeOver(tx, ownerId, entryId, noteIds.filter((id) => !before.includes(id)));
     await settleNotes(tx, ownerId, [...new Set([...before, ...noteIds])], "place");
 
     // Photos and events that were not mentioned stay as they are. An older app on a phone does not know about them,
@@ -166,7 +167,7 @@ export async function saveEntry(
         );
       }
     }
-    if (input.status === "confirmed" && !byClio?.severalPlaces) await learnWhere(tx, input.links.filter(({ role }) => role === "at").map(({ thingId }) => thingId), photos);
+    if (input.status === "confirmed" && !byAssistant?.severalPlaces) await learnWhere(tx, input.links.filter(({ role }) => role === "at").map(({ thingId }) => thingId), photos);
     for (const named of input.photoPeople) {
       if (byId.get(named.personId)?.kind !== "person" || !linked.has(`with:${named.personId}`)) {
         throw new SaveProblem(400, "photoPeople: that person is not in this entry");
@@ -183,7 +184,8 @@ export async function saveEntry(
 /**
  * Removes an entry, and with it the notes it was built from, unless another
  * entry uses them. They can be put back. People, places and other things it
- * mentioned stay, apart from those Clio made for it that nothing else mentions.
+ * mentioned stay, apart from those the assistant made for it that nothing else
+ * mentions.
  */
 export async function deleteEntry(db: Db, ownerId: string, entryId: string): Promise<boolean> {
   return db.transaction(async (tx) => {
@@ -203,7 +205,7 @@ export async function deleteEntry(db: Db, ownerId: string, entryId: string): Pro
   });
 }
 
-/** You took off somebody that Clio had guessed, or put somebody else there. Then there is nothing left to ask. */
+/** You took off somebody that the assistant had guessed, or put somebody else there. Then there is nothing left to ask. */
 const dropGuesses = (tx: DbOrTx, entryId: string) =>
   tx.execute(sql`
     delete from asked as a using entry_sources as its
@@ -215,7 +217,7 @@ async function sourceNoteIds(tx: DbOrTx, entryId: string): Promise<string[]> {
   return rows.map((row) => row.noteId).filter((id) => id !== null);
 }
 
-/** "That's right": what Clio filled in is yours from now on. False when there is no such entry. */
+/** "That's right": what the assistant filled in is yours from now on. False when there is no such entry. */
 export async function confirmEntry(db: DbOrTx, ownerId: string, entryId: string): Promise<boolean> {
   const mine = and(eq(entries.id, entryId), eq(entries.ownerId, ownerId));
   const right = await db.update(entries).set({ clioAt: null }).where(mine).returning({ id: entries.id });

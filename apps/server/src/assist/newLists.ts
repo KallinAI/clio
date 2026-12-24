@@ -1,4 +1,4 @@
-import { type AskedList, type CheckedWish, type ExtractedList, type LIST_HOLDS, type ListSuggests, NOT_FOR_THE_LOG, sortIn, TAG_STARTERS, useIn } from "@clio/schema";
+import { type AskedList, type CheckedWish, type ExtractedList, type LIST_HOLDS, type ListSuggests, NOT_FOR_THE_LOG, sortIn, TAG_STARTERS, useIn } from "@forget-me-not/schema";
 import { parted } from "./besides.ts";
 import { type LoggedThing, thingsIn } from "./filled.ts";
 import { literally, norm, SMALL, words } from "./match.ts";
@@ -17,8 +17,8 @@ import { bare, inPlainWords, isOfWords, isSaid, isSameWord, type KnownList, name
 // Finding the sentence
 // ---------------------------------------------------------------------------
 
-/** What may stand before "make a list" when it is said to Clio. */
-const TO_CLIO = String.raw`(?:(?:ok(?:ay)?|hey|hi|so|and|also|then|oh|now|please|pls|just|clio|note to self|(?:can|could|would|will) you(?: please)?|let['’]?s|help me(?: to)?|i(?: would|['’]d)? (?:want|like|love)(?: you)? to|i wanna)\b[\s,:]*)*`;
+/** What may stand before "make a list" when it is said to the app, by the name it has or had. */
+const TO_THE_APP = String.raw`(?:(?:ok(?:ay)?|hey|hi|so|and|also|then|oh|now|please|pls|just|clio|forget[ -]me[ -]not|note to self|(?:can|could|would|will) you(?: please)?|let['’]?s|help me(?: to)?|i(?: would|['’]d)? (?:want|like|love)(?: you)? to|i wanna)\b[\s,:]*)*`;
 /** Where one can be asked for: at the start of a sentence, or in the middle, as in "dinner with Priya, then make a packing list". */
 const START = String.raw`(?:^|(?<=[,;–—]\s*)|(?<=\s-\s+)|(?<=\s)(?=(?:and|then|also)\s))`;
 /** A word between "a" and "list". After "to" it would be another list that something goes on: "add a kite to my gift list". */
@@ -29,12 +29,12 @@ const re = (pattern: string) => new RegExp(pattern, "iu");
 
 const ASKS = [
   // "Start a list of …", "make me a packing list for …"
-  re(`${START}${TO_CLIO}${MAKE}(?: me| us)?(?: up)? (?:(?:a|an|another|the|my|our)\\s+)?${ITS}{0,4}${LIST}`),
-  re(`${START}${TO_CLIO}add (?:a|an|another)\\s+(?:new\\s+)?${LIST}`),
+  re(`${START}${TO_THE_APP}${MAKE}(?: me| us)?(?: up)? (?:(?:a|an|another|the|my|our)\\s+)?${ITS}{0,4}${LIST}`),
+  re(`${START}${TO_THE_APP}add (?:a|an|another)\\s+(?:new\\s+)?${LIST}`),
   // "New list: …", "a new list called …"
-  re(`${START}${TO_CLIO}(?:a |the |my )?new ${ITS}{0,3}${LIST}`),
+  re(`${START}${TO_THE_APP}(?:a |the |my )?new ${ITS}{0,3}${LIST}`),
   // "I'd like a list of …"
-  re(`${START}${TO_CLIO}(?:give me|i(?:['’]d| would)? (?:want|like|love|need)) (?:a|an|another)\\s+${ITS}{0,3}${LIST}(?= (?:of|for|called|named|with|to)\\b|:)`),
+  re(`${START}${TO_THE_APP}(?:give me|i(?:['’]d| would)? (?:want|like|love|need)) (?:a|an|another)\\s+${ITS}{0,3}${LIST}(?= (?:of|for|called|named|with|to)\\b|:)`),
   // "Put Kasama and Wasabi on a new list …"
   re(`\\b(?:put|add|stick|throw|save)\\b.{1,300}\\b(?:on|onto|to|in|into) (?:a|an) (?:new|separate|fresh) ${ITS}{0,3}${LIST}`),
 ];
@@ -78,7 +78,7 @@ export function asksForList(text: string, lists: readonly KnownList[]): ListAske
 // Reading it
 // ---------------------------------------------------------------------------
 
-const INSTRUCTIONS = `You help one person keep their lists in Clio, their private life log. In what they wrote they speak of a new list. You say what that list is.
+const INSTRUCTIONS = `You help one person keep the lists in their private life log. In what they wrote they speak of a new list. You say what that list is.
 
 - name: what it is called, in their own words and no longer than they say it: "Beaches to visit", "Garage sale". Leave out "a list of", "called", "my", and what goes on it.
 - items: what they say to put on it, each by itself, the way they say it: "hinge for the gate". Leave out "a" and "the" in front, unless that is part of a title. Empty when they name nothing that goes on it.

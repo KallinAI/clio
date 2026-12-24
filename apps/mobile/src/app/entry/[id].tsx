@@ -1,4 +1,4 @@
-import type { EntryDTO, ThingDTO } from "@clio/schema";
+import type { EntryDTO, ThingDTO } from "@forget-me-not/schema";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";

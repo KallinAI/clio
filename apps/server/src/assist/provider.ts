@@ -1,4 +1,4 @@
-import { askedOfTag, askedReading, extractedList, extractedNote, extraction, fittingTags, listedNames, mainThings, namedInNote, noteAbout, notedTags, notesTogether, saidCompany, saidDetails, saidFound, saidOfEach, saidWhen, saidWho, wishExtraction } from "@clio/schema";
+import { askedOfTag, askedReading, extractedList, extractedNote, extraction, fittingTags, listedNames, mainThings, namedInNote, noteAbout, notedTags, notesTogether, saidCompany, saidDetails, saidFound, saidOfEach, saidWhen, saidWho, wishExtraction } from "@forget-me-not/schema";
 import type { ModelSettings } from "../env.ts";
 import { anthropicAssistant } from "./anthropic.ts";
 import { openAiStyleAssistant } from "./openai.ts";

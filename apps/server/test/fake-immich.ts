@@ -105,7 +105,7 @@ export async function startFakeImmich(port = 0) {
       if (url.pathname === "/api/server/version") return send(200, { ...state.version, prerelease: null, featureLevel: 2 });
       if (!allowed) return send(401, { message: "Invalid API key" });
       const may = (permission: string) => allowed.includes("all") || allowed.includes(permission);
-      if (url.pathname === "/api/api-keys/me") return send(200, { id: randomUUID(), name: "Clio", permissions: allowed });
+      if (url.pathname === "/api/api-keys/me") return send(200, { id: randomUUID(), name: "Forget Me Not", permissions: allowed });
       if (url.pathname === "/api/users/me") {
         return may("user.read") ? send(200, { id: userId, name: state.userName, email: "pat@example.test" }) : send(403, { message: "no" });
       }

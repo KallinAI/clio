@@ -11,11 +11,11 @@ COPY apps/server/package.json apps/server/package.json
 # Listed in the lockfile, so its package list has to be present. Nothing of it is installed.
 COPY apps/mobile/package.json apps/mobile/package.json
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
-    pnpm install --frozen-lockfile --filter @clio/server...
+    pnpm install --frozen-lockfile --filter @forget-me-not/server...
 COPY packages/schema packages/schema
 COPY apps/server apps/server
-RUN pnpm --filter @clio/server build
-RUN pnpm --filter @clio/server deploy --prod --legacy /out
+RUN pnpm --filter @forget-me-not/server build
+RUN pnpm --filter @forget-me-not/server deploy --prod --legacy /out
 
 FROM node:24-slim
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8787 MIGRATIONS_DIR=/app/drizzle

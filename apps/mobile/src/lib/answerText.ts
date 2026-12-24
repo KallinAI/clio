@@ -1,4 +1,4 @@
-import { type AnswerDTO, type AskedReading, type Deed, type EntryDTO, type FoundOnList, type FromLists, type FromTag, type PlaceData, type Progress, type Reaction, taggedLine, UNKNOWN_DATE, valueText, type WorkMedium } from "@clio/schema";
+import { type AnswerDTO, type AskedReading, type Deed, type EntryDTO, type FoundOnList, type FromLists, type FromTag, type PlaceData, type Progress, type Reaction, taggedLine, UNKNOWN_DATE, valueText, type WorkMedium } from "@forget-me-not/schema";
 import { dateOf, eitherOf, formatDate, formatDay, listed, NOT_ALL_OF_IT, plural } from "./format";
 
 /** Putting an answer about the log into words. */

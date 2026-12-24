@@ -1,4 +1,4 @@
-import type { CheckedEntry, CheckedReply, ExtractedLink, Extraction, ThingKind } from "@clio/schema";
+import type { CheckedEntry, CheckedReply, ExtractedLink, Extraction, ThingKind } from "@forget-me-not/schema";
 import { addFromCalendar } from "./fromCalendar.ts";
 import { addFromPhotos, BLANK, isAnswered, meant, type Named, namesOf } from "./fromPhotos.ts";
 import { literally, norm, SMALL, words } from "./match.ts";

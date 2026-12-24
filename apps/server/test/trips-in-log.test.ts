@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { DayDTO, EntryDTO, TagDTO, TagPageDTO, TripDTO, TripsAnsweredDTO } from "@clio/schema";
+import type { DayDTO, EntryDTO, TagDTO, TagPageDTO, TripDTO, TripsAnsweredDTO } from "@forget-me-not/schema";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { entries, media } from "../src/db/schema.ts";
@@ -63,7 +63,7 @@ describe("a trip in the log", () => {
     expect(await trips("2018")).toHaveLength(1);
   });
 
-  it("gets a tag that Clio leaves to you, and that goes again when you take it back", async () => {
+  it("gets a tag that the assistant leaves to you, and that goes again when you take it back", async () => {
     const [trip] = (await trips("2018")) as [TripDTO];
     const called = async (name: string) => (await get<TagDTO[]>("/api/tags")).find((tag) => tag.name === name);
     const back = (tag: string) => answer({ ...yes(trip, tag), on: false });

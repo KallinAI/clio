@@ -1,4 +1,4 @@
-import type { EntryDTO } from "@clio/schema";
+import type { EntryDTO } from "@forget-me-not/schema";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { Link, useIsFocused } from "expo-router";
@@ -104,7 +104,7 @@ export default function HomeScreen() {
     <KeyboardAvoidingView style={styles.screen} behavior="padding">
       {!desktop ? (
         <View style={[styles.bar, { paddingTop: inset.top + 5 }]}>
-          <Brand size={28} />
+          <Brand size={24} />
           <LightSwitch />
         </View>
       ) : null}
@@ -128,9 +128,9 @@ export default function HomeScreen() {
             </Pressable>
           </Link>
           <Link href={{ pathname: "/log", params: { focus: "1" } }} asChild>
-            <Pressable accessibilityRole="link" accessibilityLabel={assistant ? "Ask Clio or search entries" : "Find an entry"} style={small ? styles.findSmall : styles.find}>
+            <Pressable accessibilityRole="link" accessibilityLabel={assistant ? "Ask a question or search entries" : "Find an entry"} style={small ? styles.findSmall : styles.find}>
               <Icon name="search" size={small ? 16 : 19} color={walnut.brass} />
-              <Text style={small ? styles.smallFindText : styles.findText}>{assistant ? "Search or ask Clio" : "Search your log"}</Text>
+              <Text style={small ? styles.smallFindText : styles.findText}>{assistant ? "Search or ask" : "Search your log"}</Text>
             </Pressable>
           </Link>
         </View>
@@ -184,7 +184,7 @@ export default function HomeScreen() {
   );
 }
 
-/** The way to what Clio wants to know, while there is anything. */
+/** The way to what the assistant wants to know, while there is anything. */
 function Questions({ theme }: { theme: Theme }) {
   const styles = makeStyles(theme);
   const queue = useQuery({ queryKey: ["questions"], queryFn: api.questions });
@@ -198,7 +198,7 @@ function Questions({ theme }: { theme: Theme }) {
     <Link href="/questions" asChild>
       <Pressable style={styles.questions} accessibilityRole="link">
         <Icon name="question" color={theme.warm} />
-        <Text style={styles.questionsText}>Clio has {plural(count, "question", "questions")} for you</Text>
+        <Text style={styles.questionsText}>{plural(count, "question", "questions")} for you</Text>
         <Text style={styles.answer}>Answer ›</Text>
       </Pressable>
     </Link>

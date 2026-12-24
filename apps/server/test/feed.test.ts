@@ -69,7 +69,7 @@ describe("reading a calendar from its address", () => {
     answer = (_req, res) => void res.end(CALENDAR);
     expect(await read("/private-abc/basic.ics#top")).toBe(CALENDAR);
     expect(seen.at(-1)?.url).toBe("/private-abc/basic.ics");
-    expect(JSON.stringify(seen.at(-1)?.headers).toLowerCase()).not.toContain("clio");
+    expect(JSON.stringify(seen.at(-1)?.headers).toLowerCase()).not.toMatch(/clio|forget/);
     answer = (_req, res) => void res.writeHead(200, { "content-encoding": "gzip" }).end(gzipSync(CALENDAR));
     expect(await read("/a.ics")).toBe(CALENDAR);
   });

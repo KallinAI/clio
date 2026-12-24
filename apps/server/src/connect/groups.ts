@@ -1,4 +1,4 @@
-import type { PhotoRef } from "@clio/schema";
+import type { PhotoRef } from "@forget-me-not/schema";
 import { lookThrough, MOST_PHOTOS, OFTEN_DAYS, refTo, type Spot, spread } from "./history.ts";
 import type { ImmichAlbum, ImmichPhoto, Town } from "./immich.ts";
 import { distance, middle, mostCommon, type Point, pointOf, SAME_SPOT_M } from "./stops.ts";

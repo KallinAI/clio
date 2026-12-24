@@ -1,12 +1,12 @@
-import type { AskedDTO, EntryDTO, LogDTO, QuestionQueueDTO, ShareLookDTO, ThingDTO, ThingPageDTO } from "@clio/schema";
+import type { AskedDTO, EntryDTO, LogDTO, QuestionQueueDTO, ShareLookDTO, ThingDTO, ThingPageDTO } from "@forget-me-not/schema";
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { answer, ctx, day, form, get, known, labels, lined, said, send, valueOf, write } from "./note-bench.ts";
 
 /**
- * Whom a name in a note means: Clio's best guess is on the entry at once, and
- * it asks whether that is right. The log knows Dana Whitfield, Sam Okafor and
- * Sam Reyes before the first note.
+ * Whom a name in a note means: the assistant's best guess is on the entry at
+ * once, and it asks whether that is right. The log knows Dana Whitfield, Sam
+ * Okafor and Sam Reyes before the first note.
  */
 
 /** A note that says who was there, and one that only names somebody. */

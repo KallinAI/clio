@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { EntryDTO, EntrySave, ImportReport, ImportUndoneDTO, ListItemAdd, ListItemChange, ListPageDTO, ListSave, TagPageDTO, TagSave } from "@clio/schema";
+import type { EntryDTO, EntrySave, ImportReport, ImportUndoneDTO, ListItemAdd, ListItemChange, ListPageDTO, ListSave, TagPageDTO, TagSave } from "@forget-me-not/schema";
 import { expect } from "vitest";
 import { collectLog, linesOf } from "../src/export/log.ts";
 import { createUser, findUserByEmail } from "../src/users.ts";
@@ -35,7 +35,7 @@ export async function person(ctx: TestContext, email: string) {
     change: (list: { id: string }, item: string, body: ListItemChange) => send<ListPageDTO>("PATCH", `/api/lists/${list.id}/items/${item}`, body),
     exported: async () => linesOf((await collectLog(ctx.db, id, ctx.env.UPLOADS_DIR)).records),
     look: (text: string) => send<ImportReport>("POST", "/api/imports/look", { format: "clio", text }),
-    bring: (text: string, batch: string = randomUUID()) => send<ImportReport>("PUT", `/api/imports/${batch}`, { format: "clio", filename: "clio-2026-12-22.zip", text }),
+    bring: (text: string, batch: string = randomUUID()) => send<ImportReport>("PUT", `/api/imports/${batch}`, { format: "clio", filename: "forget-me-not-2026-12-22.zip", text }),
     undo: (batch: string) => send<ImportUndoneDTO>("DELETE", `/api/imports/${batch}`),
   };
 }

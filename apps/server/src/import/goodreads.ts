@@ -1,4 +1,4 @@
-import { checkImport, type ImportLineError, type ParsedImport, parsePartialDate, type Reaction, UNKNOWN_DATE } from "@clio/schema";
+import { checkImport, type ImportLineError, type ParsedImport, parsePartialDate, type Reaction, UNKNOWN_DATE } from "@forget-me-not/schema";
 import { readCsv } from "./csv.ts";
 
 /**

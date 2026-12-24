@@ -1,4 +1,4 @@
-import type { ContactMedium, LinkRole, LinkSource } from "@clio/schema";
+import type { ContactMedium, LinkRole, LinkSource } from "@forget-me-not/schema";
 import { WITH } from "../connect/named.ts";
 import { distance, type Point, SAME_SPOT_M } from "../connect/stops.ts";
 import { plainTown } from "../connect/towns.ts";

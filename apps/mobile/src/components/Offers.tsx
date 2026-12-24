@@ -1,4 +1,4 @@
-import type { SeenOnDays } from "@clio/schema";
+import type { SeenOnDays } from "@forget-me-not/schema";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { formatDate, listed, plural } from "@/lib/format";

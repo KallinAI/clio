@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One browser check on a throwaway server of its own: own ports, own database, own stand-ins.
 # check.py runs these, up to eight side by side. By hand:
-#   scripts/e2e/check-one.sh <name> [slot 0-7] [folder that clio-checks goes in]
+#   scripts/e2e/check-one.sh <name> [slot 0-7] [folder that browser-checks goes in]
 # Its ports are 8801 plus ten times the slot, and from there: 0 what the browser asks, 1 server, 3 speech,
 # 4 model, 5 Immich, 6 calendar, 7 catalogs, 8 shared pages. The check gets the address, the email to log in
 # with, the server's log, a folder for pictures, and one with files to pick when it needs some.
@@ -11,11 +11,11 @@ name=${1:-}; slot=${2:-0}; into=${3:-${TMPDIR:-/tmp}}
 CHECKS="$REPO/scripts/e2e/checks"
 [ -f "$CHECKS/$name.mjs" ] || { echo "No such check: $name"; exit 2; }
 # A folder of its own, since what is in there from the last time goes.
-OUT=${into%/}/clio-checks
+OUT=${into%/}/browser-checks
 P=$((8801 + slot * 10)); export DB_NAME=lml_e2e_$slot
 WORK=$OUT/work-$slot; log=$OUT/$name/server.log; said=$OUT/$name/said.txt
 rm -rf "$WORK" "${OUT:?}/${name:?}"; mkdir -p "$WORK/uploads" "$WORK/shares/pages" "$WORK/files" "$OUT/$name"; : > "$log"
-PAGES=clio-shares-slot-$slot
+PAGES=shares-slot-$slot
 stop() { for n in 0 1 3 4 5 6 7; do for pid in $(lsof -nP -iTCP:$((P + n)) -sTCP:LISTEN -t 2>/dev/null); do kill "$pid" 2>/dev/null; done; done; }
 sql() { docker exec lml-dev-db-1 psql -q -U lml -d lml "$@" > /dev/null 2>&1; }
 stop

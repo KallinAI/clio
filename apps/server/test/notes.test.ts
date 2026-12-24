@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { MediaUploadResult, NoteDTO, NoteUploadResult } from "@clio/schema";
+import type { MediaUploadResult, NoteDTO, NoteUploadResult } from "@forget-me-not/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { entries, media, notes } from "../src/db/schema.ts";

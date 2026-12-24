@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { DayDTO, EntryDTO, EntrySave, ListItemAdd, ListItemChange, ListItemDTO, ListPageDTO, ListSave, NewThing, RankOfferDTO, Reaction, ThingPageDTO } from "@clio/schema";
+import type { DayDTO, EntryDTO, EntrySave, ListItemAdd, ListItemChange, ListItemDTO, ListPageDTO, ListSave, NewThing, RankOfferDTO, Reaction, ThingPageDTO } from "@forget-me-not/schema";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createUser } from "../src/users.ts";

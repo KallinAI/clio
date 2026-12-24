@@ -1,4 +1,4 @@
-import type { MediaDTO } from "@clio/schema";
+import type { MediaDTO } from "@forget-me-not/schema";
 import type { NoteFile } from "@/components/NoteFiles";
 import { api } from "./api";
 import { fromServer } from "./useSessionHeaders";

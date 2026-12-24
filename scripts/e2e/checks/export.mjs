@@ -45,14 +45,14 @@ await put("/api/tags/trail", { about: "Hikes, and where they start", details: [{
 await page.goto(base, { waitUntil: "networkidle" });
 await link("Open import and export").click();
 await page.waitForURL(/\/import/);
-say("the page has both ways", (await seen("Take it with you", true)) && (await has("A Clio export, or a file like it", true)));
+say("the page has both ways", (await seen("Take it with you", true)) && (await has("A Forget Me Not export, or a file like it", true)));
 await shot("320-import-export");
 const waiting = page.waitForEvent("download");
 await button("Download everything").click();
 const download = await waiting;
 const today = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
-say("the browser downloads one file, named after today", download.suggestedFilename() === `clio-${today}.zip`, download.suggestedFilename());
-const folder = mkdtempSync(`${tmpdir()}/clio-export-`);
+say("the browser downloads one file, named after today", download.suggestedFilename() === `forget-me-not-${today}.zip`, download.suggestedFilename());
+const folder = mkdtempSync(`${tmpdir()}/log-export-`);
 const zip = `${folder}/${download.suggestedFilename()}`;
 await download.saveAs(zip);
 say("all of it arrived", (await download.failure()) === null && statSync(zip).size > 500);
@@ -96,33 +96,33 @@ say("it comes in", await seen("It's in", true));
 await shot("323-in");
 const back = (await api("GET", `/api/entries/${entry}`)).json;
 say("under the same id, with who and where", back?.title === "Cake with Pat" && back.links.length === 2, JSON.stringify(back));
-say("the import is listed by what it is", await has("A Clio export", true));
+say("the import is listed by what it is", await has("A Forget Me Not export", true));
 const values = ((await api("GET", `/api/entries/${gift}`)).json?.tagValues ?? []).map((v) => `${v.name}: ${v.thing?.name ?? v.words}`);
 say("the gift is back with who it was for", values.join(", ") === "What it is: Teapot, From: me, To: Pat Lindqvist", values.join(", "));
 
 // ── Packed again by hand, and files that are not it ────────────
 await button("Import something else").click();
-execFileSync("ditto", ["-x", "-k", zip, `${folder}/clio`]);
-execFileSync("ditto", ["-c", "-k", "--keepParent", `${folder}/clio`, `${folder}/again.zip`]);
+execFileSync("ditto", ["-x", "-k", zip, `${folder}/log`]);
+execFileSync("ditto", ["-c", "-k", "--keepParent", `${folder}/log`, `${folder}/again.zip`]);
 await pick(`${folder}/again.zip`);
 say("packed again by the Mac it reads the same, and has nothing new", await seen("All of it is in your log already.", true), (await text()).slice(0, 900));
 await shot("324-again");
 await button("Pick another file").click();
-await pick(`${folder}/clio/log.jsonl`);
+await pick(`${folder}/log/log.jsonl`);
 say("the records alone can be picked too", await seen("All of it is in your log already.", true));
 await button("Pick another file").click();
 writeFileSync(`${folder}/photo.txt`, "nothing");
 execFileSync("ditto", ["-c", "-k", `${folder}/photo.txt`, `${folder}/other.zip`]);
 await pick(`${folder}/other.zip`);
-say("another zip file is refused in words", await seen("There is no log in this zip file. Pick one that you downloaded from Clio.", true));
+say("another zip file is refused in words", await seen("There is no log in this zip file. Pick one that you downloaded from Forget Me Not.", true));
 renameSync(`${folder}/photo.txt`, `${folder}/broken.zip`);
 await pick(`${folder}/broken.zip`);
 await page.waitForTimeout(300);
-say("and so is what is no zip file", await has("There is no log in this zip file. Pick one that you downloaded from Clio.", true));
+say("and so is what is no zip file", await has("There is no log in this zip file. Pick one that you downloaded from Forget Me Not.", true));
 await shot("325-refused");
 
 // ── Undone, and on a small screen ──────────────────────────────
-await page.getByRole("button", { name: /Undo the import of A Clio export/ }).filter({ visible: true }).first().click();
+await page.getByRole("button", { name: /Undo the import of A Forget Me Not export/ }).filter({ visible: true }).first().click();
 await button("Yes, undo it").click();
 say("undoing takes out what it brought back", await seen("Taken out: 2 entries, 1 on lists and 1 tag."), (await text()).slice(-900));
 say("and only that", (await api("GET", `/api/entries/${entry}`)).status === 404 && (await api("GET", `/api/things/${pat}`)).status === 200 && (await api("GET", "/api/tags/gift")).status === 404 && (await api("GET", "/api/tags/walk")).status === 200);

@@ -1,4 +1,4 @@
-import { type ExtractedEntry, type ExtractedLink, type ExtractedNote, type LinkRole, ratingIn, type SAID_MEDIA, type WorkMedium } from "@clio/schema";
+import { type ExtractedEntry, type ExtractedLink, type ExtractedNote, type LinkRole, ratingIn, type SAID_MEDIA, type WorkMedium } from "@forget-me-not/schema";
 import { BLANK, meant, namesOf } from "./fromPhotos.ts";
 import { literally, norm, SMALL, words } from "./match.ts";
 import type { LogNames } from "./oldNote.ts";

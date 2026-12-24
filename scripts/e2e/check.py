@@ -4,7 +4,7 @@
   scripts/e2e/check.py                all checks, eight side by side
   scripts/e2e/check.py notes gifts    only these (they are in scripts/e2e/checks)
 
-It looks at the browser build, so make that first: pnpm --filter @clio/mobile build:web
+It looks at the browser build, so make that first: pnpm --filter @forget-me-not/mobile build:web
 Needs the local Postgres (pnpm db:dev), Docker, and Google Chrome. Made for a Mac: one check zips
 files with ditto. Nothing here talks to the real server, a real model or anything on the internet.
 What each check said, its pictures and the log of its server are in a folder this prints at the end.
@@ -27,7 +27,7 @@ unknown = [name for name in sys.argv[1:] if name not in there]
 if unknown:
     sys.exit(f"No such check: {', '.join(unknown)}. There are: {', '.join(there)}")
 if not (here.parent.parent / "apps/mobile/dist/index.html").exists():
-    sys.exit("There is no browser build to look at yet. Make it with: pnpm --filter @clio/mobile build:web")
+    sys.exit("There is no browser build to look at yet. Make it with: pnpm --filter @forget-me-not/mobile build:web")
 
 # The slow ones first, so that nothing long is left for the end.
 SLOW = ["shares", "tell-lists", "notes", "ask-lists", "ranking", "lists", "ask", "search", "paste", "undated", "days"]
@@ -58,5 +58,5 @@ for each in lanes:
 for each in lanes:
     each.join()
 print(f"{len(names) - len(failed)} of {len(names)} without a failure, {round(time.time() - begin)} s" + (f". Not: {', '.join(sorted(failed))}" if failed else ""))
-print(f"What they said, with pictures: {into}/clio-checks")
+print(f"What they said, with pictures: {into}/browser-checks")
 sys.exit(1 if failed else 0)

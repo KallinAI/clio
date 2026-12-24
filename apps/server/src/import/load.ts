@@ -26,7 +26,7 @@ import {
   UNKNOWN_DATE,
   type WorkData,
   type WorkMedium,
-} from "@clio/schema";
+} from "@forget-me-not/schema";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { nearNames } from "../assist/match.ts";

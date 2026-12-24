@@ -1,4 +1,4 @@
-// The trips Clio finds, in a real browser: on the start page after one, all of them on their page, a tag on each, another name, no trip, and back.
+// The trips that are found, in a real browser: on the start page after one, all of them on their page, a tag on each, another name, no trip, and back.
 //   node trips.mjs <base> <email> <stack log> <shots folder>
 import { randomUUID } from "node:crypto";
 import { open } from "./session.mjs";
@@ -132,14 +132,14 @@ await until(async () => !(await heads()).includes(names[4]));
 
 // ── Where else they are ──
 await page.goto(`${base}/tags`, { waitUntil: "networkidle" });
-say("the page of tags leads there too", (await seen("Clio found a trip in your log.")) && (await has(`#${third}`, true)));
+say("the page of tags leads there too", (await seen("Found a trip in your log.")) && (await has(`#${third}`, true)));
 await shot("trips-tags");
-await link("Clio found a trip in your log.", false).click();
+await link("Found a trip in your log.", false).click();
 await page.waitForURL(/\/trips/);
 await button(`Put #${names[12]} on 4 entries`).click();
 say("until all are done", (await seen("That was all of them.")) && (await link("Pick entries for a trip yourself ›").count()) === 1);
 await page.goto(`${base}/tags`, { waitUntil: "networkidle" });
-say("then nothing is said of them any more", (await seen(`#${names[12]}`, true)) && !(await has("Clio found")));
+say("then nothing is said of them any more", (await seen(`#${names[12]}`, true)) && !(await has("Found a trip")));
 await page.goto(`${base}/trips`, { waitUntil: "networkidle" });
 say("and the page says how there are more", await seen("No trips to put together right now."));
 await shot("trips-none");

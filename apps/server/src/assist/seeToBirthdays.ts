@@ -1,4 +1,4 @@
-import { addDays, birthdayInWords, dayIsOver } from "@clio/schema";
+import { addDays, birthdayInWords, dayIsOver } from "@forget-me-not/schema";
 import { and, eq, or, sql } from "drizzle-orm";
 import { putBirthday, takeBack } from "../birthdays.ts";
 import type { DbOrTx } from "../db/client.ts";

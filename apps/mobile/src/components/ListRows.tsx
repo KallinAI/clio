@@ -1,4 +1,4 @@
-import type { ListDTO } from "@clio/schema";
+import type { ListDTO } from "@forget-me-not/schema";
 import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { howMany } from "@/lib/lists";

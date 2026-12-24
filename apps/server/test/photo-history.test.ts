@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { EntryDTO, EntrySave, ImportReport, ImportUndoneDTO, PhotoChoices, PhotoHistoryDTO, ThingDTO } from "@clio/schema";
+import type { EntryDTO, EntrySave, ImportReport, ImportUndoneDTO, PhotoChoices, PhotoHistoryDTO, ThingDTO } from "@forget-me-not/schema";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Known, lookThrough, momentsIn, tally } from "../src/connect/history.ts";
 import type { ImmichPhoto, Town } from "../src/connect/immich.ts";

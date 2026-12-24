@@ -1,4 +1,4 @@
-import { TAG_STARTERS, type TagDTO } from "@clio/schema";
+import { TAG_STARTERS, type TagDTO } from "@forget-me-not/schema";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "expo-router";
 import { useState } from "react";
@@ -42,7 +42,7 @@ export default function TagsScreen() {
         {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}
         <Text style={styles.body}>
           {isRead
-            ? "Clio puts these on what you write by itself, going by what each is for. Say what one of your own is for, and it does the same with that."
+            ? "These go on what you write by themselves, going by what each is for. Say what one of your own is for, and it does the same."
             : "Tags are words of your own on what you write, to find all of one kind later."}
         </Text>
         {tags.isPending ? <ActivityIndicator color={theme.muted} style={styles.spinner} /> : null}
@@ -93,7 +93,7 @@ export default function TagsScreen() {
         ) : null}
         {isRead && tags.data && others.length > 0 ? (
           <Text style={styles.muted}>
-            Clio knows {others.map(({ name }) => `#${name}`).join(", ")} as well. {others.length === 1 ? "It shows" : "They show"} up here once something fits.
+            {others.length === 1 ? "There is also" : "There are also"} {others.map(({ name }) => `#${name}`).join(", ")}. {others.length === 1 ? "It shows" : "They show"} up here once something fits.
           </Text>
         ) : null}
       </ScrollView>
@@ -104,7 +104,7 @@ export default function TagsScreen() {
 const howMany = ({ entries, others, older }: TagDTO) =>
   `${[plural(entries, "entry", "entries"), ...(others > 0 ? [plural(others, "other thing", "other things")] : [])].join(" and ")}${older > 0 ? `. May fit ${plural(older, "older entry", "older entries")}` : ""}`;
 
-/** What stands under its name: what it is for, and whether Clio leaves it to you. */
+/** What stands under its name: what it is for, and whether the assistant leaves it to you. */
 const forWhat = (tag: TagDTO, isRead: boolean) => [whatFor(tag), isRead && tag.byHand ? "Only you put it on." : ""].filter(Boolean).join(" ");
 
 function makeStyles(theme: Theme) {

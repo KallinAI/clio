@@ -20,7 +20,7 @@ import {
   type ShareSave,
   type SharesDTO,
   versionOf,
-} from "@clio/schema";
+} from "@forget-me-not/schema";
 import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { whereOf } from "../src/share/entries.ts";
@@ -58,7 +58,7 @@ async function fromPhone(): Promise<Buffer> {
 }
 
 beforeAll(async () => {
-  ctx = await createTestContext({ IMMICH_URL: immich.url, SHARE_URL: "https://share.clio.test" });
+  ctx = await createTestContext({ IMMICH_URL: immich.url, SHARE_URL: "https://share.log.test" });
   me = await person(ctx, "me@example.test");
   other = await person(ctx, "other@example.test");
   await me.send("PUT", "/api/connections/immich", { key: "stand-in-key" });
@@ -125,7 +125,7 @@ const look = (of: ShareOf = TRIP, who = me) => who.send<ShareLookDTO>("POST", "/
 const list = async (who = me) => (await who.get<SharesDTO>("/api/shares")).shares;
 const pages = () => join(ctx.env.SHARES_DIR, "pages");
 const up = async () => (existsSync(pages()) ? (await readdir(pages())).sort() : []);
-const tokenOf = ({ url }: ShareDTO) => /^https:\/\/share\.clio\.test\/([a-z2-9]{26})\/$/.exec(url ?? "")?.[1] ?? "";
+const tokenOf = ({ url }: ShareDTO) => /^https:\/\/share\.log\.test\/([a-z2-9]{26})\/$/.exec(url ?? "")?.[1] ?? "";
 const file = (share: ShareDTO, name: string) => readFile(join(pages(), tokenOf(share), name));
 const page = async (share: ShareDTO) => (await file(share, "index.html")).toString("utf8");
 /** Only what somebody reads there. */
@@ -239,7 +239,7 @@ describe("a page", () => {
     expect(words(html)).toBe("Lake trip November 3 to 5, 2018 Saturday, November 3 Duluth Monday, November 5 Lakeside Grill, Duluth");
     // Nobody is named anywhere in the file, and nothing you wrote is in it.
     expect(html).not.toMatch(/Dana|Omar|cabin|Campfire|marshmallow|walleye|Fish fry|example\.test/);
-    expect(html).not.toMatch(/<script|javascript:|https?:\/\/(?!share\.clio\.test\/)/);
+    expect(html).not.toMatch(/<script|javascript:|https?:\/\/(?!share\.log\.test\/)/);
     expect((await readdir(join(pages(), tokenOf(share)))).sort()).toEqual(["1-large.jpg", "1.jpg", "2-large.jpg", "2.jpg", "3-large.jpg", "3.jpg", "index.html"]);
   });
 

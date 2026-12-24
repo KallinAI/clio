@@ -10,7 +10,7 @@ import {
   type LinkRole,
   type Reaction,
   UNKNOWN_DATE,
-} from "@clio/schema";
+} from "@forget-me-not/schema";
 
 /**
  * What a record of a file says, in words and point by point, so that two
@@ -74,7 +74,7 @@ export function saidIn(type: ImportConflict["type"], record: Record<string, unkn
     said.push(["Details", list(sorted(tagDetails.map(({ tag, detail, thing, words = "", set = 0 }) => `${isSeveral(tag) ? `${set + 1}. ` : ""}${detail}: ${thing === undefined ? words : nameOf(thing)} (#${tag})`)))]);
   } else if (type === "tag") {
     const { name, about, byHand, details = [] } = record as unknown as ImportTag;
-    said.push(["Name", name], ["What it is for", about], ["Clio leaves it to you", plain(byHand ?? false)]);
+    said.push(["Name", name], ["What it is for", about], ["Only you put it on", plain(byHand ?? false)]);
     said.push(["Details", list(details.map((detail) => `${detail.name} (${DETAILS[detail.kind]})`))]);
   } else if (type === "list") {
     const { name, description, ranked, ticksOff, suggests, tag } = record as unknown as Omit<ImportList, "items">;

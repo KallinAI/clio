@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AnswerDTO, AskedReading, EntrySave, ListItemAdd, ListPageDTO, ListSave, NewThing } from "@clio/schema";
+import type { AnswerDTO, AskedReading, EntrySave, ListItemAdd, ListPageDTO, ListSave, NewThing } from "@forget-me-not/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Assistant } from "../src/assist/provider.ts";
 import { createUser } from "../src/users.ts";

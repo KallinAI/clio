@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { BirthdayDTO, ListPageDTO, ThingPageDTO } from "@clio/schema";
+import type { BirthdayDTO, ListPageDTO, ThingPageDTO } from "@forget-me-not/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BASE_URL, createTestContext, type TestContext } from "./helpers.ts";
 import { type Person, person } from "./person.ts";

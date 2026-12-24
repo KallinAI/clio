@@ -1,4 +1,4 @@
-import type { AboutPhotos, PhotoGroupDTO } from "@clio/schema";
+import type { AboutPhotos, PhotoGroupDTO } from "@forget-me-not/schema";
 import { useMutation } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { Image } from "expo-image";

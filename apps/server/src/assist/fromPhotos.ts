@@ -1,4 +1,4 @@
-import type { CheckedEntry, CheckedLink } from "@clio/schema";
+import type { CheckedEntry, CheckedLink } from "@forget-me-not/schema";
 import { norm, words } from "./match.ts";
 import type { DayMaterial, PhotoGroup } from "./prompt.ts";
 

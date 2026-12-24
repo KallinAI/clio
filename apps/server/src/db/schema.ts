@@ -32,7 +32,7 @@ import {
   type ShareChoices,
   type ShareOf,
   type ThingKind,
-} from "@clio/schema";
+} from "@forget-me-not/schema";
 import { type SQL, sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
@@ -275,8 +275,8 @@ export const entries = pgTable(
     /** Only confirmed entries are part of the log. Proposed ones are suggestions. */
     status: text("status", { enum: ENTRY_STATUSES }).notNull().default("confirmed"),
     /**
-     * When Clio last filled it in from a note. As long as nobody changed it since,
-     * that is also its `updated_at`. Empty for what you wrote, changed or said is right.
+     * When the assistant last filled it in from a note. As long as nobody changed it since, that is also its
+     * `updated_at`. Empty for what you wrote, changed or said is right. The column has the name of the app from before.
      */
     clioAt: timestamp("clio_at", { withTimezone: true }),
     ...provenance(),
@@ -328,9 +328,9 @@ export const tags = pgTable(
     name: text("name").notNull(),
     /** What it is for, in their own words, which notes are held against. Null when they never said. */
     about: text("about"),
-    /** Only the owner puts it on. Clio never does by itself. */
+    /** Only the owner puts it on. The assistant never does by itself. */
     byHand: boolean("by_hand").notNull().default(false),
-    /** How many entries from before it the last look for ones it fits went through, and when that was over. Null while Clio is at it, and when it never looked. */
+    /** How many entries from before it the last look for ones it fits went through, and when that was over. Null while the assistant is at it, and when it never looked. */
     lookOf: integer("look_of").notNull().default(0),
     lookedAt: timestamp("looked_at", { withTimezone: true }),
     createdAt: createdAt(),
@@ -580,9 +580,9 @@ export const notes = pgTable(
     namedVersion: integer("named_version").notNull().default(0),
     /** You took it out of an entry it was joined to, so it is not joined to any other on its own. */
     alone: boolean("alone").notNull().default(false),
-    /** Tags you took off its entry. Clio does not put them there again. */
+    /** Tags you took off its entry. The assistant does not put them there again. */
     tagsOff: text("tags_off").array().notNull().default(sql`'{}'`),
-    /** Tags you put on all of its entries. They are there however often Clio makes those anew. */
+    /** Tags you put on all of its entries. They are there however often the assistant makes those anew. */
     tagsOn: text("tags_on").array().notNull().default(sql`'{}'`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -672,7 +672,7 @@ export const days = pgTable(
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
     /** What you wrote or said about the day, exactly as you left it. Kept for good. */
     journal: text("journal"),
-    /** When Clio last went over the whole day, after it ended. Whatever changes in its notes after this makes it do so again. */
+    /** When the assistant last went over the whole day, after it ended. Whatever changes in its notes after this makes it do so again. */
     goneOverAt: timestamp("gone_over_at", { withTimezone: true }),
     /** When its photos and calendar were last held against its entries, and all of them could be read. Null when that is still to do, or to do again. */
     lookedAroundAt: timestamp("looked_around_at", { withTimezone: true }),
@@ -871,9 +871,9 @@ export interface AskedAbout {
   thingIds?: string[];
   /** The name is only nearly that of the one it may be, so a yes teaches the log that spelling. */
   nearly?: true;
-  /** Whom Clio took the name for. They are on the entries of the note until you say who it is. */
+  /** Whom the assistant took the name for. They are on the entries of the note until you say who it is. */
   guess?: string;
-  /** Clio made them for that name, and knows nothing else of them. */
+  /** The assistant made them for that name, and knows nothing else of them. */
   fresh?: true;
   /** You named them in an answer, and the note does not. */
   typed?: true;
@@ -919,7 +919,7 @@ export interface AskedBirthday {
   put?: { before: string | null; at: string | null };
 }
 
-/** What Clio was not sure about in an entry it filled in. */
+/** What the assistant was not sure about in an entry it filled in. */
 export const asked = pgTable(
   "asked",
   {
@@ -958,7 +958,7 @@ export const asked = pgTable(
 // Connections to outside services, each made by its owner and optional.
 // ---------------------------------------------------------------------------
 
-/** What Clio remembers about a connection besides its secret. */
+/** What the assistant remembers about a connection besides its secret. */
 export interface ConnectionData {
   /** Immich: your own user id there, to tell your photos from ones a partner shares with you. */
   userId?: string;

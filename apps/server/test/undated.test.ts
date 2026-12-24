@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AnswerDTO, AskedReading, DayDTO, EntryDTO, EntrySave, ImportUndoneDTO, ListPageDTO, LogDTO, LogFiltersDTO, ThingPageDTO } from "@clio/schema";
+import type { AnswerDTO, AskedReading, DayDTO, EntryDTO, EntrySave, ImportUndoneDTO, ListPageDTO, LogDTO, LogFiltersDTO, ThingPageDTO } from "@forget-me-not/schema";
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
@@ -225,7 +225,7 @@ describe("the books an earlier import put on a list", () => {
   beforeAll(async () => {
     await onAdmin(`create database ${name}`);
     // The database as it was before 0015.
-    folder = await mkdtemp(join(tmpdir(), "clio-migrations-"));
+    folder = await mkdtemp(join(tmpdir(), "log-migrations-"));
     await cp(defaultMigrationsDir(), folder, { recursive: true });
     const journal = JSON.parse(await readFile(join(folder, "meta/_journal.json"), "utf8")) as { entries: { idx: number }[] };
     await writeFile(join(folder, "meta/_journal.json"), JSON.stringify({ ...journal, entries: journal.entries.filter(({ idx }) => idx < 15) }));

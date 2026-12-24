@@ -1,4 +1,4 @@
-// A note is an entry at once, Clio fills it in and asks, and any day can be added to. In a real browser.
+// A note is an entry at once, the assistant fills it in and asks, and any day can be added to. In a real browser.
 //   node notes.mjs <base> <email> <stack log> <shots folder>
 import { execFileSync } from "node:child_process";
 import { open } from "./session.mjs";
@@ -46,18 +46,18 @@ await shot("notes-start");
 await link("Today. Nothing yet").click();
 
 // ── A note is an entry ─────────────────────────────────────────────────────
-say("today has a box to write in", await seen("What happened?", true) && await seen("It is in your log right away, and Clio fills in who, where and what."));
+say("today has a box to write in", await seen("What happened?", true) && await seen("It is in your log right away. Who, where and what are filled in for you."));
 say("and nothing to finish", !(await has("Done with this day")) && !(await has("Nothing notable")) && !(await has("Suggest entries")));
 await shot("notes-empty");
 await add("Dinner at Joe's with Priya, short rib was great");
 say("a note is there at once, in your words", await seen("Dinner at Joe's with Priya, short rib was great", true, 20));
-say("and says that it is being filled in", await seen("Clio is filling this in…", true, 20));
+say("and says that it is being filled in", await seen("Filling this in…", true, 20));
 await shot("notes-reading");
-say("who, where and what come by themselves", await seen("with Priya · in person", true) && await has("at Joe's Diner", true) && await has("Filled in by Clio.", true), said((await day(today)).entries[0]));
+say("who, where and what come by themselves", await seen("with Priya · in person", true) && await has("at Joe's Diner", true) && await has("Filled in for you.", true), said((await day(today)).entries[0]));
 say("the box is empty again", (await box("What happened?").inputValue()) === "");
 await shot("notes-filled");
 await button("Dinner at Joe's with Priya, short rib was great is right").click();
-say("saying it is right takes the mark off", await gone("Filled in by Clio.", true));
+say("saying it is right takes the mark off", await gone("Filled in for you.", true));
 
 // ── Questions ──────────────────────────────────────────────────────────────
 await add("Coffee with Alex this morning");
@@ -77,7 +77,7 @@ await add("Watched Arrival, loved it");
 say("a film is a film", await seen("watched Arrival", false), said((await day(today)).entries.at(-1)));
 await button("Just my words for Watched Arrival, loved it").click();
 say("back to just your words", await until(async () => said((await day(today)).entries.at(-1)) === "") && await gone("watched Arrival · loved"));
-await button("Let Clio fill in Watched Arrival, loved it").click();
+await button("Fill in Watched Arrival, loved it for me").click();
 say("and filled in again when you ask", await seen("watched Arrival", false));
 
 // ── Lists ──────────────────────────────────────────────────────────────────
@@ -112,15 +112,15 @@ await seen('Is "Alex" Alex Reyes?', true);
 await add("We had dinner at Joe's");
 await seen("Who were you with at Joe's Diner?", true);
 await page.goto(base, { waitUntil: "networkidle" });
-say("the start page says how many there are", await seen("Clio has 2 questions for you", true));
+say("the start page says how many there are", await seen("2 questions for you", true));
 await shot("notes-start-questions");
-await link("Clio has 2 questions for you").click();
+await link("2 questions for you").click();
 say("they are all on one page, with the entry", await seen("Everything here is in your log already.") && await has("Tea with Alex", true) && await has("Dec 3, 2025", true));
 await shot("notes-queue");
 await button('Is "Alex" Alex Reyes? Someone new').click();
 say("an answered one goes", await gone('Is "Alex" Alex Reyes?'));
 await button("Skip: Who were you with at Joe's Diner?").click();
-say("and so does a skipped one", await seen("No questions. When Clio is not sure about something in your notes, it asks here."));
+say("and so does a skipped one", await seen("No questions. When something in your notes is not clear, you are asked here."));
 say("somebody new of the same name is made", (await api("GET", "/api/things")).json.some(({ name }) => name === "Alex"));
 
 // ── More than one note can hold ────────────────────────────────────────────
@@ -176,8 +176,8 @@ say("a note no use can be made of is in the log all the same", await seen("MODEL
 // It is asked three times, with pauses of minutes between them. Here that is over at once.
 execFileSync("docker", ["exec", "lml-dev-db-1", "psql", "-U", "lml", "-d", process.env.DB_NAME ?? "lml_e2e", "-qAt", "-c", "update notes set read_state = 'failed', read_next_at = null where text like 'MODEL GARBAGE%'"]);
 await page.goto(page.url(), { waitUntil: "networkidle" });
-say("when nothing can be made of it, it says so", await seen("Clio could not fill this in.", true));
-say("and it can be tried again", (await button("Clio could not fill this in. Try again").count()) === 1);
+say("when nothing can be made of it, it says so", await seen("This could not be filled in.", true));
+say("and it can be tried again", (await button("This could not be filled in. Try again").count()) === 1);
 await shot("notes-garbage");
 await add("MODEL DOWN with Dana");
 say("a note is in the log without a model too", await seen("MODEL DOWN with Dana", true));

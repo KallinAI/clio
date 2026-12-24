@@ -1,4 +1,4 @@
-import type { CheckedEntry, LinkDetail, LinkRole, ReadLink } from "@clio/schema";
+import type { CheckedEntry, LinkDetail, LinkRole, ReadLink } from "@forget-me-not/schema";
 import { and, asc, desc, eq, lt, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { asked, entryLinks, notes, things } from "../db/schema.ts";
@@ -44,7 +44,7 @@ const peopleOn = (db: DbOrTx, noteId: string): Promise<Linked[]> =>
     .where(sql`${entryLinks.entryId} in (select s.entry_id from entry_sources as s where s.note_id = ${noteId})`)
     .orderBy(asc(entryLinks.position), asc(entryLinks.id));
 
-/** What an entry says in your words. The title of a longer one is Clio's, unless you changed something about it. */
+/** What an entry says in your words. The title of a longer one is the assistant's, unless you changed something about it. */
 function wordsIn({ title, body, untouched }: PlacedEntry, said: string): string {
   const isYours = title !== null && (!untouched || isNamedIn(said, title));
   return [isYours ? title : null, body].filter(Boolean).join("\n");
@@ -67,7 +67,7 @@ const mention = ({ name, isPublic, relationship }: ReadLink): CheckedEntry["link
 
 type NoteRow = typeof notes.$inferSelect;
 
-/** Puts them on the entries, straight, so that these are as old and as much Clio's or yours as they were. */
+/** Puts them on the entries, straight, so that these are as old and as much the assistant's or yours as they were. */
 async function putThere(tx: DbOrTx, note: NoteRow, its: readonly PlacedEntry[], words: string, parts: readonly { words: string; links: ReadLink[] }[]): Promise<void> {
   const { ownerId, id: noteId } = note;
   const mine = await knownThings(tx, ownerId);

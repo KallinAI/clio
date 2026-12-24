@@ -1,4 +1,4 @@
-import { DETAIL_KINDS, type DetailKind, type TagPageDTO } from "@clio/schema";
+import { DETAIL_KINDS, type DetailKind, type TagPageDTO } from "@forget-me-not/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { useState } from "react";
@@ -35,7 +35,7 @@ export function TagForm(props: { tag?: TagPageDTO; onSaved: (tag: TagPageDTO) =>
   const called = typed[0] ?? "";
   const starter = starterCalled(called);
   const other = known.find((one) => norm(one.name) === norm(called) && norm(one.name) !== norm(tag?.name ?? ""));
-  // One that Clio knows comes with its details when it is new. They can be changed once it is there.
+  // One that the assistant knows comes with its details when it is new. They can be changed once it is there.
   const comesWith = tag ? [] : (starter?.details ?? []);
   const named = details.filter(({ name: its }) => its.trim() !== "");
   const twice = named.find(({ name: its }, at) => named.findIndex((one) => norm(one.name) === norm(its)) !== at);
@@ -96,13 +96,13 @@ export function TagForm(props: { tag?: TagPageDTO; onSaved: (tag: TagPageDTO) =>
       ) : null}
       <View style={styles.group}>
         <Field label="What it is for" value={about} onChangeText={setAbout} placeholder={starter?.about ?? "Dreams I had at night"} maxLength={200} grow minHeight={64} />
-        {isRead ? <Text style={styles.note}>Clio goes by this when it tags what you write, and looks through your older entries for it. Say what does not belong, too: “presents I gave, not the ones I got”.</Text> : null}
+        {isRead ? <Text style={styles.note}>This decides what gets the tag, in what you write from now on and in your older entries. Say what does not belong, too: “presents I gave, not the ones I got”.</Text> : null}
       </View>
       {isRead ? (
         <View style={styles.group}>
           <Text style={styles.label}>Who puts it on</Text>
           <View style={styles.chips}>
-            <Chip label="Clio, when something fits" selected={!byHand} onPress={() => setByHand(false)} />
+            <Chip label="The app, when something fits" selected={!byHand} onPress={() => setByHand(false)} />
             <Chip label="Only me" selected={byHand} onPress={() => setByHand(true)} />
           </View>
         </View>
@@ -189,7 +189,7 @@ function whatGoes(tag: TagPageDTO, isRead: boolean): string[] {
     all > 0 ? `It comes off ${on.filter(Boolean).join(" and ")}, which ${all === 1 ? "stays" : "stay"} in your log.` : "Nothing in your log has it.",
     tag.items.some(({ values }) => values.length > 0) ? "What is filled in for its details goes with it." : "",
     lists ? `Your ${one ? "list" : "lists"} ${lists} ${one ? "goes" : "go"} too.` : "",
-    isRead && starterCalled(tag.name) ? `Clio knows this tag from the start, and uses it again when something fits. If you do not want that, keep it${tag.byHand ? "" : " and pick “Only me”"}.` : "",
+    isRead && starterCalled(tag.name) ? `This tag is there from the start, and is used again when something fits. If you do not want that, keep it${tag.byHand ? "" : " and pick “Only me”"}.` : "",
   ].filter(Boolean);
 }
 

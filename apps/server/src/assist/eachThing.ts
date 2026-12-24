@@ -1,4 +1,4 @@
-import type { ReadDetail, saidOfEach } from "@clio/schema";
+import type { ReadDetail, saidOfEach } from "@forget-me-not/schema";
 import type { z } from "zod";
 import { aboutOf, DREW, endOf, EVERYBODY, fullest, heldAgainst, I_WAS_GIVEN, IS_SOMEBODYS, isIn, isLeftOut, KIND_OF_ANSWER, ME, type TagWithDetails, token, WE } from "./held.ts";
 import { RELATIVE, senderIn } from "./given.ts";

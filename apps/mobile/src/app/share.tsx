@@ -1,4 +1,4 @@
-import { MAX_UPLOAD_BYTES } from "@clio/schema";
+import { MAX_UPLOAD_BYTES } from "@forget-me-not/schema";
 import { Image } from "expo-image";
 import { Stack, useRouter } from "expo-router";
 import { type ResolvedSharePayload, useIncomingShare } from "expo-sharing";
@@ -140,7 +140,7 @@ export default function ShareScreen() {
         </View>
       ) : nothing ? (
         <View style={styles.center}>
-          <Text style={styles.muted}>Nothing was shared. Use Share in another app and pick Clio.</Text>
+          <Text style={styles.muted}>Nothing was shared. Use Share in another app and pick Forget Me Not.</Text>
           <BigButton label="Close" onPress={close} />
         </View>
       ) : !shared ? (
@@ -181,8 +181,8 @@ export default function ShareScreen() {
             <Problem
               message={
                 shared.tooLarge === 1
-                  ? "One file is larger than 500 MB, the most that Clio takes, so it is left out."
-                  : `${shared.tooLarge} files are larger than 500 MB, the most that Clio takes, so they are left out.`
+                  ? "One file is larger than 500 MB, the most there can be in one, so it is left out."
+                  : `${shared.tooLarge} files are larger than 500 MB, the most there can be in one, so they are left out.`
               }
             />
           ) : null}

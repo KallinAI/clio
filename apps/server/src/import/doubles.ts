@@ -1,4 +1,4 @@
-import { type ImportEntry, isOfNote, type LinkRole, PASTED_SOURCE, PHOTOS_SOURCE, TIMELINE_SOURCE } from "@clio/schema";
+import { type ImportEntry, isOfNote, type LinkRole, PASTED_SOURCE, PHOTOS_SOURCE, TIMELINE_SOURCE } from "@forget-me-not/schema";
 
 /**
  * Telling an entry of a file from the ones there are. What it is about does not

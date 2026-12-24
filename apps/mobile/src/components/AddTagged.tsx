@@ -1,4 +1,4 @@
-import type { TagPageDTO } from "@clio/schema";
+import type { TagPageDTO } from "@forget-me-not/schema";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "expo-router";
 import { useState } from "react";

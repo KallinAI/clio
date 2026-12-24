@@ -1,4 +1,4 @@
-import { calledBy, type NotedTag, type ReadDetail, type ReadLink } from "@clio/schema";
+import { calledBy, type NotedTag, type ReadDetail, type ReadLink } from "@forget-me-not/schema";
 import type { StoredExchange } from "../db/schema.ts";
 import { readDetails, withDetails } from "./details.ts";
 import { onlyGetsSomething } from "./given.ts";

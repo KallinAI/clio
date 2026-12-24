@@ -1,4 +1,4 @@
-import { type LoosePhoto, type MorePhotosDTO, type ShareChoices, type ShareDTO, type ShareLookDTO, type ShareOf, shareOf, type SharePhoto } from "@clio/schema";
+import { type LoosePhoto, type MorePhotosDTO, type ShareChoices, type ShareDTO, type ShareLookDTO, type ShareOf, shareOf, type SharePhoto } from "@forget-me-not/schema";
 import { api } from "./api";
 import { dateOf, formatDate, plural } from "./format";
 import { fromServer } from "./useSessionHeaders";

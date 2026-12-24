@@ -17,7 +17,7 @@ import {
   valueText,
   type WorkData,
   type WorkMedium,
-} from "@clio/schema";
+} from "@forget-me-not/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { useRef, useState } from "react";
@@ -56,7 +56,7 @@ export interface DraftLink {
   role: LinkRole;
   detail: LinkDetail;
   thing: DraftThing;
-  /** Set for someone new whom Immich recognized. Saving the entry teaches Clio who that face is. */
+  /** Set for someone new whom Immich recognized. Saving the entry ties that face to them. */
   immichId?: string;
 }
 
@@ -175,7 +175,7 @@ export function draftOf(entry: EntryDTO): Draft {
 export function joinInto(draft: Draft, entry: EntryDTO): Draft {
   const other = draftOf(entry);
   const all = <T,>(ours: T[], theirs: T[], key: (item: T) => string) => [...ours, ...theirs.filter((item) => !ours.some((mine) => key(mine) === key(item)))];
-  // A title that Clio made up says nothing you said.
+  // A title that the assistant made up says nothing you said.
   const words = other.body && entry.filledIn ? [other.body] : [other.title, other.body];
   return {
     ...draft,

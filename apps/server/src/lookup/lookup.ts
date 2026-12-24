@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import type { WorkMedium } from "@clio/schema";
+import type { WorkMedium } from "@forget-me-not/schema";
 import type { Env } from "../env.ts";
 import { type CoverSize, type FoundTitle, HEADERS, LookupProblem, openLibrary, type TitleCatalog, tvMaze, wikipedia } from "./catalogs.ts";
 

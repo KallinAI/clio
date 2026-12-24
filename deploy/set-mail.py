@@ -25,7 +25,7 @@ if not re.fullmatch(r"[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+", sender):
 # Resend's mail server: the user name is always "resend" and the password is the API key.
 settings = {
     "SMTP_URL": f"smtps://resend:{quote(key, safe='')}@smtp.resend.com:465",
-    "MAIL_FROM": f"Clio <{sender}>",
+    "MAIL_FROM": f"Forget Me Not <{sender}>",
 }
 
 with open(".env") as current:

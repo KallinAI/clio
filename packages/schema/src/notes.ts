@@ -4,7 +4,7 @@ import { aboutPhotos } from "./photoGroups.ts";
 
 /**
  * Notes: what you type, say or photograph. Each is an entry from the moment it
- * arrives, and Clio fills in the rest.
+ * arrives, and the assistant fills in the rest.
  * The phone makes up the ids, so the same note or file can be sent again
  * after a failed sync without ever being stored twice.
  */
@@ -25,9 +25,9 @@ export const TRANSCRIPT_STATES = ["none", "waiting", "done", "failed"] as const;
 export type TranscriptState = (typeof TRANSCRIPT_STATES)[number];
 
 /**
- * Where a note stands on being filled in by Clio. waiting: not read yet. done:
- * it was. failed: Clio could not make anything of it. off: you wanted just your
- * own words, so it is left alone.
+ * Where a note stands on being filled in by the assistant. waiting: not read
+ * yet. done: it was. failed: the assistant could not make anything of it. off:
+ * you wanted just your own words, so it is left alone.
  */
 export const READ_STATES = ["waiting", "done", "failed", "off"] as const;
 export type ReadState = (typeof READ_STATES)[number];
@@ -124,7 +124,7 @@ export interface NoteDTO {
 
 /** What has not been filled in yet, and what is in the way when that is for more than a moment. */
 export interface HeldUpDTO {
-  /** How many of your notes wait for Clio to read them. */
+  /** How many of your notes wait for the assistant to read them. */
   waiting: number;
   /** What is wrong and what to do about it, in plain words. Null while they are read one after the other. */
   problem: string | null;

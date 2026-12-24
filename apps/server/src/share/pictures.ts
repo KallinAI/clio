@@ -1,4 +1,4 @@
-import type { SharePhoto } from "@clio/schema";
+import type { SharePhoto } from "@forget-me-not/schema";
 import sharp from "sharp";
 import type { Connect } from "../connect/connections.ts";
 import { photoImage } from "../connect/photos.ts";

@@ -1,4 +1,4 @@
-import type { ShareOf } from "@clio/schema";
+import type { ShareOf } from "@forget-me-not/schema";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "expo-router";
 import { StyleSheet, View } from "react-native";

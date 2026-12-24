@@ -1,4 +1,4 @@
-import { EXPORT_FILE, isTimelineFile, textInZip, textsInZip } from "@clio/schema";
+import { EXPORT_FILE, isTimelineFile, textInZip, textsInZip } from "@forget-me-not/schema";
 
 /** A file someone picked, read as text. */
 export interface PickedFile {
@@ -17,7 +17,7 @@ async function textOf(file: File): Promise<string> {
   const text = await (isZip(file) ? textInZip(file, EXPORT_FILE) : file.text()).catch(() => {
     throw new Error(NOT_READ);
   });
-  if (text === null) throw new Error("There is no log in this zip file. Pick one that you downloaded from Clio.");
+  if (text === null) throw new Error("There is no log in this zip file. Pick one that you downloaded from Forget Me Not.");
   return text;
 }
 

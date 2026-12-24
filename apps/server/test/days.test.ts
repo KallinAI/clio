@@ -8,7 +8,7 @@ import type {
   SameNameProblem,
   ThingDTO,
   ThingPageDTO,
-} from "@clio/schema";
+} from "@forget-me-not/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { importText } from "../src/import/load.ts";
 import { createUser } from "../src/users.ts";

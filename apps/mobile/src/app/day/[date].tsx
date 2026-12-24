@@ -1,11 +1,11 @@
-import { addDays, type EventDTO, isDay, type StopDTO } from "@clio/schema";
+import { addDays, type EventDTO, isDay, type StopDTO } from "@forget-me-not/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { type ComponentRef, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { AddToDay } from "@/components/AddToDay";
-import { ClioEntry } from "@/components/ClioEntry";
+import { FilledEntry } from "@/components/FilledEntry";
 import { BirthdaysDown, DeletedNotes, PutOnLists } from "@/components/DayNotes";
 import { type Draft, draftOf, draftOfEvent, draftOfStop, EntryEditor, joinInto, newDraft, refOf } from "@/components/EntryEditor";
 import { EventCard } from "@/components/EventCard";
@@ -88,7 +88,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
   const day = useQuery({
     queryKey: ["day", date],
     queryFn: () => api.day(date),
-    // What Clio fills in shows up by itself, and so do notes sent from the phone. Only while this day is the one on screen.
+    // What the assistant fills in shows up by itself, and so do notes sent from the phone. Only while this day is the one on screen.
     refetchInterval: (query) => {
       if (!showing) return false;
       const { data } = query.state;
@@ -173,7 +173,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
       );
     }
     return (
-      <ClioEntry
+      <FilledEntry
         key={entry.id}
         entry={entry}
         asked={(data?.asked ?? []).filter(({ entryId }) => entryId === entry.id)}
@@ -193,8 +193,8 @@ function Day({ date, userId }: { date: string; userId: string }) {
     : entries.length > 0
       ? null
       : data.assistant
-        ? "It is in your log right away, and Clio fills in who, where and what."
-        : "It is in your log right away, in your own words. Clio can fill in who, where and what once a model is set up on the server.";
+        ? "It is in your log right away. Who, where and what are filled in for you."
+        : "It is in your log right away, in your own words. Who, where and what can be filled in for you once a model is set up on the server.";
   // About no entry on this page: what a note asked for on a list, and a birthday.
   const loose = (data?.asked ?? []).filter(({ entryId }) => !entries.some(({ id }) => id === entryId));
   const told = data ? (

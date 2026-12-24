@@ -85,7 +85,7 @@ function App() {
             }}
           >
             <Stack.Protected guard={loggedIn}>
-              <Stack.Screen name="index" options={{ title: "Clio", headerShown: false }} />
+              <Stack.Screen name="index" options={{ title: "Forget Me Not", headerShown: false }} />
               <Stack.Screen name="log" options={{ title: "Your log" }} />
               <Stack.Screen name="day/[date]" options={{ title: "Day" }} />
               <Stack.Screen name="questions" options={{ title: "Questions" }} />

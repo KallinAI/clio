@@ -1,4 +1,4 @@
-import { type DetailKind, formatEntryDate, type TagDetailDTO, type TagDTO, type tagMany, type TagManyDTO, tagName, type TagPageDTO, type tagSave, type tagValueSave } from "@clio/schema";
+import { type DetailKind, formatEntryDate, type TagDetailDTO, type TagDTO, type tagMany, type TagManyDTO, tagName, type TagPageDTO, type tagSave, type tagValueSave } from "@forget-me-not/schema";
 import { and, eq, inArray, isNotNull, ne, notInArray, type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db, DbOrTx } from "./db/client.ts";
@@ -81,9 +81,9 @@ export async function tagNamed(tx: DbOrTx, ownerId: string, name: string): Promi
 }
 
 /**
- * Has Clio look through what was logged before a tag was there, for entries
- * that it fits too (older.ts). Ones you said no to are left alone, and so are
- * those whose note had the tag taken off.
+ * Has the assistant look through what was logged before a tag was there, for
+ * entries that it fits too (older.ts). Ones you said no to are left alone, and
+ * so are those whose note had the tag taken off.
  */
 export async function startLook(tx: DbOrTx, tag: { id: string }): Promise<void> {
   await dropLook(tx, tag);
@@ -108,8 +108,9 @@ async function dropLook(tx: DbOrTx, tag: { id: string }): Promise<void> {
  * details for. What entries say for a detail that is not among them goes with
  * it. The answer is what the tag is called now.
  *
- * Once it says what it is for, and whenever that changes, Clio looks through
- * what was logged before. `isRead` says whether there is a model to do that.
+ * Once it says what it is for, and whenever that changes, the assistant looks
+ * through what was logged before. `isRead` says whether there is a model to do
+ * that.
  */
 export async function changeTag(db: Db, ownerId: string, called: string, { name = called, about, byHand, details }: z.output<typeof tagSave>, { isRead = false } = {}): Promise<string> {
   return db.transaction(async (tx) => {
@@ -176,10 +177,11 @@ export const deleteTag = (db: Db, ownerId: string, name: string): Promise<boolea
 /**
  * Puts a tag on entries, or takes it off them. Null when none of them is there.
  *
- * That says nothing about the rest of an entry, so one that is Clio's stays so.
- * Its notes remember it instead: the tag is on, or off, however often Clio reads
- * them. Only when a note has other entries without the tag, there is no telling
- * them apart once it is read again, and then the ones you tagged are yours.
+ * That says nothing about the rest of an entry, so one that is the assistant's
+ * stays so. Its notes remember it instead: the tag is on, or off, however often
+ * the assistant reads them. Only when a note has other entries without the tag,
+ * there is no telling them apart once it is read again, and then the ones you
+ * tagged are yours.
  *
  * What a trip is called says nothing about any other day. So a tag that is made
  * for one is left to you, and is gone again when that is taken back.
@@ -214,7 +216,7 @@ export const tagEntries = (db: DbOrTx, ownerId: string, called: string, { entrie
         })
         .where(and(eq(notes.ownerId, ownerId), inArray(notes.id, notesOf(mine))));
       await changes(changed, sql`true`);
-      // Someone Clio made for a detail of it goes along.
+      // Someone the assistant made for a detail of it goes along.
       await dropUnused(tx, ownerId, before);
       if (isTrip && there) await dropMadeForTrip(tx, there.id);
       return { name, changed };

@@ -1,4 +1,4 @@
-import type { NamedOnListDTO } from "@clio/schema";
+import type { NamedOnListDTO } from "@forget-me-not/schema";
 import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { formatDate } from "@/lib/format";

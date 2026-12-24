@@ -27,7 +27,7 @@ function Evening() {
   return (
     <Setting
       title="Evening reminder"
-      what="Remind me in the evening to add to the day, and say when Clio has questions."
+      what="Remind me in the evening to add to the day, and say when there are questions for me."
       called="the evening reminder"
       on={value?.on ?? false}
       busy={busy}
@@ -58,7 +58,7 @@ function Birthdays() {
   return (
     <Setting
       title="Birthdays and holidays"
-      what="Remind me a week before a birthday and on the day, and a week before a holiday, with what I did on the last one. Clio goes by your log: it knows a birthday once it is on someone's page or in a note."
+      what="Remind me a week before a birthday and on the day, and a week before a holiday, with what I did on the last one. This goes by your log: a birthday counts once it is on someone's page or in a note."
       called="the reminder of birthdays and holidays"
       on={value ?? false}
       busy={busy}

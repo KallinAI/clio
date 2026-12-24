@@ -1,4 +1,4 @@
-import type { Reaction } from "@clio/schema";
+import type { Reaction } from "@forget-me-not/schema";
 import { describe, expect, it } from "vitest";
 import { type Answer, middleOf, nextAgainst, outdated, type Placed, rangeOf } from "../src/ranking.ts";
 

@@ -1,4 +1,4 @@
-import { type AskedReading, DEEDS, SHOWN, type ThingKind, WANTED } from "@clio/schema";
+import { type AskedReading, DEEDS, SHOWN, type ThingKind, WANTED } from "@forget-me-not/schema";
 import { words } from "./match.ts";
 import type { Asked, NamedInLog } from "./question.ts";
 

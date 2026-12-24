@@ -1,4 +1,4 @@
-import type { TripAnswer, TripDTO } from "@clio/schema";
+import type { TripAnswer, TripDTO } from "@forget-me-not/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -25,7 +25,7 @@ interface Saying {
   answer: TripAnswer;
 }
 
-/** The trips Clio found in your log, the last one first: each to put a tag on, or to say that it was none. */
+/** The trips that were found in your log, the last one first: each to put a tag on, or to say that it was none. */
 export default function TripsScreen() {
   const theme = useTheme();
   const styles = makeStyles(theme);
@@ -123,7 +123,7 @@ export default function TripsScreen() {
         )}
         {found.data && open.length === 0 ? (
           <View style={styles.card}>
-            <Text style={styles.body}>{answered.length > 0 ? "That was all of them." : "No trips to put together right now. Clio goes by the towns in your log: from what you write, from your photos, or from Google Timeline."}</Text>
+            <Text style={styles.body}>{answered.length > 0 ? "That was all of them." : "No trips to put together right now. They are found by the towns in your log: from what you write, from your photos, or from Google Timeline."}</Text>
             <Link href="/log" style={styles.link}>
               Pick entries for a trip yourself ›
             </Link>

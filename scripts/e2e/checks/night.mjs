@@ -1,4 +1,4 @@
-// Once a day is over, Clio goes over it: three notes about one dinner are one entry. In a real browser.
+// Once a day is over, the assistant goes over it: three notes about one dinner are one entry. In a real browser.
 //   node night.mjs <base> <email> <stack log> <shots folder>
 import { execFileSync } from "node:child_process";
 import { open } from "./session.mjs";
@@ -46,7 +46,7 @@ await shot("night-before");
 console.log(`     ${night().trim()}`);
 await page.reload({ waitUntil: "networkidle" });
 const after = (await day(first)).entries;
-say("after the night the dinner is one entry", after.length === 2 && await seen("Put together from 3 notes and filled in by Clio.", true), JSON.stringify(after.map(({ title }) => title)));
+say("after the night the dinner is one entry", after.length === 2 && await seen("Put together from 3 notes and filled in for you.", true), JSON.stringify(after.map(({ title }) => title)));
 say("with all your words", await has("short rib is unreal", false) && await has("Dinner was so good. Priya paid, I owe her one", false));
 say("and everyone and everything in them", said(after[0]) === "at Joe's Diner, ate Short rib, with Priya", said(after[0]));
 say("the lamp stays by itself", after[1]?.title === "Bought a lamp online");

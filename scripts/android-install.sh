@@ -6,7 +6,7 @@
 #                                         It talks to the test stack (scripts/e2e/stack.sh) over
 #                                         plain HTTP and is never the one to put on a real phone.
 # The real app reads the server address from apps/mobile/.env.production.local.
-# Results land in apps/mobile/build/: clio.apk and clio-e2e.apk.
+# Results land in apps/mobile/build/: forget-me-not.apk and forget-me-not-e2e.apk.
 # Phone setup: Developer options > Wireless debugging, then `adb pair` and `adb connect`.
 set -euo pipefail
 cd "$(dirname "$0")/../apps/mobile"
@@ -26,14 +26,14 @@ export NODE_ENV=production
 ADB="$ANDROID_HOME/platform-tools/adb"
 
 if [ "$e2e" = 1 ]; then
-  export CLIO_ALLOW_HTTP=1
+  export ALLOW_HTTP=1
   # 10.0.2.2 is how the emulator reaches this computer.
-  export EXPO_PUBLIC_API_URL="${CLIO_E2E_URL:-http://10.0.2.2:8791}"
-  out=build/clio-e2e.apk
+  export EXPO_PUBLIC_API_URL="${E2E_URL:-http://10.0.2.2:8791}"
+  out=build/forget-me-not-e2e.apk
 else
-  unset CLIO_ALLOW_HTTP EXPO_PUBLIC_API_URL
+  unset ALLOW_HTTP EXPO_PUBLIC_API_URL
   [ -f .env.production.local ] || { echo "Create apps/mobile/.env.production.local first (see .env.example)."; exit 1; }
-  out=build/clio.apk
+  out=build/forget-me-not.apk
 fi
 
 # Regenerate the Android project so changes in app.json and app.config.ts take effect.

@@ -1,4 +1,4 @@
-import { type ConnectionsDTO, IMMICH_EXTRAS, IMMICH_PERMISSIONS } from "@clio/schema";
+import { type ConnectionsDTO, IMMICH_EXTRAS, IMMICH_PERMISSIONS } from "@forget-me-not/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Stack } from "expo-router";
 import { useState } from "react";
@@ -22,8 +22,8 @@ export default function ConnectionsScreen() {
       <ScrollView style={styles.screen} contentContainerStyle={[styles.content, end]} keyboardShouldPersistTaps="handled">
         <Stack.Screen options={{ title: "Connections" }} />
         <Text style={styles.muted}>
-          Services Clio can look at to help you remember a day. What they know is shown next to your entries. When a day is over, Clio also takes from them
-          who was there and where, for what you wrote about. Where it is not sure, it asks.
+          Services Forget Me Not can look at to help you remember a day. What they know is shown next to your entries. When a day is over, it also takes from
+          them who was there and where, for what you wrote about. Where it is not sure, it asks.
         </Text>
         {connections.isPending ? <ActivityIndicator color={theme.muted} /> : null}
         {connections.error ? (
@@ -117,7 +117,7 @@ function Immich({ immich, theme }: { immich: ConnectionsDTO["immich"]; theme: Th
       {!immich.connected || replacing ? (
         <View style={styles.steps}>
           <Text style={styles.text}>1. In Immich, open Account Settings, then API Keys, and make a new key.</Text>
-          <Text style={styles.text}>2. Give it only these permissions: {listed([...IMMICH_PERMISSIONS, ...IMMICH_EXTRAS])}. They let Clio look and nothing else.</Text>
+          <Text style={styles.text}>2. Give it only these permissions: {listed([...IMMICH_PERMISSIONS, ...IMMICH_EXTRAS])}. They let Forget Me Not look and nothing else.</Text>
           <Text style={styles.text}>3. Immich shows the key once. Copy it and paste it here.</Text>
           <Field
             label="Immich key"
@@ -132,7 +132,7 @@ function Immich({ immich, theme }: { immich: ConnectionsDTO["immich"]; theme: Th
           {connect.error ? <Text style={styles.problem}>{connect.error.message}</Text> : null}
           <BigButton label="Connect" onPress={() => connect.mutate()} busy={connect.isPending} disabled={!key.trim()} />
           {replacing ? <TextLink label="Keep the key I have" onPress={() => setReplacing(false)} disabled={connect.isPending} /> : null}
-          <Text style={styles.small}>The key is stored encrypted on your Clio server and is never shown again.</Text>
+          <Text style={styles.small}>The key is stored encrypted on your own server and is never shown again.</Text>
         </View>
       ) : null}
 
@@ -203,7 +203,7 @@ function Calendars({ calendars, theme }: { calendars: ConnectionsDTO["calendars"
       <Text style={styles.heading}>Calendar</Text>
       <Text style={styles.text}>
         Shows what was in your calendar next to what you wrote about a day. Planned is not the same as happened, so an event by itself never goes into your
-        log. When you wrote about it, Clio takes from it who was there and where.
+        log. When you wrote about it, your entry gets who was there and where from it.
       </Text>
 
       {calendars.map((calendar) => {
@@ -244,7 +244,7 @@ function Calendars({ calendars, theme }: { calendars: ConnectionsDTO["calendars"
           <BigButton label="Connect" onPress={() => connect.mutate()} busy={connect.isPending} disabled={!address.trim()} />
           {adding ? <TextLink label="Never mind" onPress={() => setAdding(false)} disabled={connect.isPending} /> : null}
           <Text style={styles.small}>
-            Whoever has that address can read your calendar, so treat it like a password. It is stored encrypted on your Clio server and is never shown
+            Whoever has that address can read your calendar, so treat it like a password. It is stored encrypted on your own server and is never shown
             again. If it is missing from your settings, whoever runs your work or school account has turned it off.
           </Text>
         </View>

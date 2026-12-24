@@ -1,4 +1,4 @@
-import { TAG_STARTERS, type TagDetailDTO } from "@clio/schema";
+import { TAG_STARTERS, type TagDetailDTO } from "@forget-me-not/schema";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 import { norm } from "./draftThing";

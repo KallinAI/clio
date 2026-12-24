@@ -1,10 +1,10 @@
-# Clio: build plan
+# Forget Me Not: build plan
 
-Named for Clio, the Greek Muse of history. It was called Log My Life while it was planned and first built. Planning finished 2026-12-21 and was revised the same day after an outside review. Phases 0 to 6 are built, apart from a few leftovers named there; the rest is planned.
+Named after the small blue flower on 2026-12-24. It was called Log My Life while it was planned and first built, and Clio, after the Muse of history, for the three days after that. Planning finished 2026-12-21 and was revised the same day after an outside review. Phases 0 to 6 are built, apart from a few leftovers named there; the rest is planned.
 
 ## 1. What this is
 
-A personal life log. During the day you jot quick notes on your phone. Each one is in your log right away, and Clio works out the rest by itself: who you saw, where you went, what you ate, what you watched and read. Each night it goes over the whole day once more. You can then search, rank and share it all.
+A personal life log. During the day you jot quick notes on your phone. Each one is in your log right away, and the app works out the rest by itself: who you saw, where you went, what you ate, what you watched and read. Each night it goes over the whole day once more. You can then search, rank and share it all.
 
 Until 2026-12-22 the plan was an evening review, and nothing joined the log without a yes. Some days there is no time for it, so going through a day is now something you can do, not something the log depends on (phase 2, step 4).
 
@@ -43,7 +43,7 @@ There are two modes of use, and they live on different devices:
 | Integrations | Every one is an optional connector | Other people will not have this media server |
 | First capture path | Home-screen widget | Chosen over share sheet and notification |
 | Lists | One generic kind of list holds any things: favorites, books to read, movies and shows to watch, restaurants to try. Every list is searchable | Asked for on 2026-12-21; one design instead of a separate feature per list |
-| Notes and entries | A note is an entry from the moment it is sent. Clio fills in who, where, what and tags, right away and again each night. What it is not sure about goes into a review queue, and nothing waits for the answers | Asked for on 2026-12-22, because some days there is no time to look anything over |
+| Notes and entries | A note is an entry from the moment it is sent. The assistant fills in who, where, what and tags, right away and again each night. What it is not sure about goes into a review queue, and nothing waits for the answers | Asked for on 2026-12-22, because some days there is no time to look anything over |
 | Tags | A tag can carry details, and a list can fill itself from a tag. Gifts, and whatever comes next, are a tag with details, never a section of their own | Asked for on 2026-12-22; tags and lists should be good enough that nothing needs a special feature |
 
 The four choices that were open when this plan was first written are settled: the iCal feed is kept, gifts became a tag like any other, and Google Places became optional. Tailscale-only access was kept at first and dropped on 2026-12-21 (see Reachability).
@@ -53,10 +53,10 @@ The four choices that were open when this plan was first written are settled: th
 - **Thing:** a person, place, work (movie, show, book, album), or dish. Each exists once.
 - **Entry:** something that happened on a date. "Dinner at Joe's with Grandma, had the short rib" is one entry. A quick note is one from the start.
 - **Link:** the connection from an entry to a thing, with a role such as *at*, *with*, *ate*, *watched*.
-- **Quick note:** a text, photo or voice clip saved on the phone with its time. For you it is simply an entry. Clio keeps the note itself behind it, as you wrote it.
+- **Quick note:** a text, photo or voice clip saved on the phone with its time. For you it is simply an entry. The assistant keeps the note itself behind it, as you wrote it.
 - **Signal:** a fact a connector noticed about a day, such as "four photos taken at this spot between 6 and 8 pm" or a calendar event. Signals are suggestions, never records.
-- **Nightly run:** Clio going over a day by itself once the day is over.
-- **Review queue:** what Clio was not sure about after that, as questions you answer when you like.
+- **Nightly run:** the assistant going over a day by itself once the day is over.
+- **Review queue:** what the assistant was not sure about after that, as questions you answer when you like.
 - **Day page:** one day with its entries, photos, calendar events and questions, and a box to add to it. You can look at it and put things right, and never have to.
 - **Connector:** an optional integration that produces signals or looks things up (Immich, calendar, Jellyfin).
 - **List:** a named collection of things, such as "Favorite books", "To watch" or "Restaurants to try". A thing can be on a list before it has ever been logged.
@@ -80,7 +80,7 @@ A home server, called the media server here, as observed on 2026-12-21:
 
 - Linux Mint 22.3, 4-core i5-3570K, 31 GB RAM, RTX 3060 with 12 GB.
 - About 800 GB free on each of the system disk, the main data disk and the backup disk.
-- Docker Compose stacks in `~/immich` and `~/media-stack`. This app becomes a third stack, `~/clio`.
+- Docker Compose stacks in `~/immich` and `~/media-stack`. This app is a third stack, `~/clio`. The folder kept the name the app had then.
 - Caddy on ports 80 and 443 already serves other public sites, with CrowdSec in front. Immich is not public.
 - The CPU has AVX but not AVX2. Use Node, not Bun, and check any tool that ships prebuilt binaries.
 - Language models run in llama.cpp's own server, a container in this stack (since 2026-12-22).
@@ -227,13 +227,13 @@ The share sheet and a quick-add notification come after the widget.
 Built. See phase 2, step 4.
 
 1. **In the log at once.** What you type, say or photograph is an entry as soon as it is sent, with your own words and the time.
-2. **Filled in.** A moment later Clio adds a title, who, where, which town, what, how you liked it, and tags. A recording is turned into text first.
-3. **Gone over at night.** When the day is over, at four in the morning, Clio goes over all of it together. Notes about the same thing become one entry, which can be taken apart again. A name that was open is settled when the rest of the day says who was meant. Then it takes who was there and where from the day's photos and the calendar, as far as you did not say.
-4. **Your turn, if you want it.** An entry shows what Clio filled in. Change it, leave it, or put the entry back to just your words. What you changed, Clio leaves alone.
+2. **Filled in.** A moment later the assistant adds a title, who, where, which town, what, how you liked it, and tags. A recording is turned into text first.
+3. **Gone over at night.** When the day is over, at four in the morning, the assistant goes over all of it together. Notes about the same thing become one entry, which can be taken apart again. A name that was open is settled when the rest of the day says who was meant. Then it takes who was there and where from the day's photos and the calendar, as far as you did not say.
+4. **Your turn, if you want it.** An entry shows what the assistant filled in. Change it, leave it, or put the entry back to just your words. What you changed, the assistant leaves alone.
 
-What you delete or write anew meanwhile is not read any further. Clio looks before each request to a model whether the note is still there and still says the same.
+What you delete or write anew meanwhile is not read any further. The assistant looks before each request to a model whether the note is still there and still says the same.
 
-What Clio is not sure about after going over the whole day goes into the **review queue**. With two Sams in the log, the entry has the one who fits best, and the queue asks whether that is right. Nothing waits for an answer.
+What the assistant is not sure about after going over the whole day goes into the **review queue**. With two Sams in the log, the entry has the one who fits best, and the queue asks whether that is right. Nothing waits for an answer.
 
 ### Going through a day yourself
 
@@ -293,15 +293,15 @@ A tag is a word on an entry or a thing. It can also have details, which you choo
 | concert | who played, seats |
 | car | what was done, cost |
 
-- **One system for all of them:** nothing in the app is made for gifts, or for any other tag. A new tag with new details needs no change to Clio.
+- **One system for all of them:** nothing in the app is made for gifts, or for any other tag. A new tag with new details needs no change to the app.
 - **What a detail holds:** someone or something from the log, or plain words. The day and the year come from the entry.
 - **Several at once:** a note that tells of three presents has a line for each, with who gave it to whom. So has a note about two things done to the car. It is one entry all the same, and three lines on the list.
-- **What it is for, in your own words:** "dreams I had at night". Clio goes by that when it tags a note, and by nothing else then, also for one of the tags it knows itself.
-- **Older entries too:** when you say what a tag is for, Clio looks through what was logged before and shows what fits together, for one yes. What you leave out does not come up again.
+- **What it is for, in your own words:** "dreams I had at night". The assistant goes by that when it tags a note, and by nothing else then, also for one of the tags it knows itself.
+- **Older entries too:** when you say what a tag is for, the assistant looks through what was logged before and shows what fits together, for one yes. What you leave out does not come up again.
 - **A page for each tag:** everything that has it, a line each, with what it says for the details. They are named, ordered, added and taken out there. A tag gets another name there, or is deleted.
 - **A page with all of them,** each with what it is for. New ones are made there.
 - **A list that fills itself:** a list can show everything with a tag, with its details beside it. It can be narrowed by each detail and by year: gifts, to Mom, Christmas, 2025. What you log later is on it by itself. "Add a blanket for Mom to my gifts list" logs it for today.
-- **Worked out from your notes:** you write the way you talk, and Clio finds the tags. "Gave Mom a wool blanket for Christmas" is a gift, from you, to Mom, for Christmas. A # is never needed, and what the note does not say stays empty.
+- **Worked out from your notes:** you write the way you talk, and the assistant finds the tags. "Gave Mom a wool blanket for Christmas" is a gift, from you, to Mom, for Christmas. A # is never needed, and what the note does not say stays empty.
 - **What has not happened yet** goes on an ordinary list that ticks off, such as "Gift ideas".
 
 ### Ranking
@@ -325,11 +325,11 @@ The latest answer about each two is stored, so order can be recomputed. Ranked l
 
 ### Trips
 
-1. Clio looks for days away from home that follow each other, in all that the log says about where you were.
+1. The app looks for days away from home that follow each other, in all that the log says about where you were.
 2. Once you are home again, the start page offers the trip with a name, such as "Denver 2026", its photos and its days. Older ones are on a page of their own.
 3. One tap puts that tag on everything of those days. Give it another name first, or leave something out.
 
-A trip is nothing but a tag, so it has a page, can fill a list, and can be shared. Whatever Clio did not find, you make by picking the entries yourself.
+A trip is nothing but a tag, so it has a page, can fill a list, and can be shared. Whatever is not found, you make by picking the entries yourself.
 
 ### Sharing
 
@@ -378,7 +378,7 @@ Rules:
 - A `with` link must state its medium.
 - An entry says when it was, as `date`: a day, a month, a year, or `"unknown"`. Leaving it out is a mistake.
 - A thing may have `tags`, like an entry. A tag goes by its name, whatever its capitals, and needs no record of its own.
-- What an entry says for the details of its tags is in `tagDetails`, each a `thing` or `words`. Whoever writes is `"me"`. "Gift", "car" and "concert" have their usual details. For any others a `tag` record says what a tag has details for and of what kind: `words`, `person`, `place`, `dish` or `work`. It can also say what the tag is for (`about`) and that Clio leaves it to you (`byHand`).
+- What an entry says for the details of its tags is in `tagDetails`, each a `thing` or `words`. Whoever writes is `"me"`. "Gift", "car" and "concert" have their usual details. For any others a `tag` record says what a tag has details for and of what kind: `words`, `person`, `place`, `dish` or `work`. It can also say what the tag is for (`about`) and that the assistant leaves it to you (`byHand`).
 - An entry that tells of several things with one tag says with `set` which of them a detail is about: 0 is the first and needs not be written, 1 the second, and so on.
 - A tag you have already stays as it is. It only gets a detail that something in the file needs.
 - A list with a `tag` fills itself with whatever has that tag, and has no items.
@@ -389,7 +389,7 @@ Rules:
 - Something from an import that you delete does not come back with the next one.
 - Export writes this same format. It is a portable copy with no lock-in, not the backup; see section 13.
 
-What only an export says, under the source `clio`. Another source can leave all of it out:
+What only an export says, under the source `clio` (what the app was called when the format was made). Another source can leave all of it out:
 
 - The ids are the log's own. Importing one keeps them where they are free, so a record whose id is in the log is that very thing, and one you deleted since comes back.
 - An entry also has `written` (the moment it was written down), `photos` and `events` (what it was built from in Immich and the calendar), and `fromNotes` and `fromFiles` (the quick notes it was built from).
@@ -586,7 +586,7 @@ Immich, built 2026-12-22 and checked against a throwaway Immich of the same vers
 - A place learns where it is from the photos of the first entry at it that has any. After that, a stop within 150 metres suggests it. Several places that close make a question. Notes teach a place nothing: they are often written later, somewhere else.
 - Who Immich's people are is asked once each, on the day they turn up: someone in the log, someone new, or leave them out. Someone new joins the log with the entry that names them. You yourself are not asked about when the name matches the Immich account's. Answers can be taken back on the Connections page.
 - An entry keeps which photos it was built from, with when and where they were taken, and shows the pictures from Immich.
-- Phones back up at odd hours, so a photo may reach Immich days later. It finds its entry all the same: Clio looks again now and then for two weeks (step 4).
+- Phones back up at odd hours, so a photo may reach Immich days later. It finds its entry all the same: the assistant looks again now and then for two weeks (step 4).
 - The model is told nothing about photos. Which entry they belong to, and who and where come from them, is worked out by fixed rules in the run each night (step 4). So "went out for dinner, had the ramen" becomes the dinner at Joe's with Priya, and "coffee with Sam" becomes the right Sam.
 - Photos of something you did not tell about are never made into an entry. The day page offers them as stops, one tap from one.
 - A photo on a note is known again in Immich and counts once (step 4).
@@ -609,15 +609,15 @@ The calendar feed, built 2026-12-22 and checked with a made-up calendar. What wa
 
 **Step 4: a note is an entry, a run each night, and a review queue.** Asked for on 2026-12-22, after the first day of real use, and built the same day, with photos and the calendar in the run each night the day after; what was settled is below. In the owner's words: "some days I won't be able to go in and review notes or anything", and "a note should just be an entry".
 
-- What you send from the phone is in the log right away, and Clio fills it in by itself, as described in section 6 under "From a note to an entry". There is no inbox to work through, and no "Suggest entries" to press.
+- What you send from the phone is in the log right away, and the assistant fills it in by itself, as described in section 6 under "From a note to an entry". There is no inbox to work through, and no "Suggest entries" to press.
 - Behind an entry, the note stays as you wrote it, with its recording and photos. The two are kept apart there because one note can hold two things and two notes can be about the same dinner. It is also what makes it possible to undo a reading, or to read everything again with a better model. You only ever see entries.
 - No day has to be closed. "Done with this day" and "nothing notable" go, and with them the count of days you have not looked at. The owner: "if the day is over, the day is over".
-- You can open any earlier day and add a note to it. It becomes an entry on that day, not on the day you wrote it, and Clio fills it in like any other.
+- You can open any earlier day and add a note to it. It becomes an entry on that day, not on the day you wrote it, and the assistant fills it in like any other.
 - The nightly run is on the server, after the nightly backup, for every day that is over and has something new. A day that gets a late note is gone over again.
-- Clio changes only what it filled in itself. What you wrote or changed stays.
-- What Clio filled in is marked until you change it or say it is right. An answer that rests on it says so.
+- The assistant changes only what it filled in itself. What you wrote or changed stays.
+- What the assistant filled in is marked until you change it or say it is right. An answer that rests on it says so.
 - One tap puts an entry back to your own words, and one takes apart what a night put together.
-- Someone or something new gets a page without asking. A name that could be one you have already goes into the review queue. Since 2026-12-24 a person who may be meant is on the entry meanwhile, as Clio's best guess; a place counts for none until you answer.
+- Someone or something new gets a page without asking. A name that could be one you have already goes into the review queue. Since 2026-12-24 a person who may be meant is on the entry meanwhile, as the assistant's best guess; a place counts for none until you answer.
 - What you ask for outright is done: "add Dune to my watch list" puts it on the list. Where something goes on a ranked list stays a question.
 - On a day without notes, nothing is made up. Its photos and calendar stay on the day page, one tap from an entry, as now.
 - Notes that are still waiting when this is switched on go the same way.
@@ -635,13 +635,13 @@ All of it was put right the same day. Right answers for 30 made-up notes of that
 
 - On the 16 the changes were made with, all are right now (29 of 29 facts). The 14 kept apart were tried once at that point, and 7 were right, with 23 of 29 facts. After looking at those mistakes too, 13 are, with 28 facts. The parts of old notes went from 143 to 145 of 150. A note takes a second and a half.
 - What helped was how it is asked, not a bigger model: a long note is read in parts, with the small form that was made for old notes. Gemma 4 12B was tried on the same notes. It found a few more facts (26 of 29 on the ones kept apart), made about as many mistakes, took almost twice as long, and needs 8 GB of the card where the small one needs 5.5. The two do not fit side by side. It was to get another look once joining notes and finding tags could be measured. The small one does both well enough, so it stays.
-- A note that speaks of another day too, a plan or a memory, is gone over once more. Each thing found in it is held against the note, and the model has to copy the words it goes by before it says when that was. Rules settle what those words make plain. Of 16 made-up notes about this, 6 were right before and all are now. Of 10 kept apart, tried once, 8 were. A second round was about people who are only the reason for something ("the cookbook Nora wouldn't stop talking about"): 14 more notes, of which 23 of 28 readings were right before the new rule, and 8 kept apart, all right at the first try. The other notes keep their scores (309 of 313 facts in the parts of old notes). When a meal says "we" and the only person named seems to be from another day, Clio asks who was there and offers that person first.
+- A note that speaks of another day too, a plan or a memory, is gone over once more. Each thing found in it is held against the note, and the model has to copy the words it goes by before it says when that was. Rules settle what those words make plain. Of 16 made-up notes about this, 6 were right before and all are now. Of 10 kept apart, tried once, 8 were. A second round was about people who are only the reason for something ("the cookbook Nora wouldn't stop talking about"): 14 more notes, of which 23 of 28 readings were right before the new rule, and 8 kept apart, all right at the first try. The other notes keep their scores (309 of 313 facts in the parts of old notes). When a meal says "we" and the only person named seems to be from another day, the assistant asks who was there and offers that person first.
 
 Built 2026-12-22. What was settled while building it:
 
 - What you type, photograph or say is an entry when it reaches the server. Who, where and what follow within a minute, usually in seconds. While the model is busy or away the entry says so, and is filled in when it is back.
 - Each thing that happened in a note becomes an entry of its own. Its text is always your own words, shared out so that nothing is lost.
-- An entry says "Filled in by Clio." until you change it or say it is right. "Just my words" takes out what Clio added, and "Let Clio fill it in" has it try again.
+- An entry says "Filled in for you." until you change it or say it is right. "Just my words" takes out what was added, and "Fill it in for me" has it tried again.
 - The day page has one box and nothing to finish. The inbox, the suggestions, "Done with this day" and the count of days not looked at are gone.
 - "Another day" opens any day you type, such as "Dec 12". A note for an earlier day is dated to that day and has no time and no location, since those would be from when you wrote it.
 - What is typed in the box and not added yet stays on the device, also when the page is closed.
@@ -651,15 +651,15 @@ Built 2026-12-22. What was settled while building it:
 - Deleting an entry takes its note off the day. Until you put it back, it waits at the bottom of the page.
 - Notes that were waiting became entries at the first start of the new version, and what had been told about a day became a note.
 - An app from before keeps working. Where it asks for suggestions it is told to update.
-- Not built: answers that say they rest on something Clio filled in.
+- Not built: answers that say they rest on something that was filled in for you.
 
 The run each night, built 2026-12-22:
 
 - A day is over at four in the morning, where you are. The server looks every ten minutes for days that are over and whose notes changed since it last went over them. So a note added to last Tuesday has that day gone over again about ten minutes after you stop writing.
 - The model is asked one thing: which earlier note is each one about the same thing as. Rules have the last word. Two meals are two things, and so are two places, two films, a call about a dinner and the dinner, and seeing the same person again hours later. What only the model puts together, with no name, meal or word in common, becomes a question.
 - Joined, the first note that says who, where or what gives the title. The others' words follow in the order they were written, each in its own paragraph, and nothing is left out. Everyone and everything named in any of them is on the entry, and a dish belongs to the place that only another note named. The entry says "Put together from 3 notes".
-- "Take apart" makes each note its own entry again, and it is not joined to anything after that. "Just my words" does the same and takes out what Clio added.
-- An entry you wrote, changed or said is right is not joined by itself. Clio asks: "Is this about the same thing as "At Joe's with Dana"?" A no is remembered.
+- "Take apart" makes each note its own entry again, and it is not joined to anything after that. "Just my words" does the same and takes out what the assistant added.
+- An entry you wrote, changed or said is right is not joined by itself. The assistant asks: "Is this about the same thing as "At Joe's with Dana"?" A no is remembered.
 - A photo without words goes to what was written at that spot within two hours, or within half an hour when there is no location.
 - "Which Sam?" is answered by the rest of the day when only one of them is in it. That holds for that day, and does not count as an answer of yours for any other.
 - The questions of a day that is not over stand on that day only. The page with all questions, the start page and the evening reminder have those of days that are over.
@@ -676,17 +676,17 @@ After each round its mistakes led to better rules, so the first line is what to 
 
 Who and where from photos and the calendar, built 2026-12-23. What was settled while building it:
 
-- After going over a day, Clio holds its photos and its events against its entries. An entry gets the photos that are of it, whoever is in them, and the place of yours where they were taken. From the calendar it gets who was to be there and where. Nothing you wrote changes, and an entry of yours is left alone.
+- After going over a day, the assistant holds its photos and its events against its entries. An entry gets the photos that are of it, whoever is in them, and the place of yours where they were taken. From the calendar it gets who was to be there and where. Nothing you wrote changes, and an entry of yours is left alone.
 - Fixed rules decide, and no model. They go by the time in your words ("lunch", "this morning") and when you wrote them, by who and where you named, and by what kind of thing it is. Short forms and slips are understood ("luch w omar"). "Great dinner, we should go again" is about the dinner, "I was going to go to yoga" is about nothing you did, and what somebody told you on the phone is not about your own day. People take photos of a dinner, a game or a day at the zoo, not of a book or an oil change. A note that tells of several things in a row is taken apart for this, so the photos of the zoo are not those of the dinner.
 - A photo shows what was, and a plan only what was meant to be. So an event counts when something else says that it took place: you write about that very thing ("the concert was loud", or "no cavities" after the dentist), name the same person or place, or were there when you wrote it. Whoever stayed away is left out. "Lunch Dana" is a lunch with Dana.
-- Where it could be and need not be, Clio asks: "Was this "Lunch with Sam" from your calendar?", or "Are your photos from 7:05 to 8:10 PM from this? They show Grandma and Dana at Joe's Diner.", with the photos next to the question. It asks about a photo from 2:50 PM when you had lunch, too, and about a dinner in the calendar when all you say is that the evening was lovely. At most three such questions wait for one day, none about a day more than two weeks ago, and what got a no is not asked again.
-- Somebody Immich knows and the log does not becomes a person in it, once they are in the photos of an entry. When the name could be somebody in the log, such as "Sam O" and Sam Okafor, Clio asks once for all photos.
+- Where it could be and need not be, the assistant asks: "Was this "Lunch with Sam" from your calendar?", or "Are your photos from 7:05 to 8:10 PM from this? They show Grandma and Dana at Joe's Diner.", with the photos next to the question. It asks about a photo from 2:50 PM when you had lunch, too, and about a dinner in the calendar when all you say is that the evening was lovely. At most three such questions wait for one day, none about a day more than two weeks ago, and what got a no is not asked again.
+- Somebody Immich knows and the log does not becomes a person in it, once they are in the photos of an entry. When the name could be somebody in the log, such as "Sam O" and Sam Okafor, the assistant asks once for all photos.
 - The entry says what it has from where: "From your photos: Dana and Joe's Diner." "Just my words" takes all of it off, for good.
-- It is worked out anew each time, since a photo may arrive days later and somebody in it may get a name only then. So Clio looks at the last two weeks again and again, first every hour and then less often, and at all days after a new connection. When Immich or the calendar does not answer, an entry keeps what it has, and the day is looked at again: after an hour, then less often, but at least once a day until both answer, however long ago that day was.
+- It is worked out anew each time, since a photo may arrive days later and somebody in it may get a name only then. So the assistant looks at the last two weeks again and again, first every hour and then less often, and at all days after a new connection. When Immich or the calendar does not answer, an entry keeps what it has, and the day is looked at again: after an hour, then less often, but at least once a day until both answer, however long ago that day was.
 - What you write after midnight is about the evening before, and so are its photos.
-- A photo you put on a note is mostly in Immich too. Clio knows it again there by the exact length of the file, on the days around it: Android takes out where a photo was taken before it hands it to an app, so nothing that looks at the contents would match. It counts once, and it says when and where it was taken and with whom. Now and then two photos are exactly as long as each other. Then it goes by when they were taken and when you wrote, and where that does not tell, the note's photo is just a photo. The other photos from then and there are of that note as well. This goes for an entry of yours with a photo on its note, too, as far as the photo itself goes.
+- A photo you put on a note is mostly in Immich too. The assistant knows it again there by the exact length of the file, on the days around it: Android takes out where a photo was taken before it hands it to an app, so nothing that looks at the contents would match. It counts once, and it says when and where it was taken and with whom. Now and then two photos are exactly as long as each other. Then it goes by when they were taken and when you wrote, and where that does not tell, the note's photo is just a photo. The other photos from then and there are of that note as well. This goes for an entry of yours with a photo on its note, too, as far as the photo itself goes.
 - A photo of an old photo, a card or a screen does not mean that whoever is in it was there. A photo of a broken sink says when that was, and nothing about who was home.
-- Not built: knowing a photo again that the phone converted before it was added, as an iPhone does, and the names of places that Clio does not know yet.
+- Not built: knowing a photo again that the phone converted before it was added, as an iPhone does, and the names of places that the log does not know yet.
 
 How good the rules are, on made-up days with the right answers written down first:
 
@@ -699,7 +699,7 @@ How good the rules are, on made-up days with the right answers written down firs
 | Those 227 with the rules as they are now | 210 | 2 | 15 |
 | All 542 days written with the rules at hand | 542 | 0 | 0 |
 
-The third and the fourth line are what to expect of real days, or somewhat better, since what they showed is worked in too. The three of the third were photos taken for a meal at the edge of its time, like one from 10:50 AM for "breakfast out", and Clio asks about those now. One of the two after that was a picture of the TV, with somebody on it who looked like a friend. What was less in the first round was often how people write: "we should go again" after a dinner made Clio think of another day.
+The third and the fourth line are what to expect of real days, or somewhat better, since what they showed is worked in too. The three of the third were photos taken for a meal at the edge of its time, like one from 10:50 AM for "breakfast out", and the assistant asks about those now. One of the two after that was a picture of the TV, with somebody on it who looked like a friend. What was less in the first round was often how people write: "we should go again" after a dinner made the assistant think of another day.
 
 Of the 17 that are still read differently than their authors had in mind, twelve only leave out something: that it was at home or at work, an event that lasts all day, or which of two places next door to each other it was. The 120 days by others are among the tests, with those 17 marked.
 
@@ -755,7 +755,7 @@ The last column is with the notes at hand, so new ones will come out a little wo
 
 - Whoever was there is on the entry as before. Everybody else the note names is on it as "mentioned": somebody you write to about a plan, whoever a present is for, the author of a book, an actor. A mention never counts as seeing them, and their page says how often they came up beside when you last saw them.
 - An author or an actor is marked as famous. They come last in the list of people, a first name never means one of them, and nobody asks who they are. That can be put right on their page. Characters in a book, a film or a game, animals and businesses are nobody.
-- With only a first name, Clio makes its best guess: whoever has the most to do with the others on that entry, then whoever your log has the most of lately. They are on the entry at once, and the review of the day asks: "Is "Sam" Sam Okafor?" One tap says yes, somebody else, someone new, or to leave them out. Or you write who it is.
+- With only a first name, the assistant makes its best guess: whoever has the most to do with the others on that entry, then whoever your log has the most of lately. They are on the entry at once, and the review of the day asks: "Is "Sam" Sam Okafor?" One tap says yes, somebody else, someone new, or to leave them out. Or you write who it is.
 - A first name nobody in the log goes by gets a page of its own, and the question "Who is Mirela?", once, however many notes name them. "Mirela Sands, my old roommate" gives them the whole name and says who they are to you, everywhere. When that is somebody you have already, the two become one.
 - "My cousin Theo" says who that is, so nobody asks. Neither does "Mom", nor a whole name.
 - As long as a guess is open, no shared page names them.
@@ -765,13 +765,13 @@ How well it finds them, with the small model on the server: of 156 people in 54 
 
 The review queue, asked for the same day as the run each night, "to handle ambiguity and provide clarification after Clio goes over the whole day":
 
-- One page, on the phone and on the computer, with everything Clio was not sure about, from all days. The start page says how many questions there are.
+- One page, on the phone and on the computer, with everything the assistant was not sure about, from all days. The start page says how many questions there are.
 - It is filled at the end of the nightly run, so the rest of the day gets to answer first. "Sam" is not asked about when another note that day says "Sam Okafor".
-- The follow-up questions from step 2 stay, and the queue is a second way to them. When you tell about a day yourself, Clio asks right then, one question after the other. For a day nobody opened, the same questions wait in the queue, also about what is missing ("Who was at dinner?"), and are asked the same way. An answer in words is read right away and may lead to one more question.
+- The follow-up questions from step 2 stay, and the queue is a second way to them. When you tell about a day yourself, the assistant asks right then, one question after the other. For a day nobody opened, the same questions wait in the queue, also about what is missing ("Who was at dinner?"), and are asked the same way. An answer in words is read right away and may lead to one more question.
 - The owner likes that flow and tried it for the first time on 2026-12-22. Its questions were needless in places, see above.
 - What goes in: a name that fits two people or places, a new name close to one you have, notes that were joined or split when that was not clear, photos and events that may be of an entry and need not be, who somebody in your photos is, and a tag or a detail that was a guess.
 - Rules decide what counts as unsure. The model is not asked how sure it is.
-- A question shows your own words next to what Clio made of them. One tap answers it: right, one of the choices, or just my words. Or you write what it was, and Clio reads the entry again with that.
+- A question shows your own words next to what the assistant made of them. One tap answers it: right, one of the choices, or just my words. Or you write what it was, and the assistant reads the entry again with that.
 - An answer is remembered, so the same thing is not asked twice.
 - What changes who, where and when comes first, then the guesses, then how you liked something new and where it goes on a ranked list. A handful a night at most, so it stays a matter of a minute or two.
 - Leaving it alone costs nothing. The entries are in the log either way, and a question can be skipped for good.
@@ -833,15 +833,15 @@ Looking titles up, built 2026-12-22. What was settled while building it:
 - A cover is stored on the server the first time it is shown, so it is in the backups and stays when the catalog is away.
 - Open Library keeps a book under the title and the author's name it was first published with. The English title is taken from an edition and the author's name in Latin letters from the author's record, so "norwegian wood" finds Norwegian Wood by Haruki Murakami.
 - Tried on 16 real titles, among them common words ("The Road", "Educated"), translations and half titles: the right one came first every time. TVmaze answers in about half a second, Open Library in 1 to 7 seconds.
-- TMDB was the plan for films and shows. Its terms, read on 2026-12-22, forbid use "in connection with [...] a machine learning (ML) or artificial intelligence (AI) based Application" and keeping its data for longer than six months. Clio does both, so films come from elsewhere.
+- TMDB was the plan for films and shows. Its terms, read on 2026-12-22, forbid use "in connection with [...] a machine learning (ML) or artificial intelligence (AI) based Application" and keeping its data for longer than six months. This app does both, so films come from elsewhere.
 
 Films, built 2026-12-24. What was settled while building it:
 
 - Wikipedia finds a film and Wikidata says who directed it and when. Both are free, need no key, and let you keep what they say. A film's page links to its article.
 - One small request to each is enough, about a second together. The one to Wikipedia holds two searches. The first goes by titles, and knows other names and typing slips too: "her" finds Her and not the hundred films with "her" in their title, "knives out 2" finds Glass Onion, "ratatoille" finds Ratatouille. The second goes by the words in an article, for half a title.
-- Wikidata has a search of its own, and it does not know which "Moonlight" people mean. Wikipedia's does, and it gives the film's number in Wikidata along with it. That number is what Clio keeps, so a film is the same one under any name.
+- Wikidata has a search of its own, and it does not know which "Moonlight" people mean. Wikipedia's does, and it gives the film's number in Wikidata along with it. That number is what is kept, so a film is the same one under any name.
 - Films called exactly that come first, the best known before the rest, then others with all of the words. Only when nothing is called that are the likeliest shown. Films made for television are found as well, and a series, a game or a book of that name is left out.
-- They like to know how to reach whoever runs a program that asks them, and allow ten requests a minute to one that does not say. Clio says nothing about you unless you fill in `LOOKUP_CONTACT`, keeps to that number, and leaves them alone for a while when they ask for it.
+- They like to know how to reach whoever runs a program that asks them, and allow ten requests a minute to one that does not say. The app says nothing about you unless you fill in `LOOKUP_CONTACT`, keeps to that number, and leaves them alone for a while when they ask for it.
 - No posters. The ones in Wikipedia are there under rules that hold for Wikipedia only. OMDb has posters for a free key, if they are wanted one day.
 - Tried on twenty films with the right answers written down first: 17 came first and 18 were there. "Her" and "The Bear" were not, since the first version had only the search by words, and that is where the search by titles comes from. Then on 22 more, picked for having everyday words as a title ("It", "Go", "If", "Room"), once: 21 came first, and all were there.
 - Broken on purpose in 57 places, one at a time. The tests missed twelve at first and notice each now.
@@ -852,7 +852,7 @@ Films, built 2026-12-24. What was settled while building it:
 - Adding to a list from a thing's page, a search result or a lookup, without needing an entry. Adding by saying so in a note.
 - Making a new list by saying so, with the first things on it, and plain words on a list. Asked for and built on 2026-12-22.
 - Tags worked out from your notes, with no # needed. Asked for and built on 2026-12-22.
-- Tags with details, and lists that fill themselves from a tag. Asked for on 2026-12-22 in place of a phase for gifts. Built on 2026-12-23, and filled in by Clio from a note since the same day, as well as started and added to by saying so, and asked about.
+- Tags with details, and lists that fill themselves from a tag. Asked for on 2026-12-22 in place of a phase for gifts. Built on 2026-12-23, and filled in by the assistant from a note since the same day, as well as started and added to by saying so, and asked about.
 - Filtering and searching inside a list, and list items in the main search and in plain-language questions.
 - The tick-off offer when a logged entry matches an item.
 - Reaction and comparison flow that gives an approximate position and refines it later.
@@ -946,9 +946,9 @@ Tags worked out from your notes, asked for and built on 2026-12-22. In the owner
 
 - Tags come from what a note means, not from a word in it. "Got Mom a blanket" is a gift, and "Oil change, $60" is about the car. "On my way to work" is not about work.
 - The tags you use already come first, each with what you used it for. A tag of a trip that is over ("Japan 2018") takes nothing new.
-- Besides those there are fifteen that most people could use: gift, work, health, exercise, travel, home, car, money, pet, cooking, concert, sports, party, holiday and news. One of them is only made when something is first tagged with it. Clio makes up no others, so a dinner is never tagged "dinner".
-- A tag is on the entry without a yes, like everything Clio fills in (phase 2, step 4), three on a note at most. When a note is two entries, each tag goes on the one that has the words for it.
-- A cross next to a tag takes it off. It stays off when the note is read again or joined with others, and the rest of the entry is still Clio's to improve. On an entry of your own, tags are changed where the rest is.
+- Besides those there are fifteen that most people could use: gift, work, health, exercise, travel, home, car, money, pet, cooking, concert, sports, party, holiday and news. One of them is only made when something is first tagged with it. The assistant makes up no others, so a dinner is never tagged "dinner".
+- A tag is on the entry without a yes, like everything the assistant fills in (phase 2, step 4), three on a note at most. When a note is two entries, each tag goes on the one that has the words for it.
+- A cross next to a tag takes it off. It stays off when the note is read again or joined with others, and the rest of the entry is still the assistant's to improve. On an entry of your own, tags are changed where the rest is.
 - A # still works, for when you want to be sure.
 - Notes of the last two weeks got their tags when this was switched on.
 
@@ -980,7 +980,7 @@ Tags with details, and lists that fill themselves, asked for on 2026-12-22. Gift
 - A question about such a list is answered from the entries on it: "What's on my gifts list for Mom?"
 - Two tags that differ only by capitals are one now. Where there were two, the one used more kept its spelling.
 
-Clio filling in the details, built 2026-12-23:
+The details filled in from your notes, built 2026-12-23:
 
 - When a note gets a tag with details, it is read once more for those alone. The model copies the words of the note for each, and rules hold them against the note. What it does not say stays empty.
 - Whoever writes is "me". A name is whoever goes by it on that entry or in your log, and someone the log does not know stays a word: nobody new is made for a detail. "Tessa's baby" is not Tessa.
@@ -1008,8 +1008,8 @@ How well it does, on notes that others made up together with their right answers
 
 What those notes taught. Once the 76 had been tried, they were gone through together with the others, and a few more things came of it:
 
-- Whoever only gets something was not there. Three of the four authors wrote a list of who gets what, like "Christmas shopping done: Mom - slippers, Dad - a drill", and Clio took everybody on it for company. "When did I last see Mom" would have been wrong from then on. A name on such a list or in brackets, somebody for whom something was ordered, mailed or wrapped, whoever sent a parcel, and whoever is written a thank-you note are no longer taken for company. The present still says who it is from and for. In all 156 notes, 27 people had been counted as there who were not, and 11 are now.
-- Every present that went unnoticed was in a note without a single sign that Clio looked for. It knows more of them now: somebody's parcel, a jar on the step with a note, what a few people threw in for, and days such as a birthday, Christmas or Mother's Day.
+- Whoever only gets something was not there. Three of the four authors wrote a list of who gets what, like "Christmas shopping done: Mom - slippers, Dad - a drill", and the assistant took everybody on it for company. "When did I last see Mom" would have been wrong from then on. A name on such a list or in brackets, somebody for whom something was ordered, mailed or wrapped, whoever sent a parcel, and whoever is written a thank-you note are no longer taken for company. The present still says who it is from and for. In all 156 notes, 27 people had been counted as there who were not, and 11 are now.
+- Every present that went unnoticed was in a note without a single sign that the assistant looked for. It knows more of them now: somebody's parcel, a jar on the step with a note, what a few people threw in for, and days such as a birthday, Christmas or Mother's Day.
 - Such a day is a weak sign, though. Asked about every note with a birthday in it, the small model also saw presents in a phone call and in the suit for a wedding. So where nothing but the day speaks for one, the words the model goes by have to say more than the day. Of 550 ordinary notes, 23 have the tag now, 5 of them wrongly.
 - Somebody keeps the name the note has. The model writes names out the way it knows them, and made a Tessa of "tess".
 
@@ -1022,7 +1022,7 @@ The same notes with those rules. By then everybody had seen them, so this says w
 
 Talking to a list that fills itself, built 2026-12-23:
 
-- "Make a list of all my gifts" makes one, with everything on it that has the tag. It works for the tags Clio knows and for your own ("a list of all our trips"). "Gift ideas" and "gifts for Theo" are still ordinary lists, of things that have not happened.
+- "Make a list of all my gifts" makes one, with everything on it that has the tag. It works for the tags the assistant knows and for your own ("a list of all our trips"). "Gift ideas" and "gifts for Theo" are still ordinary lists, of things that have not happened.
 - There is one such list for a tag, whatever it is called. When another list has the name already, the new one is called "All gifts".
 - "Add a blanket for Mom to my gifts list" is an entry of that day in those words, with the tag and its details. So is a line like "Gifts: a kite for Leo". Mom was not there because of that, so "when did I last see Mom" does not change.
 - "Dana gave me a scarf. Put it on my gifts list" is one entry and not two: the tag goes on what was told just before.
@@ -1045,9 +1045,9 @@ Trying it turned up three mistakes with ordinary lists, all there since saying s
 
 Saying what a tag is for, built 2026-12-23:
 
-- A tag can say what it is for, in your own words, before anything has it. Clio then asks about it for every note, up to thirty such tags at once. What the words leave out never gets the tag: "presents I gave, not the ones I got".
-- That goes for the fifteen tags Clio knows as well. Once you say what "work" is to you, the usual rules for it no longer apply.
-- "Only me" leaves a tag to you, and Clio does not put it on any more. That is also how to be rid of one it knows and you do not want.
+- A tag can say what it is for, in your own words, before anything has it. The assistant then asks about it for every note, up to thirty such tags at once. What the words leave out never gets the tag: "presents I gave, not the ones I got".
+- That goes for the fifteen tags the assistant knows as well. Once you say what "work" is to you, the usual rules for it no longer apply.
+- "Only me" leaves a tag to you, and the assistant does not put it on any more. That is also how to be rid of one it knows and you do not want.
 - There is a page with all your tags. Making one, another name and deleting are there and on the page of the tag. Another name changes nothing else: what has the tag keeps it, a tag you took off a note stays off, and its list still fills itself. Deleting says first what it comes off, and which list goes with it.
 - The first way of asking did not last a night. With a tag for "birds I saw, and where", the live server put it on "Chicken wings at Joe's". Asked whether a tag fits, the small model likes to say yes and goes by a word. Now it picks what a note is about, from your tags and a few everyday things such as a meal, work or errands, and chicken wings are a meal. The whole note decides that. Which entry of it gets the tag is only asked afterwards, because a sentence by itself is easily taken for something else.
 - Of 32 notes kept apart, the first way had 26 right, with 6 tags too many. The new way was tried once on those and four long ones: none of these tags went where it does not belong, and 19 of 23 were found. What it misses is mostly said in passing, like an owl in the middle of a weekend at a cabin.
@@ -1055,7 +1055,7 @@ Saying what a tag is for, built 2026-12-23:
 
 Older entries that a tag fits, built 2026-12-23:
 
-- Say what a tag is for, or change that, and Clio goes through everything that was logged before, the newest first. What it finds is shown together on the page of the tag, all ticked, and once it is through also among its questions. One yes puts the tag on them, with what they say for its details. Nothing gets the tag without it.
+- Say what a tag is for, or change that, and the assistant goes through everything that was logged before, the newest first. What it finds is shown together on the page of the tag, all ticked, and once it is through also among its questions. One yes puts the tag on them, with what they say for its details. Nothing gets the tag without it.
 - What you leave out, or say no to, does not come up again, and a note of it is not tagged when it is read again. "Undo" takes a whole answer back.
 - A tag without a word on what it is for is looked for when you ask, going by its name and what has it. One that is left to you is not, and neither is a trip that is over.
 - Notes come first. While one waits, the look waits too, so a log of thousands of entries takes nothing from today. It takes one to two seconds an entry, and goes on where it was after a restart.
@@ -1091,7 +1091,7 @@ How well it does, scored as before:
 
 The details in imports and exports, built 2026-12-23:
 
-- An export has every tag with what it is for, whether Clio leaves it to you, and its details, and every entry with what it says there. Before this, an export knew that something was a gift but not from whom, and a gift with no other words got lost on the way back in.
+- An export has every tag with what it is for, whether the assistant leaves it to you, and its details, and every entry with what it says there. Before this, an export knew that something was a gift but not from whom, and a gift with no other words got lost on the way back in.
 - In an empty log the file makes the same tags and the same lists that fill themselves. In your own log a tag or a detail that has another name by now is known again, so old gifts come back under the names of today.
 - A file from anywhere else can bring old gifts along, with who they were from and for. A name in there that is nobody in the file or your log stays a word.
 - Two gifts of one day are two, unless they say the same. Something else on that day that only has the same tag is no reason to leave one out.
@@ -1181,18 +1181,18 @@ Without a date, built 2026-12-22, after the first import of a real Goodreads lib
 - In the log these entries come at the end, under "Date unknown", by title.
 - Every entry can now be changed from wherever you see it, in the log and on the page of a book, not only on its day. The box says "When" and takes "Dec 21, 2026", "May 2019", "2019" or nothing, so a year can be put in later.
 - Books that came in before this got their entries with the update, as part of the same import. The list they were put on stayed as it was.
-- Clio never says that you have not read or seen something. It cannot know that, only what is in the log.
+- The app never says that you have not read or seen something. It cannot know that, only what is in the log.
 - "How many books have I read?" counts the ones you finished, or said nothing else about. One you are in the middle of or gave up on is not counted.
 
 Export, built 2026-12-22. What was settled while building it:
 
 - One button on the Import page downloads the whole log as one zip file: a short note about what is in it, every record as a line of text, and the photos and recordings of your quick notes, named after when they were taken.
-- What you recorded and what you answered goes in, down to which of two restaurants was better. What Clio made up by itself does not: suggestions you never accepted. Nor do logins, and the keys to Immich and the calendar.
+- What you recorded and what you answered goes in, down to which of two restaurants was better. What the assistant made up by itself does not: suggestions you never accepted. Nor do logins, and the keys to Immich and the calendar.
 - Photos that live in Immich stay there. The file says which ones belong to an entry.
 - The same file can be picked on the Import page. In an empty log it makes the same log again, which a test checks record by record. In your own log it brings back what you deleted since and leaves alone what is there. What the file says differently is shown next to what your log says now.
 - Quick notes are the exception: they are in the file to be read, and are not brought back in. What was made of them is. For everything as it was there is the nightly backup.
 - A day you told about comes back too, unless the log has something for that day already.
-- It is there without a browser as well: `pnpm --filter @clio/server log:export`, and the same inside the container.
+- It is there without a browser as well: `pnpm --filter @forget-me-not/server log:export`, and the same inside the container.
 
 Years of photos from Immich, built 2026-12-23. What was settled while building it:
 
@@ -1202,8 +1202,8 @@ Years of photos from Immich, built 2026-12-23. What was settled while building i
 - Someone who is there on more than 100 days is not picked at first, because each of those days would be an entry of little worth.
 - Only photos a camera of yours took. Pictures from messages, screenshots and photos others share with you are left out. Years in which no photo says where it was taken are often scans, so they are left out to begin with.
 - Only the days before your log begins, and only what it does not say about a day already. So with more faces named in Immich you can look again, and only what is new comes in. What you deleted stays away.
-- A name in Immich that could be someone in your log is asked about once, and from then on Clio knows the face on the photos of any day.
-- Immich names a photo after the nearest town on its map, whatever its size: Times Square is "Weehawken, New Jersey" there, and central Tokyo "Sakuragaokachō". So Clio has a list of 2,238 cities with how far each reaches, made from GeoNames, and photos taken inside one get its name. 29 well-known spots around the world are the test for it.
+- A name in Immich that could be someone in your log is asked about once, and from then on the face is known on the photos of any day.
+- Immich names a photo after the nearest town on its map, whatever its size: Times Square is "Weehawken, New Jersey" there, and central Tokyo "Sakuragaokachō". So the app has a list of 2,238 cities with how far each reaches, made from GeoNames, and photos taken inside one get its name. 29 well-known spots around the world are the test for it.
 - Tried against a real Immich 3.4.2 with 200 made-up photos of six years, with a move, three trips and scans.
 
 A queue of old photos to write about, asked for on 2026-12-22 and built 2026-12-23. What was settled while building it:
@@ -1211,13 +1211,13 @@ A queue of old photos to write about, asked for on 2026-12-22 and built 2026-12-
 - The page "Old photos" shows one group at a time: the photos, the date, where that was and who Immich recognizes. You type a few words, or say them on the phone, and the next group comes up. The start page offers the next one too. You can stop at any time and go on another day, on the computer or on the phone.
 - An album you made in Immich is gone through day by day. Away from home, a group is one day in one town. At home it is what was taken in one go, without an hour's break, and a few photos with nobody in them are not asked about. A night belongs to the evening before it.
 - Albums come first, then trips, then the rest by how much there is to tell, going by who is in it and how many photos there are. All of it is from before your log begins, since later photos are on the page of their day. At most 1,000 groups wait at a time. Looking through the photos again brings in the next ones, and what was left out stays out.
-- What you write is a note of the day the photos were taken, so it is an entry at once, like any other note. The first plan had you confirm what the assistant made of it. Now where, who and the tag stand under the photos before you save, each one tap from being left off, and what Clio finds in your words is put right on the day, when you like.
+- What you write is a note of the day the photos were taken, so it is an entry at once, like any other note. The first plan had you confirm what the assistant made of it. Now where, who and the tag stand under the photos before you save, each one tap from being left off, and what the assistant finds in your words is put right on the day, when you like.
 - One group is one entry, however much there is to tell, and its text is your own words. Photos can be saved without any, with who and where alone.
-- "Sam" is the Sam in the photos, and a restaurant you name counts for more than one that is only near. Whoever Immich recognizes and Clio does not know yet is asked about once, right there.
+- "Sam" is the Sam in the photos, and a restaurant you name counts for more than one that is only near. Whoever Immich recognizes and the log does not know yet is asked about once, right there.
 - The name of an album is offered as a tag. What you choose is kept for the rest of it.
 - When the import of years of photos made an entry of the same photos, yours takes its place. There is never a second one.
 - "Later" puts a group off, "Skip" leaves it out for good, and both can be said for a whole album or trip and taken back.
-- Words about old photos look back, and Clio's reading was made to be careful with that: who only comes up in a memory was not there that day. So "I remember this one! Marcus drove us" lost Marcus. Of 24 made-up texts, read twice, half came out right. Asked in words of its own, "was Marcus there on the day of the photos?", all 24 do. Of 16 others kept apart and tried once, 28 of 32 readings were right, with 33 of 36 facts.
+- Words about old photos look back, and the assistant's reading was made to be careful with that: who only comes up in a memory was not there that day. So "I remember this one! Marcus drove us" lost Marcus. Of 24 made-up texts, read twice, half came out right. Asked in words of its own, "was Marcus there on the day of the photos?", all 24 do. Of 16 others kept apart and tried once, 28 of 32 readings were right, with 33 of 36 facts.
 - Reading albums takes one more permission on the Immich key, `album.read`. A key without it works too, only without the albums.
 - Tried against a real Immich 3.4.2 with made-up photos.
 - Not built: picking which album or trip to begin with, and pictures from messages that are in an album. The export has every entry with its photos, but not which groups are still waiting.
@@ -1228,7 +1228,7 @@ Google Timeline, built 2026-12-23. What was settled while building it:
 - The file is read on the page. Only the places you stayed at for ten minutes or more, and when, go to your server, not the ways between them. The server keeps none of it but what you import.
 - What it says about a day is what photos say: towns away from home, and places in your log. Where you lived is where you slept. Home and work are left out, by their labels or by the nights.
 - A day goes on until four in the morning. A stay over several days counts for each of them, but not for a morning you left before noon. A stop of under two hours on a long drive is no visit to that town, and the farthest point of a day trip is, however short.
-- A phone's file has no names, only points on a map. Places you were at on three days or more are shown with what may help: "39 days, Naperville, mostly on Sundays, from about noon, for about 4 hours", with a link to look at it on Google Maps. You say "Mom's house", and each of those days is an entry there. A name your log may have already is asked about, and from then on Clio knows the place in every later file.
+- A phone's file has no names, only points on a map. Places you were at on three days or more are shown with what may help: "39 days, Naperville, mostly on Sundays, from about noon, for about 4 hours", with a link to look at it on Google Maps. You say "Mom's house", and each of those days is an entry there. A name your log may have already is asked about, and from then on the place is known in every later file.
 - An older download does have names. Every shop is among them, so none counts until you tap it.
 - A gym above a bakery is two places on one spot. Which of yours it was goes by how far each is from it, and where that is about the same, the page asks: "Which of yours was it?"
 - Unlike with photos, days since your log began count too, since the page of a day does not show the Timeline. What a day says already does not come in again, and neither does what you deleted. So the file can be picked again next year.
@@ -1243,7 +1243,7 @@ In this order, each part live once it is done:
 
 1. A page made of a tag, a day or a memory, with a link of its own. Built 2026-12-23.
 2. Picking several entries in the log, by dates and one by one, to put a tag on all of them or to share them. This is how a trip or an album is made. Built 2026-12-23.
-3. Trips that Clio finds by itself: days away from home, offered as a tag with a name. Built 2026-12-23.
+3. Trips that are found by themselves: days away from home, offered as a tag with a name. Built 2026-12-23.
 4. More photos of those days from Immich, besides the ones your entries have. Built 2026-12-23.
 
 Done when:
@@ -1273,12 +1273,12 @@ Picking several entries, built 2026-12-23. What was settled while building it:
 - The log can be narrowed down to days, written the way you would write them: "Nov 3 to 14, 2018", "Dec 28 to Jan 4, 2019", "Nov 2018". Without a year they are the last ones there were. What is known only by its month counts when the whole month is asked for.
 - What is picked gets one tag, with one tap to take that back, or becomes a page to share. Taking a tag off many entries is not offered, because what they say for its details would be gone too.
 - The page of a tag leads to the same thing, for that tag.
-- A tag put on by hand says nothing about the rest of an entry. One that Clio filled in stays Clio's, is read again when Clio gets better at it, and is joined with others at night. Its note remembers the tag, so it is there however often that happens, until you take it off.
+- A tag put on by hand says nothing about the rest of an entry. One that the assistant filled in stays the assistant's, is read again when the assistant gets better at it, and is joined with others at night. Its note remembers the tag, so it is there however often that happens, until you take it off.
 - When one note has become several entries and only some of them got the tag, those are yours from then on. After another reading nobody could tell which of them it belongs to.
 - An entry from an import that got a tag stays when the import is undone. One from the photo import passes its tag on to the words you write about those photos later.
 - The server's part was broken on purpose in 47 places, one at a time. At first the tests missed 12 of them, among those a tag that was lost when an entry was taken apart. Now they notice each.
 
-Trips that Clio finds by itself, built 2026-12-23. What was settled while building it:
+Trips that are found by themselves, built 2026-12-23. What was settled while building it:
 
 - A trip is two days or more in a row away from home, with two entries or more. A day without a word about where you were does not end it, being home does.
 - Where home is comes out of the log as well: the town where something of yours is in many weeks of the half year around that day, so it moves when you do. The town you work in is home too, and so is everything within 50 km. Somewhere you go more than six times a year is no trip, unless you stay for five days.
@@ -1291,7 +1291,7 @@ Trips that Clio finds by itself, built 2026-12-23. What was settled while buildi
 - It is offered once it is over: on the start page for two weeks, on the page with your tags, and after an import that brought some in. All of them are on a page of their own, where you can give each another name, leave entries out, say that it was no trip, or tag them all in one go. Every answer can be taken back.
 - Nothing is kept of a trip but its tag, and for each of its days that you gave an answer. That is in an export too. What you never answer is worked out anew each time, a quarter of a second for twelve years.
 - A trip you have a tag for already is not offered.
-- The tag of a trip is left to you. "Drove up north again" is another trip, so Clio does not put "Up north" on it, and the model does not see such tags at all, or many years of them would crowd out your others. The page of the tag says so, and there you can change it.
+- The tag of a trip is left to you. "Drove up north again" is another trip, so the assistant does not put "Up north" on it, and the model does not see such tags at all, or many years of them would crowd out your others. The page of the tag says so, and there you can change it.
 - Notes of the last two weeks that may name a town are read again once, where nobody changed the entry.
 - The real model read eight made-up stories, a few notes each. The five with a trip in them were found, the three without were left alone.
 - Broken on purpose in 111 places, one at a time. The tests missed 27 of them at first, and now they notice each.
@@ -1339,7 +1339,7 @@ Birthdays out of your notes, built 2026-12-23. What was settled while building i
 - "Mom's birthday is March 14" puts it on Mom's page at once. The day of the note shows what was written down, with "Take it off" next to it. Taken off, it stays off, however often the note is read.
 - It is read by rules alone, no model. They know "the 14th of March", "on Halloween", "a week from Saturday", "turns 40 on Friday", "my sister's", and lists like "Birthdays: Mom 3/14, Dad 6/2". How old somebody turns gives the year.
 - Only what is said outright goes on a page. "I think it's in May" does not, nor does a question, nor a birthday in a film.
-- A birthday dinner says that there is a birthday, not when. Then Clio asks "When is Dana's birthday?", with the days it could be to pick from, or to type. That is asked once a person, ever.
+- A birthday dinner says that there is a birthday, not when. Then the assistant asks "When is Dana's birthday?", with the days it could be to pick from, or to type. That is asked once a person, ever.
 - It asks as well when the page says another day, when there are two Sams, and when somebody is not in the log yet. Nobody is added to the log because of a birthday without a yes. Your boss's or the neighbor's is left alone.
 - "Dana's birthday on Saturday" can be the day of the party, so that is asked about too. So is "her birthday is Friday" when the note tells of two people it could be, or also of somebody without a name.
 - A note that only says when a birthday is is not about that day. The model took it for one all the same: people were "there" who were only spoken of, and it called the note a party. So that part of a note is taken out before the model reads the rest. Your words in the entry stay as they are.

@@ -1,4 +1,4 @@
-import { formatEntryDate, type LinkRole, listed, type olderAnswer, type OlderEntryDTO, type TagLookDTO, type TagManyDTO, type TagValueDTO, tagValueSave, type ThingKind, valueText } from "@clio/schema";
+import { formatEntryDate, type LinkRole, listed, type olderAnswer, type OlderEntryDTO, type TagLookDTO, type TagManyDTO, type TagValueDTO, tagValueSave, type ThingKind, valueText } from "@forget-me-not/schema";
 import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { decisions } from "./assist/clarify.ts";
@@ -14,9 +14,9 @@ import { isOffered, isSettled, listTags, saveValues, startLook, tagEntries } fro
 import { SaveProblem } from "./things.ts";
 
 /**
- * When a tag is new, what was logged before may fit it too. Clio looks through
- * that entry by entry and shows what it found together, for one yes. Nothing
- * gets the tag without that.
+ * When a tag is new, what was logged before may fit it too. The assistant looks
+ * through that entry by entry and shows what it found together, for one yes.
+ * Nothing gets the tag without that.
  *
  * The rows of `tag_looks` that wait are the list of work (`startLook` in tags.ts
  * makes them), so a look goes on after a restart where it was.
@@ -54,8 +54,8 @@ type TellingValue = Pick<TagValueDTO, "tag" | "name" | "words" | "thing" | "set"
 /**
  * What an entry tells, for a tag to be held against: its words, and where they
  * do not say so, what was read, eaten and so on, and what the tags it has say
- * more about. One that Clio made of a note has all of that in the note's own
- * words.
+ * more about. One that the assistant made of a note has all of that in the
+ * note's own words.
  */
 export function toldBy({ title, body, links, values, isNote }: { title: string | null; body: string | null; links: readonly TellingLink[]; values: readonly TellingValue[]; isNote: boolean }): string {
   const own = body && title && (isNote || body.toLowerCase().includes(title.toLowerCase())) ? body : [title, body].filter(Boolean).join("\n");
@@ -180,7 +180,7 @@ const tagCalled = async (db: DbOrTx, ownerId: string, name: string) =>
 /** One that is left to you is not looked for, and "Japan 2018" takes nothing new, unless you say what it is for. */
 const canLook = (tag: { name: string; about: string | null; byHand: boolean }) => !tag.byHand && (tag.about !== null || !isOver(tag));
 
-/** How far Clio is with looking for older entries that a tag fits, and what it found. Null when there is no such tag. */
+/** How far the assistant is with looking for older entries that a tag fits, and what it found. Null when there is no such tag. */
 export async function lookFor(db: Db, ownerId: string, name: string): Promise<TagLookDTO | null> {
   const tag = await tagCalled(db, ownerId, name);
   if (!tag) return null;
@@ -208,16 +208,16 @@ export async function lookFor(db: Db, ownerId: string, name: string): Promise<Ta
   };
 }
 
-/** The tags with older entries to say yes or no to, once Clio is through with looking for them. */
+/** The tags with older entries to say yes or no to, once the assistant is through with looking for them. */
 export const olderOffers = async (db: Db, ownerId: string): Promise<{ tag: string; entries: number }[]> =>
   (await listTags(db, ownerId, sql`tags.looked_at is not null and exists (select 1 from tag_looks where tag_looks.tag_id = tags.id and ${isOffered})`)).map(({ name, older }) => ({ tag: name, entries: older }));
 
-/** Has Clio look through what was logged so far, because you ask for it. While it is at it, asking again changes nothing. */
+/** Has the assistant look through what was logged so far, because you ask for it. While it is at it, asking again changes nothing. */
 export const lookAgain = (db: Db, ownerId: string, name: string): Promise<boolean> =>
   db.transaction(async (tx) => {
     const tag = await tagCalled(tx, ownerId, name);
     if (!tag) return false;
-    if (!canLook(tag)) throw new SaveProblem(409, tag.byHand ? "Only you put this tag on. Clio does not look for it." : "Say what this tag is for first. Then Clio can look for it.");
+    if (!canLook(tag)) throw new SaveProblem(409, tag.byHand ? "Only you put this tag on, so it is not looked for." : "Say what this tag is for first. Then it can be looked for.");
     if ((await tx.$count(tagLooks, and(eq(tagLooks.tagId, tag.id), eq(tagLooks.state, "waiting")))) === 0) await startLook(tx, tag);
     return true;
   });

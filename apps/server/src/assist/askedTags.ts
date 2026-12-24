@@ -1,4 +1,4 @@
-import { addDays, type AskedName, askedOfTag, type FromTag, TAG_STARTERS } from "@clio/schema";
+import { addDays, type AskedName, askedOfTag, type FromTag, TAG_STARTERS } from "@forget-me-not/schema";
 import type { z } from "zod";
 import { endOf, heldAgainst, KIND_OF_ANSWER, type TagWithDetails } from "./held.ts";
 import { literally, norm, SMALL, words } from "./match.ts";

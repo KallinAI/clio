@@ -1,4 +1,4 @@
-import { asWritten } from "@clio/schema";
+import { asWritten } from "@forget-me-not/schema";
 import { and, asc, eq, inArray, ne, notExists, or, sql } from "drizzle-orm";
 import { madeFor } from "./assist/wishDrafts.ts";
 import { takeBackOfNotes } from "./birthdays.ts";
@@ -8,14 +8,15 @@ import { putShown } from "./shown.ts";
 import { tagTarget } from "./things.ts";
 
 /**
- * A note is an entry from the moment it arrives, in its own words, and Clio
- * fills in the rest (assist/fill.ts). This is where a note and its entries are
- * kept together: what happens to one when the other changes or goes.
+ * A note is an entry from the moment it arrives, in its own words, and the
+ * assistant fills in the rest (assist/fill.ts). This is where a note and its
+ * entries are kept together: what happens to one when the other changes or
+ * goes.
  *
  * Every function here is scoped to one owner. Nothing reads or writes across accounts.
  */
 
-/** Clio wrote it, and nobody has changed it since. Only such an entry may be written over. */
+/** The assistant wrote it, and nobody has changed it since. Only such an entry may be written over. */
 export const isUntouched = sql<boolean>`(${entries.clioAt} is not null and ${entries.clioAt} = ${entries.updatedAt})`;
 
 /** Which of a note's entries it is, as its source says. The first goes by the note's id alone. */
@@ -49,8 +50,8 @@ export interface PlacedEntry {
   title: string | null;
   body: string | null;
   untouched: boolean;
-  /** Clio wrote it, whatever happened to it since. */
-  byClio: boolean;
+  /** The assistant wrote it, whatever happened to it since. */
+  byAssistant: boolean;
   /** All the notes it was built from. */
   noteIds: string[];
 }
@@ -63,7 +64,7 @@ export async function entriesOfNote(tx: DbOrTx, noteId: string): Promise<PlacedE
       title: entries.title,
       body: entries.body,
       untouched: isUntouched,
-      byClio: sql<boolean>`${entries.clioAt} is not null`,
+      byAssistant: sql<boolean>`${entries.clioAt} is not null`,
       noteIds: sql<string[]>`array(select its.note_id::text from entry_sources as its where its.entry_id = ${entries.id} and its.note_id is not null)`,
     })
     .from(entrySources)
@@ -99,8 +100,9 @@ export async function dropEntries(tx: DbOrTx, entryIds: readonly string[]): Prom
 }
 
 /**
- * Takes out what Clio made for a note and nothing uses any more, so that a name
- * it got wrong does not stay among your people. What you made or changed yourself stays.
+ * Takes out what the assistant made for a note and nothing uses any more, so
+ * that a name it got wrong does not stay among your people. What you made or
+ * changed yourself stays.
  */
 export async function dropUnused(tx: DbOrTx, ownerId: string, thingIds: readonly string[]): Promise<void> {
   if (thingIds.length === 0) return;
@@ -125,7 +127,7 @@ async function putYours(tx: DbOrTx, ownerId: string, note: Pick<typeof notes.$in
   await tagTarget(tx, ownerId, "entry", entryId, note.tagsOn);
 }
 
-/** Gives a note an entry of its own, in its own words. With `reading` off, Clio leaves it at that. */
+/** Gives a note an entry of its own, in its own words. With `reading` off, the assistant leaves it at that. */
 export async function placeNote(tx: DbOrTx, ownerId: string, noteId: string, reading: "waiting" | "off" = "waiting"): Promise<void> {
   const note = await lockNote(tx, ownerId, noteId);
   if (!note) return;
@@ -144,7 +146,7 @@ export async function placeNote(tx: DbOrTx, ownerId: string, noteId: string, rea
   await tx.update(notes).set({ status: "used", readState: reading, readAttempts: 0, readNextAt: null, readError: null }).where(eq(notes.id, note.id));
 }
 
-/** Makes one entry of it that says only this, in place of whatever Clio had made of it. */
+/** Makes one entry of it that says only this, in place of whatever the assistant had made of it. */
 async function reduceTo(tx: DbOrTx, entryId: string, words: string): Promise<void> {
   await tx.delete(entryLinks).where(eq(entryLinks.entryId, entryId));
   await tx.delete(entryPhotos).where(eq(entryPhotos.entryId, entryId));
@@ -154,9 +156,10 @@ async function reduceTo(tx: DbOrTx, entryId: string, words: string): Promise<voi
 }
 
 /**
- * The words of a note changed, or those of a recording arrived. What Clio had
- * made of it gives way to the words as they are now, and it is read again. An
- * entry you changed yourself stays as it is, unless it has no text yet.
+ * The words of a note changed, or those of a recording arrived. What the
+ * assistant had made of it gives way to the words as they are now, and it is
+ * read again. An entry you changed yourself stays as it is, unless it has no
+ * text yet.
  */
 export async function wordsChanged(tx: DbOrTx, ownerId: string, noteId: string): Promise<void> {
   const note = await lockNote(tx, ownerId, noteId);
@@ -193,14 +196,15 @@ export async function wordsChanged(tx: DbOrTx, ownerId: string, noteId: string):
 }
 
 /**
- * "Just my words": what Clio made of a note is undone, on lists too, and it is
- * an entry in your own words that Clio leaves alone. Notes that were joined
- * into one entry are one each again. What you changed yourself stays.
+ * "Just my words": what the assistant made of a note is undone, on lists too,
+ * and it is an entry in your own words that the assistant leaves alone. Notes
+ * that were joined into one entry are one each again. What you changed yourself
+ * stays.
  */
 export async function justOwnWords(tx: DbOrTx, ownerId: string, noteId: string): Promise<boolean> {
   const note = await lockNote(tx, ownerId, noteId);
   if (!note) return false;
-  const joined = (await entriesOfNote(tx, note.id)).filter(({ byClio }) => byClio);
+  const joined = (await entriesOfNote(tx, note.id)).filter(({ byAssistant }) => byAssistant);
   const noteIds = [...new Set([note.id, ...joined.flatMap((entry) => entry.noteIds)])];
   const wished = await tx
     .delete(listItems)
@@ -216,11 +220,11 @@ export async function justOwnWords(tx: DbOrTx, ownerId: string, noteId: string):
 
   for (const id of noteIds) {
     const its = await entriesOfNote(tx, id);
-    const isMine = its.some(({ byClio }) => !byClio);
+    const isMine = its.some(({ byAssistant }) => !byAssistant);
     if (isMine) {
       // Part of it is an entry of yours by now, so the rest keeps the words it has.
       const [note] = await tx.update(notes).set({ readState: "off" }).where(eq(notes.id, id)).returning({ tagsOn: notes.tagsOn });
-      for (const entry of its.filter(({ byClio }) => byClio)) {
+      for (const entry of its.filter(({ byAssistant }) => byAssistant)) {
         await reduceTo(tx, entry.id, entry.body ?? entry.title ?? "");
         await tagTarget(tx, ownerId, "entry", entry.id, note?.tagsOn ?? []);
       }
@@ -234,10 +238,10 @@ export async function justOwnWords(tx: DbOrTx, ownerId: string, noteId: string):
 }
 
 /**
- * Takes an entry that Clio put together from several notes apart: each note is
- * an entry of its own again, and is read again. What you answered about them is
- * kept. With `alone` they stay apart from then on. False when there is no such
- * entry, or when it is yours by now.
+ * Takes an entry that the assistant put together from several notes apart: each
+ * note is an entry of its own again, and is read again. What you answered about
+ * them is kept. With `alone` they stay apart from then on. False when there is
+ * no such entry, or when it is yours by now.
  */
 export async function takeApart(tx: DbOrTx, ownerId: string, entryId: string, { alone }: { alone: boolean }): Promise<boolean> {
   const sources = await tx
@@ -249,8 +253,8 @@ export async function takeApart(tx: DbOrTx, ownerId: string, entryId: string, { 
   if (sources.length < 2) return false;
   // The notes first, like everything else that changes their entries.
   const its = await tx.select().from(notes).where(inArray(notes.id, sources.map(({ id }) => id))).orderBy(asc(notes.id)).for("update");
-  const [joined] = await tx.select({ row: entries, byClio: sql<boolean>`${entries.clioAt} is not null` }).from(entries).where(eq(entries.id, entryId)).for("update");
-  if (!joined?.byClio) return false;
+  const [joined] = await tx.select({ row: entries, byAssistant: sql<boolean>`${entries.clioAt} is not null` }).from(entries).where(eq(entries.id, entryId)).for("update");
+  if (!joined?.byAssistant) return false;
 
   const noteIds = its.map(({ id }) => id);
   const said = [joined.row.title, ...(joined.row.body ?? "").split(/\n\s*\n/)].map((words) => words?.trim() ?? "").filter(Boolean);
@@ -303,7 +307,7 @@ export async function dismissNote(tx: DbOrTx, ownerId: string, noteId: string): 
   await settleNotes(tx, ownerId, [noteId], "dismiss");
 }
 
-/** Has Clio go over a note again, after "just my words" or when it could not be read. False when there is nothing it may change. */
+/** Has the assistant go over a note again, after "just my words" or when it could not be read. False when there is nothing it may change. */
 export async function readAgain(tx: DbOrTx, ownerId: string, noteId: string): Promise<boolean> {
   const note = await lockNote(tx, ownerId, noteId);
   if (!note || note.status === "dismissed") return false;
@@ -360,7 +364,7 @@ export async function settleNotes(tx: DbOrTx, ownerId: string, noteIds: readonly
   }
 }
 
-/** Notes you put into an entry by hand bring what they had: the entries Clio made of them go, since they would say it twice. */
+/** Notes you put into an entry by hand bring what they had: the entries the assistant made of them go, since they would say it twice. */
 export async function takeOver(tx: DbOrTx, ownerId: string, entryId: string, noteIds: readonly string[]): Promise<void> {
   for (const noteId of noteIds) {
     const its = (await entriesOfNote(tx, noteId)).filter((entry) => entry.id !== entryId && entry.untouched && entry.noteIds.every((id) => noteIds.includes(id)));

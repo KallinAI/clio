@@ -1,4 +1,4 @@
-import type { AskedDTO, NewThing, ThingDTO } from "@clio/schema";
+import type { AskedDTO, NewThing, ThingDTO } from "@forget-me-not/schema";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";

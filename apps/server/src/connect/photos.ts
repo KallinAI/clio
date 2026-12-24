@@ -1,4 +1,4 @@
-import { addDays, type DayPhotosDTO, formatEntryDate, type MorePhotosDTO, type StopDTO, type StopPersonDTO, type ThingSummary } from "@clio/schema";
+import { addDays, type DayPhotosDTO, formatEntryDate, type MorePhotosDTO, type StopDTO, type StopPersonDTO, type ThingSummary } from "@forget-me-not/schema";
 import { and, asc, eq, inArray, or } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { entries, entryPhotos, entrySources, things } from "../db/schema.ts";

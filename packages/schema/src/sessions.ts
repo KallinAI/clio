@@ -108,7 +108,7 @@ export interface AskedList {
   suggests: ListSuggests | null;
   /** In the order they were said. With `asWords` it is nothing for the log, whatever the list is for. */
   items: { name: string; asWords: boolean }[];
-  /** They told Clio to make it. "We should make a list" is only asked about. */
+  /** They asked for it outright. "We should make a list" is only asked about. */
   outright: boolean;
   /** It is one of what is in the log already, and fills itself with whatever has this tag. */
   tag?: string;

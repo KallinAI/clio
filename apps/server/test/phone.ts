@@ -119,7 +119,7 @@ export async function aPhone(ctx: TestContext) {
     const early = await state.before?.(path);
     if (!state.online) throw new TypeError("Network request failed");
     const answer = early ?? (await ctx.app.request(path, { ...init, headers: { ...init.headers, origin: BASE_URL } }));
-    state.asked.push({ path, account: init.headers["Clio-Account"] ?? null, cookie: init.headers.Cookie ?? null, status: answer.status });
+    state.asked.push({ path, account: init.headers["Log-Account"] ?? null, cookie: init.headers.Cookie ?? null, status: answer.status });
     return answer;
   }
 

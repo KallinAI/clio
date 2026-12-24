@@ -1,4 +1,4 @@
-import { TAG_STARTERS } from "@clio/schema";
+import { TAG_STARTERS } from "@forget-me-not/schema";
 import { AT_HOME_M, ONE_TOWN_M } from "../connect/history.ts";
 import type { Town } from "../connect/immich.ts";
 import { distance, type Point } from "../connect/stops.ts";

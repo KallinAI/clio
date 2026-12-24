@@ -1,4 +1,4 @@
-import type { ShareDTO } from "@clio/schema";
+import type { ShareDTO } from "@forget-me-not/schema";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useIsFocused, useRouter } from "expo-router";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";

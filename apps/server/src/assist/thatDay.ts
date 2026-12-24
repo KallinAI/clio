@@ -1,4 +1,4 @@
-import { type ExtractedLink, type SaidWhen, saidWhen } from "@clio/schema";
+import { type ExtractedLink, type SaidWhen, saidWhen } from "@forget-me-not/schema";
 import type { StoredExchange } from "../db/schema.ts";
 import { literally, norm } from "./match.ts";
 import { isOnShow, sentencesOf, whoDid } from "./oldNoteRules.ts";

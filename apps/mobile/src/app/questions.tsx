@@ -4,7 +4,7 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Asked } from "@/components/Asked";
-import { ClioEntry } from "@/components/ClioEntry";
+import { FilledEntry } from "@/components/FilledEntry";
 import { OlderEntries } from "@/components/OlderEntries";
 import { TextLink } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -14,8 +14,8 @@ import { useEndOfPage } from "@/lib/useBarBelow";
 import { useHasBack } from "@/lib/useHasBack";
 
 /**
- * Everything Clio was not sure about, from all days: each entry with its
- * questions, one after the other. They are the same ones its own day asks.
+ * Everything the assistant was not sure about, from all days: each entry with
+ * its questions, one after the other. They are the same ones its own day asks.
  * After those come the tags that may fit entries from before they were there.
  */
 export default function QuestionsScreen() {
@@ -55,7 +55,7 @@ export default function QuestionsScreen() {
         {queue.data ? (
           <Text style={styles.muted}>
             {questions.length === 0 && tags.length === 0
-              ? "No questions. When Clio is not sure about something in your notes, it asks here."
+              ? "No questions. When something in your notes is not clear, you are asked here."
               : "Everything here is in your log already. An answer makes it more exact, and you can skip any of them."}
           </Text>
         ) : null}
@@ -63,7 +63,7 @@ export default function QuestionsScreen() {
           const [first] = asked;
           if (!first) return null;
           const entry = entries.find(({ id }) => id === first.entryId);
-          if (entry) return <ClioEntry key={entry.id} entry={entry} asked={asked} assistant />;
+          if (entry) return <FilledEntry key={entry.id} entry={entry} asked={asked} assistant />;
           return (
             <View key={first.id} style={styles.card}>
               <TextLink label={formatDay(first.date, "short")} onPress={() => router.push({ pathname: "/day/[date]", params: { date: first.date } })} accessibilityLabel={`Open ${formatDay(first.date)}`} />

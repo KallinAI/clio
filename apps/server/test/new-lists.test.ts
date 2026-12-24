@@ -1,4 +1,4 @@
-import type { CheckedWish, ExtractedList } from "@clio/schema";
+import type { CheckedWish, ExtractedList } from "@forget-me-not/schema";
 import { describe, expect, it } from "vitest";
 import { asksForList, checkList, isSameList, listCalled, listRequest, withoutList } from "../src/assist/newLists.ts";
 import { forOf, LISTS_THERE, TRIAL_NEW_LISTS, UNSEEN_NEW_LISTS } from "../src/assist/newListTrial.ts";

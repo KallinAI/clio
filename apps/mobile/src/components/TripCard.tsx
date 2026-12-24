@@ -1,4 +1,4 @@
-import { daysInWords, type TripDTO } from "@clio/schema";
+import { daysInWords, type TripDTO } from "@forget-me-not/schema";
 import { Link } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -12,7 +12,7 @@ import { Photos } from "./Photos";
 import { PickLine } from "./PickEntries";
 import { Field, TextLink } from "./ui";
 
-/** A trip Clio found: when and where, and a tag to put on what belongs to it. Everything of those days does, until you say otherwise. */
+/** A trip that was found: when and where, and a tag to put on what belongs to it. Everything of those days does, until you say otherwise. */
 export function TripCard(props: {
   trip: TripDTO;
   choice: TripChoice;

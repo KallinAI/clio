@@ -1,4 +1,4 @@
-import { belongsOn, type CheckedWish, type ExtractedWish, type ListSuggests, NOT_FOR_THE_LOG, type ThingKind, type WorkMedium } from "@clio/schema";
+import { belongsOn, type CheckedWish, type ExtractedWish, type ListSuggests, NOT_FOR_THE_LOG, type ThingKind, type WorkMedium } from "@forget-me-not/schema";
 import { IS_TOLD, parted, POINTS_AT_IT, POINTS_BACK, WANTS } from "./besides.ts";
 import { literally, norm, SMALL, words } from "./match.ts";
 import type { DayMaterial } from "./prompt.ts";
@@ -30,7 +30,7 @@ export const isOfWords = ({ name, suggests }: Pick<KnownList, "name" | "suggests
 /** Lists that nobody keeps in here: "the waiting list at the daycare". */
 export const NO_SUCH_LIST = /\b(?:wait(?:ing)?|set|price|mailing|short|hit|black|guest)[ -]?lists?\b/i;
 
-const WISH_INSTRUCTIONS = `You help one person keep their lists in Clio, their private life log. They have lists of films to watch, books to read, restaurants to try and the like. From the lines they wrote, you pick out what they want to put on a list.
+const WISH_INSTRUCTIONS = `You help one person keep the lists in their private life log. They have lists of films to watch, books to read, restaurants to try and the like. From the lines they wrote, you pick out what they want to put on a list.
 
 You are given their lists, each with what it is for, and a few numbered lines from their day.
 
@@ -390,12 +390,12 @@ function kindOn(list: KnownList | null, { called }: Said, wish: ExtractedWish): 
 }
 
 /** What may lead up to it: "also remind me to". */
-export const PLEASE = String.raw`(?:(?:oh|and|but|so|also|then|now|just|please|pls|ok(?:ay)?|hey|clio|(?:can|could|would) you|let['’]?s|(?:(?:i|we) )?(?:should|need to|have to|must|want to|gotta)|remember to|remind me to|don['’]?t forget to|(?:she|he|they|\p{L}+) (?:said|says|told me|asked me|reminded me|wants me) to)\b[\s,]*)*`;
+export const PLEASE = String.raw`(?:(?:oh|and|but|so|also|then|now|just|please|pls|ok(?:ay)?|hey|clio|forget[ -]me[ -]not|(?:can|could|would) you|let['’]?s|(?:(?:i|we) )?(?:should|need to|have to|must|want to|gotta)|remember to|remind me to|don['’]?t forget to|(?:she|he|they|\p{L}+) (?:said|says|told me|asked me|reminded me|wants me) to)\b[\s,]*)*`;
 /** At the start of a sentence, or after what it says about the day: "long day at work, add bread to the grocery list". */
 const PART = String.raw`(?:^|[,;:–—]\s+|\s-\s+|\s(?=(?:and|then|also)\s))`;
 const NOTHING_NAMED = /^(?:it|that|them|this|those|these|both|one|some|more|all|everything|something|stuff|things)$/i;
 
-/** What they tell Clio to put on a list of plain words: "add milk and eggs to the grocery list". A model takes some of it for shopping, and leaves it out. */
+/** What they ask to have put on a list of plain words: "add milk and eggs to the grocery list". A model takes some of it for shopping, and leaves it out. */
 function toldToPut({ sentences }: Line, { phrase, among, called }: Said): string[] {
   const isWords = among?.[0] ? isOfWords(among[0]) : called !== null && NOT_FOR_THE_LOG.test(called);
   if (!phrase || !isWords) return [];

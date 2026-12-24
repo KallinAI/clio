@@ -1,4 +1,4 @@
-import { isDay, type ListItemDTO, type ListPageDTO, type PlaceData, type ThingDTO, UNKNOWN_DATE } from "@clio/schema";
+import { isDay, type ListItemDTO, type ListPageDTO, type PlaceData, type ThingDTO, UNKNOWN_DATE } from "@forget-me-not/schema";
 import { Link } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";

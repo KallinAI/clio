@@ -1,4 +1,4 @@
-import { type ReadLink, takeDate, type WorkMedium } from "@clio/schema";
+import { type ReadLink, takeDate, type WorkMedium } from "@forget-me-not/schema";
 import { useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";

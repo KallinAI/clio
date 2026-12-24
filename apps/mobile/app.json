@@ -1,28 +1,28 @@
 {
   "expo": {
-    "name": "Clio",
-    "slug": "clio",
+    "name": "Forget Me Not",
+    "slug": "forget-me-not",
     "version": "0.1.0",
     "orientation": "portrait",
-    "icon": "./assets/images/clio.png",
-    "scheme": "clio",
+    "icon": "./assets/images/flower-app.png",
+    "scheme": "forgetmenot",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "games.vanillak.clio",
-      "icon": "./assets/images/clio.png"
+      "bundleIdentifier": "games.vanillak.forgetmenot",
+      "icon": "./assets/images/flower-app.png"
     },
     "android": {
-      "package": "games.vanillak.clio",
+      "package": "games.vanillak.forgetmenot",
       "adaptiveIcon": {
         "backgroundColor": "#30211C",
-        "foregroundImage": "./assets/images/clio-front.png",
-        "monochromeImage": "./assets/images/clio-mono.png"
+        "foregroundImage": "./assets/images/flower-front.png",
+        "monochromeImage": "./assets/images/flower-mono.png"
       },
       "predictiveBackGestureEnabled": false
     },
     "web": {
       "output": "single",
-      "favicon": "./assets/images/clio-tab.png"
+      "favicon": "./assets/images/flower-tab.png"
     },
     "plugins": [
       "expo-router",
@@ -30,8 +30,8 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#30211C",
-          "image": "./assets/images/book.png",
-          "imageWidth": 76
+          "image": "./assets/images/flower.png",
+          "imageWidth": 96
         }
       ],
       "expo-secure-store",
@@ -41,7 +41,7 @@
           "widgets": [
             {
               "name": "QuickCapture",
-              "label": "Clio",
+              "label": "Forget Me Not",
               "description": "Jot a note, photo or voice memo",
               "minWidth": "250dp",
               "minHeight": "40dp",
@@ -106,7 +106,13 @@
           }
         }
       ],
-      "expo-notifications"
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/flower-notice.png",
+          "color": "#769FE2"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

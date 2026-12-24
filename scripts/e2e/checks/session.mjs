@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 export async function open({ base, email, logFile, viewport = { width: 1280, height: 1000 }, timezoneId = "America/Chicago" }) {
-  const file = process.env.LOGIN_FILE ?? join(tmpdir(), `clio-login-${new URL(base).port}.json`);
+  const file = process.env.LOGIN_FILE ?? join(tmpdir(), `log-login-${new URL(base).port}.json`);
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   let context = await browser.newContext({ viewport, timezoneId, ...(existsSync(file) ? { storageState: file } : {}) });
   let page = await context.newPage();

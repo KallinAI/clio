@@ -1,4 +1,4 @@
-import type { ReadNote } from "@clio/schema";
+import type { ReadNote } from "@forget-me-not/schema";
 import { TRIAL_LONG_NOTES, TRIAL_OTHER_DAYS, UNSEEN_LONG_NOTES, UNSEEN_OTHER_DAYS } from "./noteTrial.ts";
 
 /**

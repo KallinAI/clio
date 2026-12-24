@@ -1,4 +1,4 @@
-import type { AnswerDTO, FromLists, FromTag } from "@clio/schema";
+import type { AnswerDTO, FromLists, FromTag } from "@forget-me-not/schema";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "expo-router";
 import { type ReactNode, useState } from "react";

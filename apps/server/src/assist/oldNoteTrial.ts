@@ -1,4 +1,4 @@
-import type { ReadNote } from "@clio/schema";
+import type { ReadNote } from "@forget-me-not/schema";
 import { isLong } from "./longNote.ts";
 import { literally, norm, SMALL, words } from "./match.ts";
 import type { LogNames } from "./oldNote.ts";
@@ -317,8 +317,8 @@ function detailsWrong({ role, detail, medium }: Found, { details }: Wanted): str
 /**
  * What came out wrong: what was missed, what was made up, what was said wrong
  * about something, and what words got lost. Somebody a long note names without
- * a word about how you were with them is right as well, since Clio then asks
- * you. `asked` says how many of those there were.
+ * a word about how you were with them is right as well, since the assistant
+ * then asks you. `asked` says how many of those there were.
  */
 export function wrongInOldNote({ entries }: Pick<ReadNote, "entries">, trial: TrialOldNote): { facts: number; right: number; asked: number; wrong: string[] } {
   const wanted = trial.right.map(wantedIn);

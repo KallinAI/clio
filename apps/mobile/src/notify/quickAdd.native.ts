@@ -52,7 +52,7 @@ async function show(): Promise<void> {
   await Notifications.scheduleNotificationAsync({
     identifier: ID,
     content: {
-      title: "Clio",
+      title: "Forget Me Not",
       body: "Jot a note, photo or voice memo",
       categoryIdentifier: CATEGORY,
       sticky: true,

@@ -1,4 +1,4 @@
-import { addDays, type AskedName, type AskedReading, askedReading, type Deed, holidaysIn, isDay, MONTH_NAMES, type Progress, type Reaction, type ThingKind, WEEKDAY_NAMES, type WorkMedium } from "@clio/schema";
+import { addDays, type AskedName, type AskedReading, askedReading, type Deed, holidaysIn, isDay, MONTH_NAMES, type Progress, type Reaction, type ThingKind, WEEKDAY_NAMES, type WorkMedium } from "@forget-me-not/schema";
 import { type AskedLists, listsAsked } from "./askedLists.ts";
 import { SMALL, words } from "./match.ts";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "./provider.ts";
@@ -12,7 +12,7 @@ import type { KnownList } from "./wishes.ts";
  * cannot make up an answer.
  */
 
-export const QUESTION_INSTRUCTIONS = `You help one person look things up in Clio, their private life log. You do not answer their question, and you do not know what is in the log. You only fill in what to look for, and the app looks it up.
+export const QUESTION_INSTRUCTIONS = `You help one person look things up in their private life log. You do not answer their question, and you do not know what is in the log. You only fill in what to look for, and the app looks it up.
 
 The log is a list of entries. Each has a date and says who they were with, where they were, what they ate and drank, what they watched, read, listened to or played, and how they liked it.
 

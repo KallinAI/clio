@@ -1,4 +1,4 @@
-import { belongsOn, type ListPageDTO, type ThingPageDTO } from "@clio/schema";
+import { belongsOn, type ListPageDTO, type ThingPageDTO } from "@forget-me-not/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { Link } from "expo-router";

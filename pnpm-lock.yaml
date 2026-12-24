@@ -26,7 +26,7 @@ importers:
       '@better-fetch/fetch':
         specifier: 1.3.3
         version: 1.3.3
-      '@clio/schema':
+      '@forget-me-not/schema':
         specifier: workspace:*
         version: link:../../packages/schema
       '@expo-google-fonts/fraunces':
@@ -192,7 +192,7 @@ importers:
       '@better-fetch/fetch':
         specifier: 1.3.3
         version: 1.3.3
-      '@clio/schema':
+      '@forget-me-not/schema':
         specifier: workspace:*
         version: link:../../packages/schema
       '@hono/node-server':

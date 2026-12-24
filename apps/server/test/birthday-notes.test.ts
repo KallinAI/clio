@@ -1,4 +1,4 @@
-import type { AskedDTO, BirthdayDTO, QuestionQueueDTO, ThingPageDTO } from "@clio/schema";
+import type { AskedDTO, BirthdayDTO, QuestionQueueDTO, ThingPageDTO } from "@forget-me-not/schema";
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { readBetter } from "../src/assist/fill.ts";
@@ -322,7 +322,7 @@ describe("a name that could be several people", () => {
     expect((await day("2026-12-17")).asked).toEqual([]);
   });
 
-  it("moves along when Clio had taken the name for somebody else's", async () => {
+  it("moves along when the assistant had taken the name for somebody else's", async () => {
     lined.named.set("Reyes", { people: ["Reyes"] });
     await write("2026-12-20", "Reyes's birthday is May 2, must not forget");
     expect(await birthdays()).toEqual({ "Sam Reyes": "05-02" });

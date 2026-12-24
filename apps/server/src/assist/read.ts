@@ -1,4 +1,4 @@
-import { type CheckedReply, type CheckedWish, type ExtractedEntry, type Extraction, extraction, type LinkRole, wishExtraction } from "@clio/schema";
+import { type CheckedReply, type CheckedWish, type ExtractedEntry, type Extraction, extraction, type LinkRole, wishExtraction } from "@forget-me-not/schema";
 import type { z } from "zod";
 import type { StoredExchange } from "../db/schema.ts";
 import { norm, SMALL, words } from "./match.ts";

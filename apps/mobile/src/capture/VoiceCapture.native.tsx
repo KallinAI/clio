@@ -1,4 +1,4 @@
-import type { AboutPhotos } from "@clio/schema";
+import type { AboutPhotos } from "@forget-me-not/schema";
 import {
   getRecordingPermissionsAsync,
   RecordingPresets,
@@ -120,8 +120,8 @@ export function VoiceCapture({ day, photos, onDone }: { day?: string | undefined
         <>
           <Text style={[styles.explain, { color: theme.text }]}>
             {canAsk
-              ? "Clio needs the microphone to record voice notes."
-              : "The microphone is turned off for Clio. Turn it on in the phone's settings, under Permissions."}
+              ? "Forget Me Not needs the microphone to record voice notes."
+              : "The microphone is turned off for Forget Me Not. Turn it on in the phone's settings, under Permissions."}
           </Text>
           {canAsk ? (
             <BigButton label="Allow microphone" onPress={again} />

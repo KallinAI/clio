@@ -1,4 +1,4 @@
-import { type DetailKind, type ImportEntry, type ImportList, type ImportTag, TAG_STARTERS } from "@clio/schema";
+import { type DetailKind, type ImportEntry, type ImportList, type ImportTag, TAG_STARTERS } from "@forget-me-not/schema";
 
 /**
  * Tags in an import: what each one that a file speaks of is in the log, and

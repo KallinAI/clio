@@ -1,4 +1,4 @@
-import type { ReadLink } from "@clio/schema";
+import type { ReadLink } from "@forget-me-not/schema";
 import { describe, expect, it } from "vitest";
 import { everybodyOn, mentionParts } from "../src/assist/mentioned.ts";
 import { TRIAL_NAMED, wrongInNamed } from "../src/assist/namedTrial.ts";

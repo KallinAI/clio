@@ -1,4 +1,4 @@
-import type { CheckedWish, ExtractedWish } from "@clio/schema";
+import type { CheckedWish, ExtractedWish } from "@forget-me-not/schema";
 import { describe, expect, it } from "vitest";
 import type { KnownThing } from "../src/assist/match.ts";
 import type { DayMaterial } from "../src/assist/prompt.ts";

@@ -1,4 +1,4 @@
-import { type AskedDTO, birthdayInWords, type DayNoteDTO } from "@clio/schema";
+import { type AskedDTO, birthdayInWords, type DayNoteDTO } from "@forget-me-not/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "expo-router";
 import { useState } from "react";
@@ -71,7 +71,7 @@ export function BirthdaysDown({ notes, asked }: { notes: DayNoteDTO[]; asked: As
   if (down.length === 0 && asked.length === 0) return null;
   return (
     <View style={styles.block}>
-      <Text style={styles.heading}>{down.length > 0 ? "Birthdays Clio wrote down" : "Birthdays"}</Text>
+      <Text style={styles.heading}>{down.length > 0 ? "Birthdays from your notes" : "Birthdays"}</Text>
       {down.map(({ id, person, birthday }) => (
         <View key={id} style={styles.row}>
           <Text style={styles.text}>

@@ -402,7 +402,7 @@ describe("what is not asked again", () => {
 
   it("is a trip that has a tag of yours", () => {
     expect(found(trip("up north"))).toEqual([]);
-    // One that Clio knows by itself says nothing about a trip, nor does one that is on much else.
+    // One that the assistant knows by itself says nothing about a trip, nor does one that is on much else.
     expect(found(trip("travel", "Holiday"))).toHaveLength(1);
     expect(found([...trip("birds"), ...life(["2018-02-01..09", "", "birds"])])).toHaveLength(1);
     // On one of its entries it is about something in it.

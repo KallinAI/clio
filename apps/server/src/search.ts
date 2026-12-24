@@ -1,4 +1,4 @@
-import { type EntryDTO, formatEntryDate, type LogAllDTO, type LogDTO, type LogFiltersDTO, type LogQuery, MOST_PICKED, type TextHit } from "@clio/schema";
+import { type EntryDTO, formatEntryDate, type LogAllDTO, type LogDTO, type LogFiltersDTO, type LogQuery, MOST_PICKED, type TextHit } from "@forget-me-not/schema";
 import { and, desc, eq, exists, gte, isNotNull, lte, ne, notInArray, or, type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import { words } from "./assist/match.ts";

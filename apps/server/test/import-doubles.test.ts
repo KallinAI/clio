@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { asWritten, type EntryDTO, type ImportReport, type KnownNotesDTO, noteKey, type NoteEntry, pastedFile, readPasted, type ReadLink, type ThingKind } from "@clio/schema";
+import { asWritten, type EntryDTO, type ImportReport, type KnownNotesDTO, noteKey, type NoteEntry, pastedFile, readPasted, type ReadLink, type ThingKind } from "@forget-me-not/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { goodreadsFile } from "./goodreads-file.ts";
 import { createTestContext, type TestContext } from "./helpers.ts";

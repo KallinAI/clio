@@ -1,4 +1,4 @@
-# Optional. Hands out the pages you share from Clio to whoever has their link. It has nothing to
+# Optional. Hands out the pages you share to whoever has their link. It has nothing to
 # do with the app: it can only read the folder the pages are in, and is on no network but the
 # proxy's. Turn it on in .env, together with compose.proxy.yaml:
 #   COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.shares.yaml

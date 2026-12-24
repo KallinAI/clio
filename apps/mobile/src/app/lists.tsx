@@ -1,4 +1,4 @@
-import { LIST_STARTERS } from "@clio/schema";
+import { LIST_STARTERS } from "@forget-me-not/schema";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import * as Crypto from "expo-crypto";

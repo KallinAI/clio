@@ -1,4 +1,4 @@
-import type { AskedName, FromLists, ListSuggests } from "@clio/schema";
+import type { AskedName, FromLists, ListSuggests } from "@forget-me-not/schema";
 import { literally, SMALL, words } from "./match.ts";
 import { FAVORITE, isToDo, isUnderWay, type KnownList, likeness, namesList } from "./wishes.ts";
 

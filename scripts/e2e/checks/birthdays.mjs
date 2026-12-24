@@ -105,7 +105,7 @@ const bornOf = async (id) => (await api("GET", `/api/things/${id}`)).json.thing.
 await page.goto(`${base}/day/${today}`, { waitUntil: "networkidle" });
 await seen("What happened?", true);
 await add("Wendell's birthday is March 14, 1950");
-say("a birthday that a note says is put down, and the day says so", await seen("Birthdays Clio wrote down", true) && await seen("Wendell: March 14, 1950", true) && (await bornOf(wendell)) === "1950-03-14");
+say("a birthday that a note says is put down, and the day says so", await seen("Birthdays from your notes", true) && await seen("Wendell: March 14, 1950", true) && (await bornOf(wendell)) === "1950-03-14");
 const [entry] = (await api("GET", `/api/days/${today}`)).json.entries;
 // This log has a tag "birthday" of its own, and that one does fit.
 say("nobody was there because of that, and it is no party", entry.links.length === 0 && JSON.stringify(entry.tags) === '["birthday"]', JSON.stringify([entry.links.map(({ thing }) => thing.name), entry.tags]));
@@ -113,12 +113,12 @@ await shot("birthdays-put-down");
 await link("Wendell").click();
 say("the name leads to his page, where it stands", await seen("Birthday Mar 14, 1950"));
 await page.goBack();
-await seen("Birthdays Clio wrote down", true);
+await seen("Birthdays from your notes", true);
 await button("Take the birthday off Wendell's page").click();
-say("and it can be taken off again", await gone("Birthdays Clio wrote down", true) && (await bornOf(wendell)) === null);
+say("and it can be taken off again", await gone("Birthdays from your notes", true) && (await bornOf(wendell)) === null);
 
 await add("Bowling for Wendell's birthday");
-say("where a note does not say when it is, Clio asks", await seen("When is Wendell's birthday?") && await has(`That day, ${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][now.getMonth()]} ${now.getDate()}`));
+say("where a note does not say when it is, you are asked", await seen("When is Wendell's birthday?") && await has(`That day, ${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][now.getMonth()]} ${now.getDate()}`));
 await shot("birthdays-asks-when");
 const answer = page.getByPlaceholder("Like March 14, or March 14, 1990").filter({ visible: true });
 await answer.fill("some time in summer");

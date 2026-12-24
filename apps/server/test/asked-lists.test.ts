@@ -1,4 +1,4 @@
-import type { AskedReading } from "@clio/schema";
+import type { AskedReading } from "@forget-me-not/schema";
 import { describe, expect, it } from "vitest";
 import { tidyReading } from "../src/assist/question.ts";
 import { TRIAL_LOG, TRIAL_QUESTIONS, TRIAL_TODAY, UNSEEN_ABOUT_LISTS, UNSEEN_QUESTIONS, wrongIn } from "../src/assist/questionTrial.ts";

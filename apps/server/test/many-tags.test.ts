@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { DayDTO, EntryDTO, ImportUndoneDTO, NoteUploadResult, TagDTO, TagManyDTO, TagPageDTO } from "@clio/schema";
+import type { DayDTO, EntryDTO, ImportUndoneDTO, NoteUploadResult, TagDTO, TagManyDTO, TagPageDTO } from "@forget-me-not/schema";
 import { describe, expect, it } from "vitest";
 import { goOver } from "../src/assist/night.ts";
 import { importText } from "../src/import/load.ts";
@@ -75,7 +75,7 @@ describe("a tag on many entries", () => {
   });
 });
 
-describe("on what Clio filled in", () => {
+describe("on what the assistant filled in", () => {
   it("it changes nothing else, and stays however often the note is read", async () => {
     lined.notes.set("Fish fry", [form("Fish fry with Dana", { people: ["Dana"], how: "in_person" })]);
     lined.tags.set("Fish fry", ["party"]);
@@ -238,7 +238,7 @@ describe("on what Clio filled in", () => {
     expect((await get<TagDTO[]>("/api/tags")).some(({ name }) => /lake/i.test(name))).toBe(false);
   });
 
-  it("someone Clio added goes along when only a detail of it still named them", async () => {
+  it("someone the assistant added goes along when only a detail of it still named them", async () => {
     lined.notes.set("Lunch", [form("Lunch with Theo", { people: ["Theo"], how: "in_person" })]);
     lined.notes.set("Got Theo", [form("Got Theo a sled")]);
     lined.tags.set("Got Theo", ["gift"]);

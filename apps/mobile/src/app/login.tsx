@@ -72,7 +72,7 @@ export default function LoginScreen() {
             </View>
           ) : null}
           <View style={styles.card}>
-            {wide ? <View style={styles.brand}><Brand size={40} /></View> : null}
+            {wide ? <View style={styles.brand}><Brand size={36} /></View> : null}
             <Text style={styles.title}>{step === "email" ? "Sign in to your journal" : "Check your email"}</Text>
 
             {step === "email" ? (

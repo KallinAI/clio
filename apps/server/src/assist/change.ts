@@ -1,4 +1,4 @@
-import type { EntryDTO, entrySave, LinkDetail, newThing, ThingKind } from "@clio/schema";
+import type { EntryDTO, entrySave, LinkDetail, newThing, ThingKind } from "@forget-me-not/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { DbOrTx } from "../db/client.ts";
@@ -51,7 +51,7 @@ export function put(save: Save, link: Save["links"][number]): void {
   else save.links.push(link);
 }
 
-/** Changes an entry as it is now. One that nobody touched since Clio wrote it stays Clio's. With `false`, there is nothing to change. */
+/** Changes an entry as it is now. One that nobody touched since the assistant wrote it stays the assistant's. With `false`, there is nothing to change. */
 export async function changeEntry(tx: DbOrTx, ownerId: string, entryId: string | null, change: (save: Save, entry: EntryDTO) => unknown): Promise<void> {
   if (!entryId) return;
   const mine = and(eq(entries.id, entryId), eq(entries.ownerId, ownerId));
@@ -93,7 +93,7 @@ export async function dishesTo(tx: DbOrTx, ownerId: string, entryId: string | nu
   await changeEntry(tx, ownerId, entryId, (save) => moveDishes(tx, ownerId, save, placeId, now));
 }
 
-/** The dishes of an entry that Clio made without knowing where they were had belong to the place, now that it is known. */
+/** The dishes of an entry that the assistant made without knowing where they were had belong to the place, now that it is known. */
 export async function moveDishes(tx: DbOrTx, ownerId: string, save: Save, placeId: string, mine: readonly KnownThing[]): Promise<void> {
   const eaten = save.links.filter(({ role }) => role === "ate" || role === "drank").map(({ thingId }) => thingId);
   if (eaten.length === 0) return;
@@ -114,7 +114,7 @@ export async function moveDishes(tx: DbOrTx, ownerId: string, save: Save, placeI
   for (const { id, name } of loose) {
     const [same] = sameNameThings(mine, { kind: "dish", name, placeId });
     if (same) for (const link of save.links.filter(({ thingId }) => thingId === id)) link.thingId = same.id;
-    // Still only Clio's, so its time of change stays what it was.
+    // Still only the assistant's, so its time of change stays what it was.
     else await tx.update(things).set({ placeId, updatedAt: sql`${things.createdAt}` }).where(eq(things.id, id));
   }
 }

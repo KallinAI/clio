@@ -153,7 +153,7 @@ export async function transcribeNext(
         })
         .where(mine)
         .returning({ noteId: media.noteId });
-      // They are the text of its entry from now on, for Clio to go over.
+      // They are the text of its entry from now on, for the assistant to go over.
       const noteId = saved[0]?.noteId;
       if (noteId && text !== "") await wordsChanged(tx, row.owner_id, noteId);
     });

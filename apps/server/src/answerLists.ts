@@ -15,7 +15,7 @@ import {
   type ThingSummary,
   UNKNOWN_DATE,
   type WorkData,
-} from "@clio/schema";
+} from "@forget-me-not/schema";
 import type { AskedLists } from "./assist/askedLists.ts";
 import { words } from "./assist/match.ts";
 import type { Asked } from "./assist/question.ts";

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Sends the current code to the media server, takes a backup there, and restarts the stack.
 #   scripts/deploy.sh            server and, if built, the browser app and the Android app file
-# The browser app is whatever is in apps/mobile/dist (make it with: pnpm --filter @clio/mobile build:web).
+# The browser app is whatever is in apps/mobile/dist (make it with: pnpm --filter @forget-me-not/mobile build:web).
 # The Android app file is whatever scripts/android-install.sh --build last produced.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-HOST="${CLIO_HOST:-media-server}"
+HOST="${LOG_HOST:-media-server}"
+# The folder there still has the name the app had when it was set up.
 DIR="clio"
 
 ssh "$HOST" "mkdir -p ~/$DIR/src ~/$DIR/web"
@@ -26,16 +27,16 @@ rsync -az deploy/compose.yaml deploy/compose.proxy.yaml deploy/compose.model.yam
 ssh "$HOST" "cd ~/$DIR && data=\"\$(grep -E '^DATA_DIR=' .env | tail -1 | cut -d= -f2-)\" && mkdir -p \"\$data/models\" \"\$data/shares/pages\""
 
 if [ -f apps/mobile/dist/index.html ]; then
-  rsync -az --delete --exclude='/clio.apk' apps/mobile/dist/ "$HOST:$DIR/web/"
+  rsync -az --delete --exclude='/forget-me-not.apk' apps/mobile/dist/ "$HOST:$DIR/web/"
   echo "browser app sent"
 else
   echo "no browser build in apps/mobile/dist; skipped"
 fi
 
 # The Android app file, so the phone can download and install it from the server.
-APK=apps/mobile/build/clio.apk
+APK=apps/mobile/build/forget-me-not.apk
 if [ -f "$APK" ]; then
-  rsync -az "$APK" "$HOST:$DIR/web/clio.apk"
+  rsync -az "$APK" "$HOST:$DIR/web/forget-me-not.apk"
   echo "Android app sent"
 fi
 

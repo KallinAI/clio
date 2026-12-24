@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type EntryDTO, type EntrySave, type FoundInTimeline, type ImportReport, type ImportUndoneDTO, readTimeline, type ThingDTO, type Timeline, type TimelineChoices } from "@clio/schema";
+import { type EntryDTO, type EntrySave, type FoundInTimeline, type ImportReport, type ImportUndoneDTO, readTimeline, type ThingDTO, type Timeline, type TimelineChoices } from "@forget-me-not/schema";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { type Known, momentsIn, tally } from "../src/connect/history.ts";
 import { openTowns } from "../src/connect/towns.ts";

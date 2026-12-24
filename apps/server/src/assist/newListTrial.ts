@@ -1,4 +1,4 @@
-import type { AskedList, ListSuggests } from "@clio/schema";
+import type { AskedList, ListSuggests } from "@forget-me-not/schema";
 import { words } from "./match.ts";
 import type { OwnTag } from "./tagging.ts";
 import type { KnownList } from "./wishes.ts";
@@ -21,7 +21,7 @@ interface RightList {
   for: For[];
   use: ("todo" | "best" | "plain")[];
   items: (string | string[])[];
-  /** They did not ask for it outright, so Clio only asks whether to make it. */
+  /** They did not ask for it outright, so it is only asked whether to make it. */
   ask?: true;
   /** It shows what is in the log already, by this tag. */
   tag?: string;

@@ -1,4 +1,4 @@
-import { type LinkRole, notesTogether } from "@clio/schema";
+import { type LinkRole, notesTogether } from "@forget-me-not/schema";
 import type { StoredExchange } from "../db/schema.ts";
 import { SMALL, words } from "./match.ts";
 import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";

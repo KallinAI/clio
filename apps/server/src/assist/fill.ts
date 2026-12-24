@@ -1,4 +1,4 @@
-import { type CheckedEntry, entrySave, type HeldUpDTO, type ReadLink } from "@clio/schema";
+import { type CheckedEntry, entrySave, type HeldUpDTO, type ReadLink } from "@forget-me-not/schema";
 import { and, eq, ne, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { asked, notes } from "../db/schema.ts";

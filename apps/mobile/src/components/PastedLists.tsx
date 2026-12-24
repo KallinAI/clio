@@ -1,4 +1,4 @@
-import { asSort, isDeed, type ListDTO, type PastedItem, type PastedList, type PastedSort, takeDate } from "@clio/schema";
+import { asSort, isDeed, type ListDTO, type PastedItem, type PastedList, type PastedSort, takeDate } from "@forget-me-not/schema";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { norm } from "@/lib/draftThing";

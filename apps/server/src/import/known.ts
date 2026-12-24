@@ -1,4 +1,4 @@
-import type { ImportEntry } from "@clio/schema";
+import type { ImportEntry } from "@forget-me-not/schema";
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { importRecords } from "../db/schema.ts";

@@ -1,4 +1,4 @@
-import type { EntryDTO, LogDTO } from "@clio/schema";
+import type { EntryDTO, LogDTO } from "@forget-me-not/schema";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { goOver } from "../src/assist/night.ts";
@@ -88,7 +88,7 @@ describe("taking a tag off", () => {
     await off(before, " ", 400);
     await off(before, "exercise");
     const [after] = (await day("2025-01-09")).entries;
-    // Still Clio's, with everything else in it.
+    // Still the assistant's, with everything else in it.
     expect(after).toMatchObject({ tags: ["home"], filledIn: true });
     expect(said(after)).toEqual(["with Dana Whitfield in_person"]);
 

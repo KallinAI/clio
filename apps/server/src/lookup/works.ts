@@ -1,4 +1,4 @@
-import { CATALOGS, type CatalogRef, catalogRef, type FoundWork, type LookupHit, type LookupQuery, type ThingSummary, type WorkData } from "@clio/schema";
+import { CATALOGS, type CatalogRef, catalogRef, type FoundWork, type LookupHit, type LookupQuery, type ThingSummary, type WorkData } from "@forget-me-not/schema";
 import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { thingIds, things } from "../db/schema.ts";

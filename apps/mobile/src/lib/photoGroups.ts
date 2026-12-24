@@ -1,4 +1,4 @@
-import { type AboutPhotos, aboutPhotos, type PhotoGroupDTO } from "@clio/schema";
+import { type AboutPhotos, aboutPhotos, type PhotoGroupDTO } from "@forget-me-not/schema";
 import { useLocalNotes } from "@/capture/hooks";
 
 /** Where the next of your old photos are kept. It sits under "photos", so that it is read again along with every other page that shows them. */

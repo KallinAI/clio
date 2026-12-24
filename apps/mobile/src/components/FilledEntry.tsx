@@ -1,4 +1,4 @@
-import type { AskedDTO, EntryDTO, NoteDTO } from "@clio/schema";
+import type { AskedDTO, EntryDTO, NoteDTO } from "@forget-me-not/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
@@ -11,10 +11,11 @@ import { EntryCard } from "./EntryCard";
 import { TextLink } from "./ui";
 
 /**
- * An entry together with what Clio does for it: whether it is still being filled
- * in, what was filled in and how to undo that, and what Clio wants to know.
+ * An entry together with what the assistant does for it: whether it is still
+ * being filled in, what was filled in and how to undo that, and what the
+ * assistant wants to know.
  */
-export function ClioEntry(props: {
+export function FilledEntry(props: {
   entry: EntryDTO;
   asked: AskedDTO[];
   /** Whether this server has a model to fill entries in. */
@@ -58,10 +59,10 @@ export function ClioEntry(props: {
       : coming === null
         ? null
         : isHeldUp
-          ? "Clio cannot fill this in just now."
+          ? "This cannot be filled in just now."
           : coming === "soon"
-            ? "Clio is filling this in…"
-            : "Clio fills this in as soon as it can.";
+            ? "Filling this in…"
+            : "This is filled in as soon as possible.";
   const named = entry.title ?? "this entry";
 
   return (
@@ -75,7 +76,7 @@ export function ClioEntry(props: {
       {unheard.length > 0 ? (
         <Again label="Could not work out the words of the recording." onPress={() => hearAgain(unheard)} busy={act.isPending} styles={styles} />
       ) : null}
-      {unread && !state ? <Again label="Clio could not fill this in." onPress={() => readAgain(unread)} busy={act.isPending} styles={styles} /> : null}
+      {unread && !state ? <Again label="This could not be filled in." onPress={() => readAgain(unread)} busy={act.isPending} styles={styles} /> : null}
       {act.error ? <Text style={styles.problem}>{act.error.message}</Text> : null}
       {onJoin ? (
         <View style={styles.actions}>
@@ -89,7 +90,7 @@ export function ClioEntry(props: {
         </View>
       ) : plain && !state ? (
         <View style={styles.actions}>
-          <TextLink label="Let Clio fill it in" onPress={() => readAgain(plain)} disabled={act.isPending} accessibilityLabel={`Let Clio fill in ${named}`} />
+          <TextLink label="Fill it in for me" onPress={() => readAgain(plain)} disabled={act.isPending} accessibilityLabel={`Fill in ${named} for me`} />
         </View>
       ) : null}
       {onJoin ? null : <Asked questions={asked} />}

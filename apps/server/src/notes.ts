@@ -14,7 +14,7 @@ import {
   type NoteUploadResult,
   localDay,
   noteUpload,
-} from "@clio/schema";
+} from "@forget-me-not/schema";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { freshId } from "./assist/match.ts";

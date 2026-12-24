@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import type { Catalog, LookupHit, WorkMedium } from "@clio/schema";
+import type { Catalog, LookupHit, WorkMedium } from "@forget-me-not/schema";
 import { z } from "zod";
 
 /**
@@ -86,7 +86,7 @@ function asker(service: string, { pauseMs, atOnce = 1 }: Pace, headers: Record<s
   };
 }
 
-const NOT_UNDERSTOOD = (service: string) => new LookupProblem(502, `${service} answered in a way Clio does not understand.`);
+const NOT_UNDERSTOOD = (service: string) => new LookupProblem(502, `${service} answered in a way the app does not understand.`);
 
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 /** The words of a title, without accents, signs and capitals. */

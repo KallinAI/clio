@@ -1,4 +1,4 @@
-import type { FoundInTimeline, SeenSpot, TimelineChoices } from "@clio/schema";
+import type { FoundInTimeline, SeenSpot, TimelineChoices } from "@forget-me-not/schema";
 import { Link } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
@@ -57,7 +57,7 @@ export function TimelineCard({ onPick, isReading }: { onPick: () => void; isRead
         <Text style={styles.text}>
           1. On an Android phone, open Settings, Location, Location services, Timeline, and press Export Timeline data. On an iPhone it is in Google Maps, under your picture: Settings, Personal content, Export Timeline data.
         </Text>
-        <Text style={styles.text}>2. Send that file to this computer, or open Clio in the phone's own browser.</Text>
+        <Text style={styles.text}>2. Send that file to this computer, or open Forget Me Not in the phone's own browser.</Text>
         <Text style={styles.text}>3. Pick it here. An older download from Google works too, all its zip files at once.</Text>
       </View>
       <BigButton label="Pick the Timeline file" onPress={onPick} busy={isReading} />

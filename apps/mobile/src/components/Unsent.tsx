@@ -65,7 +65,7 @@ export function Unsent({ day }: { day?: string }) {
 /**
  * Notes on this phone that nobody can say the owner of. They were saved while
  * nobody was logged in, or by an app from before that was kept. To put them in
- * the log of whoever comes along would be wrong, so Clio asks.
+ * the log of whoever comes along would be wrong, so the app asks.
  */
 export function Unclaimed() {
   const theme = useTheme();
@@ -87,7 +87,7 @@ export function Unclaimed() {
     <View style={styles.block}>
       <View style={styles.banner}>
         <Text style={styles.bannerText}>
-          {isOne ? "Is this note yours? It was" : `Are these ${notes.length} notes yours? They were`} saved on this phone while nobody was logged in, or before Clio kept whose a note is.
+          {isOne ? "Is this note yours? It was" : `Are these ${notes.length} notes yours? They were`} saved on this phone while nobody was logged in, or before the app kept whose a note is.
         </Text>
         {isOne ? null : <TextLink label="All are mine" onPress={() => void say(notes, true)} disabled={busy} />}
       </View>

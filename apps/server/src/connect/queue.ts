@@ -1,4 +1,4 @@
-import { firstWords, type PhotoGroupChange, type PhotoGroupDTO, type PhotoQueueDTO, tagName, type ThingSummary } from "@clio/schema";
+import { firstWords, type PhotoGroupChange, type PhotoGroupDTO, type PhotoQueueDTO, tagName, type ThingSummary } from "@forget-me-not/schema";
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { entries, photoGroups, things } from "../db/schema.ts";

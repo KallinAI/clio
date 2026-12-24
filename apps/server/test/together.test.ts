@@ -1,4 +1,4 @@
-import type { LinkRole } from "@clio/schema";
+import type { LinkRole } from "@forget-me-not/schema";
 import { describe, expect, it } from "vitest";
 import { areTwoThings, partsTogether, sortOut, type Told, whichTogether } from "../src/assist/together.ts";
 import { TRIAL_TOGETHER, UNSEEN_TOGETHER, wrongInTogether } from "../src/assist/togetherTrial.ts";

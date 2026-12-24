@@ -1,6 +1,6 @@
-# Hands out the pages that were shared from Clio, and knows nothing else: not who made
+# Hands out the pages that were shared, and knows nothing else: not who made
 # them, and not which there are. A page is a folder in /srv/pages with a name nobody can
-# guess. When Clio deletes the folder, the page and its pictures are gone with it.
+# guess. When the app deletes the folder, the page and its pictures are gone with it.
 {
 	admin off
 	persist_config off

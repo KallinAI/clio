@@ -1,4 +1,4 @@
-import type { NoteLocation } from "@clio/schema";
+import type { NoteLocation } from "@forget-me-not/schema";
 import * as Location from "expo-location";
 
 /**

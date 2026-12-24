@@ -1,4 +1,4 @@
-import type { FoundOnList, FromLists } from "@clio/schema";
+import type { FoundOnList, FromLists } from "@forget-me-not/schema";
 import { Link } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";

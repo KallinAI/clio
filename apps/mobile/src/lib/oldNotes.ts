@@ -1,4 +1,4 @@
-import { asWritten, type DatedNote, noteKey, type NoteEntry, type ReadDetail, type ReadEntry, type TagDetailDTO, type ThingKind, type WorkMedium } from "@clio/schema";
+import { asWritten, type DatedNote, noteKey, type NoteEntry, type ReadDetail, type ReadEntry, type TagDetailDTO, type ThingKind, type WorkMedium } from "@forget-me-not/schema";
 import { norm } from "./draftThing";
 import { formatDate, plural } from "./format";
 

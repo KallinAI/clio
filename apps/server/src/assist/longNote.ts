@@ -1,4 +1,4 @@
-import { type Company, type ExtractedLink, type ExtractedNote, judgedIn, type LinkRole, listedNames, type MainThing, mainThings, type NamedInNote, namedInNote, type Reaction, saidCompany, saidFound, type WorkMedium } from "@clio/schema";
+import { type Company, type ExtractedLink, type ExtractedNote, judgedIn, type LinkRole, listedNames, type MainThing, mainThings, type NamedInNote, namedInNote, type Reaction, saidCompany, saidFound, type WorkMedium } from "@forget-me-not/schema";
 import type { ZodType } from "zod";
 import type { StoredExchange } from "../db/schema.ts";
 import { literally, norm, words } from "./match.ts";

@@ -1,4 +1,4 @@
-import { MOST_PICKED, PHOTOS_SOURCE, TIMELINE_SOURCE, type tripAnswer, type TripDTO, type TripsAnsweredDTO, type TripsAsked } from "@clio/schema";
+import { MOST_PICKED, PHOTOS_SOURCE, TIMELINE_SOURCE, type tripAnswer, type TripDTO, type TripsAnsweredDTO, type TripsAsked } from "@forget-me-not/schema";
 import { and, eq, gte, lte, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { spread } from "../connect/history.ts";

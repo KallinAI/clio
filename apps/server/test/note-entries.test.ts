@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import type { DayDTO, HeldUpDTO, ListPageDTO, NoteUploadResult, QuestionQueueDTO, ThingDTO } from "@clio/schema";
+import type { DayDTO, HeldUpDTO, ListPageDTO, NoteUploadResult, QuestionQueueDTO, ThingDTO } from "@forget-me-not/schema";
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { heldUp, MOST_TRIES, readBetter, readNext, startNoteReader } from "../src/assist/fill.ts";
@@ -11,10 +11,10 @@ import { transcribeNext } from "../src/transcribe.ts";
 import { BASE_URL } from "./helpers.ts";
 import { answer, assistant, at, cookie, ctx, day, elsewhen, form, get, holdModel, known, labels, lined, listsNow, names, other, ownerId, plain, read, said, send, shapes, valueOf, work, write } from "./note-bench.ts";
 
-/** A note is an entry from the moment it arrives. Clio fills in the rest, and asks about what it is not sure of. */
+/** A note is an entry from the moment it arrives. The assistant fills in the rest, and asks about what it is not sure of. */
 
 describe("a note", () => {
-  it("is an entry in your words at once, and Clio fills in who, where and what", async () => {
+  it("is an entry in your words at once, and the assistant fills in who, where and what", async () => {
     const date = "2026-01-02";
     lined.notes.set("Dinner with Dana", [form("Dinner at Joe's with Dana", { people: ["Dana"], how: "in_person", place: at("Joe's"), ate: plain("short rib") })]);
     const open = holdModel();
@@ -77,7 +77,7 @@ describe("a note", () => {
     await ctx.settled();
     const [entry] = (await day(date)).entries;
     expect(said(entry)).toEqual(["with Dana Whitfield in_person", "at Blue Fern"]);
-    // Whom Clio had made for the words before is not left behind.
+    // Whom the assistant had made for the words before is not left behind.
     expect(await names()).not.toContain("Priya");
 
     await send("POST", `/api/entries/${entry?.id}/right`);
@@ -458,7 +458,7 @@ describe("a question", () => {
     // The same name in another note of that day is the same Sam.
     expect(after.entries.map(said)).toEqual([["with Sam Reyes in_person"], ["with Sam Reyes in_person"]]);
     expect(after.asked).toEqual([]);
-    // It is still Clio's, so it can still be put right.
+    // It is still the assistant's, so it can still be put right.
     expect(after.entries[0]?.filledIn).toBe(true);
     // Sent once more, because the answer to it got lost.
     await answer(asked[0], known["Sam Reyes"] ?? "");
@@ -755,7 +755,7 @@ describe("from before notes were entries", () => {
   });
 });
 
-it("keeps the time of an entry Clio wrote equal to when it was last changed, and only then", async () => {
+it("keeps the time of an entry the assistant wrote equal to when it was last changed, and only then", async () => {
   const rows = await ctx.db.select({ clio: entries.clioAt, same: sql<boolean>`${entries.clioAt} = ${entries.updatedAt}` }).from(entries).where(eq(entries.ownerId, ownerId));
   expect(rows.filter(({ clio }) => clio !== null).every(({ same }) => same)).toBe(true);
   expect(rows.some(({ clio }) => clio === null)).toBe(true);

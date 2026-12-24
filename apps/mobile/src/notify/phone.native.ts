@@ -13,7 +13,7 @@ export const isAndroid = Platform.OS === "android";
 export async function askToNotify(): Promise<string | null> {
   let permission = await Notifications.getPermissionsAsync();
   if (!permission.granted && permission.canAskAgain) permission = await Notifications.requestPermissionsAsync();
-  return permission.granted ? null : "Notifications are turned off for Clio. Turn them on in the phone's settings, under Notifications.";
+  return permission.granted ? null : "Notifications are turned off for Forget Me Not. Turn them on in the phone's settings, under Notifications.";
 }
 
 export const mayNotify = async (): Promise<boolean> => (await Notifications.getPermissionsAsync()).granted;

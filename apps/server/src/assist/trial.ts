@@ -1,4 +1,4 @@
-import type { CheckedReply, ExtractedLink } from "@clio/schema";
+import type { CheckedReply, ExtractedLink } from "@forget-me-not/schema";
 import type { DayMaterial, PlannedEvent } from "./prompt.ts";
 import { TRIAL_LISTS } from "./wishTrial.ts";
 

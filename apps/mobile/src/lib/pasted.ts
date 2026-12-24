@@ -1,4 +1,4 @@
-import { deedOf, isDeed, type ListDTO, type PastedItem, type PastedList, type PastedSort, type PastedUse, sameSuggests, type WorkMedium } from "@clio/schema";
+import { deedOf, isDeed, type ListDTO, type PastedItem, type PastedList, type PastedSort, type PastedUse, sameSuggests, type WorkMedium } from "@forget-me-not/schema";
 import { norm } from "./draftThing";
 import { formatBirthday, formatDate, listed, PLACE_WORDS, plural, REACTION_WORDS, WORK_MEDIUM_WORDS } from "./format";
 

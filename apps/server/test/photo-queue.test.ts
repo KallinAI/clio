@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type AboutPhotos, bySet, type DayDTO, type EntryDTO, type ImportReport, type NoteUploadResult, type PhotoGroupDTO, type PhotoHistoryDTO, type PhotoQueueDTO, type ThingDTO } from "@clio/schema";
+import { type AboutPhotos, bySet, type DayDTO, type EntryDTO, type ImportReport, type NoteUploadResult, type PhotoGroupDTO, type PhotoHistoryDTO, type PhotoQueueDTO, type ThingDTO } from "@forget-me-not/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import type { Save } from "../src/assist/change.ts";
@@ -152,7 +152,7 @@ describe("old photos to write about", () => {
     const group = await first("2018-08-11");
     await send("PUT", `/api/photo-people/${SAM.id}`, { personId: known["Sam Okafor"] });
     const entry = await tell(await first("2018-08-11"), "The day the boat broke down", { tags: ["Chicago 2018"] });
-    // Clio added nothing: the words are yours, and so is what you picked next to the photos.
+    // The assistant added nothing: the words are yours, and so is what you picked next to the photos.
     expect(entry).toMatchObject({ date: "2018-08-11", title: "The day the boat broke down", body: null, tags: ["Chicago 2018"], filledIn: false });
     expect(said(entry)).toEqual(["with Grandma in_person", "with Sam Okafor in_person", "at Joe's Diner", "at Chicago"]);
     expect(entry.sources.photos.map(({ id }) => id)).toEqual(trip.slice(3, 6).map(({ id }) => id));
@@ -239,7 +239,7 @@ describe("old photos to write about", () => {
     expect(said((await now())[0])).toEqual(both);
     expect((await now())[0]?.sources.photos).toHaveLength(3);
 
-    // Just your words is about what Clio made of them. The photos were your doing.
+    // Just your words is about what the assistant made of them. The photos were your doing.
     await send("POST", `/api/notes/${noteId}/own-words`);
     expect(said((await now())[0])).toEqual(both);
     expect((await now())[0]?.sources.photos).toHaveLength(3);

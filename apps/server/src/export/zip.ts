@@ -1,6 +1,6 @@
 import { createReadStream, type ReadStream } from "node:fs";
 import type { Readable } from "node:stream";
-import { EXPORT_FILE, type ImportRecord } from "@clio/schema";
+import { EXPORT_FILE, type ImportRecord } from "@forget-me-not/schema";
 import { ZipFile } from "yazl";
 import { type CollectedLog, linesOf } from "./log.ts";
 
@@ -49,7 +49,7 @@ function readMe({ records, files, missing }: CollectedLog, today: string): strin
     return count > 0 ? [`  ${count} ${count === 1 ? one : many}`] : [];
   });
   return `${[
-    `Your Clio log, as it was on ${today}.`,
+    `Your log from Forget Me Not, as it was on ${today}.`,
     "",
     ...inIt,
     ...(files.length > 0 ? [`  ${files.length} ${files.length === 1 ? "photo or recording" : "photos and recordings"} from your quick notes`] : []),
@@ -62,10 +62,10 @@ function readMe({ records, files, missing }: CollectedLog, today: string): strin
     ...(missing > 0 ? [`${missing} ${missing === 1 ? "file is" : "files are"} not in here, because ${missing === 1 ? "it has" : "they have"} not reached the server yet.`, ""] : []),
     "What is not in here",
     "  Photos that are in Immich. The log says which ones belong to an entry, and they stay in Immich.",
-    "  Your logins, and the keys that connect Clio to Immich and your calendar.",
+    "  Your logins, and the keys that connect Forget Me Not to Immich and your calendar.",
     "  Suggestions you never accepted.",
     "",
-    "To bring it into Clio again, open the Import page there and pick this zip file.",
+    "To bring it back in, open the Import page of Forget Me Not and pick this zip file.",
     "Quick notes and their files are not brought back in, everything else is.",
   ].join("\r\n")}\r\n`;
 }

@@ -9,7 +9,7 @@ import { findUserByEmail } from "../users.ts";
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { email: { type: "string" } } });
 const today = new Date().toISOString().slice(0, 10);
-const file = positionals[0] ?? `clio-${today}.zip`;
+const file = positionals[0] ?? `forget-me-not-${today}.zip`;
 if (!values.email) {
   console.error("Usage: log:export --email <owner> [file.zip]    With - for the file, it goes to standard output.");
   process.exit(2);

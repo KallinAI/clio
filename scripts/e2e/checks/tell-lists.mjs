@@ -32,18 +32,18 @@ const lists = async () => (await api("GET", "/api/lists")).json;
 const on = async (name) => { const its = (await lists()).find((list) => list.name === name); return its ? (await api("GET", `/api/lists/${its.id}`)).json : null; };
 const names = (list) => (list?.items ?? []).map(({ thing }) => thing.name).join(", ");
 const BOX = "Put something on a list, or start a new one";
-const tell = async (words) => { await box(BOX).fill(words); await button("Tell Clio").click(); };
-const UNDO = "Undo what Clio made of this, and change what I said";
+const tell = async (words) => { await box(BOX).fill(words); await button("Add it").click(); };
+const UNDO = "Undo what came of this, and change what I said";
 
 // ── A new list, by saying so ───────────────────────────────────────────────
 await page.goto(`${base}/lists`, { waitUntil: "networkidle" });
-say("the lists have a box to talk to", await seen("Like “add Dune to my watch list”") && await button("Tell Clio").isDisabled());
+say("the lists have a box to talk to", await seen("Like “add Dune to my watch list”") && await button("Add it").isDisabled());
 await shot("tell-empty");
 await box(BOX).fill("Start a list of ramen places to try: Kasama, Wasabi");
 await page.reload({ waitUntil: "networkidle" });
 say("what you typed is still there after closing the page", (await box(BOX).inputValue()) === "Start a list of ramen places to try: Kasama, Wasabi");
-await button("Tell Clio").click();
-say("it says that it is being read", await seen("Clio is reading it…", true, 30));
+await button("Add it").click();
+say("it says that it is being read", await seen("Reading it…", true, 30));
 await shot("tell-reading");
 say("the list is there, with both on it", await seen("You have a new list, Ramen places to try, with “Kasama” and “Wasabi” on it.", true));
 say("among your lists too", await until(async () => (await link("Open the list Ramen places to try. 2 left", true).count()) === 1));

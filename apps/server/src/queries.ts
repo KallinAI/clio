@@ -23,7 +23,7 @@ import {
   type ThingKind,
   type ThingPageDTO,
   type WorkMedium,
-} from "@clio/schema";
+} from "@forget-me-not/schema";
 import { and, asc, count, desc, eq, exists, gte, inArray, isNotNull, ne, or, type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { Db, DbOrTx } from "./db/client.ts";
@@ -316,7 +316,7 @@ export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow
   const groupRows = noteIds.length > 0 && photoRows.length > 0 ? await db.select({ noteId: photoGroups.noteId, shown: photoGroups.shown }).from(photoGroups).where(and(eq(photoGroups.ownerId, ownerId), inArray(photoGroups.noteId, noteIds))) : [];
   const shownWith = new Map(groupRows.map(({ noteId, shown }) => [noteId, shown]));
   const putOn = new Map(noteRows.map(({ id, tagsOn }) => [id, tagsOn]));
-  /** Whether anything in it is Clio's. In your own words alone nothing is: a short note is its title, a long one its text, and its tags have a #. */
+  /** Whether anything in it is the assistant's. In your own words alone nothing is: a short note is its title, a long one its text, and its tags have a #. */
   const isFilledIn = ({ id, clioAt, title, body }: EntryRow): boolean => {
     if (clioAt === null) return false;
     const yours = (sourceNotes.get(id) ?? []).flatMap((noteId) => shownWith.get(noteId) ?? []);

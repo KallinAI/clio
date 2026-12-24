@@ -1,4 +1,4 @@
-import { type CheckedWish, LIST_STARTERS, type ListSave, type ListSuggests, likelyWith, sameSuggests, type ThingKind, type WishDTO, type WishThing } from "@clio/schema";
+import { type CheckedWish, LIST_STARTERS, type ListSave, type ListSuggests, likelyWith, sameSuggests, type ThingKind, type WishDTO, type WishThing } from "@forget-me-not/schema";
 import { freshId, type KnownThing, nameKey, nearNames, norm, resolveName, words } from "./match.ts";
 import { isUnderWay, type KnownList } from "./wishes.ts";
 

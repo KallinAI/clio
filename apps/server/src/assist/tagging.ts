@@ -1,4 +1,4 @@
-import { fittingTags, noteAbout, type NotedTag, notedTags, type SaidWhen, saidWhen, TAG_STARTERS } from "@clio/schema";
+import { fittingTags, noteAbout, type NotedTag, notedTags, type SaidWhen, saidWhen, TAG_STARTERS } from "@forget-me-not/schema";
 import type { StoredExchange } from "../db/schema.ts";
 import { DISHES, EATEN, NO_PRESENT } from "./given.ts";
 import type { TagWithDetails } from "./held.ts";

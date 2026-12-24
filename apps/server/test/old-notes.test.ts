@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type EntryDTO, type ExtractedNote, type ImportReport, type ImportUndoneDTO, type KnownNotesDTO, noteKey, type NoteEntry, type OldNote, pastedFile, type ReadNote, splitDated, type TagPageDTO, type ThingDTO, type WhoItIs } from "@clio/schema";
+import { type EntryDTO, type ExtractedNote, type ImportReport, type ImportUndoneDTO, type KnownNotesDTO, noteKey, type NoteEntry, type OldNote, pastedFile, type ReadNote, splitDated, type TagPageDTO, type ThingDTO, type WhoItIs } from "@forget-me-not/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type LogNames, readOldNote } from "../src/assist/oldNote.ts";
 import { partSaid } from "../src/assist/oldNoteRules.ts";

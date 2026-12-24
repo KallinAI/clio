@@ -162,7 +162,7 @@ function Sidebar() {
   const { top, bottom } = useSafeAreaInsets();
   return (
     <ScrollView style={styles.sidebar} contentContainerStyle={[styles.rail, { paddingTop: top + 26, paddingBottom: bottom + 20 }]}>
-      <View style={styles.logo}><Brand /></View>
+      <View style={styles.logo}><Brand size={25} narrow /></View>
       <View style={styles.group}><PrimaryLinks /></View>
       <IndexLinks />
       <View style={styles.space} />

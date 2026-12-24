@@ -1,4 +1,4 @@
-import { type ContactMedium, type EntryLinkDTO, isDay, type LinkRole, type MentionsDTO, MONTH_NAMES, parsePartialDate, type PlaceCategory, type Progress, type Reaction, takeDate, type ThingDTO, UNKNOWN_DATE, WEEKDAY_NAMES, type WorkMedium } from "@clio/schema";
+import { type ContactMedium, type EntryLinkDTO, isDay, type LinkRole, type MentionsDTO, MONTH_NAMES, parsePartialDate, type PlaceCategory, type Progress, type Reaction, takeDate, type ThingDTO, UNKNOWN_DATE, WEEKDAY_NAMES, type WorkMedium } from "@forget-me-not/schema";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 

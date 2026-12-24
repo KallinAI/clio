@@ -3,9 +3,10 @@ import type { DbOrTx } from "./db/client.ts";
 import { comparisons, entryLinks, listItems, taggings, taggingValues, thingIds, things } from "./db/schema.ts";
 
 /**
- * Makes one person of two: "Mirela", whom Clio made of a first name, was
- * Mirela Sands all along. Whatever says something of `from` says it of `to` from
- * then on, wherever it stands, and `from` is gone. No entry counts as changed by that.
+ * Makes one person of two: "Mirela", whom the assistant made of a first name,
+ * was Mirela Sands all along. Whatever says something of `from` says it of `to`
+ * from then on, wherever it stands, and `from` is gone. No entry counts as
+ * changed by that.
  *
  * Scoped to one owner. Nothing reads or writes across accounts.
  */

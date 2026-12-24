@@ -1,4 +1,4 @@
-import { type AnswerDTO, type InShort, linesOf, type TaggedDTO, type TagValueDTO, type ThingKind, type ThingSummary, UNKNOWN_DATE, valueText } from "@clio/schema";
+import { type AnswerDTO, type InShort, linesOf, type TaggedDTO, type TagValueDTO, type ThingKind, type ThingSummary, UNKNOWN_DATE, valueText } from "@forget-me-not/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { isWithin } from "./answerLists.ts";
 import { type AskedOfTag, IS_ME, saysAll, type TagToAsk } from "./assist/askedTags.ts";

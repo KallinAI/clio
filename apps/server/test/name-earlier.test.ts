@@ -1,4 +1,4 @@
-import type { DayDTO, EntryDTO, NoteDTO, ThingDTO } from "@clio/schema";
+import type { DayDTO, EntryDTO, NoteDTO, ThingDTO } from "@forget-me-not/schema";
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { NAMING_VERSION } from "../src/assist/nameEarlier.ts";
@@ -31,7 +31,7 @@ async function asItWas(noteId: string): Promise<void> {
   await ctx.db.update(notes).set({ updatedAt: before, namedVersion: NAMING_VERSION }).where(eq(notes.id, noteId));
   shapes.length = 0;
 }
-/** Has Clio see to some notes that were read before. */
+/** Has the assistant see to some notes that were read before. */
 async function seeTo(...its: NoteDTO[]): Promise<void> {
   for (const { id } of its) await ctx.db.update(notes).set({ namedVersion: 0, updatedAt: sql`${notes.updatedAt}` }).where(eq(notes.id, id));
   await ctx.settled();

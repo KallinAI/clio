@@ -137,7 +137,7 @@ export interface DayDTO {
   notes: DayNoteDTO[];
   /** Entries dated to exactly this day, confirmed or not. */
   entries: EntryDTO[];
-  /** What Clio was not sure about in them. */
+  /** What the assistant was not sure about in them. */
   asked: AskedDTO[];
   /** Things on your lists that an entry of this day may have finished. Nothing is ticked off without asking. */
   ticks: TickOfferDTO[];

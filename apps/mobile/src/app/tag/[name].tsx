@@ -1,4 +1,4 @@
-import type { TagPageDTO } from "@clio/schema";
+import type { TagPageDTO } from "@forget-me-not/schema";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -98,7 +98,7 @@ function Tag(props: { tag: TagPageDTO; userId: string; theme: Theme; onGrow: Mak
       <View style={styles.top}>
         <Text style={styles.name}>#{tag.name}</Text>
         {whatFor(tag) ? <Text style={styles.body}>{whatFor(tag)}</Text> : null}
-        {isRead && (tag.byHand || !whatFor(tag)) ? <Text style={styles.muted}>{tag.byHand ? "Only you put it on. Clio leaves it to you." : "Clio goes by its name and by what has it already. Say what it is for, and it knows better."}</Text> : null}
+        {isRead && (tag.byHand || !whatFor(tag)) ? <Text style={styles.muted}>{tag.byHand ? "Only you put it on." : "What it goes on is worked out from its name and from what has it already. Say what it is for, and that gets better."}</Text> : null}
         <Text style={styles.muted}>
           {plural(tag.entries, "entry", "entries")}
           {tag.details.length > 0 ? ` · Details: ${tag.details.map(({ name }) => name).join(", ")}` : ""}

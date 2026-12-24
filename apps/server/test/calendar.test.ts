@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { ConnectionsDTO, DayEventsDTO, EntryDTO, EntrySave, ThingDTO } from "@clio/schema";
+import type { ConnectionsDTO, DayEventsDTO, EntryDTO, EntrySave, ThingDTO } from "@forget-me-not/schema";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCalendars } from "../src/connect/calendars.ts";
 import { FeedProblem } from "../src/connect/feed.ts";

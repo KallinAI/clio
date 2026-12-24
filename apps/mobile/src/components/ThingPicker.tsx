@@ -1,4 +1,4 @@
-import type { PersonData, ThingDTO, ThingKind, WorkMedium } from "@clio/schema";
+import type { PersonData, ThingDTO, ThingKind, WorkMedium } from "@forget-me-not/schema";
 import * as Crypto from "expo-crypto";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";

@@ -1,4 +1,4 @@
-import type { FoundWork, LookupHit, WorkMedium } from "@clio/schema";
+import type { FoundWork, LookupHit, WorkMedium } from "@forget-me-not/schema";
 import { useQuery } from "@tanstack/react-query";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";

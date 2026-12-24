@@ -1,4 +1,4 @@
-import { IMMICH_EXTRAS, IMMICH_PERMISSIONS, type PhotoRef } from "@clio/schema";
+import { IMMICH_EXTRAS, IMMICH_PERMISSIONS, type PhotoRef } from "@forget-me-not/schema";
 import { z } from "zod";
 import { townAt, townName } from "./cities.ts";
 
@@ -10,7 +10,7 @@ import { townAt, townName } from "./cities.ts";
 
 /** Something Immich said no to, or did not say at all, in words fit to show. */
 export class ImmichProblem extends Error {
-  /** refused: the key is not (or no longer) good. away: no answer. unexpected: an answer Clio cannot use. */
+  /** refused: the key is not (or no longer) good. away: no answer. unexpected: an answer that is of no use here. */
   readonly reason: "refused" | "away" | "unexpected";
   constructor(reason: ImmichProblem["reason"], message: string) {
     super(message);
@@ -79,7 +79,7 @@ const HOUR = 3_600_000;
 
 const AWAY = "Immich did not answer. Your photos show up here once it does.";
 const REFUSED = "Immich no longer accepts the key. Connect it again with a new one.";
-const UNEXPECTED = "Immich answered in a way Clio does not understand.";
+const UNEXPECTED = "Immich answered in a way the app does not understand.";
 
 const version = z.object({ major: z.number(), minor: z.number() });
 const keyInfo = z.object({ permissions: z.array(z.string()) });
@@ -222,7 +222,7 @@ export function createImmich(address: string): Immich {
       if (!/^[\x21-\x7e]+$/.test(key)) throw new ImmichProblem("refused", "That does not look like an Immich key.");
       const { major, minor } = await read(version, await ask(null, "GET", "/server/version"));
       if (major < 3 || (major === 3 && minor < 2)) {
-        throw new ImmichProblem("unexpected", `That Immich server is version ${major}.${minor}. Clio needs 3.2 or newer.`);
+        throw new ImmichProblem("unexpected", `That Immich server is version ${major}.${minor}. Forget Me Not needs 3.2 or newer.`);
       }
       const answer = await ask(key, "GET", "/api-keys/me");
       if (answer.status === 401) throw new ImmichProblem("refused", "Immich did not accept that key. Check that you copied all of it.");

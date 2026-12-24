@@ -1,4 +1,4 @@
-import { type EntryDTO, type LogAllDTO, MOST_PICKED } from "@clio/schema";
+import { type EntryDTO, type LogAllDTO, MOST_PICKED } from "@forget-me-not/schema";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { formatMonth } from "@/lib/format";
 import { byMonth, lineOf, wholeMonths } from "@/lib/picking";

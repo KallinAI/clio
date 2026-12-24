@@ -48,8 +48,8 @@ const TELLING = new RegExp(`(?:\\b(?:was|were|is|are|has|have|had|keeps?|kept)\\
 /** A remark about what was just named, or a reason. */
 const REMARK =
   /^(?:(?:and|but|so) )?(?:for|because|since|cause|as|if|when|once|before|in case|it|it['’]s|they|they['’]re|she|he|that|that['’]s|this|these|those|which|who|the one|one of|supposed|looks?|sounds?|heard)\b/i;
-const HELLO = /^(?:good (?:morning|afternoon|evening|night)|note to self|before i forget|quick (?:one|note|thought)|by the way|for the record)(?: clio)?$/i;
-/** Words that tell of nothing by themselves, or only speak to Clio. */
+const HELLO = /^(?:good (?:morning|afternoon|evening|night)|note to self|before i forget|quick (?:one|note|thought)|by the way|for the record)(?: clio| forget me not)?$/i;
+/** Words that tell of nothing by themselves, or only speak to the app. */
 const TELLS_NOTHING = new Set(
   "a an and the or but so then also plus of to in on onto into at as by for from with i we you me us my our it its that this these those them they he she his her their who which is are am be been was were will would could can shall may might have has had do does not no oh ok okay hey hi hello clio please pls thanks just now next one ones some any more remind remember reminder forget someday sometime soon today tonight tomorrow maybe definitely really actually probably totally finally need needs want wants got gotta gonna wanna should must like love add adding put stick throw make start create begin open build write new list lists checklist called named stuff thing things there here".split(" "),
 );

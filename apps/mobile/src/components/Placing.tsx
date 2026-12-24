@@ -1,4 +1,4 @@
-import type { ListItemChange, ListItemDTO, ListPageDTO, Reaction, ThingSummary } from "@clio/schema";
+import type { ListItemChange, ListItemDTO, ListPageDTO, Reaction, ThingSummary } from "@forget-me-not/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { Link } from "expo-router";

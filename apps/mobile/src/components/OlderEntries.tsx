@@ -1,4 +1,4 @@
-import { byDetail, bySet, type TagLookDTO } from "@clio/schema";
+import { byDetail, bySet, type TagLookDTO } from "@forget-me-not/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useIsFocused } from "expo-router";
 import { useState } from "react";
@@ -13,7 +13,7 @@ import { space, type Theme, useTheme } from "@/lib/theme";
 import { PickLine } from "./PickEntries";
 import { TextLink } from "./ui";
 
-/** How often to see how far it is, while Clio is looking. */
+/** How often to see how far it is, while the assistant is looking. */
 const AGAIN_MS = 2500;
 /** How many lines to show before "Show all". */
 const FIRST_LINES = 8;
@@ -22,8 +22,8 @@ const isLooking = (look: TagLookDTO | undefined) => look !== undefined && look.s
 
 /**
  * Entries from before a tag was there that it may fit, all ticked, for one yes.
- * On the page of the tag it also says how far Clio is with looking for them.
- * Among its questions (`asked`) there is only what it found.
+ * On the page of the tag it also says how far the assistant is with looking for
+ * them. Among its questions (`asked`) there is only what it found.
  */
 export function OlderEntries({ tag, asked = false }: { tag: string; asked?: boolean }) {
   const styles = makeStyles(useTheme());
@@ -78,7 +78,7 @@ export function OlderEntries({ tag, asked = false }: { tag: string; asked?: bool
     <>
       {asked || !isLooking(look) ? null : (
         <Text style={styles.muted} aria-live="polite">
-          Clio is looking through your older entries: {look.seen.toLocaleString("en-US")} of {look.of.toLocaleString("en-US")}.
+          Looking through your older entries: {look.seen.toLocaleString("en-US")} of {look.of.toLocaleString("en-US")}.
         </Text>
       )}
       {answered ? (
@@ -124,7 +124,7 @@ export function OlderEntries({ tag, asked = false }: { tag: string; asked?: bool
         <TextLink label="Look for older entries it fits" onPress={() => start.mutate()} disabled={start.isPending} />
       ) : (
         <View style={styles.links}>
-          <Text style={styles.muted}>{look.of === 0 ? "There are no older entries to look through." : `Clio looked through ${plural(look.of, "older entry", "older entries")} on ${formatDate(dateOf(look.lookedAt))}. Nothing more fits.`}</Text>
+          <Text style={styles.muted}>{look.of === 0 ? "There are no older entries to look through." : `Looked through ${plural(look.of, "older entry", "older entries")} on ${formatDate(dateOf(look.lookedAt))}. Nothing more fits.`}</Text>
           <TextLink label="Look again" onPress={() => start.mutate()} disabled={start.isPending} accessibilityLabel={`Look for older entries that ${tag} fits again`} />
         </View>
       )}

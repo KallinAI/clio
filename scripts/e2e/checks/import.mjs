@@ -45,7 +45,7 @@ say("the start page offers it", (await link("Open import").count()) === 1);
 await link("Open import").click();
 say("the page says what will happen before anything does", await seen("You see what would come in before anything is saved"));
 const out = link("Goodreads' import and export page");
-say("the way to the export opens beside Clio", (await out.getAttribute("href")) === "https://www.goodreads.com/review/import" && (await out.getAttribute("target")) === "_blank");
+say("the way to the export opens beside the app", (await out.getAttribute("href")) === "https://www.goodreads.com/review/import" && (await out.getAttribute("target")) === "_blank");
 await shot("200-import-start");
 
 // ── A file that is not one ─────────────────────────────────────

@@ -1,4 +1,4 @@
-import type { CheckedWish } from "@clio/schema";
+import type { CheckedWish } from "@forget-me-not/schema";
 import { words } from "./match.ts";
 import type { DayMaterial } from "./prompt.ts";
 import type { KnownList } from "./wishes.ts";

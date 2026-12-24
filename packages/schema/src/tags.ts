@@ -9,9 +9,10 @@ export const DETAIL_KINDS = ["words", ...THING_KINDS] as const;
 export type DetailKind = (typeof DETAIL_KINDS)[number];
 
 /**
- * Tags are words of your own on an entry, to find all of one kind later. Clio
- * puts them on by itself, from what a note says: the ones you use, and these to
- * begin with. One of these is only made when something is first tagged with it.
+ * Tags are words of your own on an entry, to find all of one kind later. The
+ * assistant puts them on by itself, from what a note says: the ones you use,
+ * and these to begin with. One of these is only made when something is first
+ * tagged with it.
  */
 export interface TagStarter {
   name: string;
@@ -99,9 +100,9 @@ export const tagSave = z
   .strictObject({
     /** Another name for it. */
     name: tagName.optional(),
-    /** What it is for, in your own words, which Clio goes by. Null for nothing. */
+    /** What it is for, in your own words, which the assistant goes by. Null for nothing. */
     about: z.string().trim().max(200).nullable().optional(),
-    /** Whether Clio leaves it to you. Otherwise it puts the tag on what fits by itself. */
+    /** Whether the assistant leaves it to you. Otherwise it puts the tag on what fits by itself. */
     byHand: z.boolean().optional(),
     details: z.array(z.strictObject({ id, name: detailName, kind: z.enum(DETAIL_KINDS) })).max(12).optional(),
   })
@@ -151,18 +152,18 @@ export interface TagDTO {
   name: string;
   /** What it is for, in your own words. */
   about: string | null;
-  /** Only you put it on. Clio never does by itself. */
+  /** Only you put it on. The assistant never does by itself. */
   byHand: boolean;
   details: TagDetailDTO[];
   /** How many entries have it. */
   entries: number;
   /** How many people, places, dishes and works have it. */
   others: number;
-  /** How many entries from before it Clio takes it to fit, that you have not said yes or no to yet. */
+  /** How many entries from before it the assistant takes it to fit, that you have not said yes or no to yet. */
   older: number;
 }
 
-/** An entry from before a tag was there, that Clio takes it to fit. */
+/** An entry from before a tag was there, that the assistant takes it to fit. */
 export interface OlderEntryDTO {
   id: string;
   date: string;
@@ -173,14 +174,14 @@ export interface OlderEntryDTO {
   details: { name: string; words: string; set: number }[];
 }
 
-/** How far Clio is with looking through older entries for ones that a tag fits, and what it found. */
+/** How far the assistant is with looking through older entries for ones that a tag fits, and what it found. */
 export interface TagLookDTO {
   /** Whether it can look at all. Not for a tag that is left to you, nor for one with a year in its name that says nothing of what it is for. */
   can: boolean;
   /** How many entries the last look is about, and how many of them it is through with. It is over when these are the same. */
   of: number;
   seen: number;
-  /** When that was over. Null while it is going on, and when Clio never looked. */
+  /** When that was over. Null while it is going on, and when the assistant never looked. */
   lookedAt: string | null;
   /** What it found, newest first, without what you said yes or no to. */
   found: OlderEntryDTO[];

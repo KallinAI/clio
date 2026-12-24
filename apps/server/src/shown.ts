@@ -1,4 +1,4 @@
-import { type aboutPhotos, PHOTOS_SOURCE } from "@clio/schema";
+import { type aboutPhotos, PHOTOS_SOURCE } from "@forget-me-not/schema";
 import { and, eq, exists, inArray, isNull, notExists, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { freshId } from "./assist/match.ts";

@@ -1,4 +1,4 @@
-import type { ExtractedNote } from "@clio/schema";
+import type { ExtractedNote } from "@forget-me-not/schema";
 import { describe, expect, it } from "vitest";
 import type { LogNames } from "../src/assist/oldNote.ts";
 import type { Assistant, AssistantRequest } from "../src/assist/provider.ts";

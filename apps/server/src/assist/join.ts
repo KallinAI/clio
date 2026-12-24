@@ -1,4 +1,4 @@
-import { type EntryDTO, type LinkDetail, type LinkRole, setsBeside, type TagValueDTO, type TagValueSave } from "@clio/schema";
+import { type EntryDTO, type LinkDetail, type LinkRole, setsBeside, type TagValueDTO, type TagValueSave } from "@forget-me-not/schema";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { DbOrTx } from "../db/client.ts";
 import { asked, entries, entryLinks, listItems, notes } from "../db/schema.ts";
@@ -51,22 +51,22 @@ export function valuesTogether(all: readonly Pick<EntryDTO, "tagValues">[]): Tag
   return said.filter(isBest).map(({ tag, name, thing, words, set }) => ({ tag, detail: name, ...(thing ? { thingId: thing.id } : { words: words ?? "" }), set }));
 }
 
-/** An entry with whether Clio wrote it, title and all. */
+/** An entry with whether the assistant wrote it, title and all. */
 export interface Part {
   entry: EntryDTO;
-  byClio: boolean;
+  byAssistant: boolean;
 }
 
 /** Your words in an entry. Its title is among them, unless the model made that up for a longer text. */
-export function saidIn({ entry: { title, body, sources }, byClio }: Part): string[] {
+export function saidIn({ entry: { title, body, sources }, byAssistant }: Part): string[] {
   const written = sources.notes.flatMap(({ text, media }) => [text, ...media.map(({ transcript }) => transcript)]).join("\n\n");
-  const isYours = title !== null && !body?.includes(title) && (!body || !byClio || written.includes(title));
+  const isYours = title !== null && !body?.includes(title) && (!body || !byAssistant || written.includes(title));
   return [isYours ? title : null, body].map((words) => words?.trim() ?? "").filter(Boolean);
 }
 
 /** The one the others become part of: yours, or else the first that says who, where or what. It keeps its title. */
 const mainOf = (all: readonly Part[]): Part | undefined =>
-  all.find(({ entry, byClio }) => entry.title && !byClio) ?? all.find(({ entry }) => entry.title && entry.links.length > 0) ?? all.find(({ entry }) => entry.title) ?? all[0];
+  all.find(({ entry, byAssistant }) => entry.title && !byAssistant) ?? all.find(({ entry }) => entry.title && entry.links.length > 0) ?? all.find(({ entry }) => entry.title) ?? all[0];
 
 /** Whether an entry says by now what is asked about it. */
 function isSaid({ kind, about }: Pick<typeof asked.$inferSelect, "kind" | "about">, links: Save["links"], joined: readonly string[], towns: ReadonlySet<string>): boolean {
@@ -94,7 +94,7 @@ export async function dropSettled(tx: DbOrTx, ownerId: string, entryId: string, 
 /**
  * Makes one entry of several of a day, given in the order they were written.
  * Answers with its id, or null when one of them is not there any more. It stays
- * Clio's unless one of them was yours already.
+ * the assistant's unless one of them was yours already.
  */
 export async function joinEntries(tx: DbOrTx, ownerId: string, entryIds: readonly string[]): Promise<string | null> {
   const ids = [...new Set(entryIds)];
@@ -106,7 +106,7 @@ export async function joinEntries(tx: DbOrTx, ownerId: string, entryIds: readonl
     .for("update");
   if (ids.length < 2 || rows.length !== ids.length) return null;
   const all = await hydrateEntries(tx, ownerId, ids.flatMap((id) => rows.find(({ row }) => row.id === id)?.row ?? []));
-  const parts = all.map((entry): Part => ({ entry, byClio: rows.some(({ row }) => row.id === entry.id && row.clioAt !== null) }));
+  const parts = all.map((entry): Part => ({ entry, byAssistant: rows.some(({ row }) => row.id === entry.id && row.clioAt !== null) }));
   const main = mainOf(parts)?.entry;
   if (!main) return null;
   const others = all.filter(({ id }) => id !== main.id).map(({ id }) => id);
@@ -121,7 +121,7 @@ export async function joinEntries(tx: DbOrTx, ownerId: string, entryIds: readonl
   const save: Save = {
     ...asSave(main),
     body: body || null,
-    tags: unique(parts.flatMap(({ entry, byClio }) => entry.tags.filter((tag) => !byClio || !off.includes(norm(tag))))).slice(0, 30),
+    tags: unique(parts.flatMap(({ entry, byAssistant }) => entry.tags.filter((tag) => !byAssistant || !off.includes(norm(tag))))).slice(0, 30),
     links: once(all.flatMap((entry) => asSave(entry).links)).slice(0, 60),
     noteIds,
     mediaIds: unique(all.flatMap(({ sources }) => sources.media.map(({ id }) => id))),

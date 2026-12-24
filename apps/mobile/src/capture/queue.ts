@@ -1,4 +1,4 @@
-import { notesNeeded, partId, textInParts } from "@clio/schema";
+import { notesNeeded, partId, textInParts } from "@forget-me-not/schema";
 import { api } from "@/lib/api";
 import { dateOf, thisTimezone } from "@/lib/format";
 import type { CaptureQueue } from "./types";

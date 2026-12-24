@@ -1,4 +1,4 @@
-import { type AskedList, type CheckedWish, extractedList, type ReadDetail, type ReadLink, wishExtraction } from "@clio/schema";
+import { type AskedList, type CheckedWish, extractedList, type ReadDetail, type ReadLink, wishExtraction } from "@forget-me-not/schema";
 import type { ZodType } from "zod";
 import type { StoredExchange } from "../db/schema.ts";
 import { inOwnWords } from "../placing.ts";

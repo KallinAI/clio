@@ -1,4 +1,4 @@
-import { type LogFiltersDTO, readSpan, type Span } from "@clio/schema";
+import { type LogFiltersDTO, readSpan, type Span } from "@forget-me-not/schema";
 import { useState } from "react";
 import { Keyboard, StyleSheet, Text, View } from "react-native";
 import { norm } from "@/lib/draftThing";

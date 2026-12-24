@@ -1,4 +1,4 @@
-import { firstChoices, type ShareDTO, type SharesDTO, versionOf } from "@clio/schema";
+import { firstChoices, type ShareDTO, type SharesDTO, versionOf } from "@forget-me-not/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { Link, Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";

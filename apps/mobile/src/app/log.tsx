@@ -1,4 +1,4 @@
-import { daysInWords, isDay, type LogQuery, type Span, type TextHit, type ThingKind } from "@clio/schema";
+import { daysInWords, isDay, type LogQuery, type Span, type TextHit, type ThingKind } from "@forget-me-not/schema";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";

@@ -9,9 +9,9 @@ import { anyScheduled, askToNotify, at, cancelAll, isAndroid, mayNotify } from "
 export { EVENING_HOURS, type EveningSetting, hourLabel } from "./eveningText";
 
 /**
- * A reminder each evening to add to the day, saying how many questions Clio
- * has. It is scheduled on the phone itself, a week of nights ahead, so it comes
- * whether or not the server can be reached that evening.
+ * A reminder each evening to add to the day, saying how many questions the
+ * assistant has. It is scheduled on the phone itself, a week of nights ahead,
+ * so it comes whether or not the server can be reached that evening.
  */
 export const eveningAvailable = isAndroid;
 
@@ -66,7 +66,7 @@ export async function refreshEvening(questions?: number): Promise<void> {
     for (const date of nights) {
       await Notifications.scheduleNotificationAsync({
         identifier: `${PREFIX}${date}`,
-        content: { title: "Clio", body: eveningBody(count), data: { evening: true, date }, threadIdentifier: CHANNEL },
+        content: { title: "Forget Me Not", body: eveningBody(count), data: { evening: true, date }, threadIdentifier: CHANNEL },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at(date, setting.hour), channelId: CHANNEL },
       });
     }

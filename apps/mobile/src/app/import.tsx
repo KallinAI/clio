@@ -1,4 +1,4 @@
-import { type DatedNote, type ImportBatchDTO, type ImportFormat, type ImportReport, type ImportRequest, type ImportUndoneDTO, inYear, pastedFile, PHOTOS_SOURCE, readPasted, readTimeline, splitDated, type Timeline, TIMELINE_SOURCE } from "@clio/schema";
+import { type DatedNote, type ImportBatchDTO, type ImportFormat, type ImportReport, type ImportRequest, type ImportUndoneDTO, inYear, pastedFile, PHOTOS_SOURCE, readPasted, readTimeline, splitDated, type Timeline, TIMELINE_SOURCE } from "@forget-me-not/schema";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Stack, useRouter } from "expo-router";
 import * as Crypto from "expo-crypto";
@@ -312,7 +312,7 @@ export default function ImportScreen() {
                 <Text style={styles.heading}>Your notes</Text>
                 <Text style={styles.text}>
                   Paste a note as it is. Lists: books to read, favorite restaurants, films you saw, with one thing on each line and each list under its heading. Days: what happened, with the date in front, behind or above it.
-                  Clio works out who, where and what, and which tags they get. Both can be in one note.
+                  Who, where and what are worked out for you, and which tags they get. Both can be in one note.
                 </Text>
                 <Field
                   label="Your note"
@@ -327,14 +327,14 @@ export default function ImportScreen() {
               {connections.data?.immich.available ? <PhotosCard isConnected={connections.data.immich.connected} onStart={lookAtPhotos} /> : null}
               <TimelineCard onPick={() => void pickFromTimeline()} isReading={opening} />
               <View style={styles.card}>
-                <Text style={styles.heading}>A Clio export, or a file like it</Text>
+                <Text style={styles.heading}>A Forget Me Not export, or a file like it</Text>
                 <Text style={styles.text}>What you downloaded below, to bring back what is gone from your log. Or records from anywhere else, one on each line. The project's PLAN.md describes the format.</Text>
                 <BigButton label="Pick a file" onPress={() => void pick("clio")} quiet />
               </View>
               <TakeAlong theme={theme} />
             </>
           ) : (
-            <Text style={styles.text}>Files are picked in a browser. Open Clio in one, on a computer or on this phone, and this page will ask you for them.</Text>
+            <Text style={styles.text}>Files are picked in a browser. Open Forget Me Not in one, on a computer or on this phone, and this page will ask you for them.</Text>
           )}
           {problem ? <Text style={styles.problem}>{problem}</Text> : null}
         </>
@@ -490,7 +490,7 @@ function TakeAlong({ theme }: { theme: Theme }) {
       <Text style={styles.heading}>Take it with you</Text>
       <Text style={styles.text}>
         Everything in your log as one file to keep: your entries, people, places and lists, what you told about your days, and your quick notes with their photos and recordings. Photos that are in Immich stay there. The file can be read
-        without Clio, and picked above to bring things back.
+        without Forget Me Not, and picked above to bring things back.
       </Text>
       <BigButton
         label="Download everything"

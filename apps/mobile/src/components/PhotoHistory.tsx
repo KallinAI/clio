@@ -1,4 +1,4 @@
-import type { FoundInPhotos, PhotoChoices, PhotoHistoryDTO } from "@clio/schema";
+import type { FoundInPhotos, PhotoChoices, PhotoHistoryDTO } from "@forget-me-not/schema";
 import { Link } from "expo-router";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";

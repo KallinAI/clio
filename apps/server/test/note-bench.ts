@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AskedDTO, Company, DayDTO, EntryDTO, ExtractedList, ExtractedNote, ExtractedWish, ListDTO, NamedInNote, NewThing, NoteDTO, NoteUploadResult, ThingDTO, WhoItIs } from "@clio/schema";
+import type { AskedDTO, Company, DayDTO, EntryDTO, ExtractedList, ExtractedNote, ExtractedWish, ListDTO, NamedInNote, NewThing, NoteDTO, NoteUploadResult, ThingDTO, WhoItIs } from "@forget-me-not/schema";
 import { afterAll, beforeAll, beforeEach, expect } from "vitest";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/assist/provider.ts";
 import { createUser, findUserByEmail } from "../src/users.ts";
@@ -241,7 +241,7 @@ export const answer = async (question: AskedDTO | undefined, said: string) => {
   await send("POST", `/api/questions/${question?.id}`, { answer: said });
   await ctx.settled();
 };
-/** Has it said once that a first name is whom Clio takes it for. From then on nobody is asked about it. */
+/** Has it said once that a first name is whom the assistant takes it for. From then on nobody is asked about it. */
 export async function sureOf(name: string, date = "2019-06-01") {
   const text = `Met ${name}`;
   lined.notes.set(text, [form(text, { people: [name], how: "in_person" })]);

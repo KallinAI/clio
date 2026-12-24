@@ -8,7 +8,7 @@ import {
   type ThingPageDTO,
   WORK_MEDIA,
   type WorkMedium,
-} from "@clio/schema";
+} from "@forget-me-not/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";

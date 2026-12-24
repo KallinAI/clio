@@ -77,7 +77,7 @@ function checked(address: string, local: ReadonlySet<string>): URL {
   if (url.protocol !== "https:" && !(known && url.protocol === "http:")) {
     throw new FeedProblem("address", "The address has to start with https://, so that nobody can read along.");
   }
-  if (url.username || url.password) throw new FeedProblem("address", "Clio cannot use an address with a name and password in it.");
+  if (url.username || url.password) throw new FeedProblem("address", "An address with a name and password in it cannot be used.");
   if (!known && (isIP(url.hostname.replace(/^\[|\]$/g, "")) !== 0 || !url.hostname.includes("."))) throw new FeedProblem("address", PRIVATE);
   url.hash = "";
   return url;

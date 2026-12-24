@@ -1,4 +1,4 @@
-import { type DayNoteDTO, type EntryDTO, likelyWith, type ListDTO, type ListItemDTO, type ListSuggests, type PersonData, type PlaceData, type ThingKind, type WorkData } from "@clio/schema";
+import { type DayNoteDTO, type EntryDTO, likelyWith, type ListDTO, type ListItemDTO, type ListSuggests, type PersonData, type PlaceData, type ThingKind, type WorkData } from "@forget-me-not/schema";
 import { norm } from "./draftThing";
 import { type Facet, groupFacets, hasAll, saysAll, type Trait } from "./facets";
 import { KIND_HEADINGS, KIND_WORDS, listed, PLACE_WORDS, plural, WORK_MEDIUM_WORDS, workWord } from "./format";

@@ -15,7 +15,7 @@ import {
   type ThingHit,
   type ThingSummary,
   type TickOfferDTO,
-} from "@clio/schema";
+} from "@forget-me-not/schema";
 import { and, asc, desc, eq, inArray, isNotNull, ne, or, type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { z } from "zod";

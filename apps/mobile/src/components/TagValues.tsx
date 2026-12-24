@@ -1,4 +1,4 @@
-import { byDetail, bySet, type TagValueDTO, valueText } from "@clio/schema";
+import { byDetail, bySet, type TagValueDTO, valueText } from "@forget-me-not/schema";
 import { Link } from "expo-router";
 import { Fragment } from "react";
 import { StyleSheet, Text, View } from "react-native";

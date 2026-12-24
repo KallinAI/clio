@@ -1,4 +1,4 @@
-import { judgedIn, type Reaction } from "@clio/schema";
+import { judgedIn, type Reaction } from "@forget-me-not/schema";
 import { literally, SMALL, words } from "./match.ts";
 
 /**

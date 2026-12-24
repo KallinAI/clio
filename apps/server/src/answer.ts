@@ -1,4 +1,4 @@
-import { type AnswerDTO, type AskRequest, type ContactMedium, type Deed, type EntryDTO, type InShort, type LinkRole, type ThingHit, type ThingKind, type ThingSummary, UNKNOWN_DATE, type WorkMedium } from "@clio/schema";
+import { type AnswerDTO, type AskRequest, type ContactMedium, type Deed, type EntryDTO, type InShort, type LinkRole, type ThingHit, type ThingKind, type ThingSummary, UNKNOWN_DATE, type WorkMedium } from "@forget-me-not/schema";
 import { and, asc, countDistinct, eq, exists, inArray, or, type SQL, sql } from "drizzle-orm";
 import { answerFromLists } from "./answerLists.ts";
 import { answerFromTag, tagsToAsk } from "./answerTags.ts";

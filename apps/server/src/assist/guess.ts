@@ -7,9 +7,10 @@ import { isNamedIn } from "./mentioned.ts";
 import { isFamily } from "./relations.ts";
 
 /**
- * Who a name in a note means. Of a first name Clio makes its best guess: whoever
- * that is stands on the entry at once, and you are asked whether it is right
- * when you look back at the day. What you said once is not asked again.
+ * Who a name in a note means. Of a first name the assistant makes its best
+ * guess: whoever that is stands on the entry at once, and you are asked whether
+ * it is right when you look back at the day. What you said once is not asked
+ * again.
  *
  * Every function here is scoped to one owner. Nothing reads or writes across accounts.
  */
@@ -31,7 +32,7 @@ export interface NamesBefore {
   settled: ReadonlySet<string>;
   /** Names of nobody to keep, by their keys. */
   leftOut: ReadonlySet<string>;
-  /** People Clio made of a single name, and you have not said who they are. */
+  /** People the assistant made of a single name, and you have not said who they are. */
   strangers: ReadonlySet<string>;
 }
 
@@ -142,8 +143,9 @@ function openIn(one: BuiltLink, mine: readonly KnownThing[], decided: Readonly<R
 }
 
 /**
- * The people on an entry, each with Clio's best guess where the name alone does
- * not say who that is. A guess is asked about, and it is on the entry until then.
+ * The people on an entry, each with the assistant's best guess where the name
+ * alone does not say who that is. A guess is asked about, and it is on the
+ * entry until then.
  */
 export async function withGuesses(db: DbOrTx, ownerId: string, links: readonly BuiltLink[], mine: readonly KnownThing[], decided: Readonly<Record<string, string>>, before: NamesBefore, day: string): Promise<BuiltLink[]> {
   const all: BuiltLink[] = [];
@@ -176,7 +178,7 @@ export function asGuessed(one: BuiltLink, mine: readonly KnownThing[], decided: 
   return { ...one, guess: { others: [...new Map(could.map((other) => [other.id, other])).values()].filter(({ id }) => id !== one.link.thing.id), ...how } };
 }
 
-/** Who somebody is to you, where a note says so of someone Clio knows only by name. That is no change of yours. */
+/** Who somebody is to you, where a note says so of someone the assistant knows only by name. That is no change of yours. */
 export async function learnWho(tx: DbOrTx, links: readonly BuiltLink[]): Promise<void> {
   for (const { link, relationship, guess } of links) {
     if (!relationship || guess || link.thing.fresh) continue;

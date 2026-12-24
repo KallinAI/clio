@@ -1,5 +1,5 @@
-import type { ReadNote } from "@clio/schema";
-import { TAG_STARTERS } from "@clio/schema";
+import type { ReadNote } from "@forget-me-not/schema";
+import { TAG_STARTERS } from "@forget-me-not/schema";
 import { type TrialDetails, wrongInDetails } from "./detailTrial.ts";
 import { TRIAL_OLD_NOTES, UNSEEN_OLD_NOTES } from "./oldNoteTrial.ts";
 import { wrongInTags } from "./tagTrial.ts";

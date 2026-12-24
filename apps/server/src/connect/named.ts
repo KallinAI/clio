@@ -1,4 +1,4 @@
-import type { ThingKind, ThingSummary } from "@clio/schema";
+import type { ThingKind, ThingSummary } from "@forget-me-not/schema";
 import { isShortFor, norm, resolveName, words } from "../assist/match.ts";
 import type { NamedThing } from "../things.ts";
 

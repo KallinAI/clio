@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { DayDTO, EntryDTO, NewThing, QuestionQueueDTO, TagDTO, TagLookDTO, TagManyDTO, TagPageDTO } from "@clio/schema";
+import type { DayDTO, EntryDTO, NewThing, QuestionQueueDTO, TagDTO, TagLookDTO, TagManyDTO, TagPageDTO } from "@forget-me-not/schema";
 import { eq, inArray, sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { type Assistant, AssistantProblem } from "../src/assist/provider.ts";
@@ -8,10 +8,10 @@ import { lookNext, toldBy } from "../src/older.ts";
 import { createUser } from "../src/users.ts";
 import { abouts, assistant, at, ctx, form, get, holdModel, known, lined, other, ownerId, plain, read, send, shapes, write } from "./note-bench.ts";
 
-/** Entries from before a tag was there, and whether it fits them: what Clio looks through, what it offers, and what a yes or a no comes to. */
+/** Entries from before a tag was there, and whether it fits them: what the assistant looks through, what it offers, and what a yes or a no comes to. */
 
 const look = (tag: string, as?: string) => send<TagLookDTO>("GET", `/api/tags/${encodeURIComponent(tag)}/older`, undefined, 200, as);
-/** Says what a tag is for, and waits until Clio is through with the older entries. */
+/** Says what a tag is for, and waits until the assistant is through with the older entries. */
 async function meant(tag: string, about: string | null, more: object = {}): Promise<TagLookDTO> {
   await send("PUT", `/api/tags/${encodeURIComponent(tag)}`, { about, ...more });
   await ctx.settled();
@@ -30,8 +30,8 @@ const entryOf = (id: string) => get<EntryDTO>(`/api/entries/${id}`);
 /** The entry a note became. */
 const entryOn = async (date: string, start: string) => (await get<DayDTO>(`/api/days/${date}`)).entries.find(({ body, title }) => (body ?? title ?? "").startsWith(start)) as EntryDTO;
 const idOf = ({ found }: TagLookDTO, start: string) => found.find((one) => one.says.startsWith(start))?.id ?? "";
-/** Whether an entry is still the way Clio left it. */
-const isClios = async (id: string) => (await ctx.db.execute(sql`select 1 from entries where id = ${id} and clio_at = updated_at`)).rowCount === 1;
+/** Whether an entry is still the way the assistant left it. */
+const isUntouched = async (id: string) => (await ctx.db.execute(sql`select 1 from entries where id = ${id} and clio_at = updated_at`)).rowCount === 1;
 
 describe("What an entry tells", () => {
   const thing = (kind: "person" | "place" | "work" | "dish", name: string, creators: string[] = []) => ({ thing: { id: name, kind, name, aliases: [], placeId: null, located: false, medium: null, hint: null }, creators });
@@ -81,7 +81,7 @@ describe("What an entry tells", () => {
     expect(told(null, "Six miles in the rain", ride, false, [{ tag: "ride", name: "Bike", words: "the red one", thing: null, set: 0 }, ...blanket.slice(0, 1)])).toBe("Six miles in the rain\nWith Omar Haddad. ride. Bike: the red one. gift. What it is: Wool blanket.");
   });
 
-  it("is only the note's own words when Clio made it of one", () => {
+  it("is only the note's own words when the assistant made it of one", () => {
     expect(told("Dinner at Joe's Diner", "ate at joes w dana", [{ role: "at", ...thing("place", "Joe's Diner") }], true)).toBe("ate at joes w dana");
     expect(told("Blanket", "got mom a blanket", [], true, [{ tag: "gift", name: "Occasion", words: "Christmas", thing: null, set: 0 }])).toBe("got mom a blanket");
     expect(told("A title and no more", null, [], true)).toBe("A title and no more");
@@ -109,14 +109,14 @@ describe("A tag that says what it is for", () => {
   it("puts it on with a yes, and never offers what you said no to again", async () => {
     const offered = await look("leaks");
     const [bucket, spot] = [idOf(offered, "Bucket"), idOf(offered, "Brown")];
-    expect(await isClios(bucket)).toBe(true);
+    expect(await isUntouched(bucket)).toBe(true);
     expect(await answer("leaks", [bucket], [spot])).toEqual({ name: "leaks", changed: [bucket] });
     expect((await entryOf(bucket)).tags).toEqual(["leaks"]);
     expect((await entryOf(spot)).tags).toEqual([]);
     expect(await look("leaks")).toMatchObject({ found: [], of: 4, seen: 4 });
     expect(await get<TagPageDTO>("/api/tags/leaks")).toMatchObject({ entries: 1, older: 0 });
-    // It is still Clio's to read better, and keeps the tag then.
-    expect(await isClios(bucket)).toBe(true);
+    // It is still the assistant's to read better, and keeps the tag then.
+    expect(await isUntouched(bucket)).toBe(true);
     // The same answer once more, because the first one was lost, says the same.
     expect(await answer("leaks", [bucket], [spot])).toEqual({ name: "leaks", changed: [bucket] });
 
@@ -160,7 +160,7 @@ describe("A tag that says what it is for", () => {
     expect((await entryOf(party)).tags).not.toContain("swims");
   });
 
-  it("shows what Clio made of a note in the note's own words", async () => {
+  it("shows what the assistant made of a note in the note's own words", async () => {
     lined.notes.set("ate at joes", [form("Short rib at Joe's", { place: at("Joe's Diner"), ate: plain("short rib") })]);
     await write("2026-10-09", "ate at joes, the ribs again");
     lined.tags.set("ate at joes", ["ribs"]);
@@ -227,7 +227,7 @@ describe("What the tag says more about", () => {
     expect(found.map(({ details }) => details.map(({ name, words, set }) => `${set} ${name}: ${words}`))).toEqual([["0 Boat: blue canoe", "0 Who had it: Sam", "1 Boat: red", "1 Who had it: Dana"]]);
     await answer("boats", [id]);
     expect((await entryOf(id)).tagValues.map(({ name, thing, words, set }) => `${set} ${name}: ${thing ? `[${thing.name}]` : words}`)).toEqual(["0 Boat: blue canoe", "0 Who had it: Sam", "1 Boat: red", "1 Who had it: [Dana Whitfield]"]);
-    expect(await isClios(id)).toBe(false);
+    expect(await isUntouched(id)).toBe(false);
   });
 
   it("counts for another tag, where an entry has nothing else", async () => {
@@ -269,7 +269,7 @@ describe("The look itself", () => {
     release();
     await ctx.settled();
     expect(read.at(-1)).toBe("Up at five, oatmeal in the dark");
-    // It was next, right after the one entry that Clio was at.
+    // It was next, right after the one entry that the assistant was at.
     expect(abouts.findIndex(({ text }) => text.includes("Up at five"))).toBe(1);
     expect((await entryOn("2026-10-14", "Up at five")).tags).toEqual(["early"]);
     const over = await look("early");
@@ -330,7 +330,7 @@ describe("The look itself", () => {
     // What went wrong is in the server's log, and what the entry says is not.
     expect(errors.mock.calls).toEqual([["an older entry could not be held against a tag:", "declined"]]);
     errors.mockRestore();
-    // It is no question before Clio is through.
+    // It is no question before the assistant is through.
     expect((await get<QuestionQueueDTO>("/api/questions")).older.map(({ tag }) => tag)).not.toContain("kites");
     // Asking for it once more does not begin anew.
     const asked = await send<TagLookDTO>("POST", "/api/tags/kites/older/look");
@@ -466,7 +466,7 @@ describe("What is not looked for", () => {
     lined.tags.set("Pool party", ["mine", "nameless"]);
     expect(await meant("mine", "what is mine", { byHand: true })).toEqual({ can: false, of: 0, seen: 0, lookedAt: null, found: [], more: 0 });
     expect(await meant("nameless", null)).toMatchObject({ can: true, of: 0, found: [], lookedAt: null });
-    // Left to Clio after all, it is looked for, and no longer when that is taken back.
+    // Left to the assistant after all, it is looked for, and no longer when that is taken back.
     expect(says(await meant("mine", "what is mine", { byHand: false }))).toEqual(["Pool party, I kept my shoes on"]);
     expect(await meant("mine", "what is mine", { byHand: true })).toMatchObject({ found: [], of: 0 });
     expect(says(await meant("nameless", "what has no name"))).toHaveLength(1);
@@ -543,7 +543,7 @@ describe("What is not looked for", () => {
     expect((await look("others")).found).toHaveLength(1);
   });
 
-  it("is among the questions once Clio is through with looking, until you answered", async () => {
+  it("is among the questions once the assistant is through with looking, until you answered", async () => {
     const older = async (as?: string) => (await send<QuestionQueueDTO>("GET", "/api/questions", undefined, 200, as)).older.filter(({ tag }) => tag === "Asked");
     lined.tags.set("Pool party", ["Asked"]);
     lined.tags.set("Forty laps", ["Asked"]);

@@ -1,4 +1,4 @@
-import type { ReadLink } from "@clio/schema";
+import type { ReadLink } from "@forget-me-not/schema";
 import { norm, words } from "./match.ts";
 
 /**

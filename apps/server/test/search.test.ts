@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type EntryDTO, type EntrySave, type LogAllDTO, type LogDTO, type LogFiltersDTO, MOST_PICKED, type ThingPageDTO } from "@clio/schema";
+import { type EntryDTO, type EntrySave, type LogAllDTO, type LogDTO, type LogFiltersDTO, MOST_PICKED, type ThingPageDTO } from "@forget-me-not/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { days, media, notes } from "../src/db/schema.ts";

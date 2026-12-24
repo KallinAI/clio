@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AnswerDTO, AskedReading, EntrySave, FromTag, NewThing, TagSave } from "@clio/schema";
+import type { AnswerDTO, AskedReading, EntrySave, FromTag, NewThing, TagSave } from "@forget-me-not/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { alike, checkAskedTag, saysAll, tagsAsked } from "../src/assist/askedTags.ts";
 import { words } from "../src/assist/match.ts";

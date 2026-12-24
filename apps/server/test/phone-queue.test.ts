@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { MAX_NOTE_CHARS, MAX_NOTE_FILES, MAX_UPLOAD_BYTES, type NoteDTO } from "@clio/schema";
+import { MAX_NOTE_CHARS, MAX_NOTE_FILES, MAX_UPLOAD_BYTES, type NoteDTO } from "@forget-me-not/schema";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createUser, findUserByEmail } from "../src/users.ts";
 import { BASE_URL, createTestContext, type TestContext } from "./helpers.ts";
@@ -180,7 +180,7 @@ describe("a phone that more than one person uses", () => {
     await save("With a photo", { files: [{ uri: phone.file("lake.jpg"), kind: "photo", mimeType: "image/jpeg" }] });
     expect(phone.state.asked.map(({ path, account, status }) => [path.split("/")[2], account, status])).toEqual([["notes", ana, 201], ["media", ana, 200]]);
 
-    const headers = { "content-type": "application/json", origin: BASE_URL, cookie: at.get(BEN) ?? "", "clio-account": ana ?? "" };
+    const headers = { "content-type": "application/json", origin: BASE_URL, cookie: at.get(BEN) ?? "", "log-account": ana ?? "" };
     const note = await ctx.app.request(`/api/notes/${randomUUID()}`, { method: "PUT", headers, body: JSON.stringify({ capturedAt: "2026-12-20T18:00:00Z", timezone: "UTC", text: "Not Ben's" }) });
     expect([note.status, await note.json()]).toEqual([403, { error: expect.stringContaining("another account") }]);
     const [file] = (await logOf(ANA))[0]?.media ?? [];

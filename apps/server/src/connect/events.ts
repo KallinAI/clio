@@ -1,4 +1,4 @@
-import { type calendarConnect, type DayEventsDTO, type EventDTO, formatEntryDate } from "@clio/schema";
+import { type calendarConnect, type DayEventsDTO, type EventDTO, formatEntryDate } from "@forget-me-not/schema";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db } from "../db/client.ts";

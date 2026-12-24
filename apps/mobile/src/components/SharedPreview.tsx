@@ -1,4 +1,4 @@
-import type { SharedPage, SharePhoto } from "@clio/schema";
+import type { SharedPage, SharePhoto } from "@forget-me-not/schema";
 import { Image } from "expo-image";
 import { useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";

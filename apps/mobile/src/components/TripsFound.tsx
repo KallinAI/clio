@@ -1,4 +1,4 @@
-import { addDays, daysInWords } from "@clio/schema";
+import { addDays, daysInWords } from "@forget-me-not/schema";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { Link } from "expo-router";
@@ -38,7 +38,7 @@ export function RecentTrip() {
   );
 }
 
-/** The way to all the trips Clio found, where tags are and after something came in. Nothing when there are none. */
+/** The way to all the trips that were found, where tags are and after something came in. Nothing when there are none. */
 export function TripsFound() {
   const styles = makeStyles(useTheme());
   const count = useQuery({ queryKey: TRIPS, queryFn: () => api.trips({ today: today() }) }).data?.length ?? 0;
@@ -46,7 +46,7 @@ export function TripsFound() {
   return (
     <Link href="/trips" asChild>
       <Pressable style={styles.found} accessibilityRole="link">
-        <Text style={styles.text}>{count === 1 ? "Clio found a trip in your log." : `Clio found ${count} trips in your log.`}</Text>
+        <Text style={styles.text}>{count === 1 ? "Found a trip in your log." : `Found ${count} trips in your log.`}</Text>
         <Text style={styles.link}>{count === 1 ? "Put a tag on it ›" : "Put a tag on each ›"}</Text>
       </Pressable>
     </Link>

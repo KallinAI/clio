@@ -1,4 +1,4 @@
-import { type AskedList, belongsOn, type CheckedWish, listItemAdd, listSave } from "@clio/schema";
+import { type AskedList, belongsOn, type CheckedWish, listItemAdd, listSave } from "@forget-me-not/schema";
 import { and, eq, sql } from "drizzle-orm";
 import type { DbOrTx } from "../db/client.ts";
 import { type AskedAbout, listItems, lists, things } from "../db/schema.ts";

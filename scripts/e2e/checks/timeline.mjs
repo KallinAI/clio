@@ -100,7 +100,7 @@ await shot("362-named");
 await button("Import", true).click();
 say("it is in", await seen("It's in", true));
 await shot("363-done");
-say("the trips in it are one tap away", await seen("Clio found "));
+say("the trips in it are one tap away", await seen(/^Found (?:a trip|\d+ trips) in your log\.$/));
 const trips = (await api("GET", `/api/trips?today=${new Date().toISOString().slice(0, 10)}`)).json;
 say("with the week in Lisbon", trips.some(({ name, from, to }) => name === "Lisbon 2018" && from === "2018-09-08" && to === "2018-09-14"), trips.map(({ name, from, to }) => `${name} ${from} ${to}`).join(", "));
 say("nothing went anywhere but to the server", requests.length === 0, requests.slice(0, 3).join());

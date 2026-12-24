@@ -1,4 +1,4 @@
-import type { ThingKind } from "@clio/schema";
+import type { ThingKind } from "@forget-me-not/schema";
 import { describe, expect, it } from "vitest";
 import { nearlyCalled, resolveName } from "../src/assist/match.ts";
 import type { NamedThing } from "../src/things.ts";

@@ -1,4 +1,4 @@
-// Clio cannot fill notes in, because the key or the credit is not right: it says why, how many wait, and goes on by itself. In a real browser.
+// The assistant cannot fill notes in, because the key or the credit is not right: it says why, how many wait, and goes on by itself. In a real browser.
 //   node held-up.mjs <base> <email> <stack log> <shots folder>
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -37,7 +37,7 @@ await model(401);
 await write("Dinner at Joe's with Priya, short rib was great");
 say("the start page says that a note waits", await seen("1 note is waiting to be filled in", true, 100));
 say("why, and what to do about it", await has(KEY));
-say("and that nothing is lost", await has("Clio goes on by itself as soon as it can. Until then it is in your log the way you wrote it.") && await seen("Dinner at Joe's with Priya, short rib was great", true));
+say("and that nothing is lost", await has("Once that works again, the rest goes by itself. Until then it is in your log the way you wrote it.") && await seen("Dinner at Joe's with Priya, short rib was great", true));
 await shot("held-up-start");
 await write("Watched Arrival");
 say("it counts all that wait", await seen("2 notes are waiting to be filled in", true, 100) && await has("Until then they are in your log the way you wrote them."));
@@ -45,12 +45,12 @@ say("it counts all that wait", await seen("2 notes are waiting to be filled in",
 // ── On the day, and next to your lists ─────────────────────────────────────
 await page.goto(`${base}/day/${today}`, { waitUntil: "networkidle" });
 say("the day says so too", await seen("2 notes are waiting to be filled in", true) && await has(KEY));
-say("and no entry pretends to be nearly done", await until(async () => (await visible("Clio cannot fill this in just now.", true).count()) === 2) && !(await has("Clio is filling this in…")));
+say("and no entry pretends to be nearly done", await until(async () => (await visible("This cannot be filled in just now.", true).count()) === 2) && !(await has("Filling this in…")));
 await shot("held-up-day");
 await page.goto(`${base}/lists`, { waitUntil: "networkidle" });
 await box("Put something on a list, or start a new one").fill("Add Dune to my watch list");
-await button("Tell Clio").click();
-say("so does the box for your lists", await seen(`Clio cannot read it just now. ${KEY} Until then it is in your log for today.`, true, 100));
+await button("Add it").click();
+say("so does the box for your lists", await seen(`It cannot be read just now. ${KEY} Until then it is in your log for today.`, true, 100));
 await shot("held-up-lists");
 
 // ── An account without credit ──────────────────────────────────────────────
@@ -72,7 +72,7 @@ say("the notes that waited are filled in after that", await until(async () => (a
 const { entries } = await api(`/api/days/${today}`);
 say("all of them, the first one too", entries.some(({ links }) => links.some(({ thing }) => thing.name === "Joe's Diner") && links.some(({ thing }) => thing.name === "Priya")), JSON.stringify(entries.map(({ title, links }) => [title, links.map(({ thing }) => thing.name)])));
 await page.goto(`${base}/day/${today}`, { waitUntil: "networkidle" });
-say("and the day is as if nothing had been", await seen("Filled in by Clio.") && !(await has("waiting to be filled in")) && !(await has("Clio cannot fill this in just now.")));
+say("and the day is as if nothing had been", await seen("Filled in for you.") && !(await has("waiting to be filled in")) && !(await has("This cannot be filled in just now.")));
 await shot("held-up-after");
 const log = readFileSync(logFile, "utf8");
 say("the server wrote the reason into its log, and none of your words", /key/i.test(log) && !/short rib was great|the tent/.test(log));

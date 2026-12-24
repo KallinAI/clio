@@ -20,7 +20,7 @@ import { timeline, timelineChoices, TIMELINE_SOURCE } from "./timeline.ts";
  * answered. What only an export has to say is marked "Export" below.
  */
 
-/** The source an export names. The ids in it are the log's own. */
+/** The source an export names. The ids in it are the log's own. This is what the app was called before, and files from then have to come in as well. */
 export const EXPORT_SOURCE = "clio";
 /** What the records are called in the zip file an export comes as. */
 export const EXPORT_FILE = "log.jsonl";
@@ -81,7 +81,7 @@ export const importTag = z
     id: recordId,
     name: tagName,
     about: z.string().trim().min(1).max(200).optional(),
-    /** Clio leaves it to you. */
+    /** The assistant leaves it to you. */
     byHand: z.literal(true).optional(),
     /** In their order. An entry goes by the first one in a list. The ids are only in an export. */
     details: z.array(z.strictObject({ id: recordId.optional(), name: detailName, kind: z.enum(DETAIL_KINDS) })).optional(),
@@ -212,7 +212,7 @@ export const importDay = z.strictObject({
   status: z.enum(DAY_STATUSES),
   /** Exactly as you left it. */
   told: z.string().min(1).optional(),
-  /** You said whether it was part of a trip, so Clio does not ask again. */
+  /** You said whether it was part of a trip, so you are not asked again. */
   tripSettled: z.literal(true).optional(),
 });
 

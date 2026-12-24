@@ -1,4 +1,4 @@
-import type { AboutPhotos } from "@clio/schema";
+import type { AboutPhotos } from "@forget-me-not/schema";
 import { Text, View } from "react-native";
 import { space, useTheme } from "@/lib/theme";
 import { BigButton } from "./ui";

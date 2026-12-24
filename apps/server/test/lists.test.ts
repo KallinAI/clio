@@ -14,7 +14,7 @@ import type {
   ThingChange,
   ThingDTO,
   ThingPageDTO,
-} from "@clio/schema";
+} from "@forget-me-not/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createUser } from "../src/users.ts";
 import { BASE_URL, createTestContext, type TestContext } from "./helpers.ts";

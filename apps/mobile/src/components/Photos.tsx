@@ -1,4 +1,4 @@
-import type { PhotoRef } from "@clio/schema";
+import type { PhotoRef } from "@forget-me-not/schema";
 import { Image } from "expo-image";
 import { useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";

@@ -3,8 +3,9 @@ import type { EntryDTO } from "./api.ts";
 import type { PhotoRef } from "./connections.ts";
 
 /**
- * What Clio was not sure about when it filled in an entry. The entry is in the
- * log either way: a question can wait for as long as you like, or for good.
+ * What the assistant was not sure about when it filled in an entry. The entry
+ * is in the log either way: a question can wait for as long as you like, or for
+ * good.
  *
  * which: a name that fits several people, places or things. medium: how you
  * were with someone. who and where: what a meal or an outing leaves out. list:
@@ -43,7 +44,7 @@ export interface AskedDTO {
 export interface QuestionQueueDTO {
   questions: AskedDTO[];
   entries: EntryDTO[];
-  /** Tags that may fit entries from before they were there, and how many: that is a yes or a no as well. Only once Clio is through with looking. */
+  /** Tags that may fit entries from before they were there, and how many: that is a yes or a no as well. Only once the assistant is through with looking. */
   older: { tag: string; entries: number }[];
 }
 

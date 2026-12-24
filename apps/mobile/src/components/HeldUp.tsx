@@ -3,7 +3,7 @@ import { plural } from "@/lib/format";
 import { useHeldUp } from "@/lib/reading";
 import { space, type Theme, useTheme } from "@/lib/theme";
 
-/** How many of your notes Clio cannot fill in just now, why, and what to do about it. Nothing while it reads them as they come. */
+/** How many of your notes the assistant cannot fill in just now, why, and what to do about it. Nothing while it reads them as they come. */
 export function HeldUp() {
   const styles = makeStyles(useTheme());
   const held = useHeldUp();
@@ -13,7 +13,7 @@ export function HeldUp() {
     <View style={styles.card} aria-live="polite">
       <Text style={styles.title}>{plural(held.waiting, "note is", "notes are")} waiting to be filled in</Text>
       <Text style={styles.text}>
-        {held.problem} Clio goes on by itself as soon as it can. Until then {isOne ? "it is" : "they are"} in your log the way you wrote {isOne ? "it" : "them"}.
+        {held.problem} Once that works again, the rest goes by itself. Until then {isOne ? "it is" : "they are"} in your log the way you wrote {isOne ? "it" : "them"}.
       </Text>
     </View>
   );

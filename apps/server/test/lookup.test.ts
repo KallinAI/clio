@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { catalogPage, type EntryDTO, type EntrySave, type FoundWork, type LogDTO, type LookupHit, type SameNameProblem, type ThingPageDTO } from "@clio/schema";
+import { catalogPage, type EntryDTO, type EntrySave, type FoundWork, type LogDTO, type LookupHit, type SameNameProblem, type ThingPageDTO } from "@forget-me-not/schema";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Pace, sameTitle, wikipedia } from "../src/lookup/catalogs.ts";
 import { createLookup } from "../src/lookup/lookup.ts";
@@ -148,7 +148,7 @@ describe("looking up a book", () => {
     expect(await problem("dune messiah", "tv")).toEqual({ status: 502, error: "TVmaze did not answer. Try again in a moment." });
     catalogs.state.down = false;
     catalogs.state.garbled = true;
-    expect(await problem("dune messiah")).toMatchObject({ status: 502, error: "Open Library answered in a way Clio does not understand." });
+    expect(await problem("dune messiah")).toMatchObject({ status: 502, error: "Open Library answered in a way the app does not understand." });
     catalogs.state.garbled = false;
     expect(titles(await find("dune messiah"))).toEqual(["Dune Messiah"]);
     // What people look up is their own business.
@@ -285,7 +285,7 @@ describe("looking up a film", () => {
     expect(await problem("seven below", "movie")).toEqual({ status: 502, error: "Wikipedia did not answer. Try again in a moment." });
     catalogs.state.down = false;
     catalogs.state.garbled = true;
-    expect(await problem("seven below", "movie")).toEqual({ status: 502, error: "Wikipedia answered in a way Clio does not understand." });
+    expect(await problem("seven below", "movie")).toEqual({ status: 502, error: "Wikipedia answered in a way the app does not understand." });
     catalogs.state.garbled = false;
     // One that has its hands full is asked once more by itself.
     catalogs.state.refuses = "cirrussearch-too-busy-error";

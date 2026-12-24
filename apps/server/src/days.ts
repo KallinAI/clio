@@ -5,7 +5,7 @@ import {
   type DayStatus,
   formatEntryDate,
   localDay,
-} from "@clio/schema";
+} from "@forget-me-not/schema";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { openQuestions } from "./assist/clarify.ts";
 import { birthdaysOfNotes } from "./birthdays.ts";
@@ -23,9 +23,9 @@ const inOrderOfNotes = sql`coalesce(
   ${entries.createdAt})`;
 
 /**
- * One day: its entries in the order they were written down, what Clio was not
- * sure about in them, and its notes, with what each became. `assistant` says
- * whether this server has a model set up at all.
+ * One day: its entries in the order they were written down, what the assistant
+ * was not sure about in them, and its notes, with what each became. `assistant`
+ * says whether this server has a model set up at all.
  */
 export async function getDay(db: Db, ownerId: string, date: string, assistant = false): Promise<DayDTO> {
   // Read the clock before the notes: whatever arrives after this moment is not on the page.

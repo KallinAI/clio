@@ -1,6 +1,6 @@
-import type { TripAnswer, TripDTO } from "@clio/schema";
+import type { TripAnswer, TripDTO } from "@forget-me-not/schema";
 
-/** Where the trips that Clio found are kept. Under "log", so they are looked for again when an entry changes. */
+/** Where the trips that were found are kept. Under "log", so they are looked for again when an entry changes. */
 export const TRIPS = ["log", "trips"];
 
 /** Two trips never begin on the same day. */

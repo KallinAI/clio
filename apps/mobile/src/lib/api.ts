@@ -64,7 +64,7 @@ import type {
   TripsAnsweredDTO,
   TripsAsked,
   WorkMedium,
-} from "@clio/schema";
+} from "@forget-me-not/schema";
 import { Platform } from "react-native";
 import { sessionHeaders } from "./auth";
 import { API_URL } from "./config";
@@ -85,13 +85,13 @@ export const UNREACHABLE = "Could not reach the server. Check your connection an
 /** The longest an ordinary request may take. */
 const ANSWER_WITHIN_MS = 30_000;
 
-/** A question may have to wait for a note Clio is still reading. */
+/** A question may have to wait for a note the assistant is still reading. */
 const QUESTION_WITHIN_MS = 60_000;
 
 /** A public catalog can be slow, and may be asked twice. */
 const LOOKUP_WITHIN_MS = 45_000;
 
-/** The first one waits until the model is loaded, and all of them for a note Clio is still reading. */
+/** The first one waits until the model is loaded, and all of them for a note the assistant is still reading. */
 const OLD_NOTE_WITHIN_MS = 90_000;
 
 /** A file of old records can be large, and takes its time to send. */
@@ -170,7 +170,7 @@ export const api = {
   saveTag: (name: string, tag: TagSave) => request<TagPageDTO>("PUT", `/api/tags/${encodeURIComponent(name)}`, tag),
   /** Puts a tag on many entries, or takes it off. It is made when there is none by that name. */
   tagEntries: (name: string, many: TagMany) => request<TagManyDTO>("POST", `/api/tags/${encodeURIComponent(name)}/entries`, many),
-  /** How far Clio is with looking for older entries that a tag fits, and what it found. */
+  /** How far the assistant is with looking for older entries that a tag fits, and what it found. */
   older: (name: string) => request<TagLookDTO>("GET", `/api/tags/${encodeURIComponent(name)}/older`),
   /** Has it look through them now. */
   lookForOlder: (name: string) => request<TagLookDTO>("POST", `/api/tags/${encodeURIComponent(name)}/older/look`),
@@ -237,17 +237,17 @@ export const api = {
   forgetShare: (id: string) => request<{ ok: true }>("DELETE", `/api/shares/${id}`),
   days: () => request<DaySummaryDTO[]>("GET", "/api/days?limit=30"),
   day: (date: string) => request<DayDTO>("GET", `/api/days/${date}`),
-  /** What Clio was not sure about, from all days. */
+  /** What the assistant was not sure about, from all days. */
   reading: () => request<HeldUpDTO>("GET", "/api/reading"),
   questions: () => request<QuestionQueueDTO>("GET", "/api/questions"),
   /** Takes a birthday that a note brought off that person's page again. */
   takeOffBirthday: (id: string) => request<{ ok: true }>("DELETE", `/api/birthdays/${id}`),
   answerQuestion: (id: string, answer: AskedAnswer) => request<{ ok: true }>("POST", `/api/questions/${id}`, answer),
-  /** What Clio filled in is right, so it counts as yours from now on. */
+  /** What the assistant filled in is right, so it counts as yours from now on. */
   entryIsRight: (id: string) => request<{ ok: true }>("POST", `/api/entries/${id}/right`),
-  /** What Clio put together from several notes is one entry each again. */
+  /** What the assistant put together from several notes is one entry each again. */
   takeApart: (id: string) => request<{ ok: true }>("POST", `/api/entries/${id}/apart`),
-  /** A tag that does not belong on an entry. Clio leaves it off from then on. */
+  /** A tag that does not belong on an entry. The assistant leaves it off from then on. */
   tagOff: (id: string, tag: string) => request<{ ok: true }>("POST", `/api/entries/${id}/tags/off`, { tag }),
   /** The day's photos from Immich, grouped into stops. Apart from the day itself, because Immich may be slow or away. */
   dayPhotos: (date: string) => request<DayPhotosDTO>("GET", `/api/days/${date}/photos`),
@@ -289,9 +289,9 @@ export const api = {
   /** Safe to repeat: the server stores a note with the same id once. */
   putNote: (clientId: string, note: NoteUpload, as?: Record<string, string>) => request<NoteUploadResult>("PUT", `/api/notes/${clientId}`, note, { as }),
   changeNote: (id: string, change: NoteChange) => request<NoteDTO>("PATCH", `/api/notes/${id}`, change),
-  /** Undoes what Clio made of a note, and has it leave the note alone. */
+  /** Undoes what the assistant made of a note, and has it leave the note alone. */
   justMyWords: (id: string) => request<{ ok: true }>("POST", `/api/notes/${id}/own-words`),
-  /** Has Clio go over a note again. */
+  /** Has the assistant go over a note again. */
   readNoteAgain: (id: string) => request<{ ok: true }>("POST", `/api/notes/${id}/read`),
   mediaUploadUrl: (clientId: string) => `${API_URL}/api/media/${clientId}`,
   /** Everything in the log as one file, named after the day it is where you are. */

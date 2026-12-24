@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { bySet, type EntryDTO, type EntrySave, linesOf, type ListDTO, type ListPageDTO, type ListSave, type LogDTO, type NewThing, type TagDTO, type TagPageDTO, type TagSave, type TagValueSave, type ThingDTO, type ThingPageDTO } from "@clio/schema";
+import { bySet, type EntryDTO, type EntrySave, linesOf, type ListDTO, type ListPageDTO, type ListSave, type LogDTO, type NewThing, type TagDTO, type TagPageDTO, type TagSave, type TagValueSave, type ThingDTO, type ThingPageDTO } from "@forget-me-not/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { joinEntries } from "../src/assist/join.ts";
@@ -208,7 +208,7 @@ describe("what an entry says for them", () => {
     expect(said(await ok<EntryDTO>(send("GET", `/api/entries/${joined}`)))).toEqual(["What it is: a kettle", "To: Mom", "Occasion: her birthday"]);
   });
 
-  it("holds on to someone Clio made for it, and lets go with it", async () => {
+  it("holds on to someone the assistant made for it, and lets go with it", async () => {
     const nora = randomUUID();
     await ctx.db.insert(things).values({ id: nora, ownerId, kind: "person", name: "Nora", source: "note" });
     const id = randomUUID();
@@ -373,7 +373,7 @@ describe("a tag of your own", () => {
     await save({ date: "2026-12-02", title: "Sang in the rain" });
     await ok(send("PUT", "/api/tags/songs", { about: "songs I sang" }));
     expect(await ok(send("GET", "/api/tags/songs/older"))).toMatchObject({ of: 0, seen: 0, found: [], lookedAt: null });
-    expect(await refusal(send("POST", "/api/tags/songs/older/look"))).toMatchObject({ status: 409, error: expect.stringContaining("cannot read") });
+    expect(await refusal(send("POST", "/api/tags/songs/older/look"))).toMatchObject({ status: 409, error: expect.stringContaining("no model to read with") });
     await ok(send("DELETE", "/api/tags/songs"));
   });
 

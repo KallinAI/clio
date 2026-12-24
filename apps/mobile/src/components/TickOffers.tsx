@@ -1,4 +1,4 @@
-import type { TickOfferDTO } from "@clio/schema";
+import type { TickOfferDTO } from "@forget-me-not/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "expo-router";
 import { useState } from "react";

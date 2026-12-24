@@ -103,8 +103,8 @@ export function PhotoCapture({ day, onDone }: { day?: string | undefined; onDone
       <View style={[styles.center, { backgroundColor: theme.background }]}>
         <Text style={[styles.explain, { color: theme.text }]}>
           {permission.canAskAgain
-            ? "Clio needs the camera to take photos."
-            : "The camera is turned off for Clio. Turn it on in the phone's settings, under Permissions."}
+            ? "Forget Me Not needs the camera to take photos."
+            : "The camera is turned off for Forget Me Not. Turn it on in the phone's settings, under Permissions."}
         </Text>
         {permission.canAskAgain ? (
           <BigButton label="Allow camera" onPress={() => void requestPermission()} />

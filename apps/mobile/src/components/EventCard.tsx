@@ -1,4 +1,4 @@
-import type { EventDTO } from "@clio/schema";
+import type { EventDTO } from "@forget-me-not/schema";
 import { StyleSheet, Text, View } from "react-native";
 import { eventTime } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";

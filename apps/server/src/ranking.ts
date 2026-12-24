@@ -1,4 +1,4 @@
-import { REACTIONS, type Reaction } from "@clio/schema";
+import { REACTIONS, type Reaction } from "@forget-me-not/schema";
 
 /**
  * Where something belongs on a ranked list, worked out from how you found it

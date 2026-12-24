@@ -1,4 +1,4 @@
-import type { EntryDTO, LogAllDTO } from "@clio/schema";
+import type { EntryDTO, LogAllDTO } from "@forget-me-not/schema";
 import { useIsFocused } from "expo-router";
 import { useEffect, useEffectEvent } from "react";
 import { BackHandler, Platform } from "react-native";

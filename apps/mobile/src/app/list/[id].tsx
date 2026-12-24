@@ -1,4 +1,4 @@
-import { belongsOn, type ListItemAdd, type ListItemDTO, type ListPageDTO, type SameNameProblem, THING_KINDS, UNKNOWN_DATE } from "@clio/schema";
+import { belongsOn, type ListItemAdd, type ListItemDTO, type ListPageDTO, type SameNameProblem, THING_KINDS, UNKNOWN_DATE } from "@forget-me-not/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { Link, Stack, useLocalSearchParams, useRouter } from "expo-router";

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { type DayDTO, type EntryDTO, type ListPageDTO, type NewThing, type NoteUploadResult, parseImportText, type TagPageDTO, textInZip, textsInZip, type ThingPageDTO } from "@clio/schema";
+import { type DayDTO, type EntryDTO, type ListPageDTO, type NewThing, type NoteUploadResult, parseImportText, type TagPageDTO, textInZip, textsInZip, type ThingPageDTO } from "@forget-me-not/schema";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ZipFile } from "yazl";
@@ -90,7 +90,7 @@ beforeAll(async () => {
   );
   // Two of a name, two coffees on one day, and a book read twice, nobody knows when.
   await me.entry({ date: "2026-12-19", title: "Coffee", newThings: [{ id: otherSam, kind: "person", name: "Sam Okafor", data: { relationship: "neighbor" }, allowSameName: true } as NewThing], links: [{ thingId: otherSam, role: "with", detail: { medium: "in_person" } }] }, coffee);
-  // The second one Clio put together: he was in a photo, and the place was in the calendar.
+  // The second one the assistant put together: he was in a photo, and the place was in the calendar.
   await me.entry({ date: "2026-12-19", title: "Coffee", links: [{ thingId: otherSam, role: "with", detail: { medium: "in_person", from: "photos" } }, { thingId: joes, role: "at", detail: { from: "calendar" } }] }, secondCoffee);
   await me.entry({ date: "unknown", title: "Read Dune", newThings: [book(dune, "Dune", { creators: ["Frank Herbert"] })], links: [{ thingId: dune, role: "read", detail: { progress: "finished", reaction: "loved" } }] }, readDune);
   await me.entry({ date: "unknown", title: "Read Dune", links: [{ thingId: dune, role: "read", detail: { progress: "finished", reaction: "loved" } }] });
@@ -302,7 +302,7 @@ describe("an export", () => {
   it("comes as one zip file whose size is known", async () => {
     const res = await here.get(`/api/export?today=${TODAY}`, { cookie: me.cookie });
     expect(res.status).toBe(200);
-    expect(res.headers.get("content-disposition")).toBe(`attachment; filename="clio-${TODAY}.zip"`);
+    expect(res.headers.get("content-disposition")).toBe(`attachment; filename="forget-me-not-${TODAY}.zip"`);
     expect(res.headers.get("cache-control")).toBe("no-store");
     const zip = new Blob([await res.arrayBuffer()]);
     expect(Number(res.headers.get("content-length"))).toBe(zip.size);

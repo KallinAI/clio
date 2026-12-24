@@ -1,4 +1,4 @@
-import { type SeenSpot, WEEKDAY_NAMES } from "@clio/schema";
+import { type SeenSpot, WEEKDAY_NAMES } from "@forget-me-not/schema";
 import { formatClock } from "./format";
 
 /** Putting the places of a Timeline into words, so that you know them again. */

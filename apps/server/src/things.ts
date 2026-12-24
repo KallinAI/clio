@@ -1,4 +1,4 @@
-import { CATALOGS, type newThing, type SameNameProblem, TAG_STARTERS, type thingChange, thingDataProblems, type ThingKind } from "@clio/schema";
+import { CATALOGS, type newThing, type SameNameProblem, TAG_STARTERS, type thingChange, thingDataProblems, type ThingKind } from "@forget-me-not/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { settleBirthday } from "./birthdays.ts";
@@ -95,7 +95,7 @@ export async function addThings(
   tx: DbOrTx,
   ownerId: string,
   newThings: readonly z.output<typeof newThing>[],
-  /** Who makes them: you, or Clio out of a note. */
+  /** Who makes them: you, or the assistant out of a note. */
   source: "manual" | "note" = "manual",
 ): Promise<Map<string, NamedThing>> {
   const mine: NamedThing[] = await tx

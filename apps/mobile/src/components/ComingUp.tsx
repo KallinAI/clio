@@ -1,4 +1,4 @@
-import { comingBirthdays, daysBetween, lastTimeInWords } from "@clio/schema";
+import { comingBirthdays, daysBetween, lastTimeInWords } from "@forget-me-not/schema";
 import { useQuery } from "@tanstack/react-query";
 import { type Href, Link } from "expo-router";
 import { useEffect } from "react";

@@ -1,4 +1,4 @@
-import type { DayDTO, DayNoteDTO } from "@clio/schema";
+import type { DayDTO, DayNoteDTO } from "@forget-me-not/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { Link, useIsFocused } from "expo-router";
@@ -18,11 +18,11 @@ import { Asked } from "./Asked";
 import { OnList } from "./OnList";
 import { Field, TextLink } from "./ui";
 
-/** Clio reads what you say about a list in a second or two, and you are waiting for it. */
+/** What you say about a list is read in a second or two, and you are waiting for it. */
 const LOOK_AGAIN_MS = 1500;
 
 /**
- * Where you tell Clio what goes on a list, or to start a new one. It is a note
+ * Where you say what goes on a list, or ask for a new one. It is a note
  * of today like any other, so the same can be said anywhere. Here you see what
  * came of it.
  */
@@ -65,7 +65,7 @@ export function TellLists({ userId }: { userId: string }) {
       />
       {tell.error ? <Text style={styles.problem}>{tell.error.message}</Text> : null}
       <View style={styles.row}>
-        <BigButton label="Tell Clio" onPress={() => tell.mutate(text)} disabled={text.trim() === ""} busy={tell.isPending} />
+        <BigButton label="Add it" onPress={() => tell.mutate(text)} disabled={text.trim() === ""} busy={tell.isPending} />
       </View>
       {said ? (
         <WhatCame
@@ -84,7 +84,7 @@ export function TellLists({ userId }: { userId: string }) {
   );
 }
 
-/** What Clio made of it: what is on which list now, what it wants to know, or that it was about something else. */
+/** What came of it: what is on which list now, what it wants to know, or that it was about something else. */
 function WhatCame({ said, onUndone }: { said: LocalNote; onUndone: () => void }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
@@ -124,10 +124,10 @@ function WhatCame({ said, onUndone }: { said: LocalNote; onUndone: () => void })
         {isUnsent || isHeldUp || day.error ? null : <ActivityIndicator size="small" color={theme.muted} />}
         <Text style={styles.small}>
           {isUnsent
-            ? "Saved on this phone. Clio reads it as soon as it is sent."
+            ? "Saved on this phone. It is read as soon as it is sent."
             : isHeldUp
-              ? `${held ? `Clio cannot read it just now. ${held.problem}` : "Clio reads it as soon as it can."} Until then it is in your log for today.`
-              : (day.error?.message ?? "Clio is reading it…")}
+              ? `${held ? `It cannot be read just now. ${held.problem}` : "It is read as soon as possible."} Until then it is in your log for today.`
+              : (day.error?.message ?? "Reading it…")}
         </Text>
       </View>
     );
@@ -154,7 +154,7 @@ function WhatCame({ said, onUndone }: { said: LocalNote; onUndone: () => void })
         <Text style={styles.body}>What you wrote is {inLog}, too.</Text>
       ) : changes.length === 0 ? (
         <Text style={styles.body}>
-          {note.reading === "failed" ? "Clio could not read this. It is" : "Nothing new went on a list. What you wrote is"} {inLog}.
+          {note.reading === "failed" ? "This could not be read. It is" : "Nothing new went on a list. What you wrote is"} {inLog}.
         </Text>
       ) : isEntry ? (
         <Text style={styles.body}>What else you wrote is {inLog}.</Text>
@@ -163,7 +163,7 @@ function WhatCame({ said, onUndone }: { said: LocalNote; onUndone: () => void })
       {(again.error ?? undo.error) ? <Text style={styles.problem}>{(again.error ?? undo.error)?.message}</Text> : null}
       <View style={styles.row}>
         {note.reading === "failed" ? <TextLink label="Try again" onPress={() => again.mutate(note)} disabled={busy} /> : null}
-        <TextLink label="Undo" onPress={() => undo.mutate(note)} disabled={busy} accessibilityLabel="Undo what Clio made of this, and change what I said" />
+        <TextLink label="Undo" onPress={() => undo.mutate(note)} disabled={busy} accessibilityLabel="Undo what came of this, and change what I said" />
       </View>
     </View>
   );

@@ -1,4 +1,4 @@
-import type { AboutPhotos, MediaKind, NoteLocation } from "@clio/schema";
+import type { AboutPhotos, MediaKind, NoteLocation } from "@forget-me-not/schema";
 
 /** A file fresh from the camera, recorder or picker. It may sit in cache storage, which the system can clear. */
 export interface CapturedFile {

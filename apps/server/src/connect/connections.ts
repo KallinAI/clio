@@ -1,4 +1,4 @@
-import type { ConnectionsDTO, PhotoPersonChange, ThingSummary } from "@clio/schema";
+import type { ConnectionsDTO, PhotoPersonChange, ThingSummary } from "@forget-me-not/schema";
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { asked, type ConnectionData, connectorAccounts, days, photoGroups, thingIds, things } from "../db/schema.ts";

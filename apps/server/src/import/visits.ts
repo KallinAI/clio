@@ -1,4 +1,4 @@
-import type { SeenSpot, Timeline } from "@clio/schema";
+import type { SeenSpot, Timeline } from "@forget-me-not/schema";
 import { livedIn, ONE_TOWN_M, type SeenTowns, type Spot, townKey, type TownSeen } from "../connect/history.ts";
 import { distance, middle } from "../connect/stops.ts";
 import type { Towns } from "../connect/towns.ts";

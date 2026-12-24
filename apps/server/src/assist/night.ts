@@ -1,4 +1,4 @@
-import { dayIsOver, type EntryDTO, firstWords, localDay } from "@clio/schema";
+import { dayIsOver, type EntryDTO, firstWords, localDay } from "@forget-me-not/schema";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Connect } from "../connect/connections.ts";
 import { distance, SAME_SPOT_M } from "../connect/stops.ts";
@@ -15,11 +15,11 @@ import { type Assistant, AssistantProblem } from "./provider.ts";
 import { type Told, whichTogether } from "./together.ts";
 
 /**
- * Once a day is over, Clio goes over it as a whole: notes about one and the
- * same thing become one entry, and names that were open are settled where the
- * rest of the day says who was meant. After that it looks at the photos and the
- * calendar of that day for who was there and where (around.ts). Nobody has to
- * open the day for that.
+ * Once a day is over, the assistant goes over it as a whole: notes about one
+ * and the same thing become one entry, and names that were open are settled
+ * where the rest of the day says who was meant. After that it looks at the
+ * photos and the calendar of that day for who was there and where (around.ts).
+ * Nobody has to open the day for that.
  *
  * What was changed since the last time is the list of work: a day whose notes
  * are newer than its `gone_over_at`. So a note that comes late has its day gone
@@ -179,7 +179,7 @@ export async function goOver(db: Db, assistant: Assistant, ownerId: string, day:
   });
 }
 
-/** Days that are over, were changed since Clio last went over them, and have nothing left to read. The oldest first. */
+/** Days that are over, were changed since the assistant last went over them, and have nothing left to read. The oldest first. */
 export async function daysToGoOver(db: DbOrTx, { now = new Date(), quietMs = QUIET_MS, ownerId }: { now?: Date; quietMs?: number; ownerId?: string } = {}): Promise<{ ownerId: string; day: string }[]> {
   const found = await db.execute<{ owner_id: string; day: string; timezone: string }>(sql`
     select n.owner_id, n.day::text as day, (array_agg(n.timezone order by n.captured_at desc))[1] as timezone
@@ -194,11 +194,12 @@ export async function daysToGoOver(db: DbOrTx, { now = new Date(), quietMs = QUI
 }
 
 /**
- * Days that Clio went over and whose photos and calendar are still to be looked
- * at, the newest first: after each time it went over one, when a connection or
- * who somebody is was changed, and for a while now and then all the same, since
- * photos often arrive days later. The older the day, the less often. One with
- * a note from a moment ago waits until that is gone over too, unless `evenNow`.
+ * Days that the assistant went over and whose photos and calendar are still to
+ * be looked at, the newest first: after each time it went over one, when a
+ * connection or who somebody is was changed, and for a while now and then all
+ * the same, since photos often arrive days later. The older the day, the less
+ * often. One with a note from a moment ago waits until that is gone over too,
+ * unless `evenNow`.
  *
  * One where Immich or a calendar did not answer comes up until they do, however
  * old it is, each time after a longer wait. Those that nobody tried yet come

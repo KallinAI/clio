@@ -1,4 +1,4 @@
-import type { Company, ExtractedNote, NamedInNote } from "@clio/schema";
+import type { Company, ExtractedNote, NamedInNote } from "@forget-me-not/schema";
 import { describe, expect, it } from "vitest";
 import { isLong } from "../src/assist/longNote.ts";
 import { type LogNames, readParts } from "../src/assist/oldNote.ts";

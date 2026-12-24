@@ -1,4 +1,4 @@
-// A new tag and what was logged before it: how far Clio is, what it found, yes, no and back, among the questions too. In a real browser.
+// A new tag and what was logged before it: how far the assistant is, what it found, yes, no and back, among the questions too. In a real browser.
 //   node older.mjs <base> <email> <stack log> <shots folder>
 import { open } from "./session.mjs";
 const [base, email, logFile, shots] = process.argv.slice(2);
@@ -46,7 +46,7 @@ await byHand("unknown", { newThings: [{ id: book, kind: "work", name: "The Kitch
 await page.goto(`${base}/tags`, { waitUntil: "networkidle" });
 await button("Make a tag").click();
 await box("Name").fill("leaks");
-say("the form says that older entries are looked through", await has("and looks through your older entries for it"));
+say("the form says that older entries are looked through", await has("in what you write from now on and in your older entries"));
 await box("What it is for").fill("water in the kitchen or the bathroom");
 await button("Make the tag").click();
 say("the tag's page offers what it fits, by itself", await until(() => path() === "/tag/leaks") && await seen("Does #leaks fit these older entries?"));
@@ -74,8 +74,8 @@ await page.goto(`${base}/tags`, { waitUntil: "networkidle" });
 say("the page with all tags says how many", await seen("May fit 4 older entries") && (await link("Open the tag leaks. 0 entries. May fit 4 older entries").count()) === 1);
 await shot("older-on-tags");
 await page.goto(base, { waitUntil: "networkidle" });
-say("on the start page it is a question", await seen("Clio has 1 question for you"));
-await visible("Clio has 1 question for you").click();
+say("on the start page it is a question", await seen("1 question for you"));
+await visible("1 question for you").click();
 say("among the questions it is the same", await until(() => path() === "/questions") && await seen("Does #leaks fit these older entries?") && (await link("Open the tag leaks").count()) === 1 && !(await has("No questions.")));
 await shot("older-question");
 await line(/The Kitchen House/).click();
@@ -90,11 +90,11 @@ say("and the start page has no question any more", !(await has("question for you
 // ── What was refused does not come again, and what the tag is for can change ──
 await page.goto(`${base}/tag/leaks`, { waitUntil: "networkidle" });
 const { of: gone1 } = await older("leaks");
-say("once it is through, it says so", gone1 >= 5 && await seen(`Clio looked through ${entriesOf(gone1)} on`) && await has("Nothing more fits."), `${gone1}`);
+say("once it is through, it says so", gone1 >= 5 && await seen(`Looked through ${entriesOf(gone1)} on`) && await has("Nothing more fits."), `${gone1}`);
 await shot("older-nothing-more");
 await button("Look for older entries that leaks fits again").click();
 // Three have it by now, and one was refused.
-say("looking again leaves out what has it and what was refused", await seen(`Clio looked through ${entriesOf(gone1 - 4)} on`) && (await older("leaks")).of === gone1 - 4 && !(await has("Does #leaks fit")));
+say("looking again leaves out what has it and what was refused", await seen(`Looked through ${entriesOf(gone1 - 4)} on`) && (await older("leaks")).of === gone1 - 4 && !(await has("Does #leaks fit")));
 await button("Change the tag leaks").click();
 await box("What it is for").fill("water in the kitchen or the bathroom, and rain that I watched");
 await button("Save").click();
@@ -102,7 +102,7 @@ say("with other words for it, it looks again by itself, and finds what fits thos
 await shot("older-other-words");
 await until(async () => (await older("leaks")).lookedAt !== null);
 
-// ── One that Clio knows only by what has it ────────────────────────────────
+// ── One that is known only by what has it ──────────────────────────────────
 await byHand("2025-12-01", { title: "Tomatoes on the windowsill", tags: ["plants"] });
 await byHand("2025-12-02", { title: "Watered the plants" });
 await page.goto(`${base}/tag/plants`, { waitUntil: "networkidle" });
@@ -149,13 +149,13 @@ await page.goto(`${base}/tag/gift`, { waitUntil: "networkidle" });
 await button("Change the tag gift").click();
 await button("Only me").click();
 await button("Save").click();
-say("one that you keep to yourself is not looked for", await seen("Only you put it on.") && !(await has("Look for older")) && !(await has("Look again")) && !(await has("Clio looked through")));
+say("one that you keep to yourself is not looked for", await seen("Only you put it on.") && !(await has("Look for older")) && !(await has("Look again")) && !(await has("Looked through")));
 
-// ── While Clio is at it ────────────────────────────────────────────────────
+// ── While the assistant is at it ───────────────────────────────────────────
 let polled = 0;
 await page.route("**/api/tags/leaks/older", async (route) => { polled++; await route.fulfill({ json: { can: true, of: 430, seen: 118 + 2 * polled, lookedAt: null, more: 0, found: [{ id: crypto.randomUUID(), date: "2025-11-22", precision: "day", says: "A first one, while it is still looking", details: [] }] } }); });
 await page.goto(`${base}/tag/leaks`, { waitUntil: "networkidle" });
-say("while it is at it, the page says how far", await seen("Clio is looking through your older entries: 12"));
+say("while it is at it, the page says how far", await seen("Looking through your older entries: 12"));
 await shot("older-looking");
 const first = polled;
 say("and looks again by itself", await until(() => polled > first, 60) && await has("A first one, while it is still looking"));

@@ -1,4 +1,4 @@
-import { type AboutPhotos, type MediaUploadResult, type NoteUpload, textInParts } from "@clio/schema";
+import { type AboutPhotos, type MediaUploadResult, type NoteUpload, textInParts } from "@forget-me-not/schema";
 import * as Crypto from "expo-crypto";
 import { Directory, File, Paths, UploadType } from "expo-file-system";
 import * as SQLite from "expo-sqlite";
@@ -160,7 +160,7 @@ async function whoIsHere(db: SQLite.SQLiteDatabase): Promise<Login | null> {
   const known = await db.getFirstAsync<{ account: string }>("select account from logins where login = ?", login);
   if (!known) return { headers, login, owner: login };
   // The server turns a note down when this is not who the login belongs to.
-  return { headers: { ...headers, "Clio-Account": known.account }, login, owner: known.account };
+  return { headers: { ...headers, "Log-Account": known.account }, login, owner: known.account };
 }
 
 async function loggedInAs(account: string, token: string): Promise<void> {
@@ -288,7 +288,7 @@ function mustFit(text: string | null, files: readonly CapturedFile[], mayBecomeS
     throw new Error(`That is more than one note can hold: ${ONE_NOTE.characters.toLocaleString("en-US")} characters and ${ONE_NOTE.files} files.`);
   }
   if (files.some(({ uri }) => (new File(uri).size ?? 0) > ONE_NOTE.fileBytes)) {
-    throw new Error(`${files.length === 1 ? "This file" : "One of these files"} is larger than 500 MB, the most that Clio takes.`);
+    throw new Error(`${files.length === 1 ? "This file" : "One of these files"} is larger than 500 MB, the most there can be in one.`);
   }
 }
 

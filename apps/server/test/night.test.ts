@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { ListDTO, ListPageDTO, QuestionQueueDTO, ThingDTO } from "@clio/schema";
+import type { ListDTO, ListPageDTO, QuestionQueueDTO, ThingDTO } from "@forget-me-not/schema";
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { READING_VERSION, readBetter } from "../src/assist/fill.ts";
@@ -9,7 +9,7 @@ import { TRIAL_TOGETHER, UNSEEN_TOGETHER } from "../src/assist/togetherTrial.ts"
 import { entries, notes } from "../src/db/schema.ts";
 import { answer, asks, assistant, at, ctx, day, form, get, holdModel, known, labels, lined, names, other, ownerId, plain, read, said, send, sureOf, valueOf, work, write } from "./note-bench.ts";
 
-/** Once a day is over, Clio goes over it as a whole: what is about one thing becomes one entry, and the day settles who was meant. */
+/** Once a day is over, the assistant goes over it as a whole: what is about one thing becomes one entry, and the day settles who was meant. */
 
 const night = (date: string) => goOver(ctx.db, assistant, ownerId, date);
 const due = async (now?: Date) => (await daysToGoOver(ctx.db, { quietMs: 0, ...(now ? { now } : {}) })).filter((one) => one.ownerId === ownerId).map((one) => one.day);
@@ -385,7 +385,7 @@ describe("a day", () => {
     expect(note.id).toBeTruthy();
   });
 
-  it("is left alone when it changes while Clio goes over it", async () => {
+  it("is left alone when it changes while the assistant goes over it", async () => {
     const date = "2026-04-03";
     await dinner(date);
     const [first] = (await day(date)).entries;
@@ -398,7 +398,7 @@ describe("a day", () => {
     expect(await due()).toContain(date);
   });
 
-  it("does not stand in the list of days just because Clio looked at it", async () => {
+  it("does not stand in the list of days just because the assistant looked at it", async () => {
     const date = "2026-04-04";
     const note = await write(date, "Nothing much");
     await night(date);
@@ -461,7 +461,7 @@ describe("a better reading", () => {
   });
 });
 
-it("keeps the time of an entry Clio put together equal to when it was last changed", async () => {
+it("keeps the time of an entry the assistant put together equal to when it was last changed", async () => {
   const rows = await ctx.db.select({ clio: entries.clioAt, same: sql<boolean>`${entries.clioAt} = ${entries.updatedAt}` }).from(entries);
   expect(rows.filter(({ clio }) => clio !== null).every(({ same }) => same)).toBe(true);
 });

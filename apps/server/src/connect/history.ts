@@ -1,4 +1,4 @@
-import type { FoundInPhotos, PhotoChoices, PhotoRef, SeenOnDays } from "@clio/schema";
+import type { FoundInPhotos, PhotoChoices, PhotoRef, SeenOnDays } from "@forget-me-not/schema";
 import { townName } from "./cities.ts";
 import type { ImmichPhoto, Town } from "./immich.ts";
 import { distance, groupStops, middle, mostCommon, type Point, pointOf } from "./stops.ts";

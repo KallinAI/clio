@@ -1,4 +1,4 @@
-import type { AskedReading } from "@clio/schema";
+import type { AskedReading } from "@forget-me-not/schema";
 import type { TrialQuestion } from "../src/assist/questionTrial.ts";
 
 /** What a model that finds every name and date would say. The rest is up to the rules. */

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { ConnectionsDTO, DayDTO, DayPhotosDTO, EntryDTO, EntrySave, StopDTO, ThingDTO } from "@clio/schema";
+import type { ConnectionsDTO, DayDTO, DayPhotosDTO, EntryDTO, EntrySave, StopDTO, ThingDTO } from "@forget-me-not/schema";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { distance, groupStops, middle } from "../src/connect/stops.ts";
 import { createVault } from "../src/secrets.ts";
@@ -130,7 +130,7 @@ describe("connecting Immich", () => {
 
   it("says when Immich is too old or not answering, and keeps nothing", async () => {
     immich.state.version = { major: 3, minor: 1, patch: 0 };
-    expect(((await (await connect()).json()) as { error: string }).error).toMatch(/version 3\.1\. Clio needs 3\.2/);
+    expect(((await (await connect()).json()) as { error: string }).error).toMatch(/version 3\.1\. Forget Me Not needs 3\.2/);
     immich.state.version = { major: 3, minor: 4, patch: 2 };
     immich.state.down = true;
     const res = await connect();

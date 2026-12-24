@@ -1,4 +1,4 @@
-import type { WorkMedium } from "@clio/schema";
+import type { WorkMedium } from "@forget-me-not/schema";
 import { words } from "./match.ts";
 
 /**

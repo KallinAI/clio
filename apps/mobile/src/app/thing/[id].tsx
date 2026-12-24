@@ -1,4 +1,4 @@
-import { catalogPage, type LookupHit, nextBirthday, type PersonData, type PlaceData, type ThingDTO, type ThingKind, type ThingPageDTO, UNKNOWN_DATE, type WorkData } from "@clio/schema";
+import { catalogPage, type LookupHit, nextBirthday, type PersonData, type PlaceData, type ThingDTO, type ThingKind, type ThingPageDTO, UNKNOWN_DATE, type WorkData } from "@forget-me-not/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";

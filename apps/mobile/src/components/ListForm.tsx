@@ -1,4 +1,4 @@
-import { asksAboutNew, LIST_STARTERS, type ListDTO, type ListPageDTO, type ListSave, sameSuggests } from "@clio/schema";
+import { asksAboutNew, LIST_STARTERS, type ListDTO, type ListPageDTO, type ListSave, sameSuggests } from "@forget-me-not/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { useState } from "react";

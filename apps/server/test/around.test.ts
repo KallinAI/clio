@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AskedDTO, ConnectionsDTO, DayPhotosDTO, EntryDTO, EntrySave, NoteDTO, NoteUploadResult, QuestionQueueDTO, ThingDTO } from "@clio/schema";
+import type { AskedDTO, ConnectionsDTO, DayPhotosDTO, EntryDTO, EntrySave, NoteDTO, NoteUploadResult, QuestionQueueDTO, ThingDTO } from "@forget-me-not/schema";
 import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { lookAround } from "../src/assist/around.ts";
@@ -12,7 +12,7 @@ import { type FakePhoto, startFakeImmich } from "./fake-immich.ts";
 import { BASE_URL } from "./helpers.ts";
 import { answer, assistant, at, cookie, ctx, day, form, get, known, labels, lined, other, ownerId, plain, said, send, settings, valueOf, write } from "./note-bench.ts";
 
-/** Who and where from the photos and the calendar of a day, on the entries that Clio made of its notes. Which ones they are about is in signals.test.ts. */
+/** Who and where from the photos and the calendar of a day, on the entries that the assistant made of its notes. Which ones they are about is in signals.test.ts. */
 
 const JOES: [number, number] = [41.88, -87.63];
 const PARK: [number, number] = [41.95, -87.65];
@@ -240,7 +240,7 @@ describe("photos of a day", () => {
     expect(await look(date)).toEqual({ changed: 0, asked: 0, isAway: false });
     const photo = taken(date, "19:20", PARK);
     expect(await look(date)).toEqual({ changed: 1, asked: 0, isAway: false });
-    // There is something to take back, so it says that Clio did that.
+    // There is something to take back, so it says that the assistant did that.
     expect(await only(date)).toMatchObject({ links: [], filledIn: true, sources: { photos: [{ id: photo.id }] } });
     await send("POST", `/api/notes/${note.id}/own-words`);
     expect(await only(date)).toMatchObject({ filledIn: false, sources: { photos: [] } });
@@ -677,7 +677,7 @@ describe("plans of a day", () => {
 describe("which days are looked at", () => {
   const due = async (now?: Date) => (await daysToLookAround(ctx.db, { ownerId, ...(now ? { now } : {}) })).map((one) => one.day);
 
-  it("are those that Clio went over, each time it did", async () => {
+  it("are those that the assistant went over, each time it did", async () => {
     const date = "2026-05-04";
     const note = await say(date, "12:00", "Sorted the mail");
     expect(await due()).not.toContain(date);
@@ -710,7 +710,7 @@ describe("which days are looked at", () => {
   describe("when Immich or a calendar does not answer", () => {
     const now = new Date();
     const after = (hours: number) => new Date(now.getTime() + hours * 3_600_000);
-    /** A day that Clio went over a moment ago, with nothing newer in it. */
+    /** A day that the assistant went over a moment ago, with nothing newer in it. */
     const goneOver = async (date: string, text: string, time = "20:40") => {
       const note = await say(date, time, text);
       await ctx.db.update(notes).set({ updatedAt: sql`now() - interval '1 hour'` }).where(eq(notes.id, note.id));

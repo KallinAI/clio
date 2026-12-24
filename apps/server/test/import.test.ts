@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { type EntryDTO, type ImportBatchDTO, type ImportReport, type ImportUndoneDTO, type ListDTO, type ListPageDTO, pastedFile, readPasted, type ThingDTO } from "@clio/schema";
+import { type EntryDTO, type ImportBatchDTO, type ImportReport, type ImportUndoneDTO, type ListDTO, type ListPageDTO, pastedFile, readPasted, type ThingDTO } from "@forget-me-not/schema";
 import { count, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { entries, entryLinks, things } from "../src/db/schema.ts";
@@ -251,7 +251,7 @@ describe("lists in a file", () => {
 
   it("stay away once you deleted them", async () => {
     const list = await page("Restaurants to try");
-    await t.app.request(`/api/lists/${list?.id}`, { method: "DELETE", headers: { cookie, origin: "https://clio.test" } });
+    await t.app.request(`/api/lists/${list?.id}`, { method: "DELETE", headers: { cookie, origin: "https://log.test" } });
     expect(await importText(t.db, mine, FILE)).toMatchObject({ ok: true, inserted: { lists: 0, items: 0 } });
     expect(await page("Restaurants to try")).toBeNull();
   });
@@ -367,7 +367,7 @@ describe("importing from the app", () => {
   let mine: string;
   let cookie: string;
   const send = (method: string, path: string, body?: unknown) =>
-    t.app.request(path, { method, headers: { cookie, origin: "https://clio.test", "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+    t.app.request(path, { method, headers: { cookie, origin: "https://log.test", "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
   const BOOKS = goodreadsFile([
     { id: 1, title: "Dune (Dune, #1)", author: "Frank Herbert", read: "2019/05/14", rating: 5, shelves: "favorites" },
     { id: 2, title: "Emma", author: "Jane Austen", rating: 4 },
@@ -501,7 +501,7 @@ Best ramen
   it("belongs to who did it", async () => {
     const other = await t.login(OTHER);
     expect(await (await t.get("/api/imports", { cookie: other })).json()).not.toContainEqual(expect.objectContaining({ source: "goodreads" }));
-    const headers = { cookie: other, origin: "https://clio.test", "content-type": "application/json" };
+    const headers = { cookie: other, origin: "https://log.test", "content-type": "application/json" };
     expect((await t.app.request("/api/imports/44444444-4444-4444-8444-444444444444", { method: "DELETE", headers })).status).toBe(404);
     const taken = await t.app.request("/api/imports/44444444-4444-4444-8444-444444444444", { method: "PUT", headers, body: JSON.stringify({ format: "goodreads", text: BOOKS }) });
     expect(await taken.json()).toMatchObject({ ok: false, inserted: { things: 0 } });

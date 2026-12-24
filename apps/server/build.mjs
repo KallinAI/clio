@@ -19,7 +19,7 @@ await build({
   format: "esm",
   target: "node24",
   packages: "external",
-  alias: { "@clio/schema": "../../packages/schema/src/index.ts" },
+  alias: { "@forget-me-not/schema": "../../packages/schema/src/index.ts" },
   sourcemap: true,
   logLevel: "info",
 });

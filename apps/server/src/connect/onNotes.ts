@@ -1,4 +1,4 @@
-import { addDays, localDay, type MediaKind } from "@clio/schema";
+import { addDays, localDay, type MediaKind } from "@forget-me-not/schema";
 import { and, asc, between, eq, isNotNull } from "drizzle-orm";
 import type { DbOrTx } from "../db/client.ts";
 import { media, notes } from "../db/schema.ts";

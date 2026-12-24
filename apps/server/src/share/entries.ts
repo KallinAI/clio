@@ -1,4 +1,4 @@
-import { calledBy, daysInWords, type EntryDTO, localDay, MOST_SHARED_ENTRIES, namedIn, type PlaceData, type ShareableEntry, type ShareLookDTO, type ShareOf, type SharePhoto, spanInWords } from "@clio/schema";
+import { calledBy, daysInWords, type EntryDTO, localDay, MOST_SHARED_ENTRIES, namedIn, type PlaceData, type ShareableEntry, type ShareLookDTO, type ShareOf, type SharePhoto, spanInWords } from "@forget-me-not/schema";
 import { and, desc, eq, exists, or, type SQL, sql } from "drizzle-orm";
 import { isGuessed } from "../assist/guess.ts";
 import type { Db } from "../db/client.ts";
@@ -60,7 +60,7 @@ export async function lookAt(db: Db, ownerId: string, of: ShareOf, also: readonl
   const names = [...new Set(mine.filter(({ kind }) => kind === "person").flatMap(called))].sort();
   const places = new Map(mine.filter(({ kind }) => kind === "place").map(({ id, name, data }) => [id, { name, data: data as PlaceData }]));
   const all = await hydrateEntries(db, ownerId, rows.slice(0, MOST_SHARED_ENTRIES).reverse());
-  // As long as Clio only guesses who a name means, a page says nothing of them.
+  // As long as the assistant only guesses who a name means, a page says nothing of them.
   const guessed = await db.select({ entryId: entryLinks.entryId, thingId: entryLinks.thingId }).from(entryLinks).where(and(isOneOf(entryLinks.entryId, all.map(({ id }) => id)), isGuessed(entryLinks)));
   const isSure = (entry: EntryDTO) => ({ ...entry, links: entry.links.filter(({ thing }) => !guessed.some(({ entryId, thingId }) => entryId === entry.id && thingId === thing.id)) });
   return {

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { checkImport, type ImportEntry, type ImportThing, type ParsedImport, type PhotoChoices, type PhotoHistoryDTO, PHOTOS_SOURCE, type ThingSummary } from "@clio/schema";
+import { checkImport, type ImportEntry, type ImportThing, type ParsedImport, type PhotoChoices, type PhotoHistoryDTO, PHOTOS_SOURCE, type ThingSummary } from "@forget-me-not/schema";
 import { and, asc, eq } from "drizzle-orm";
 import { type Connect, IMMICH_PERSON, knownFaces, openImmich } from "../connect/connections.ts";
 import { townName } from "../connect/cities.ts";

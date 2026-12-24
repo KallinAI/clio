@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { DayNoteDTO, ListPageDTO, ListSave } from "@clio/schema";
+import type { DayNoteDTO, ListPageDTO, ListSave } from "@forget-me-not/schema";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { joinEntries } from "../src/assist/join.ts";

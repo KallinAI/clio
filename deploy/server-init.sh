@@ -16,7 +16,7 @@ else
   : "${BASE_URL:?Set BASE_URL to the address the app will be opened at}"
   umask 077
   cat > .env <<ENV
-# Secrets for the Clio stack. Backed up nightly to $BACKUP_DIR/keys/env.
+# Secrets for this stack. Backed up nightly to $BACKUP_DIR/keys/env.
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 AUTH_SECRET=$(openssl rand -hex 32)
 BASE_URL=$BASE_URL
@@ -30,7 +30,7 @@ BACKUP_HOUR_UTC=9
 KEEP_DAYS=14
 # Fill these in to email login codes. Until then codes are printed to the app's log.
 SMTP_URL=
-MAIL_FROM=Clio <login@localhost>
+MAIL_FROM=Forget Me Not <login@localhost>
 TRUSTED_ORIGINS=
 # The public address of the pages you share. See compose.shares.yaml.
 SHARE_URL=

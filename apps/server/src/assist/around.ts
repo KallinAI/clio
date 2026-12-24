@@ -1,4 +1,4 @@
-import { addDays, type EntryDTO, type EntryLinkDTO, type EventDTO, type EventRef, type LinkSource, type PhotoRef } from "@clio/schema";
+import { addDays, type EntryDTO, type EntryLinkDTO, type EventDTO, type EventRef, type LinkSource, type PhotoRef } from "@forget-me-not/schema";
 import { and, asc, eq, inArray, ne, notInArray, or, sql } from "drizzle-orm";
 import { type Connect, knownFaces, openImmich } from "../connect/connections.ts";
 import { dayEvents } from "../connect/events.ts";
@@ -20,11 +20,11 @@ import { dropSettled, once, saidIn } from "./join.ts";
 import { type Found, type FoundLink, type Moment, type Plan, type Told, whatElse } from "./signals.ts";
 
 /**
- * Who was there and where, from the photos and the calendar of a day that Clio
- * has gone over. signals.ts says which of them an entry is about. Here they are
- * read, and what they say goes on the entry. It says there where it comes from
- * (`from`), and is worked out anew each time: a photo may arrive days later, or
- * somebody in it gets a name only then.
+ * Who was there and where, from the photos and the calendar of a day that the
+ * assistant has gone over. signals.ts says which of them an entry is about.
+ * Here they are read, and what they say goes on the entry. It says there where
+ * it comes from (`from`), and is worked out anew each time: a photo may arrive
+ * days later, or somebody in it gets a name only then.
  *
  * Nothing you wrote is changed by it. An entry you changed or made yourself is
  * left alone, and what it has of photos and events is not given to another.
@@ -164,8 +164,8 @@ const planOf = (event: EventDTO, day: string, log: ReadonlyMap<string, Place>): 
 
 interface DayEntry {
   entry: EntryDTO;
-  byClio: boolean;
-  /** Clio may change it. Of all others it is only good to know what they are about. */
+  byAssistant: boolean;
+  /** The assistant may change it. Of all others it is only good to know what they are about. */
   isOpen: boolean;
 }
 
@@ -190,13 +190,13 @@ async function entriesOf(tx: DbOrTx, ownerId: string, day: string): Promise<DayE
   return its.map((entry) => {
     const its = rows.find(({ row }) => row.id === entry.id);
     const { notes: behind } = entry.sources;
-    return { entry, byClio: its?.row.clioAt !== null, isOpen: its?.untouched === true && behind.length > 0 && !behind.some(({ id }) => left.some((one) => one.id === id)) };
+    return { entry, byAssistant: its?.row.clioAt !== null, isOpen: its?.untouched === true && behind.length > 0 && !behind.some(({ id }) => left.some((one) => one.id === id)) };
   });
 }
 
 /** What each note of an entry says, as far as that is in the entry, with when and where it was written, and the photos on it. */
-function notesOf({ entry, byClio }: DayEntry, day: string, free: readonly Free[]): Told["notes"] {
-  const pieces = saidIn({ entry, byClio }).flatMap((text) => text.split(/\n\s*\n/));
+function notesOf({ entry, byAssistant }: DayEntry, day: string, free: readonly Free[]): Told["notes"] {
+  const pieces = saidIn({ entry, byAssistant }).flatMap((text) => text.split(/\n\s*\n/));
   if (entry.sources.notes.length === 0) return [{ words: pieces.join("\n\n"), hour: null, spot: null }];
   const written = entry.sources.notes.map(({ text, media }) => [text, ...media.map(({ transcript }) => transcript)].join("\n\n"));
   // What none of them says is yours all the same.
@@ -357,7 +357,7 @@ async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, no
     const askedAbout = (entry: EntryDTO, kind: Question["kind"]) =>
       questions.filter((one) => one.kind === kind && (one.entryId === null ? entry.sources.notes.some(({ id }) => id === one.noteId) : one.entryId === entry.id));
 
-    /** Whoever is on an entry only because Clio took a name for theirs. That is nothing you said, and the photos may know better. */
+    /** Whoever is on an entry only because the assistant took a name for theirs. That is nothing you said, and the photos may know better. */
     const guessesOn = ({ sources }: EntryDTO) => questions.flatMap(({ kind, state, noteId, about: { guess, fresh } }) => (kind === "which" && state === "open" && guess && !fresh && sources.notes.some(({ id }) => id === noteId) ? [guess] : []));
 
     // What other entries have is theirs, and so is a plan that you said an entry is.

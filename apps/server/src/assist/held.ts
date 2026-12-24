@@ -1,4 +1,4 @@
-import { type DetailKind, TAG_STARTERS } from "@clio/schema";
+import { type DetailKind, TAG_STARTERS } from "@forget-me-not/schema";
 import { literally, norm, words } from "./match.ts";
 
 /**

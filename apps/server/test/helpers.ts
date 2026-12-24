@@ -15,7 +15,7 @@ import { MemoryMailer } from "../src/mail.ts";
 import { createShares } from "../src/share/shares.ts";
 
 const ADMIN_URL = process.env.TEST_DATABASE_ADMIN_URL ?? "postgres://lml:lml@127.0.0.1:54329/postgres";
-export const BASE_URL = "https://clio.test";
+export const BASE_URL = "https://log.test";
 
 /** The answer of a stand-in model that finds nothing of another day in a note. */
 export const allThatDay = (text: string) => ({ statements: [...text.matchAll(/^(\d+)\. The writer/gm)].map(([, number]) => ({ number: Number(number), words: "", when: "today" })) });
@@ -34,8 +34,8 @@ export async function createTestContext(settings: Record<string, string> = {}, o
 
   const url = new URL(ADMIN_URL);
   url.pathname = `/${name}`;
-  const uploadsDir = await mkdtemp(join(tmpdir(), "clio-uploads-"));
-  const sharesDir = await mkdtemp(join(tmpdir(), "clio-shares-"));
+  const uploadsDir = await mkdtemp(join(tmpdir(), "log-uploads-"));
+  const sharesDir = await mkdtemp(join(tmpdir(), "log-shares-"));
   const env = loadEnv({
     NODE_ENV: "test",
     DATABASE_URL: url.toString(),

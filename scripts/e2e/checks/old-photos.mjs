@@ -29,7 +29,7 @@ const heading = async () => (await page.getByRole("heading").filter({ visible: t
 await page.goto(`${base}/`, { waitUntil: "networkidle" });
 say("the start page does not speak of old photos", !(await has("Old photos", true)));
 await page.goto(`${base}/photos`, { waitUntil: "networkidle" });
-say("the page says that Immich is not connected", await seen("Clio takes your old photos from Immich, and that is not connected."));
+say("the page says that Immich is not connected", await seen("Your old photos come from Immich, and that is not connected."));
 await link("Your connections").click();
 await page.getByLabel("Immich key").fill("stand-in-key");
 say("a key should have album.read as well", await has("album.read"));

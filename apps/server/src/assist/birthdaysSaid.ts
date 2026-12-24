@@ -1,4 +1,4 @@
-import { addDays, calledBy, dateFirst, literally, namedIn, takeDate } from "@clio/schema";
+import { addDays, calledBy, dateFirst, literally, namedIn, takeDate } from "@forget-me-not/schema";
 import { LEFT_OUT } from "./guess.ts";
 import { type KnownThing, nameKey, nearlyCalled, norm, resolveName, SMALL } from "./match.ts";
 import { sentencesOf, withCapitals } from "./oldNoteRules.ts";

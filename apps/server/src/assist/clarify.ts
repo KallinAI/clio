@@ -1,4 +1,4 @@
-import { addDays, type AskedAnswer, type AskedDTO, type AskedKind, dayIsOver, type EntryDTO, type LinkDetail } from "@clio/schema";
+import { addDays, type AskedAnswer, type AskedDTO, type AskedKind, dayIsOver, type EntryDTO, type LinkDetail } from "@forget-me-not/schema";
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { leaveOutFace, lookAgain, setFace } from "../connect/connections.ts";
 import { personOfFace } from "../connect/faces.ts";
@@ -21,8 +21,9 @@ import { answerBirthday, seeToBirthdays } from "./seeToBirthdays.ts";
 import { verify } from "./verify.ts";
 
 /**
- * What becomes of your answers to what Clio was not sure about (doubts.ts). The
- * entry is in the log either way: a question waits for as long as you like.
+ * What becomes of your answers to what the assistant was not sure about
+ * (doubts.ts). The entry is in the log either way: a question waits for as long
+ * as you like.
  *
  * Every function here is scoped to one owner. Nothing reads or writes across accounts.
  */
@@ -301,7 +302,7 @@ async function settle(tx: DbOrTx, ownerId: string, question: AskedRow, answer: s
   return made;
 }
 
-/** Whether nobody else in the log could be meant by a name that Clio made its guess about. */
+/** Whether nobody else in the log could be meant by a name that the assistant made its guess about. */
 const isAlone = ({ about: { guess }, choices }: Pick<AskedRow, "about" | "choices">) => guess !== undefined && choices.every(({ value }) => value === guess || value === "new" || value === LEFT_OUT);
 
 /** Other questions that the answer to this one settles too: the same name in another note of that day, and on any other day where nobody else can be meant. */
@@ -350,7 +351,7 @@ export async function answerAsked(db: Db, ownerId: string, id: string, input: As
   });
 }
 
-/** "That's right" about an entry: whoever Clio had guessed is who was meant. */
+/** "That's right" about an entry: whoever the assistant had guessed is who was meant. */
 export async function confirmGuesses(tx: DbOrTx, ownerId: string, entryId: string): Promise<void> {
   const open = await tx
     .select({ question: asked, day: notes.day })

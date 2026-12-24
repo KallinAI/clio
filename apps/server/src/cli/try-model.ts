@@ -1,4 +1,4 @@
-import { type CheckedReply, extractedList, wishExtraction } from "@clio/schema";
+import { type CheckedReply, extractedList, wishExtraction } from "@forget-me-not/schema";
 import { readAskedTag } from "../assist/askedTags.ts";
 import { readDetails } from "../assist/details.ts";
 import { TRIAL_DETAILS, UNSEEN_DETAILS, wrongInDetails } from "../assist/detailTrial.ts";
@@ -112,7 +112,7 @@ if (instead === "notes" || instead === "long" || instead === "other-days" || ins
   const { what, trial, apart } = NOTES[instead];
   await tryEach(unseen ? apart : trial, what, (each) => each.text.replaceAll("\n", " / "), async (each) => {
     const got = await readOldNote(assistant!, { date: each.date, text: each.text }, instead === "who" ? NOBODY_YET : TRIAL_NAMES);
-    // Where only people count, whoever Clio has to ask you about ("Did you see Teo?") was found.
+    // Where only people count, whoever the assistant has to ask you about ("Did you see Teo?") was found.
     const people = got.entries.map((entry) => ({ ...entry, links: entry.links.filter(({ role }) => role === "with").map((link) => ({ ...link, detail: { ...link.detail, medium: link.detail.medium ?? ("in_person" as const) } })) }));
     const result = wrongInOldNote(instead === "who" ? { entries: people } : got, each);
     [facts, right, asked] = [facts + result.facts, right + result.right, asked + result.asked];

@@ -1,4 +1,4 @@
-import type { PhotoPersonChange, StopPersonDTO } from "@clio/schema";
+import type { PhotoPersonChange, StopPersonDTO } from "@forget-me-not/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";

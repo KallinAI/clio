@@ -1,4 +1,4 @@
-import { type ReadDetail, saidDetails, saidOfEach, TAG_STARTERS, type TagValueSave } from "@clio/schema";
+import { type ReadDetail, saidDetails, saidOfEach, TAG_STARTERS, type TagValueSave } from "@forget-me-not/schema";
 import type { StoredExchange } from "../db/schema.ts";
 import { sameNameThings } from "../things.ts";
 import { checkEach, eachRequest, FROM_US, TO_US } from "./eachThing.ts";

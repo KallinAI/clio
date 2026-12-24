@@ -1,4 +1,4 @@
-import type { StopDTO, ThingSummary } from "@clio/schema";
+import type { StopDTO, ThingSummary } from "@forget-me-not/schema";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { clockSpan, countPhotos, formatClock, listed } from "@/lib/format";

@@ -68,6 +68,8 @@ describe("a sentence that says two things", () => {
       ["Add Dune to my watch list, it looks amazing", ["Dune"], "watch", ""],
       ["Add eggs to the grocery list for breakfast tomorrow", ["Eggs"], "grocery", ""],
       ["We're out of coffee, add it to the groceries", ["Coffee"], "groceries", ""],
+      ["Good morning Forget Me Not, add milk to the shopping list", ["Milk"], "shopping", ""],
+      // What it was called before.
       ["Good morning Clio, add milk to the shopping list", ["Milk"], "shopping", ""],
       ["Before I forget, add Dune to my watch list", ["Dune"], "watch", ""],
       ["Sam was raving about Dune, add it to my watch list", ["Dune"], "watch", ""],

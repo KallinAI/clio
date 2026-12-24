@@ -1,4 +1,4 @@
-import type { AskedKind, EventRef, PhotoRef, ThingKind, ThingSummary } from "@clio/schema";
+import type { AskedKind, EventRef, PhotoRef, ThingKind, ThingSummary } from "@forget-me-not/schema";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { distance, SAME_SPOT_M } from "../connect/stops.ts";
 import type { DbOrTx } from "../db/client.ts";
@@ -8,8 +8,8 @@ import { type BuiltLink, type KnownThing, placeIn } from "./match.ts";
 import type { NotePart } from "./readNote.ts";
 
 /**
- * What Clio is not sure about in a note, and how it asks. Rules decide what
- * that is, never the model. What becomes of the answers is in clarify.ts.
+ * What the assistant is not sure about in a note, and how it asks. Rules decide
+ * what that is, never the model. What becomes of the answers is in clarify.ts.
  */
 
 /** Something to ask, before it is kept. */
@@ -65,7 +65,7 @@ export const LEAVE_OUT = { value: "nobody", label: "Leave them out" };
 /** Besides the guess. */
 const MOST_OTHERS = 5;
 
-/** Whether Clio took a name for the right person. Whoever it guessed is on the entry already. */
+/** Whether the assistant took a name for the right person. Whoever it guessed is on the entry already. */
 export function askGuess(entryId: string, about: AskedAbout & Required<Pick<AskedAbout, "link" | "guess">>, person: Pick<KnownThing, "name" | "hint">, others: readonly KnownThing[]): Doubt {
   const { name } = about.link;
   const base = { kind: "which" as const, entryId, about };

@@ -1,4 +1,4 @@
-import type { BirthdayDTO, HolidayDTO } from "@clio/schema";
+import type { BirthdayDTO, HolidayDTO } from "@forget-me-not/schema";
 
 /** The reminder of birthdays and holidays exists only on phones. In the browser these do nothing. */
 export const birthdaysAvailable = false;

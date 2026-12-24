@@ -10,7 +10,7 @@ import { type Mailer, SendThrottle } from "./mail.ts";
 import { findUserByEmail } from "./users.ts";
 
 /** The app's deep-link scheme. The phone app identifies itself with it when logging in. */
-export const APP_SCHEME = "clio";
+export const APP_SCHEME = "forgetmenot";
 
 const DAY = 60 * 60 * 24;
 
@@ -79,7 +79,7 @@ export function createAuth(deps: { db: Db; env: Env; mailer: Mailer; log?: (line
           if (type !== "sign-in") return;
           await sendLoginMail({
             to: email,
-            subject: `${otp} is your Clio code`,
+            subject: `${otp} is your Forget Me Not code`,
             text: `Your login code is ${otp}\n\nIt works for 10 minutes. If you did not ask for it, ignore this message.`,
           });
         },
@@ -91,7 +91,7 @@ export function createAuth(deps: { db: Db; env: Env; mailer: Mailer; log?: (line
         async sendMagicLink({ email, url }) {
           await sendLoginMail({
             to: email,
-            subject: "Your Clio login link",
+            subject: "Your Forget Me Not login link",
             text: `Open this link to log in:\n\n${url}\n\nIt works for 10 minutes. If you did not ask for it, ignore this message.`,
           });
         },

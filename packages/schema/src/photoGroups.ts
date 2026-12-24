@@ -19,7 +19,7 @@ export const aboutPhotos = z.strictObject({
   newPeople: z.array(id).max(50).default([]),
   /** Where it was, by the keys the group has for that. */
   where: z.array(z.string().min(1).max(300)).max(10).default([]),
-  /** Put on next to what Clio puts on, such as the name of the album. */
+  /** Put on next to what the assistant puts on, such as the name of the album. */
   tags: z.array(z.string().trim().min(1).max(60)).max(10).default([]),
 });
 export type AboutPhotos = z.input<typeof aboutPhotos>;
@@ -82,6 +82,6 @@ export interface PhotoQueueDTO {
   groups: PhotoGroupDTO[];
   /** How many there are, these included. */
   left: number;
-  /** False when the key does not let Clio see your albums. */
+  /** False when the key does not let the app see your albums. */
   albums: boolean;
 }

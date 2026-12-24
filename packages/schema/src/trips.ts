@@ -4,7 +4,7 @@ import { fullDate } from "./dates.ts";
 import { MOST_PICKED } from "./log.ts";
 import { tagName } from "./tags.ts";
 
-/** Trips that Clio found: some days away from home, one after the other. Each is offered with a tag to put on what belongs to it. */
+/** Trips that were found: some days away from home, one after the other. Each is offered with a tag to put on what belongs to it. */
 
 export interface TripEntryDTO {
   id: string;

@@ -45,7 +45,7 @@ import {
   timelineLook,
   tripAnswers,
   tripsAsked,
-} from "@clio/schema";
+} from "@forget-me-not/schema";
 import { type Context, Hono } from "hono";
 import { cors } from "hono/cors";
 import { createMiddleware } from "hono/factory";
@@ -129,7 +129,7 @@ function refused(c: Context, error: unknown) {
 }
 
 /** An app from before notes were entries. It gets by, except for what it can no longer do. */
-const UPDATE_APP = "Clio works differently now: notes are in your log right away. Update the app to go on here.";
+const UPDATE_APP = "This works differently now: notes are in your log right away. Update the app to go on here.";
 
 export function createApp({ db, auth, env, connect, lookup, shares, onRecordingStored, assistant, onNoteWaiting, modelTrouble }: AppDeps) {
   const app = new Hono();
@@ -320,7 +320,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       if (!isDay(date)) return c.json({ error: "Expected a date like 2026-12-21" }, 400);
       return c.json(await onThisDay(db, c.get("user").id, date));
     })
-    // Trips that Clio found, and what you say about them.
+    // Trips that were found, and what you say about them.
     .get("/trips", async (c) => {
       const asked = tripsAsked.safeParse(c.req.query());
       if (!asked.success) return c.json({ error: "Expected dates like 2026-12-21" }, 400);
@@ -455,7 +455,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       const gone = await deleteEntry(db, c.get("user").id, id.data);
       return gone ? c.json({ ok: true }) : c.json({ error: "No such entry." }, 404);
     })
-    // "That's right": what Clio filled in is yours from here on.
+    // "That's right": what the assistant filled in is yours from here on.
     .post("/entries/:id/right", async (c) => {
       const id = anId.safeParse(c.req.param("id"));
       const ownerId = c.get("user").id;
@@ -468,7 +468,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
         }));
       return there ? c.json({ ok: true }) : c.json({ error: "No such entry." }, 404);
     })
-    // What Clio put together from several notes is one entry each again, and stays that way.
+    // What the assistant put together from several notes is one entry each again, and stays that way.
     .post("/entries/:id/apart", async (c) => {
       const id = anId.safeParse(c.req.param("id"));
       const done = id.success && (await db.transaction((tx) => takeApart(tx, c.get("user").id, id.data, { alone: true })));
@@ -488,7 +488,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
         return refused(c, error);
       }
     })
-    // Older entries that a tag may fit: how far Clio is with looking, and what it found. POST says which of them get the tag and which do not, or takes that back.
+    // Older entries that a tag may fit: how far the assistant is with looking, and what it found. POST says which of them get the tag and which do not, or takes that back.
     .on(["GET", "POST"], "/tags/:name/older", async (c) => {
       const name = z.string().trim().min(1).max(60).safeParse(c.req.param("name"));
       if (!name.success || hasNul(name.data)) return c.json({ error: "Bad tag" }, 400);
@@ -502,11 +502,11 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       const done = await answerOlder(db, c.get("user").id, name.data, body.data);
       return done ? c.json(done) : none();
     })
-    // Has Clio look through what was logged before, now.
+    // Has the assistant look through what was logged before, now.
     .post("/tags/:name/older/look", async (c) => {
       const name = z.string().trim().min(1).max(60).safeParse(c.req.param("name"));
       if (!name.success || hasNul(name.data)) return c.json({ error: "Bad tag" }, 400);
-      if (!assistant) return c.json({ error: "Clio cannot read your entries here, so it cannot look through them." }, 409);
+      if (!assistant) return c.json({ error: "This server has no model to read with, so your entries cannot be looked through." }, 409);
       try {
         if (!(await lookAgain(db, c.get("user").id, name.data))) return c.json({ error: "There is no such tag." }, 404);
       } catch (error) {
@@ -515,7 +515,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       onNoteWaiting?.();
       return c.json(await lookFor(db, c.get("user").id, name.data));
     })
-    // A tag that does not belong there. Clio leaves it off from then on.
+    // A tag that does not belong there. The assistant leaves it off from then on.
     .post("/entries/:id/tags/off", async (c) => {
       const id = anId.safeParse(c.req.param("id"));
       const body = tagOff.safeParse(await c.req.json().catch(() => null));
@@ -525,7 +525,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
     })
     // How many notes wait to be filled in, and what is in the way.
     .get("/reading", async (c) => c.json(await heldUp(db, c.get("user").id, modelTrouble?.() ?? null)))
-    // What Clio was not sure about: everything still open from days that are over, with the entries it is about.
+    // What the assistant was not sure about: everything still open from days that are over, with the entries it is about.
     .get("/questions", async (c) => {
       const questions = await openQuestions(db, c.get("user").id);
       const about = [...new Set(questions.flatMap(({ entryId }) => entryId ?? []))];
@@ -608,7 +608,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
     .put("/notes/:clientId", async (c) => {
       const clientId = z.uuid().safeParse(c.req.param("clientId"));
       if (!clientId.success) return c.json({ error: "Bad note id" }, 400);
-      if (isOfAnother(c.req.header("clio-account"), c.get("user").id)) return c.json({ error: OF_ANOTHER }, 403);
+      if (isOfAnother(c.req.header("log-account"), c.get("user").id)) return c.json({ error: OF_ANOTHER }, 403);
       const body = noteUpload.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
       const result = await saveNote(db, c.get("user").id, clientId.data, body.data);
@@ -633,25 +633,25 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       if (note?.media.some(({ transcriptState }) => transcriptState === "waiting")) onRecordingStored?.();
       return note ? c.json(note) : c.json({ error: "No such note" }, 404);
     })
-    // "Just my words": what Clio made of a note is undone, and it stays that way.
+    // "Just my words": what the assistant made of a note is undone, and it stays that way.
     .post("/notes/:id/own-words", async (c) => {
       const id = anId.safeParse(c.req.param("id"));
       const there = id.success && (await db.transaction((tx) => justOwnWords(tx, c.get("user").id, id.data)));
       return there ? c.json({ ok: true }) : c.json({ error: "No such note" }, 404);
     })
-    // Has Clio go over a note again.
+    // Has the assistant go over a note again.
     .post("/notes/:id/read", async (c) => {
       const id = anId.safeParse(c.req.param("id"));
       if (!assistant) return c.json({ error: "No model is set up on this server, so notes stay the way you write them." }, 409);
       const may = id.success && (await db.transaction((tx) => readAgain(tx, c.get("user").id, id.data)));
-      if (!may) return c.json({ error: "You changed this one yourself, so Clio leaves it alone." }, 409);
+      if (!may) return c.json({ error: "You changed this one yourself, so it is left alone." }, 409);
       onNoteWaiting?.();
       return c.json({ ok: true });
     })
     .put("/media/:clientId", async (c) => {
       const clientId = z.uuid().safeParse(c.req.param("clientId"));
       if (!clientId.success) return c.json({ error: "Bad file id" }, 400);
-      if (isOfAnother(c.req.header("clio-account"), c.get("user").id)) return c.json({ error: OF_ANOTHER }, 403);
+      if (isOfAnother(c.req.header("log-account"), c.get("user").id)) return c.json({ error: OF_ANOTHER }, 403);
       const declared = Number(c.req.header("content-length") ?? 0);
       if (declared > MAX_UPLOAD_BYTES) return c.json({ error: "The file is too large." }, 413);
       try {
@@ -759,7 +759,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
         headers: {
           "content-type": "application/zip",
           "content-length": String(size),
-          "content-disposition": `attachment; filename="clio-${day}.zip"`,
+          "content-disposition": `attachment; filename="forget-me-not-${day}.zip"`,
           "cache-control": "no-store",
           "x-content-type-options": "nosniff",
         },
@@ -918,11 +918,13 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
           // The Android app file. Its proper type makes a phone offer to install it once it is downloaded.
           if (path.endsWith(".apk")) {
             c.header("content-type", "application/vnd.android.package-archive");
-            c.header("content-disposition", 'attachment; filename="clio.apk"');
+            c.header("content-disposition", 'attachment; filename="forget-me-not.apk"');
           }
         },
       }),
     );
+    // Up to 2026-12-24 the app was called Clio. A link from then still leads to the file.
+    app.get("/clio.apk", (c) => c.redirect("/forget-me-not.apk"));
     // Any other path belongs to the app's own router, so it gets the app shell.
     app.get("/*", (c) => {
       if (!existsSync(indexPath)) return c.notFound();

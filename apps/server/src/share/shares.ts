@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { pageOf, type ShareDTO, type SharedPage, type ShareLookDTO, type ShareOf, type SharePageDTO, type SharePhoto, type ShareSave, type SharesDTO, versionOf } from "@clio/schema";
+import { pageOf, type ShareDTO, type SharedPage, type ShareLookDTO, type ShareOf, type SharePageDTO, type SharePhoto, type ShareSave, type SharesDTO, versionOf } from "@forget-me-not/schema";
 import { and, desc, eq, isNotNull, lte } from "drizzle-orm";
 import type { Connect } from "../connect/connections.ts";
 import { ImmichProblem } from "../connect/immich.ts";
@@ -68,14 +68,14 @@ const SWEEP_EVERY_MS = 60_000;
 const NOT_SET_UP = "Sharing is not set up on this server.";
 const NOTHING_ON_IT = "There is nothing on this page yet. Leave in some photos, or say something about one of the entries.";
 const CHANGED = "Something in your log changed since you looked at this page, so it was not shared. Look at it again first.";
-const OLD_APP = "Clio shares only what you have seen, and this app does not say yet which page that was. Update the app, or load it again in the browser.";
+const OLD_APP = "Only what you have seen is shared, and this app does not say yet which page that was. Update the app, or load it again in the browser.";
 const INTERRUPTED = "The server was restarted while this page was being made. Share it again.";
 const NO_PHOTOS = "None of the photos could be read, so the page was not made.";
 const BROKEN = "The page could not be made. Try again in a moment.";
 const FROM_IMMICH = {
   away: "Immich did not answer, so the photos could not be fetched. Try again in a moment.",
   refused: "Immich no longer accepts the key, so the photos could not be fetched. Connect it again with a new one.",
-  unexpected: "Immich answered in a way Clio does not understand, so the photos could not be fetched.",
+  unexpected: "Immich answered in a way the app does not understand, so the photos could not be fetched.",
 } as const;
 
 /** It was taken down, or shared again, while it was being made. */

@@ -1,4 +1,4 @@
-import type { ExtractedLink, Extraction } from "@clio/schema";
+import type { ExtractedLink, Extraction } from "@forget-me-not/schema";
 import { describe, expect, it } from "vitest";
 import type { DayMaterial } from "../src/assist/prompt.ts";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/assist/provider.ts";

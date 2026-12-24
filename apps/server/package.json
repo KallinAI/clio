@@ -1,5 +1,5 @@
 {
-  "name": "@clio/server",
+  "name": "@forget-me-not/server",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -23,7 +23,7 @@
     "@better-auth/expo": "^1.7.31",
     "@better-auth/utils": "^0.5.3",
     "@better-fetch/fetch": "1.3.3",
-    "@clio/schema": "workspace:*",
+    "@forget-me-not/schema": "workspace:*",
     "@hono/node-server": "^2.1.13",
     "better-auth": "^1.7.31",
     "better-call": "~1.4.6",

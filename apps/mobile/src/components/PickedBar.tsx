@@ -1,4 +1,4 @@
-import { MOST_PICKED, MOST_SHARED_ENTRIES } from "@clio/schema";
+import { MOST_PICKED, MOST_SHARED_ENTRIES } from "@forget-me-not/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "expo-router";
 import { useState } from "react";

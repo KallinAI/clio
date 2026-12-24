@@ -88,12 +88,12 @@ say("and by a word", await gone("Wool blanket", true) && await has("Garlic press
 await box("Find on this list").fill("");
 await button("Hide the choices").click();
 
-// ── What Clio filled in is yours to change ─────────────────────────────────
+// ── What was filled in is yours to change ──────────────────────────────────
 await page.getByRole("button", { name: /^Open Teapot/ }).filter({ visible: true }).click();
 await link("Edit Got Dana a teapot for her birthday, the green one", false).click().catch(() => {});
 if (!(await until(async () => (await box("What it is, for gift").count()) === 1, 30))) await page.getByRole("link", { name: /^Edit/ }).filter({ visible: true }).first().click();
 await until(async () => (await box("What it is, for gift").count()) === 1);
-say("what Clio filled in is there to change", (await box("What it is, for gift").inputValue()) === "teapot" && (await box("Occasion, for gift").inputValue()) === "birthday");
+say("what was filled in is there to change", (await box("What it is, for gift").inputValue()) === "teapot" && (await box("Occasion, for gift").inputValue()) === "birthday");
 await box("What it is, for gift").fill("Green teapot");
 await shot("tag-editing");
 await button("Save").click();

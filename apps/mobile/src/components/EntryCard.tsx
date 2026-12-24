@@ -1,4 +1,4 @@
-import type { EntryDTO, MediaDTO } from "@clio/schema";
+import type { EntryDTO, MediaDTO } from "@forget-me-not/schema";
 import { Link } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -23,7 +23,7 @@ import { TextLink } from "./ui";
  * change it (`onEdit`). A tag opens its page with everything that has it, unless
  * the page has its own idea of it (`onTag`), as the log itself does. With
  * `onTagOff` each has a cross to take it off.
- * What Clio still wants to know about it goes below, as children.
+ * What the assistant still wants to know about it goes below, as children.
  */
 export function EntryCard({
   entry,
@@ -135,7 +135,7 @@ export function EntryCard({
       <TagValues values={entry.tagValues} />
       {media.length > 0 ? <SourceFiles media={media} /> : null}
       {entry.sources.photos.length > 0 ? <Photos photos={entry.sources.photos} atFirst={onDay ? 8 : 4} /> : null}
-      {entry.filledIn ? <Text style={styles.small}>{`${joined > 1 ? `Put together from ${joined} notes and filled in by Clio.` : "Filled in by Clio."} ${fromWhere(entry.links)}`.trim()}</Text> : null}
+      {entry.filledIn ? <Text style={styles.small}>{`${joined > 1 ? `Put together from ${joined} notes and filled in for you.` : "Filled in for you."} ${fromWhere(entry.links)}`.trim()}</Text> : null}
       {children}
     </View>
   );

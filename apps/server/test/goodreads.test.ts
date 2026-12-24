@@ -1,4 +1,4 @@
-import type { ImportEntry, ImportList, ImportThing } from "@clio/schema";
+import type { ImportEntry, ImportList, ImportThing } from "@forget-me-not/schema";
 import { describe, expect, it } from "vitest";
 import { readCsv } from "../src/import/csv.ts";
 import { readGoodreads } from "../src/import/goodreads.ts";

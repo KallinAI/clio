@@ -1,4 +1,4 @@
-import type { SharedPage } from "@clio/schema";
+import type { SharedPage } from "@forget-me-not/schema";
 import { html, raw } from "hono/html";
 
 /**

@@ -15,6 +15,7 @@ export interface Vault {
 const VERSION = "v1";
 
 export function createVault(secret: string): Vault {
+  // The words in here are part of the key. With others, nothing that was locked before could be opened again.
   const key = Buffer.from(hkdfSync("sha256", secret, "", "clio connector secrets", 32));
   return {
     seal(plain, context) {

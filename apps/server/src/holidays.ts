@@ -1,4 +1,4 @@
-import { addDays, comingHolidays, type EntryDTO, firstWords, type HolidayDTO, holidaysIn, type Span } from "@clio/schema";
+import { addDays, comingHolidays, type EntryDTO, firstWords, type HolidayDTO, holidaysIn, type Span } from "@forget-me-not/schema";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
 import { entries } from "./db/schema.ts";

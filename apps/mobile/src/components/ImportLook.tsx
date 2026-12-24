@@ -1,4 +1,4 @@
-import { EXPORT_SOURCE, type ImportCandidate, type ImportConflict, type ImportDouble, type ImportReport } from "@clio/schema";
+import { EXPORT_SOURCE, type ImportCandidate, type ImportConflict, type ImportDouble, type ImportReport } from "@forget-me-not/schema";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";

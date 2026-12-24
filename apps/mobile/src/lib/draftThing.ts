@@ -1,4 +1,4 @@
-import { type CatalogRef, type LookupHit, type NewThing, type ThingDTO, type ThingKind, WORK_MEDIA, type WorkMedium } from "@clio/schema";
+import { type CatalogRef, type LookupHit, type NewThing, type ThingDTO, type ThingKind, WORK_MEDIA, type WorkMedium } from "@forget-me-not/schema";
 import * as Crypto from "expo-crypto";
 
 /** A person, place, dish or work that was picked. `fresh` marks one that does not exist yet. */

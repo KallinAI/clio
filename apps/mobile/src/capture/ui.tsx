@@ -1,4 +1,4 @@
-import { notesNeeded } from "@clio/schema";
+import { notesNeeded } from "@forget-me-not/schema";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { space, type Theme, useTheme } from "@/lib/theme";

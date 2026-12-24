@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { extraction } from "@clio/schema";
+import { extraction } from "@forget-me-not/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { anthropicAssistant } from "../src/assist/anthropic.ts";
 import { openAiStyleAssistant } from "../src/assist/openai.ts";
@@ -232,7 +232,7 @@ describe("a service with an OpenAI-style API", () => {
 
 describe("which assistant the settings describe", () => {
   const settings = (extra: Record<string, string>) =>
-    loadEnv({ DATABASE_URL: "postgres://x", BASE_URL: "https://clio.test", AUTH_SECRET: "s".repeat(32), ...extra });
+    loadEnv({ DATABASE_URL: "postgres://x", BASE_URL: "https://log.test", AUTH_SECRET: "s".repeat(32), ...extra });
 
   it("is none when nothing is set", () => {
     expect(createAssistant(settings({}))).toBeNull();

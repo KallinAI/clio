@@ -1,16 +1,16 @@
-import type { EntryDTO, NoteDTO } from "@clio/schema";
+import type { EntryDTO, NoteDTO } from "@forget-me-not/schema";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
 import { useEffect, useRef } from "react";
 import { api } from "./api";
 import { refreshLog } from "./refresh";
 
-/** Clio reads a note within seconds. One that waits longer is held up: the model is busy, or away. */
+/** The assistant reads a note within seconds. One that waits longer is held up: the model is busy, or away. */
 const SOON_MS = 5 * 60_000;
 
 const isRecent = (note: NoteDTO) => Date.now() - new Date(note.capturedAt).getTime() < SOON_MS;
 
-/** What is still to come for some notes: their files, the words of a recording, or what Clio makes of them. */
+/** What is still to come for some notes: their files, the words of a recording, or what the assistant makes of them. */
 export function stillToCome(notes: readonly NoteDTO[], assistant: boolean): "soon" | "later" | null {
   const waiting = notes.filter(
     (note) =>
@@ -33,9 +33,9 @@ export const notesOf = (entries: readonly EntryDTO[] | undefined): NoteDTO[] => 
 const HELD_UP_MS = 5000;
 
 /**
- * What keeps Clio from filling in notes, and how many of yours wait for that.
- * Null while it reads them as they come. A page that knows of none that wait
- * need not ask (`mayWait`).
+ * What keeps the assistant from filling in notes, and how many of yours wait
+ * for that. Null while it reads them as they come. A page that knows of none
+ * that wait need not ask (`mayWait`).
  */
 export function useHeldUp(mayWait = true): { waiting: number; problem: string } | null {
   const showing = useIsFocused();
@@ -48,7 +48,7 @@ export function useHeldUp(mayWait = true): { waiting: number; problem: string } 
   return mayWait && data?.problem && data.waiting > 0 ? { waiting: data.waiting, problem: data.problem } : null;
 }
 
-/** When Clio is done with the notes on this page, everything else that shows them is out of date. */
+/** When the assistant is done with the notes on this page, everything else that shows them is out of date. */
 export function useRefreshWhenRead(waiting: boolean): void {
   const client = useQueryClient();
   const before = useRef(waiting);

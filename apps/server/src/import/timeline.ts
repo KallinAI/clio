@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { checkImport, type FoundInTimeline, type ImportEntry, type ImportThing, type ParsedImport, type SeenSpot, type Timeline, type TimelineChoices, TIMELINE_SOURCE } from "@clio/schema";
+import { checkImport, type FoundInTimeline, type ImportEntry, type ImportThing, type ParsedImport, type SeenSpot, type Timeline, type TimelineChoices, TIMELINE_SOURCE } from "@forget-me-not/schema";
 import { and, asc, eq } from "drizzle-orm";
 import { townName } from "../connect/cities.ts";
 import { type Known, momentsIn, tally } from "../connect/history.ts";

@@ -1,4 +1,4 @@
-import type { ThingSummary } from "@clio/schema";
+import type { ThingSummary } from "@forget-me-not/schema";
 import { freshId, isShortFor, nearlyCalled, norm, words } from "../assist/match.ts";
 import type { NamedThing } from "../things.ts";
 
@@ -20,7 +20,7 @@ export interface FacesKnown {
   persons: readonly NamedThing[];
 }
 
-/** The person Clio makes of somebody in your photos. Always the same one, so that they are made once. */
+/** The person the assistant makes of somebody in your photos. Always the same one, so that they are made once. */
 export const personOfFace = (ownerId: string, immichId: string) => freshId(ownerId, `face|${immichId}`);
 
 export function whoIs(ownerId: string, { id, name }: { id: string; name: string }, { tied, nobody, account, persons }: FacesKnown): Face {

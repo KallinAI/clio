@@ -9,7 +9,7 @@ import {
   type ProposalLinkDTO,
   type ThingKind,
   type WorkMedium,
-} from "@clio/schema";
+} from "@forget-me-not/schema";
 import { type NamedThing, sameNameThings } from "../things.ts";
 
 /**
@@ -205,7 +205,7 @@ export interface BuiltLink {
   isPublic?: true;
   /** Who they are to the writer, where the words say so: "my cousin". */
   relationship?: string;
-  /** Who it is on the entry is Clio's best guess: who else it may be, whether the name was only nearly theirs, and whether they are somebody made for that name (guess.ts). */
+  /** Who it is on the entry is the assistant's best guess: who else it may be, whether the name was only nearly theirs, and whether they are somebody made for that name (guess.ts). */
   guess?: { others: KnownThing[]; nearly?: true; fresh?: true };
   /** A whole town, and no place where a dinner was. */
   isTown?: true;

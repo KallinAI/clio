@@ -1,4 +1,4 @@
-import type { ReadDetail, ReadLink, TagStarter } from "@clio/schema";
+import type { ReadDetail, ReadLink, TagStarter } from "@forget-me-not/schema";
 import { describe, expect, it } from "vitest";
 import { checkDetails, detailRequest, readDetails, tieDetails, withDetails } from "../src/assist/details.ts";
 import { onlyGetsSomething, overlookedPresents } from "../src/assist/given.ts";

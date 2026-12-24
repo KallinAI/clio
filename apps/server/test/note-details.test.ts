@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { bySet, type EntryDTO, linesOf, type ListPageDTO, type TagPageDTO } from "@clio/schema";
+import { bySet, type EntryDTO, linesOf, type ListPageDTO, type TagPageDTO } from "@forget-me-not/schema";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { READING_VERSION, readBetter } from "../src/assist/fill.ts";
@@ -9,7 +9,7 @@ import { AssistantProblem } from "../src/assist/provider.ts";
 import { notes } from "../src/db/schema.ts";
 import { answer, assistant, ctx, day, form, get, known, labels, lined, names, ownerId, read, send, valueOf, write } from "./note-bench.ts";
 
-/** What Clio fills in for the details of a tag when it reads a note: "Got Mom a blanket for Christmas" says what, from whom, to whom and for what. */
+/** What the assistant fills in for the details of a tag when it reads a note: "Got Mom a blanket for Christmas" says what, from whom, to whom and for what. */
 
 const details = (entry: Pick<EntryDTO, "tagValues"> | undefined) => entry?.tagValues.map(({ name, thing, words }) => `${name}: ${thing ? `[${thing.name}]` : words}`) ?? [];
 const only = async (date: string) => (await day(date)).entries[0];
@@ -56,7 +56,7 @@ describe("the details of a tag", () => {
     lined.tags.set("Gave Sam", ["gift"]);
     lined.details.set("Gave Sam", { "What it is": ["a scarf"], From: ["I"], To: ["Sam"] });
     const note = await write("2025-02-06", "Gave Sam a scarf");
-    // Until then it is whom Clio takes them for, as on the entry.
+    // Until then it is whom the assistant takes them for, as on the entry.
     expect(details(await only("2025-02-06"))).toEqual(["What it is: scarf", "From: me", "To: [Sam Okafor]"]);
     const [question] = (await day("2025-02-06")).asked;
     expect(labels(question)).toEqual(["Yes, Sam Okafor", "Sam Reyes", "Someone new", "Leave them out"].map((name) => expect.stringContaining(name)));
@@ -111,7 +111,7 @@ describe("the details of a tag", () => {
     await send("POST", `/api/notes/${note.id}/read`);
     await ctx.settled();
     expect(bySet((await only("2025-02-11"))?.tagValues ?? []).map((tagValues) => details({ tagValues }))).toEqual(each);
-    // Without an answer for each, all of it is there, as it was before Clio could tell them apart.
+    // Without an answer for each, all of it is there, as it was before the assistant could tell them apart.
     lined.each.set("Presents!", new AssistantProblem("Unreadable.", { invalid: true }));
     await send("POST", `/api/notes/${note.id}/read`);
     await ctx.settled();

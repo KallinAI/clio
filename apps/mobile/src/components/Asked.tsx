@@ -1,4 +1,4 @@
-import type { AskedDTO, AskedKind } from "@clio/schema";
+import type { AskedDTO, AskedKind } from "@forget-me-not/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
@@ -17,8 +17,9 @@ const EXAMPLES: Partial<Record<AskedKind, string>> = {
 };
 
 /**
- * What Clio wants to know about an entry, one question after the other. The
- * entry is in the log already, so all of them can wait, or be skipped for good.
+ * What the assistant wants to know about an entry, one question after the
+ * other. The entry is in the log already, so all of them can wait, or be
+ * skipped for good.
  */
 export function Asked({ questions }: { questions: AskedDTO[] }) {
   const theme = useTheme();

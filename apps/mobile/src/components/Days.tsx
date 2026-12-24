@@ -1,4 +1,4 @@
-import { addDays, type DaySummaryDTO } from "@clio/schema";
+import { addDays, type DaySummaryDTO } from "@forget-me-not/schema";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "expo-router";
 import { useState } from "react";

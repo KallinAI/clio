@@ -1,4 +1,4 @@
-import type { SameNameProblem, ThingSummary } from "@clio/schema";
+import type { SameNameProblem, ThingSummary } from "@forget-me-not/schema";
 import { StyleSheet, Text, View } from "react-native";
 import { KIND_WORDS } from "@/lib/format";
 import { space, useTheme } from "@/lib/theme";

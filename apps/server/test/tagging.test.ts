@@ -1,4 +1,4 @@
-import type { SaidWhen } from "@clio/schema";
+import type { SaidWhen } from "@forget-me-not/schema";
 import { describe, expect, it } from "vitest";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/assist/provider.ts";
 import { hinted, type OwnTag, partOfTag, whichFit, whichTags } from "../src/assist/tagging.ts";

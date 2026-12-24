@@ -1,4 +1,4 @@
-import { listedNames, type ReadLink, saidWho, type WhoItIs } from "@clio/schema";
+import { listedNames, type ReadLink, saidWho, type WhoItIs } from "@forget-me-not/schema";
 import type { StoredExchange } from "../db/schema.ts";
 import { type Named, namesOf } from "./fromPhotos.ts";
 import { answerTo, eachOf, withTitle } from "./longNote.ts";

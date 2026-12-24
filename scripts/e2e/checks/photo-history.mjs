@@ -84,8 +84,8 @@ say("it is in", await seen("It's in", true));
 await shot("332-done");
 
 // ---- The trips in them
-say("the trips in what came in are one tap away", await seen("Clio found "));
-await link("Clio found ", false).click();
+say("the trips in what came in are one tap away", await seen(/^Found (?:a trip|\d+ trips) in your log\.$/));
+await link(/^Found (?:a trip|\d+ trips) in your log\./, false).click();
 await page.waitForURL(/\/trips/);
 await page.waitForTimeout(900);
 const trips = (await api("GET", `/api/trips?today=${new Date().toISOString().slice(0, 10)}`)).json;

@@ -41,7 +41,7 @@ export const ROLE_TARGET_KINDS: Record<LinkRole, readonly ThingKind[]> = {
   mentioned: THING_KINDS,
 };
 
-/** Where Clio took it from when your words do not say it. */
+/** Where the assistant took it from when your words do not say it. */
 export const LINK_SOURCES = ["photos", "calendar"] as const;
 export type LinkSource = (typeof LINK_SOURCES)[number];
 

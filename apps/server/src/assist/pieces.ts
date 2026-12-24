@@ -1,4 +1,4 @@
-import type { ExtractedLink } from "@clio/schema";
+import type { ExtractedLink } from "@forget-me-not/schema";
 import { norm, SMALL, words } from "./match.ts";
 import { sentencesOf } from "./oldNoteRules.ts";
 import { isNearly } from "./reply.ts";

@@ -1,4 +1,4 @@
-import { linesOf, type TagDetailDTO, type TaggedDTO, taggedLine, type TagPageDTO } from "@clio/schema";
+import { linesOf, type TagDetailDTO, type TaggedDTO, taggedLine, type TagPageDTO } from "@forget-me-not/schema";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";

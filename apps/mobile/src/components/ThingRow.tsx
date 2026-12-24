@@ -1,4 +1,4 @@
-import type { ThingHit } from "@clio/schema";
+import type { ThingHit } from "@forget-me-not/schema";
 import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { formatDate, howMentioned, lastTime, listed, onceWithoutDate, plural, REACTION_WORDS } from "@/lib/format";

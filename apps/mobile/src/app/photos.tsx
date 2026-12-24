@@ -1,4 +1,4 @@
-import type { PhotoGroupChange, PhotoGroupDTO, PhotoQueueDTO } from "@clio/schema";
+import type { PhotoGroupChange, PhotoGroupDTO, PhotoQueueDTO } from "@forget-me-not/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { Link, useRouter } from "expo-router";
@@ -140,7 +140,7 @@ export default function OldPhotosScreen() {
         )}
         {queue.data && !queue.data.albums && (queue.data.state === "ready" || queue.data.state === "reading") ? (
           <Text style={styles.muted}>
-            Your key does not let Clio see your albums in Immich, so your photos are sorted by day and by trip. With a key that also has album.read, each album stays together.{" "}
+            Your key does not let Forget Me Not see your albums in Immich, so your photos are sorted by day and by trip. With a key that also has album.read, each album stays together.{" "}
             <Link href="/connections" style={styles.link}>
               Your connections ›
             </Link>
@@ -185,7 +185,7 @@ function Nothing(props: {
   if (queue?.state === "off" || queue?.state === "unconnected") {
     return (
       <View style={styles.card}>
-        <Text style={styles.text}>Clio takes your old photos from Immich, and that is not connected.</Text>
+        <Text style={styles.text}>Your old photos come from Immich, and that is not connected.</Text>
         <Link href="/connections" style={styles.link}>
           Your connections ›
         </Link>

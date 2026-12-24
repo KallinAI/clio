@@ -1,4 +1,4 @@
-import { type ImportBatchDTO, type ImportUndoneDTO, PASTED_SOURCE, PHOTOS_SOURCE, TIMELINE_SOURCE } from "@clio/schema";
+import { type ImportBatchDTO, type ImportUndoneDTO, PASTED_SOURCE, PHOTOS_SOURCE, TIMELINE_SOURCE } from "@forget-me-not/schema";
 import { and, desc, eq, inArray, isNotNull, like, notExists, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { IMMICH_PERSON } from "../connect/connections.ts";

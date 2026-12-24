@@ -15,7 +15,7 @@ import {
   type ImportThing,
   THING_KINDS,
   withoutEmpty,
-} from "@clio/schema";
+} from "@forget-me-not/schema";
 import { and, asc, eq, isNotNull, ne, or, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
 import {
@@ -40,9 +40,9 @@ import {
 
 /**
  * Everything in one log, as records of the import format: all you recorded, and
- * all you answered when Clio asked. Left out is what is not yours to carry
- * around or what Clio made up by itself: keys to other services, logins, and
- * suggestions you never accepted.
+ * all you answered when the assistant asked. Left out is what is not yours to
+ * carry around or what the assistant made up by itself: keys to other services,
+ * logins, and suggestions you never accepted.
  *
  * The same log always gives the same records in the same order.
  */

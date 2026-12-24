@@ -14,9 +14,9 @@ import { isNamedIn } from "./mentioned.ts";
 import { whoSaid } from "./relations.ts";
 
 /**
- * What becomes of your answer to whom a name means. Clio had made a guess
- * (guess.ts), and whoever it took it for is on the entries of the note. Now they
- * stay, somebody else takes their place, or nobody does.
+ * What becomes of your answer to whom a name means. The assistant had made a
+ * guess (guess.ts), and whoever it took it for is on the entries of the note.
+ * Now they stay, somebody else takes their place, or nobody does.
  *
  * Every function here is scoped to one owner. Nothing reads or writes across accounts.
  */
@@ -51,7 +51,7 @@ function meantBy(answer: string, { about, choices }: AskedRow, said: string, peo
   return one ? is(one, relationship) : { is: "new", name, relationship };
 }
 
-/** Puts somebody else, or nobody, in the place of the one Clio had guessed: on the entries of the note, in what their tags say, and on lists. */
+/** Puts somebody else, or nobody, in the place of the one the assistant had guessed: on the entries of the note, in what their tags say, and on lists. */
 async function inPlaceOf(tx: DbOrTx, ownerId: string, question: AskedRow, guess: KnownThing, said: string, to: { id: string; fresh?: NewThing } | null): Promise<void> {
   const { noteId } = question;
   // A birthday it gave them was not theirs either. Whose it is, is looked at anew once this is answered.

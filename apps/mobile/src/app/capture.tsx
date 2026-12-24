@@ -1,4 +1,4 @@
-import { isDay } from "@clio/schema";
+import { isDay } from "@forget-me-not/schema";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { NoteCapture } from "@/capture/NoteCapture";
 import { PhotoCapture } from "@/capture/PhotoCapture";
