@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Draws the forget-me-not and writes every picture of it that the app uses, into apps/mobile/assets/images.
+// Draws the forget-me-not and writes every picture of it that the app uses, into apps/mobile/assets/images,
+// and one into apps/mobile/public, which the server hands out as /flower.png.
 //   node scripts/logo.mjs
 // Five round petals, each lying over the next one, a soft white star and a yellow eye. Change it here, never in
 // the pictures. What each one is for is at the bottom. The phone's pictures get into an app when it is built.
@@ -68,5 +69,7 @@ await save("flower-front.png", 1024, flower, { wide: 0.5 });
 await save("flower-mono.png", 1024, outline("#fff"), { wide: 0.5 });
 // In a browser's tab.
 await save("flower-tab.png", 64, flower, { wide: 1 });
+// At an address that stays the same, for pages elsewhere that link to the app, like a dashboard at home.
+await save("../../public/flower.png", 256, flower, { wide: 0.96 });
 // Next to what the phone says by itself. Android makes one color of it.
 await save("flower-notice.png", 96, outline("#fff"), { wide: 0.94 });
