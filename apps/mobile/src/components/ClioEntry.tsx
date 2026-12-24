@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
 import { formatTime, writtenOn } from "@/lib/format";
-import { stillToCome } from "@/lib/reading";
+import { stillToCome, useHeldUp } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { Asked } from "./Asked";
@@ -50,22 +50,25 @@ export function ClioEntry(props: {
   const nothingMore = entry.links.length === 0 || entry.sources.photos.length > 0;
   const plain = assistant && first?.reading === "off" && notes.length === 1 && !entry.filledIn && nothingMore ? first : undefined;
   const coming = stillToCome(notes, assistant);
+  const isHeldUp = useHeldUp(coming !== null) !== null;
   const state = files.some((file) => !file.stored)
     ? "Its files are still on their way."
     : files.some((file) => file.transcriptState === "waiting")
       ? "The words of the recording are not ready yet."
-      : coming === "soon"
-        ? "Clio is filling this in…"
-        : coming === "later"
-          ? "Clio fills this in as soon as it can."
-          : null;
+      : coming === null
+        ? null
+        : isHeldUp
+          ? "Clio cannot fill this in just now."
+          : coming === "soon"
+            ? "Clio is filling this in…"
+            : "Clio fills this in as soon as it can.";
   const named = entry.title ?? "this entry";
 
   return (
     <EntryCard entry={entry} onDay={onDay} time={time} onEdit={props.onEdit} onTagOff={entry.filledIn && !onJoin && !act.isPending ? tagOff : undefined}>
       {state ? (
         <View style={styles.state} accessibilityLiveRegion="polite">
-          {coming === "soon" ? <ActivityIndicator size="small" color={theme.muted} /> : null}
+          {coming === "soon" && !isHeldUp ? <ActivityIndicator size="small" color={theme.muted} /> : null}
           <Text style={styles.small}>{state}</Text>
         </View>
       ) : null}

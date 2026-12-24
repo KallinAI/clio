@@ -1,3 +1,4 @@
+import { notesNeeded } from "@clio/schema";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { space, type Theme, useTheme } from "@/lib/theme";
@@ -50,6 +51,18 @@ export function Problem({ message }: { message: string | null }) {
   return <Text style={{ color: theme.danger, fontSize: 15, lineHeight: 21, textAlign: "center" }}>{message}</Text>;
 }
 
+/** Says beforehand that something is too much for one note. Whatever shows this saves with `mayBecomeSeveral`. */
+export function SeveralNotes({ text, files = 0 }: { text: string; files?: number }) {
+  const theme = useTheme();
+  const count = notesNeeded(text, files);
+  if (count === 1) return null;
+  return (
+    <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontSize: 14, lineHeight: 20 }}>
+      This is more than one note can hold, so it becomes {count}. Nothing is left out.
+    </Text>
+  );
+}
+
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong. Please try again.";
 }
@@ -63,12 +76,21 @@ export function SavedPanel(props: { clientId: string; what: string; onDone: () =
   const styles = makeStyles(theme);
   const [words, setWords] = useState("");
   const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
 
   async function finish(then: () => void) {
     if (words.trim()) {
       setBusy(true);
-      await queue.setText(props.clientId, words).catch(() => undefined);
-      setBusy(false);
+      setProblem(null);
+      try {
+        await queue.setText(props.clientId, words);
+      } catch (error) {
+        // The words are still in the box. Leaving now would lose them without a word.
+        setProblem(errorMessage(error));
+        return;
+      } finally {
+        setBusy(false);
+      }
     }
     then();
   }
@@ -84,6 +106,8 @@ export function SavedPanel(props: { clientId: string; what: string; onDone: () =
         placeholderTextColor={theme.muted}
         multiline
       />
+      <SeveralNotes text={words} />
+      <Problem message={problem} />
       <BigButton label="Done" onPress={() => finish(props.onDone)} busy={busy} />
       {props.onAnother ? (
         <BigButton label={props.anotherLabel ?? "Another"} onPress={() => finish(props.onAnother ?? props.onDone)} quiet />

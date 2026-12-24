@@ -34,6 +34,9 @@ export type ReadState = (typeof READ_STATES)[number];
 
 /** Largest single file the server accepts. */
 export const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
+/** As many words and files as one note can hold. What is more than that becomes several notes: see noteParts.ts. */
+export const MAX_NOTE_CHARS = 20_000;
+export const MAX_NOTE_FILES = 20;
 
 export const noteLocation = z.strictObject({
   lat: z.number().min(-90).max(90),
@@ -58,6 +61,9 @@ export const attachmentDeclaration = z.strictObject({
 });
 export type AttachmentDeclaration = z.infer<typeof attachmentDeclaration>;
 
+/** What you wrote. Other apps sometimes hand over a character that no database can keep. It says nothing, so it is left out rather than the note turned down. */
+const noteText = z.string().max(MAX_NOTE_CHARS).transform((text) => text.replaceAll("\u0000", ""));
+
 /** What the phone sends for one note. Sending it again changes nothing, or updates the text. */
 export const noteUpload = z.strictObject({
   /** The moment it was captured, with offset, for example 2026-12-21T18:04:11.000-06:00. */
@@ -65,19 +71,19 @@ export const noteUpload = z.strictObject({
   /** Where the phone was, as a timezone name such as America/Chicago. */
   timezone: z.string().min(1).max(64),
   location: noteLocation.nullish(),
-  text: z.string().max(20_000).nullish(),
+  text: noteText.nullish(),
   /** The day it is about, when that is not the day it was written. */
   day: z.string().refine(isDay, "Expected a date like 2026-12-21").optional(),
   /** The group of old photos it is about. */
   photos: aboutPhotos.optional(),
-  attachments: z.array(attachmentDeclaration).max(20).default([]),
+  attachments: z.array(attachmentDeclaration).max(MAX_NOTE_FILES).default([]),
 });
 export type NoteUpload = z.input<typeof noteUpload>;
 
 export const noteChange = z
   .strictObject({
     status: z.enum(["inbox", "dismissed"]).optional(),
-    text: z.string().max(20_000).nullable().optional(),
+    text: noteText.nullable().optional(),
   })
   .refine((change) => change.status !== undefined || change.text !== undefined, "Nothing to change");
 export type NoteChange = z.infer<typeof noteChange>;
@@ -114,6 +120,14 @@ export interface NoteDTO {
   status: NoteStatus;
   reading: ReadState;
   media: MediaDTO[];
+}
+
+/** What has not been filled in yet, and what is in the way when that is for more than a moment. */
+export interface HeldUpDTO {
+  /** How many of your notes wait for Clio to read them. */
+  waiting: number;
+  /** What is wrong and what to do about it, in plain words. Null while they are read one after the other. */
+  problem: string | null;
 }
 
 /** The server's answer to a note upload. */

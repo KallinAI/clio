@@ -53,7 +53,7 @@ export async function createTestContext(settings: Record<string, string> = {}, o
   const assistant = options.assistant ?? null;
   const reader = assistant ? startNoteReader({ db, assistant, log: () => undefined }) : null;
   const shares = createShares({ db, connect, env, log: () => undefined });
-  const app = createApp({ db, auth, env, connect, lookup: createLookup(env), shares, assistant, onNoteWaiting: reader?.nudge });
+  const app = createApp({ db, auth, env, connect, lookup: createLookup(env), shares, assistant, onNoteWaiting: reader?.nudge, modelTrouble: reader?.trouble });
   const settled = async () => {
     reader?.nudge();
     await reader?.idle();

@@ -48,6 +48,8 @@ const NOTHING_NAMED: NamedInNote = { food: [], drinks: [], films: [], books: [],
 /** Whoever is named here only comes up in a note, as part of another day. */
 export const elsewhen = new Set<string>();
 export const read: string[] = [];
+/** Everything it was asked, by the shape of the answer, in turn. */
+export const shapes: AssistantRequest["shape"][] = [];
 /** What it was given each time it was asked what belongs together. */
 export const asks: string[][] = [];
 /** What it was asked each time it was to say what a note or an entry is about. */
@@ -68,6 +70,7 @@ export const assistant: Assistant = {
   provider: "test",
   model: "stand-in",
   extract: async ({ shape, text, instructions }) => {
+    shapes.push(shape);
     await gate;
     if (shape === "lists") {
       const lines = /<lines>\n([\s\S]*?)\n<\/lines>/.exec(text)?.[1] ?? "";
@@ -203,6 +206,7 @@ beforeEach(() => {
   lined.things.clear();
   elsewhen.clear();
   read.length = 0;
+  shapes.length = 0;
   asks.length = 0;
   abouts.length = 0;
   stated.length = 0;

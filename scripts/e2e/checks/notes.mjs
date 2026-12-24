@@ -123,6 +123,22 @@ await button("Skip: Who were you with at Joe's Diner?").click();
 say("and so does a skipped one", await seen("No questions. When Clio is not sure about something in your notes, it asks here."));
 say("somebody new of the same name is made", (await api("GET", "/api/things")).json.some(({ name }) => name === "Alex"));
 
+// ── More than one note can hold ────────────────────────────────────────────
+await page.goto(`${base}/day/2025-12-05`, { waitUntil: "networkidle" });
+const pages = Array.from({ length: 500 }, (_, at) => `Page ${at + 1} of the old diary, copied out by hand.`).join("\n");
+await box("What happened that day?").fill(pages.slice(0, 19_000));
+say("a long text is one note", !(await has("more than one note can hold")));
+await box("What happened that day?").fill(pages);
+say("a very long one says that it becomes two", await seen("This is more than one note can hold, so it becomes 2. Nothing is left out."));
+await shot("notes-very-long");
+await button("Add to this day").click();
+await until(async () => (await day("2025-12-05")).entries.length === 2);
+const parts = (await day("2025-12-05")).notes.map(({ text }) => text);
+say("and it is there in two, whole and in order", parts.length === 2 && parts.join("\n") === pages && (await box("What happened that day?").inputValue()) === "", JSON.stringify(parts.map((part) => [part.length, part.slice(0, 20), part.slice(-20)])));
+say("the box is back to its size", await until(async () => (await box("What happened that day?").boundingBox()).height < 200, 20), JSON.stringify(await box("What happened that day?").boundingBox()));
+await page.evaluate(() => { for (const one of document.querySelectorAll("*")) if (one.scrollTop > 0) one.scrollTop = 0; });
+await shot("notes-in-two");
+
 // ── Two that belong together ───────────────────────────────────────────────
 await page.goto(`${base}/day/2025-12-04`, { waitUntil: "networkidle" });
 await add("Dinner with Dana");

@@ -106,7 +106,8 @@ export type TranscribeOutcome =
  * Transcribes one waiting recording, if there is one.
  *
  * This is the one place that looks across accounts: it takes the oldest waiting
- * recording whoever owns it. Every write after that names the owner.
+ * recording whoever owns it. Every write after that names the owner. One whose
+ * note you deleted is left out, and goes on waiting in case you put that back.
  */
 export async function transcribeNext(
   db: Db,
@@ -119,10 +120,11 @@ export async function transcribeNext(
   const claimed = await db.execute<{ id: string; owner_id: string; path: string; mime_type: string; transcript_attempts: number }>(sql`
     update media set transcript_next_at = ${new Date(now.getTime() + CLAIM_MS)}
     where id = (
-      select id from media
-      where transcript_state = 'waiting' and stored_at is not null
-        and (transcript_next_at is null or transcript_next_at <= ${now})
-      order by stored_at, id
+      select m.id from media as m
+      where m.transcript_state = 'waiting' and m.stored_at is not null
+        and (m.transcript_next_at is null or m.transcript_next_at <= ${now})
+        and not exists (select 1 from notes as n where n.id = m.note_id and n.status = 'dismissed')
+      order by m.stored_at, m.id
       limit 1
       for update skip locked
     )

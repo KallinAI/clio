@@ -14,6 +14,7 @@ export * from "./lists.ts";
 export * from "./log.ts";
 export * from "./lookup.ts";
 export * from "./names.ts";
+export * from "./noteParts.ts";
 export * from "./notes.ts";
 export * from "./oldNotes.ts";
 export * from "./pasted.ts";

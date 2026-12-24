@@ -140,7 +140,7 @@ describe("Claude through Anthropic's SDK", () => {
   it("explains a key that was turned down without repeating what the service said", async () => {
     respond = () => ({ status: 401, body: { type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } } });
     const problem = await problemOf(claude().extract(REQUEST));
-    expect(problem.message).toBe("The assistant's key was turned down. It needs to be set again on the server.");
+    expect(problem).toMatchObject({ message: "The assistant's key was turned down. It needs to be set again on the server.", away: true, trouble: "key" });
     expect(problem.detail).toContain("invalid x-api-key");
   });
 
@@ -149,15 +149,16 @@ describe("Claude through Anthropic's SDK", () => {
       respond = () => ({ status, body: { type: "error", error: { type, message: said, ...extra } } });
       return problemOf(claude().extract(REQUEST));
     };
-    const noCredit = { away: true, message: "The assistant's account has no credit left, or has reached its spending limit." };
+    const noCredit = { away: true, trouble: "credit", message: "The assistant's account has no credit left, or has reached its spending limit." };
     expect(await says(400, "invalid_request_error", "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.")).toMatchObject(noCredit);
     expect(await says(400, "invalid_request_error", "You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.")).toMatchObject(noCredit);
     expect(await says(400, "invalid_request_error", "You have reached your specified workspace API usage limits.")).toMatchObject(noCredit);
     expect(await says(402, "billing_error", "There is an issue with your billing.")).toMatchObject(noCredit);
     expect(await says(429, "rate_limit_error", "You have reached your API usage limits.", { details: { error_code: "enforced_spend_limit_reached" } })).toMatchObject(noCredit);
-    expect(await says(429, "rate_limit_error", "Slow down.")).toMatchObject({ away: true, message: expect.stringMatching(/busy right now/) });
-    expect(await says(404, "not_found_error", "model: claude-opus-55")).toMatchObject({ away: true, message: "The assistant's model was not found. Its name needs to be put right on the server.", detail: expect.stringContaining("claude-opus-55") });
-    expect(await says(400, "invalid_request_error", "messages: text content blocks must be non-empty")).toMatchObject({ away: false, message: expect.stringMatching(/could not take this request/) });
+    expect(await says(429, "rate_limit_error", "Slow down.")).toMatchObject({ away: true, trouble: "busy", message: expect.stringMatching(/busy right now/) });
+    expect(await says(529, "overloaded_error", "Overloaded")).toMatchObject({ away: true, trouble: "away", message: expect.stringMatching(/problem on its side/) });
+    expect(await says(404, "not_found_error", "model: claude-opus-55")).toMatchObject({ away: true, trouble: "model", message: "The assistant's model was not found. Its name needs to be put right on the server.", detail: expect.stringContaining("claude-opus-55") });
+    expect(await says(400, "invalid_request_error", "messages: text content blocks must be non-empty")).toMatchObject({ away: false, trouble: null, message: expect.stringMatching(/could not take this request/) });
   });
 });
 
@@ -203,6 +204,23 @@ describe("a service with an OpenAI-style API", () => {
     expect(await problemOf(local().extract(REQUEST))).toMatchObject({ invalid: false, message: expect.stringMatching(/busy right now/) });
     respond = () => ({ status: 401, body: {} });
     expect((await problemOf(local().extract(REQUEST))).message).toMatch(/key was turned down/);
+  });
+
+  it("lets notes wait for whatever has nothing to do with them, and says what it is", async () => {
+    const says = async (status: number, error: unknown) => {
+      respond = () => ({ status, body: { error } });
+      return problemOf(local().extract(REQUEST));
+    };
+    expect(await says(401, { message: "Incorrect API key provided" })).toMatchObject({ away: true, trouble: "key" });
+    // The way OpenRouter says it, and the way OpenAI does.
+    expect(await says(402, { message: "Insufficient credits", code: 402 })).toMatchObject({ away: true, trouble: "credit", message: "The assistant's account has no credit left, or has reached its spending limit." });
+    expect(await says(429, { message: "You exceeded your current quota, please check your plan and billing details.", type: "insufficient_quota", code: "insufficient_quota" })).toMatchObject({ away: true, trouble: "credit" });
+    expect(await says(429, { message: "Rate limit reached for requests", code: "rate_limit_exceeded" })).toMatchObject({ away: true, trouble: "busy" });
+    expect(await says(404, { message: "The model `some-local-model` does not exist or you do not have access to it.", code: "model_not_found" })).toMatchObject({ away: true, trouble: "model", message: "The assistant's model was not found. Its name needs to be put right on the server.", detail: expect.stringContaining("some-local-model") });
+    expect(await says(503, { message: "Loading model" })).toMatchObject({ away: true, trouble: "away" });
+    expect(await says(400, { message: "Unsupported response format" })).toMatchObject({ away: false, trouble: null, message: expect.stringMatching(/could not take this request/) });
+    const nobody = openAiStyleAssistant({ url: "http://127.0.0.1:9/v1", model: "some-local-model" });
+    expect(await problemOf(nobody.extract(REQUEST))).toMatchObject({ away: true, trouble: "away" });
   });
 
   it("gets a schema every field of which is required, so nothing can be left out", () => {

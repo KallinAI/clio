@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { queue } from "@/capture/queue";
-import { BigButton } from "@/capture/ui";
+import { BigButton, SeveralNotes } from "@/capture/ui";
 import type { CaptureKind } from "@/lib/capture";
 import { today } from "@/lib/format";
 import { keepWords, keptWords } from "@/lib/keep";
@@ -31,7 +31,7 @@ export function AddToDay({ date, userId, hint }: { date: string; userId: string;
     keepWords(place, words);
   }
   const add = useMutation({
-    mutationFn: (words: string) => queue.save({ id, text: words, ...about }),
+    mutationFn: (words: string) => queue.save({ id, text: words, ...about, mayBecomeSeveral: true }),
     onSuccess: () => {
       change("");
       setId(Crypto.randomUUID());
@@ -53,8 +53,8 @@ export function AddToDay({ date, userId, hint }: { date: string; userId: string;
         }}
         editable={!add.isPending}
         placeholder="Lunch with Sam at the noodle place"
-        maxLength={20_000}
       />
+      <SeveralNotes text={text} />
       {add.error ? <Text style={styles.problem}>{add.error.message}</Text> : null}
       <View style={styles.row}>
         <BigButton label="Add" onPress={() => add.mutate(text)} disabled={text.trim() === ""} busy={add.isPending} accessibilityLabel="Add to this day" />

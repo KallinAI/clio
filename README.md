@@ -13,7 +13,7 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 Last updated 2026-12-24. Phases 0 to 6 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. Long notes that drift from one thing to the next are read much better since 2026-12-24, and short ones no longer overlook whoever they only name in passing. The run each night also takes who was there and where from the day's photos and the calendar, once those are connected. A photo you add to a note helps with that too: Clio finds it again in Immich and shows it once. A tag you say the purpose of finds the older entries it fits as well, for one yes. Clio finds trips by itself, from photos, a Timeline or just your words, and puts a tag on all of one with a tap. What has a tag can be shared as a page with a link, with more photos of those days when you want them. The pages have a public address of their own since the evening of 2026-12-23. The extras have begun: birthdays and holidays that are coming up are on the start page, a holiday with what you did on the last one, and the phone can say so a week ahead. Clio picks birthdays up from your notes.
 
-The new Journal layout is built locally for the browser and Android. It still needs to go live and be tried on a real phone. Whoever takes over, a person or a model, starts with [Picking this up](#picking-this-up).
+Clio has a new look since 2026-12-24, in the browser and on Android: a journal page to write on, with search, lists and tags one tap away, and a light and a dark side. The nine mistakes that another model found in a review went out with it, corrected, and are [listed below](#progress-review). Whoever takes over, a person or a model, starts with [Picking this up](#picking-this-up).
 
 | Phase | Status | Still open |
 |---|---|---|
@@ -71,9 +71,23 @@ Phase 7, one extra at a time:
 - [x] Birthdays picked up from your notes: "Mom's birthday is March 14" is on Mom's page, and after a birthday dinner Clio asks when it is, once
 - [x] Holidays, with what you did on the last one, on the start page and on the phone a week ahead
 
+<a id="progress-review"></a>What the review of 2026-12-24 found, all corrected the same day:
+
+- [x] A note written on a phone without a connection goes to whoever wrote it, and to nobody else who logs in there in the meantime
+- [x] Once you delete an entry or change its words, nothing of what it said is sent to a model any more, also when Clio was just reading it
+- [x] What you see before you share is what goes up. When your log changed while you were choosing, you see the new page first
+- [x] Whom a page names is said before it goes up, also when the name is part of a place, like "Robin's cabin"
+- [x] An import leaves nothing out because the same person comes up on the same day. Where something may be in your log already, it shows both and asks
+- [x] Thirty photos at once, or a very long text, become several notes, where they used to be one that was never sent
+- [x] Two of your places next door to each other: a Timeline asks which one it was, and no longer takes the first by name
+- [x] A day whose photos or calendar could not be reached is looked at again until they can, also when it was long ago
+- [x] Two photos with exactly the same size are told apart by when they were taken, or left alone
+
+The review also asked for clearer words about keys and credit. When a key is wrong, its credit is used up or the model cannot be reached, the app now says so and what to do, and the notes wait.
+
 Waiting on the owner:
 
-- Trying the app and its widget on a real phone
+- Putting the new version on the phone, and trying the app and its widget there
 - Connecting the calendar, then a week of real days. Immich is connected since 2026-12-24
 - Bringing in old lists and old notes. The Goodreads library is in
 - Exporting the Timeline from their phone and picking the file on the Import page, which says how. No real one has been tried yet
@@ -136,7 +150,7 @@ Lists:
 
 Old records:
 
-- Bringing in your Goodreads library: books, when you read them, your stars and reviews, and your shelves as lists. A book without a date counts as read all the same, and you can put in the year later. You see what would come in first, a book you already have is not added twice, and an import can be undone. Any other source can be written in [one plain format](PLAN.md#7-backfill-format)
+- Bringing in your Goodreads library: books, when you read them, your stars and reviews, and your shelves as lists. A book without a date counts as read all the same, and you can put in the year later. You see what would come in first, a book you already have is not added twice, what may be in your log already is shown next to it for you to say, and an import can be undone. Any other source can be written in [one plain format](PLAN.md#7-backfill-format)
 - Pasting lists out of your old notes, headings, check marks, ratings and all: books to read, favorite restaurants, birthdays. You see how each line was read and can put it right before it is saved
 - Pasting old notes with dates, like "5/12/19 - dinner w/ Sam at Joe's, short rib was amazing". The assistant works out who, where and what, and the tags: "xmas: gave Omar a kettle" goes on your list of gifts. Your own words stay as they are. You see each next to what it made of it, and a name you correct is right everywhere
 - Your years of photos in Immich, looked through for who you were with and which towns you were in. You pick who and what counts, and every such day from before your log begins becomes an entry with its photos: "Chicago, with Grandma". Being at home does not count, and Clio works out where that was and when you moved
@@ -149,7 +163,7 @@ Sharing, once the server has an address for it:
 - A page out of everything with a tag, like a trip, out of some days, out of entries you picked, or out of what happened on this day years ago. It has a link to send, and whoever gets it needs no login and no app
 - It starts with dates, towns and photos, and nothing you wrote. Your own words come along where you say so, and it tells you whom the page names before anybody else sees it
 - More of your photos of those days, picked out of Immich, also from a day you wrote nothing about. Each has its place in the day, before or after what you wrote
-- What you see before sharing is the page itself. It stays that way until you share it again, whatever happens to your log
+- What you see before sharing is the page itself. If your log changes while you are choosing, you see the new page before anything goes up. Once it is up it stays that way until you share it again, whatever happens to your log
 - Taking it down deletes the page and its photos at once, or it does so by itself after a week, a month or a year. The copies of photos do not say where they were taken
 
 Running it:
@@ -165,7 +179,9 @@ Quick capture is built so that a note you saved is a note you keep:
 - A note is written to the phone's own storage before the app says "Saved". Files are moved out of the cache first, so Android clearing space cannot take them.
 - The phone makes up the id of every note and file. Sending the same thing twice is harmless, so the app retries until it gets an answer.
 - The phone deletes its copy of a photo or recording only after the server confirms the size and checksum of what it stored.
-- With no connection, notes wait on the phone and go out later, in the background.
+- With no connection, notes wait on the phone and go out later, in the background. You can read them there, and delete one before it is sent.
+- A waiting note belongs to whoever was logged in when it was written. When somebody else logs in on that phone, it stays where it is, out of sight, until its writer is back. One that was written while nobody was logged in asks whose it is.
+- What is more than one note can hold, like thirty photos or twenty pages of text, becomes several, and the app says so before you save.
 
 ## How it is built
 
@@ -229,7 +245,7 @@ pnpm --filter @clio/server model:try MODEL_URL=... MODEL_NAME=...    # score a m
 4. `scripts/android-install.sh` builds the Android app and installs it on a connected phone.
 5. To have your notes filled in, pick one:
    - A model on the server's graphics card. Add `compose.model.yaml` to `COMPOSE_FILE` in `.env` and set `MODEL_URL=http://model:8080/v1` and `MODEL_NAME=gemma-4-e4b`, then `docker compose up -d`. The first start downloads 5 GB.
-   - Claude. `python3 set-secret.py ANTHROPIC_API_KEY < file-with-the-key`, then `docker compose up -d app`. The key is read from the file, so it never shows in a command line. From then on Claude reads everything, also when `MODEL_URL` and `MODEL_NAME` still name a model of your own. It is `claude-opus-5-6` unless `MODEL_NAME` names another Claude model. That one needs an account where Anthropic keeps requests for 30 days, which is the usual setting. `python3 set-setting.py MODEL_PROVIDER=openai` goes back to your own model and keeps the key. A key needs credit on its account. While there is none, notes wait, and the log says so.
+   - Claude. `python3 set-secret.py ANTHROPIC_API_KEY < file-with-the-key`, then `docker compose up -d app`. The key is read from the file, so it never shows in a command line. From then on Claude reads everything, also when `MODEL_URL` and `MODEL_NAME` still name a model of your own. It is `claude-opus-5-6` unless `MODEL_NAME` names another Claude model. That one needs an account where Anthropic keeps requests for 30 days, which is the usual setting. `python3 set-setting.py MODEL_PROVIDER=openai` goes back to your own model and keeps the key. A key needs credit on its account. While there is none, notes wait, and the app and the server's log say so.
 
    The start of the app's log says which model fills notes in. `docker compose exec app node dist/cli/try-model.js --who` runs made-up notes through whichever model is set up and counts what it got right, without touching anybody's log. There are more sets like that one, see [Picking this up](#picking-this-up).
 
@@ -261,7 +277,7 @@ Two small files with settings are not in the repository: `.env`, and `apps/mobil
 
 ```bash
 pnpm db:dev                               # the server tests need it
-pnpm typecheck && pnpm test               # about 3,400 tests, half a minute
+pnpm typecheck && pnpm test               # about 3,500 tests, half a minute
 pnpm --filter @clio/mobile build:web      # the browser app, when the app changed
 scripts/e2e/check.py                      # clicks through all of it in Chrome, on throwaway servers: two and a half minutes
 pnpm --filter @clio/server model:try --who --show MODEL_URL=... MODEL_NAME=...    # or with ANTHROPIC_API_KEY set

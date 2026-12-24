@@ -18,6 +18,9 @@
 //   "MODEL GARBAGE"    answers with text that is not the shape asked for
 //   "MODEL SLOW"       takes eight seconds
 //
+// GET /__status/401 has it turn everything down with that number from then on, as a service does whose key is
+// wrong, 402 as one that wants to be paid, and /__status/200 has it answer again.
+//
 // Asked what goes on a list, it knows the titles in `titles` and the plain words in `plain` below, and that
 // "Sam says" is a suggestion of Sam's. Asked about a new list, it takes what comes after "list of" or "list for"
 // as its name, and what comes after a colon as what goes on it.
@@ -48,6 +51,7 @@ import { createServer } from "node:http";
 
 const port = Number(process.argv[2] ?? 8795);
 const seen = [];
+let status = 200;
 
 const blank = { kind: null, workMedium: null, medium: null, reaction: null, progress: null, season: null, episodes: null };
 const link = (role, name, extra = {}) => ({ role, name, ...blank, ...extra });
@@ -297,6 +301,11 @@ createServer((req, res) => {
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(seen));
       return;
     }
+    if (req.method === "GET" && req.url.startsWith("/__status/")) {
+      status = Number(req.url.slice("/__status/".length));
+      res.writeHead(204).end();
+      return;
+    }
     if (req.method !== "POST" || req.url !== "/v1/chat/completions") {
       res.writeHead(404).end();
       return;
@@ -308,6 +317,10 @@ createServer((req, res) => {
     const shape = body.response_format?.json_schema?.name;
     // What is said about a new list is sent just as it is.
     const told = shape === "newList" ? day : section(day, { question: "question", tagQuestion: "question", lists: "lines", note: "note", names: "note", named: "note", company: "note", found: "note", things: "note", when: "note", tags: "note", fits: "note", about: "note" }[shape] ?? "narration");
+    if (status !== 200) {
+      res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify({ error: "the stand-in model does not want to" }));
+      return;
+    }
     if (/MODEL DOWN/.test(told)) {
       res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "stand-in model is down" }));
       return;

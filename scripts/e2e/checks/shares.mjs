@@ -248,6 +248,41 @@ say("a tag that nothing has says so", await seen("There is nothing in your log t
 await page.goto(`${base}/shared/new?from=yesterday`, { waitUntil: "networkidle" });
 say("and an address with nonsense in it too", await seen("There is nothing to share here."));
 
+// ── Your log changes while you choose, or after you shared ──
+const mill = randomUUID();
+await api("PUT", `/api/entries/${randomUUID()}`, save({ date: "2017-06-03", title: "Lunch by the water", tags: ["picnic"], newThings: [{ id: mill, kind: "place", name: "Old Mill", data: { city: "Stillwater" } }], links: [{ thingId: mill, role: "at" }] }));
+const rename = async (name) => (await api("PUT", `/api/things/${mill}`, { name, data: { city: "Stillwater" } })).status === 200;
+const CHANGED = "Something in your log changed, and with it this page. This is how it is now. If that is right, share it.";
+await page.goto(`${base}/tag/picnic`, { waitUntil: "networkidle" });
+await link("Make a page to share from the tag picnic").click();
+await button("See how it looks").click();
+say("a page as it was looked at", await seen("Old Mill, Stillwater") && !(await has(CHANGED)));
+const pages = async () => (await api("GET", "/api/shares")).json.shares.length;
+const pagesBefore = await pages();
+await rename("Red Mill");
+await button("Share it").click();
+say("when your log says something else by then, you see that before anybody else does", await seen(CHANGED) && await seen("Red Mill, Stillwater") && !(await has("Old Mill")) && (await pages()) === pagesBefore, String(await pages()));
+await shot("share-changed");
+await button("Share it").click();
+await until(async () => (await page.getByText(/^http:\/\/127\.0\.0\.1:\d+\/[a-z2-9]{26}\/$/).count()) === 1);
+const fifth = await page.getByText(/^http:\/\/127\.0\.0\.1:\d+\/[a-z2-9]{26}\/$/).first().innerText();
+const onIt = async (words) => (await (await fetch(fifth)).text()).includes(words);
+say("then it is shared the way you saw it", await until(async () => onIt("Red Mill, Stillwater")) && !(await onIt("Old Mill")));
+await rename("Green Mill");
+await page.reload({ waitUntil: "networkidle" });
+say("a page that is up does not follow your log", await onIt("Red Mill, Stillwater"));
+await button("Change it").click();
+await button("See how it looks").click();
+await seen("Green Mill, Stillwater");
+await rename("Blue Mill");
+await button("Put this up instead").click();
+say("nor does changing it put up what you did not see", await seen(CHANGED) && await seen("Blue Mill, Stillwater") && await onIt("Red Mill, Stillwater"));
+await button("Put this up instead").click();
+say("until you have", await until(async () => onIt("Blue Mill, Stillwater")));
+await button("Take it down").click();
+await button("Yes, take it down").click();
+await seen("You took it down");
+
 // ── More photos of those days, besides the ones the entries have ──
 const ago = (days) => { const [y, m, d] = today.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d - days)).toISOString().slice(0, 10); };
 const trip = [ago(200), ago(199), ago(198)];
@@ -340,8 +375,10 @@ await shot("share-more-away");
 await button("Cancel").click();
 
 const expected = /status of 404|Failed to load resource/;
+// Twice the server turned a page down, since your log had changed.
+const [turnedDown, besides] = [errors.filter((e) => /^app: .*status of 409/.test(e)), errors.filter((e) => !/status of 409/.test(e))];
 // Without Immich, its pictures cannot be loaded in the app either.
-say("no errors on the way", errors.filter((e) => !(e.startsWith("page:") && expected.test(e)) && !/status of 502/.test(e)).length === 0, errors.join(" | "));
+say("no errors on the way", turnedDown.length === 2 && besides.filter((e) => !(e.startsWith("page:") && expected.test(e)) && !/status of 502/.test(e)).length === 0, errors.join(" | "));
 console.log(failed === 0 ? "all fine" : `${failed} failed`);
 await browser.close();
 process.exit(failed === 0 ? 0 : 1);

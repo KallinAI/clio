@@ -68,7 +68,12 @@ export const shareChoices = z
   .refine(({ entries, loose }) => entries.reduce((count, { photos }) => count + photos.length, loose.length) <= MOST_SHARED_PHOTOS, `That is too many photos for one page. ${MOST_SHARED_PHOTOS} fit on it.`);
 export type ShareChoices = z.infer<typeof shareChoices>;
 
-export const shareSave = z.strictObject({ of: shareOf, choices: shareChoices });
+export const shareSave = z.strictObject({
+  of: shareOf,
+  choices: shareChoices,
+  /** Which page you were shown (`versionOf`). An app that does not know of it leaves it out, and can share nothing. */
+  seen: z.string().max(40).optional(),
+});
 export type ShareSave = z.infer<typeof shareSave>;
 
 /** A photo that can go on a page: one from a quick note, or one in Immich. */
@@ -144,6 +149,8 @@ export interface SharePageDTO {
   share: ShareDTO;
   choices: ShareChoices;
   look: ShareLookDTO;
+  /** Which page you were shown when you last shared it (`versionOf`). Null for one from before that was kept. */
+  seen: string | null;
 }
 
 /** A page before you chose anything: every entry with its photos and where it was, but none of your words and nobody's name. */
@@ -263,7 +270,7 @@ export function pageOf(choices: ShareChoices, entries: readonly ShareableEntry[]
   const dates = groups.map(({ date }) => date);
   const severalYears = new Set(dates.filter((date) => date !== UNKNOWN_DATE).map((date) => date.slice(0, 4))).size > 1;
   return {
-    title: choices.title,
+    title: choices.title.trim(),
     when: spanInWords(dates),
     intro: choices.intro.trim() || null,
     days: groups.map(({ date, parts }) => ({ heading: groups.length === 1 ? null : headingOf(date, severalYears), parts })),
@@ -281,12 +288,42 @@ function headingOf(date: string, withYear: boolean): string {
   return `${weekdayOf(date)}, ${monthName(month)} ${Number(dayOfMonth)}${withYear ? `, ${year}` : ""}`;
 }
 
-/** Whom a page names: whoever it says was there, and whoever your own words name. */
+/**
+ * Whom a page names: whoever it says was there, and whoever comes up in anything
+ * else on it, your own words and the names of places alike. The dates over the
+ * days are not looked at, or June would be somebody.
+ */
 export function namesOn(choices: ShareChoices, { entries, names }: Pick<ShareLookDTO, "entries" | "names">): string[] {
   const on = new Set(choices.entries.map((choice) => choice.id));
   const there = choices.who ? entries.filter((entry) => on.has(entry.id)).flatMap(({ who }) => who) : [];
-  const written = namedIn([choices.title, choices.intro, ...choices.entries.map(({ text }) => text)].join("\n"), names);
+  const page = pageOf(choices, entries);
+  const says = page.days.flatMap(({ parts }) => parts.flatMap(({ about, text }) => [about, text]));
+  const written = namedIn([page.title, page.intro, ...says].filter((words) => words !== null).join("\n"), names);
   // "Dana" is Dana Lee, who is on it already.
   const others = written.filter((name) => ![...there, ...written].some((one) => one.length > name.length && ` ${one.toLowerCase()} `.includes(` ${name.toLowerCase()} `)));
   return [...there, ...others].filter((name, at, all) => all.findIndex((one) => one.toLowerCase() === name.toLowerCase()) === at);
+}
+
+/**
+ * Stands for all that a page shows, and for whom it names. The app sends it
+ * along when you share, and the server works it out again from your log. When
+ * that has changed in between it is another one, and you see the page as it is
+ * now before anybody else does.
+ */
+export function versionOf(choices: ShareChoices, look: Pick<ShareLookDTO, "entries" | "names">): string {
+  const { title, when, intro, days } = pageOf(choices, look.entries);
+  const shown = days.map(({ heading, parts }) => [heading, parts.map(({ about, text, photos }) => [about, text, photos.map(({ id, from }) => `${from} ${id}`)])]);
+  return digest(JSON.stringify([title, when, intro, shown, namesOn(choices, look)]));
+}
+
+/** A few letters for a long text, the same on every device. They only have to tell that something changed, and keep nothing secret. */
+function digest(text: string): string {
+  let [one, two] = [0xdeadbeef, 0x41c6ce57];
+  for (let at = 0; at < text.length; at += 1) {
+    one = Math.imul(one ^ text.charCodeAt(at), 2_654_435_761);
+    two = Math.imul(two ^ text.charCodeAt(at), 1_597_334_677);
+  }
+  one = Math.imul(one ^ (one >>> 16), 2_246_822_507) ^ Math.imul(two ^ (two >>> 13), 3_266_489_909);
+  two = Math.imul(two ^ (two >>> 16), 2_246_822_507) ^ Math.imul(one ^ (one >>> 13), 3_266_489_909);
+  return [two, one].map((half) => (half >>> 0).toString(16).padStart(8, "0")).join("");
 }

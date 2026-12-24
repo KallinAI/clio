@@ -9,6 +9,7 @@ import { ClioEntry } from "@/components/ClioEntry";
 import { BirthdaysDown, DeletedNotes, PutOnLists } from "@/components/DayNotes";
 import { type Draft, draftOf, draftOfEvent, draftOfStop, EntryEditor, joinInto, newDraft, refOf } from "@/components/EntryEditor";
 import { EventCard } from "@/components/EventCard";
+import { HeldUp } from "@/components/HeldUp";
 import { RankOffers } from "@/components/RankOffers";
 import { ShareLink } from "@/components/ShareLink";
 import { StopCard } from "@/components/StopCard";
@@ -321,6 +322,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
                 <TextLink label="Try again" onPress={() => void day.refetch()} />
               </View>
             ) : null}
+            {data && stillToCome(data.notes, data.assistant) !== null ? <HeldUp /> : null}
             {told}
           </View>
           {signals ? <View style={beside ? styles.signalSide : null}>{signals}</View> : null}

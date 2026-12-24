@@ -1,4 +1,4 @@
-import { firstChoices, type ShareDTO, type SharesDTO } from "@clio/schema";
+import { firstChoices, type ShareDTO, type SharesDTO, versionOf } from "@clio/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { Link, Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
@@ -89,6 +89,7 @@ function NewPage({ params, userId, onGrow, onToTop }: { params: Record<string, s
       keptAs={keptAs}
       userId={userId}
       isUp={false}
+      onStale={() => look.refetch()}
       onGrow={onGrow}
       onToTop={onToTop}
       onShared={(share) => {
@@ -111,6 +112,7 @@ function OnePage({ id, userId, onGrow, onToTop }: { id: string; userId: string; 
   const shares = useQuery({ queryKey: SHARES, queryFn: api.shares, refetchInterval: ({ state }) => (showing && state.data?.shares.find((share) => share.id === id)?.making ? 1000 : false) });
   // Left half changed, it is open for that again.
   const [changing, setChanging] = useState(() => pageDraftFor(userId, id) !== null);
+  const [isOther, setIsOther] = useState(false);
   const [asking, setAsking] = useState<"stop" | "forget" | null>(null);
   const [sent, setSent] = useState<"yes" | "no" | null>(null);
   // It has your entries on it, so it goes stale with them.
@@ -134,10 +136,16 @@ function OnePage({ id, userId, onGrow, onToTop }: { id: string; userId: string; 
   });
   const again = useMutation({
     mutationFn: async () => {
-      const { choices, look } = await api.share(id);
-      return api.putShare(id, { of: look.of, choices });
+      const { choices, look, seen } = await api.share(id);
+      // Only as you saw it the last time. When it would be another page by now, you see that first.
+      return seen !== null && versionOf(choices, look) === seen ? api.putShare(id, { of: look.of, choices, seen }) : null;
     },
-    onSuccess: cache.put,
+    onSuccess: (after) => {
+      if (after) return cache.put(after);
+      setIsOther(true);
+      setChanging(true);
+      onToTop();
+    },
   });
   const busy = stop.isPending || forget.isPending || again.isPending;
   const problem = (stop.error ?? forget.error ?? again.error)?.message;
@@ -161,15 +169,19 @@ function OnePage({ id, userId, onGrow, onToTop }: { id: string; userId: string; 
         keptAs={id}
         userId={userId}
         isUp={share.url !== null}
+        isOther={isOther}
+        onStale={() => page.refetch()}
         onGrow={onGrow}
         onToTop={onToTop}
         onShared={(after) => {
           cache.put(after);
           setSent(null);
+          setIsOther(false);
           setChanging(false);
           onToTop();
         }}
         onCancel={() => {
+          setIsOther(false);
           setChanging(false);
           onToTop();
         }}

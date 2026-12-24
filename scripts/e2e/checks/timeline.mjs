@@ -129,6 +129,28 @@ await button("Yes, undo it").click();
 say("undone", await seen("Taken out: "));
 say("nothing of it is left, and what was there before is", (await entries()).length === before);
 
+// ---- Two places of yours that are both right there
+for (const [name, latitude] of [["Steam Room", 41.8894], ["Boxing Club", 41.8889]]) {
+  const id = randomUUID();
+  await put(`/api/entries/${randomUUID()}`, { date: "2010-01-02", title: `Tried ${name}`, newThings: [{ id, kind: "place", name, data: { latitude, longitude: -87.6414 } }], links: [{ thingId: id, role: "at" }] });
+}
+await pick("Timeline.json");
+say("it asks which of yours it was, and does not pick one", await seen("Which of yours was it?", true) && (await has("The file does not say, and there is more than one place right there. Pick the one it was, and each day there becomes an entry. The others stay out.")));
+const itsNames = ["Steam Room", "Boxing Club"].map((name) => `${name}, where you were for 73 days`);
+say("with the names of both", (await button(itsNames[0], true).count()) === 1 && (await button(itsNames[1], true).count()) === 1 && !(await selected(itsNames[0])) && !(await selected(itsNames[1])) && !(await text()).includes("Steam Room · 73 days"));
+await shot("365-which-of-yours");
+const without = await count();
+await button(itsNames[1], true).click();
+say("the one you pick gets its days", await until(async () => (await count()) === without + 73, 20) && await selected(itsNames[1]), `${without} then ${await count()}`);
+await button("Import", true).click();
+await seen("It's in", true);
+const went = (await entries()).flatMap(({ links }) => links.map(({ thing }) => thing.name));
+say("and nothing goes to the other", went.filter((name) => name === "Boxing Club").length === 74 && went.filter((name) => name === "Steam Room").length === 1, String([went.filter((name) => name === "Boxing Club").length, went.filter((name) => name === "Steam Room").length]));
+await button("Import something else").click();
+await button("Undo the import of Google Timeline, Timeline.json").click();
+await button("Yes, undo it").click();
+await seen("Taken out: ");
+
 // ---- An old download from Google, in two zip files
 await pick("takeout-001.zip", "takeout-002.zip");
 say("the zip files are read together", await seen("Places it has a name for", true));

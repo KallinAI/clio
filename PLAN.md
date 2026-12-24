@@ -217,6 +217,8 @@ Dates carry their own precision: `2014`, `2014-06` and `2014-06-21` are all vali
 5. The phone removes its copy only after the server confirms it has the file.
 6. The server keeps every upload. If Immich has the same photo, the record also points at it; the upload is not deleted.
 7. Voice clips are transcribed on the server.
+8. A note belongs to whoever was logged in when it was saved, and goes into no other log. When somebody else logs in on that phone it waits, out of their sight. One that was saved while nobody was logged in is sent once somebody says that it is theirs.
+9. What is more than one note can hold, 20,000 characters or 20 files, becomes several notes before it is saved.
 
 The share sheet and a quick-add notification come after the widget.
 
@@ -228,6 +230,8 @@ Built. See phase 2, step 4.
 2. **Filled in.** A moment later Clio adds a title, who, where, which town, what, how you liked it, and tags. A recording is turned into text first.
 3. **Gone over at night.** When the day is over, at four in the morning, Clio goes over all of it together. Notes about the same thing become one entry, which can be taken apart again. A name that was open is settled when the rest of the day says who was meant. Then it takes who was there and where from the day's photos and the calendar, as far as you did not say.
 4. **Your turn, if you want it.** An entry shows what Clio filled in. Change it, leave it, or put the entry back to just your words. What you changed, Clio leaves alone.
+
+What you delete or write anew meanwhile is not read any further. Clio looks before each request to a model whether the note is still there and still says the same.
 
 What Clio is not sure about after going over the whole day goes into the **review queue**. With two Sams in the log, the entry is there and says "Sam", and the queue asks which one. Nothing waits for an answer.
 
@@ -337,6 +341,7 @@ A trip is nothing but a tag, so it has a page, can fill a list, and can be share
 Rules:
 
 - Nothing of yours goes on a page by itself but dates, where it was, and photos. Your words and who was there are added by you, and before you share it says whom the page names. A place called after somebody ("Mom's house") is only its town until you name people, and home and work are never said.
+- What you were shown is what goes up. When your log says something else by the time you press "Share", because an entry was changed on the phone or a name was put right, you see the page as it is now and whom it names, and share that.
 - A page never changes after it is shared. Sharing it again puts the new one in the place of the old one, at the same address.
 - The files decide, since a database flag cannot stop a file server. A page is up while its folder is there, and both taking it down and its time running out delete that. At every start, and every minute after that, whatever is over or unknown is deleted. So neither a restart nor a restored backup brings one back.
 - One that was taken down gets a new address when it is shared again. Whoever had the old link does not have the new one.
@@ -445,6 +450,8 @@ Notes:
 - **GPU memory:** the 12 GB card is shared with Immich's machine learning. Measured on 2026-12-22: speech takes 3.8 GB while loaded, the language model 5.3 GB, and both together with what is always there 9.5 GB. Each loads on demand and lets go when idle.
 - **On the card or not at all:** the processor is too slow to run a language model, so a model that does not fit is never spread over both. When the card is full the assistant says to try again in a moment.
 - **Free cloud tiers:** some train on what you send. Gemini's free tier does, and Google says not to send personal information to it. Show that next to each provider in settings.
+- **Gemini Helium**, which the owner asked about on 2026-12-24, six days after it came out: that rule is still in the terms, and people at Google may read what the free tier is sent. Its limit is not published for Helium. For the Flash models before it others measured 20 requests a day, and a short note takes one to four, a long one eleven to thirteen. Paid, it is $1.50 for a million tokens in and $7.50 out, nothing is used to make Google's products better, and it goes through the adapter that is there (`gemini-helium` at Google's OpenAI-style address). Not tried yet.
+- **When a model cannot be asked**, because the key is wrong, its credit is used up, its name does not exist or it does not answer, notes wait and none counts as failed. The app says which of these it is and what to do, and goes on by itself.
 - **Real days in the comparison:** the outside review advised fictional days and local-only processing by default. The owner chose to keep real days and is fine sending journal text to cloud providers.
 
 ## 10. Build phases
@@ -675,9 +682,9 @@ Who and where from photos and the calendar, built 2026-12-23. What was settled w
 - Where it could be and need not be, Clio asks: "Was this "Lunch with Sam" from your calendar?", or "Are your photos from 7:05 to 8:10 PM from this? They show Grandma and Dana at Joe's Diner.", with the photos next to the question. It asks about a photo from 2:50 PM when you had lunch, too, and about a dinner in the calendar when all you say is that the evening was lovely. At most three such questions wait for one day, none about a day more than two weeks ago, and what got a no is not asked again.
 - Somebody Immich knows and the log does not becomes a person in it, once they are in the photos of an entry. When the name could be somebody in the log, such as "Sam O" and Sam Okafor, Clio asks once for all photos.
 - The entry says what it has from where: "From your photos: Dana and Joe's Diner." "Just my words" takes all of it off, for good.
-- It is worked out anew each time, since a photo may arrive days later and somebody in it may get a name only then. So Clio looks at the last two weeks again and again, first every hour and then less often, and at all days after a new connection. When Immich or the calendar does not answer, an entry keeps what it has.
+- It is worked out anew each time, since a photo may arrive days later and somebody in it may get a name only then. So Clio looks at the last two weeks again and again, first every hour and then less often, and at all days after a new connection. When Immich or the calendar does not answer, an entry keeps what it has, and the day is looked at again: after an hour, then less often, but at least once a day until both answer, however long ago that day was.
 - What you write after midnight is about the evening before, and so are its photos.
-- A photo you put on a note is mostly in Immich too. Clio knows it again there by the exact length of the file, on the days around it: Android takes out where a photo was taken before it hands it to an app, so nothing that looks at the contents would match. It counts once, and it says when and where it was taken and with whom. The other photos from then and there are of that note as well. This goes for an entry of yours with a photo on its note, too, as far as the photo itself goes.
+- A photo you put on a note is mostly in Immich too. Clio knows it again there by the exact length of the file, on the days around it: Android takes out where a photo was taken before it hands it to an app, so nothing that looks at the contents would match. It counts once, and it says when and where it was taken and with whom. Now and then two photos are exactly as long as each other. Then it goes by when they were taken and when you wrote, and where that does not tell, the note's photo is just a photo. The other photos from then and there are of that note as well. This goes for an entry of yours with a photo on its note, too, as far as the photo itself goes.
 - A photo of an old photo, a card or a screen does not mean that whoever is in it was there. A photo of a broken sink says when that was, and nothing about who was home.
 - Not built: knowing a photo again that the phone converted before it was added, as an iPhone does, and the names of places that Clio does not know yet.
 
@@ -1151,6 +1158,7 @@ Dated notes, built 2026-12-22. What was settled while building it:
 - So everything is shown before it comes in, each part with its own words next to what was read out of it. All names are on one card, and one put right there is right everywhere.
 - "Sam" is asked about when it could be two people in your log. The answer is kept, and the next note says which Sam it takes that for.
 - A part is known again by its date and its words, so a note pasted again, with a few lines more, has only those read. One import and one undo for all of it.
+- What your log may have already, told in other words, is shown next to it: "Written down already?" You say whether it is the same, or both are kept. At first a part was left out when the log had the same person on that day, and with that a dance with Pat was lost to a breakfast with Pat.
 - The title above the days, "Japan trip 2018", becomes a tag on them, unless you leave it off. "Journal" does not.
 - Without a model, or when it cannot be reached, a part goes in the way it is written.
 
@@ -1210,6 +1218,7 @@ Google Timeline, built 2026-12-23. What was settled while building it:
 - A day goes on until four in the morning. A stay over several days counts for each of them, but not for a morning you left before noon. A stop of under two hours on a long drive is no visit to that town, and the farthest point of a day trip is, however short.
 - A phone's file has no names, only points on a map. Places you were at on three days or more are shown with what may help: "39 days, Naperville, mostly on Sundays, from about noon, for about 4 hours", with a link to look at it on Google Maps. You say "Mom's house", and each of those days is an entry there. A name your log may have already is asked about, and from then on Clio knows the place in every later file.
 - An older download does have names. Every shop is among them, so none counts until you tap it.
+- A gym above a bakery is two places on one spot. Which of yours it was goes by how far each is from it, and where that is about the same, the page asks: "Which of yours was it?"
 - Unlike with photos, days since your log began count too, since the page of a day does not show the Timeline. What a day says already does not come in again, and neither does what you deleted. So the file can be picked again next year.
 - Where you were is nobody else's business. Which town a spot is in and what the clock said there comes from a list on the server, 226,853 towns from GeoNames.
 - An entry has the day and the place. When you came and how long you stayed helps you know a place again, and is not kept.

@@ -1,11 +1,11 @@
-import type { AboutPhotos, MediaUploadResult, NoteUpload } from "@clio/schema";
+import { type AboutPhotos, type MediaUploadResult, type NoteUpload, textInParts } from "@clio/schema";
 import * as Crypto from "expo-crypto";
 import { Directory, File, Paths, UploadType } from "expo-file-system";
 import * as SQLite from "expo-sqlite";
 import { ApiError, api, UNREACHABLE, withTimeLimit } from "@/lib/api";
 import { sessionHeaders } from "@/lib/auth";
 import { dateOf, thisTimezone } from "@/lib/format";
-import type { AttachmentState, CaptureInput, CaptureQueue, LocalAttachment, LocalNote, SyncOutcome } from "./types";
+import type { AttachmentState, CaptureInput, CapturedFile, CaptureQueue, LocalAttachment, LocalNote, SyncOutcome } from "./types";
 
 /**
  * The phone's own store of quick notes.
@@ -15,6 +15,8 @@ import type { AttachmentState, CaptureInput, CaptureQueue, LocalAttachment, Loca
  *   is out of cache storage, which the system may clear at any time.
  * - Nothing is sent twice: the phone makes up the ids and the server stores each id once.
  * - The phone deletes its copy of a file only after the server confirms it has the same file.
+ * - A note belongs to whoever was logged in when it was saved, and is sent and
+ *   shown with their login only. One that nobody can be sure about is asked about.
  */
 
 const KEEP_SENT_NOTES_MS = 7 * 24 * 60 * 60 * 1000;
@@ -25,6 +27,14 @@ const UPLOAD_MS_PER_BYTE = 1 / 20;
 /** After a try that could not reach the server, try again by itself: soon, then less often. */
 const TRY_AGAIN_AFTER_MS = [15_000, 60_000, 5 * 60_000];
 const LOGGED_OUT = "You are logged out. Log in and your notes will be sent.";
+/**
+ * What one note can hold: MAX_NOTE_CHARS, MAX_NOTE_FILES and MAX_UPLOAD_BYTES in the schema.
+ * They stand here too, so that this file hangs on little else, and a test holds both equal.
+ */
+export const ONE_NOTE = { characters: 20_000, files: 20, fileBytes: 500 * 1024 * 1024 };
+/** What the server takes for the type of a file. Some apps hand over things like "image/*". */
+const MIME_TYPE = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i;
+const USUAL_TYPE: Record<LocalAttachment["kind"], string> = { photo: "image/jpeg", video: "video/mp4", audio: "audio/mp4" };
 
 interface NoteRow {
   client_id: string;
@@ -38,6 +48,10 @@ interface NoteRow {
   day: string | null;
   /** The old photos it is about, as JSON. */
   photos: string | null;
+  /** The account it belongs to, or which login it was saved with until that is known (`loginOf`). Null when nobody was logged in, and for one from before this was kept. */
+  owner: string | null;
+  /** The accounts that said it is not theirs, each with a space behind it. */
+  declined: string | null;
   created_ms: number;
   revision: number;
   dirty: number;
@@ -92,6 +106,10 @@ create table if not exists attachments (
   state text not null
 );
 create index if not exists attachments_note_idx on attachments(note_client_id, position);
+create table if not exists logins (
+  login text primary key,
+  account text not null
+);
 `;
 
 let opening: Promise<SQLite.SQLiteDatabase> | null = null;
@@ -101,9 +119,9 @@ function database(): Promise<SQLite.SQLiteDatabase> {
     // Lives in the app's documents folder, so clearing the cache does not touch it.
     const db = await SQLite.openDatabaseAsync("capture.db");
     await db.execAsync(SCHEMA);
-    // A phone that had the app before notes could be about another day, or about old photos.
+    // A phone that had the app before notes could be about another day or old photos, or said whose they are.
     const columns = await db.getAllAsync<{ name: string }>("select name from pragma_table_info('notes')");
-    for (const added of ["day", "photos"]) {
+    for (const added of ["day", "photos", "owner", "declined"]) {
       if (!columns.some(({ name }) => name === added)) await db.execAsync(`alter table notes add column ${added} text`);
     }
     return db;
@@ -112,6 +130,45 @@ function database(): Promise<SQLite.SQLiteDatabase> {
     throw error;
   });
   return opening;
+}
+
+/** Tells one login from another. The session itself stays in the phone's secure storage, so this is only a mark of it. */
+function loginOf(token: string): string {
+  let [a, b] = [0xdeadbeef, 0x41c6ce57];
+  for (let at = 0; at < token.length; at += 1) {
+    const code = token.charCodeAt(at);
+    a = Math.imul(a ^ code, 2654435761);
+    b = Math.imul(b ^ code, 1597334677);
+  }
+  return `login ${(a >>> 0).toString(16)}${(b >>> 0).toString(16)}`;
+}
+
+interface Login {
+  /** Sent with everything of one run. Whoever logs in while it is under way gets nothing of it. */
+  headers: Record<string, string>;
+  login: string;
+  /** What their notes are marked with: the account, or this login while the phone does not know whose it is. */
+  owner: string;
+}
+
+/** Who is logged in on this phone right now. Null for nobody. */
+async function whoIsHere(db: SQLite.SQLiteDatabase): Promise<Login | null> {
+  const headers = await sessionHeaders();
+  const [, token] = /session_token=([^;.]+)/.exec(headers.Cookie ?? "") ?? [];
+  if (!token) return null;
+  const login = loginOf(token);
+  const known = await db.getFirstAsync<{ account: string }>("select account from logins where login = ?", login);
+  if (!known) return { headers, login, owner: login };
+  // The server turns a note down when this is not who the login belongs to.
+  return { headers: { ...headers, "Clio-Account": known.account }, login, owner: known.account };
+}
+
+async function loggedInAs(account: string, token: string): Promise<void> {
+  const db = await database();
+  const login = loginOf(token);
+  await db.runAsync("insert into logins (login, account) values (?, ?) on conflict (login) do nothing", login, account);
+  await db.runAsync("update notes set owner = ? where owner = ?", account, login);
+  changed();
 }
 
 /** Files wait here until the server has them. Documents storage, never cache. */
@@ -222,22 +279,39 @@ async function attachmentsOf(db: SQLite.SQLiteDatabase, noteClientId: string): P
   );
 }
 
+/** What the server can keep of some words. There is one character it cannot, which other apps sometimes hand over. */
+const wordsOf = (text: string | undefined): string | null => (text?.trim() ? text.replaceAll("\u0000", "") : null);
+
+/** Turns down what the server would, before anything is reported as saved. */
+function mustFit(text: string | null, files: readonly CapturedFile[], mayBecomeSeveral: boolean): void {
+  if (!mayBecomeSeveral && ((text?.length ?? 0) > ONE_NOTE.characters || files.length > ONE_NOTE.files)) {
+    throw new Error(`That is more than one note can hold: ${ONE_NOTE.characters.toLocaleString("en-US")} characters and ${ONE_NOTE.files} files.`);
+  }
+  if (files.some(({ uri }) => (new File(uri).size ?? 0) > ONE_NOTE.fileBytes)) {
+    throw new Error(`${files.length === 1 ? "This file" : "One of these files"} is larger than 500 MB, the most that Clio takes.`);
+  }
+}
+
 async function save(input: CaptureInput): Promise<LocalNote> {
   const db = await database();
   const noteId = input.id ?? Crypto.randomUUID();
   const now = new Date();
   const timezone = thisTimezone();
-  const text = input.text?.trim() ? input.text : null;
+  const text = wordsOf(input.text);
+  mustFit(text, input.files ?? [], input.mayBecomeSeveral ?? false);
   const files = (input.files ?? []).map((file, position) => {
     const clientId = Crypto.randomUUID();
-    return { ...file, clientId, position, fileName: `${clientId}.${EXTENSIONS[file.mimeType] ?? "bin"}` };
+    const mimeType = MIME_TYPE.test(file.mimeType) ? file.mimeType : USUAL_TYPE[file.kind];
+    return { ...file, mimeType, clientId, position, fileName: `${clientId}.${EXTENSIONS[mimeType] ?? "bin"}` };
   });
   if (!text && files.length === 0 && !input.photos) throw new Error("There is nothing to save yet.");
+  // Not knowing whose it is must not keep it from being saved. Then it is asked about later.
+  const owner = (await whoIsHere(db).catch(() => null))?.owner ?? null;
 
   // 1. Write down what is being kept, including where each file currently is.
   await db.withExclusiveTransactionAsync(async (tx) => {
     await tx.runAsync(
-      "insert into notes (client_id, captured_at, timezone, lat, lng, accuracy_m, text, day, photos, created_ms) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "insert into notes (client_id, captured_at, timezone, lat, lng, accuracy_m, text, day, photos, owner, created_ms) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       noteId,
       now.toISOString(),
       timezone,
@@ -247,6 +321,7 @@ async function save(input: CaptureInput): Promise<LocalNote> {
       text,
       input.day ?? null,
       input.photos ? JSON.stringify(input.photos) : null,
+      owner,
       now.getTime(),
     );
     for (const file of files) {
@@ -293,19 +368,71 @@ async function setText(clientId: string, text: string): Promise<void> {
   const db = await database();
   await db.runAsync(
     "update notes set text = ?, revision = revision + 1, dirty = 1 where client_id = ?",
-    text.trim() ? text : null,
+    wordsOf(text),
     clientId,
   );
   changed();
   void sync();
 }
 
+async function toLocalNotes(db: SQLite.SQLiteDatabase, notes: readonly NoteRow[]): Promise<LocalNote[]> {
+  const result: LocalNote[] = [];
+  for (const note of notes) result.push(toLocalNote(note, await attachmentsOf(db, note.client_id)));
+  return result;
+}
+
 async function list(): Promise<LocalNote[]> {
   const db = await database();
-  const noteRows = await db.getAllAsync<NoteRow>("select * from notes order by created_ms desc limit 200");
-  const result: LocalNote[] = [];
-  for (const note of noteRows) result.push(toLocalNote(note, await attachmentsOf(db, note.client_id)));
-  return result;
+  const here = await whoIsHere(db);
+  if (!here) return [];
+  return toLocalNotes(db, await db.getAllAsync<NoteRow>("select * from notes where owner = ? order by created_ms desc limit 200", here.owner));
+}
+
+/** Still to be sent, words or files. */
+const IS_WAITING = "(dirty = 1 or client_id in (select note_client_id from attachments where state in ('staging', 'ready')))";
+/** Of nobody the phone knows. Takes the login that is here, whose own notes are not among them. */
+const IS_NOBODYS = "(owner is null or (owner like 'login %' and owner <> ?))";
+
+async function unclaimed(): Promise<LocalNote[]> {
+  const db = await database();
+  const here = await whoIsHere(db);
+  if (!here) return [];
+  return toLocalNotes(
+    db,
+    await db.getAllAsync<NoteRow>(
+      `select * from notes where ${IS_NOBODYS} and ${IS_WAITING} and instr(coalesce(declined, ''), ?) = 0 order by created_ms desc limit 200`,
+      here.login,
+      `${here.owner} `,
+    ),
+  );
+}
+
+async function claim(clientIds: readonly string[], isMine: boolean): Promise<void> {
+  const db = await database();
+  const here = await whoIsHere(db);
+  if (!here) throw new Error("You are logged out. Log in first.");
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    for (const clientId of clientIds) {
+      if (isMine) await tx.runAsync(`update notes set owner = ?, last_error = null where client_id = ? and ${IS_NOBODYS}`, here.owner, clientId, here.login);
+      else await tx.runAsync("update notes set declined = coalesce(declined, '') || ? where client_id = ?", `${here.owner} `, clientId);
+    }
+  });
+  changed();
+  if (isMine) void sync();
+}
+
+async function remove(clientId: string): Promise<void> {
+  const db = await database();
+  const files = await attachmentsOf(db, clientId);
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    await tx.runAsync("delete from attachments where note_client_id = ?", clientId);
+    await tx.runAsync("delete from notes where client_id = ?", clientId);
+  });
+  for (const { file_name } of files) {
+    const kept = new File(captureFolder(), file_name);
+    if (kept.exists) kept.delete();
+  }
+  changed();
 }
 
 /** True when the server's record of a file is the same file the phone holds. */
@@ -328,9 +455,9 @@ function parseAnswer(text: string): (Partial<MediaUploadResult> & { error?: stri
   }
 }
 
-async function uploadFile(row: AttachmentRow): Promise<MediaUploadResult> {
+async function uploadFile(row: AttachmentRow, { headers: theirs }: Login): Promise<MediaUploadResult> {
   const kept = new File(captureFolder(), row.file_name);
-  const headers = { "Content-Type": row.mime_type, Accept: "application/json", ...(await sessionHeaders()) };
+  const headers = { "Content-Type": row.mime_type, Accept: "application/json", ...theirs };
   // Sending the same file again is safe, so an upload that has stopped moving is dropped and retried later.
   const response = await withTimeLimit(UPLOAD_QUIET_MS + row.byte_size * UPLOAD_MS_PER_BYTE, async (signal, stillMoving) => {
     try {
@@ -352,7 +479,7 @@ async function uploadFile(row: AttachmentRow): Promise<MediaUploadResult> {
   return { stored: true, byteSize: body.byteSize, sha256: body.sha256 };
 }
 
-async function sendNote(db: SQLite.SQLiteDatabase, note: NoteRow): Promise<void> {
+async function sendNote(db: SQLite.SQLiteDatabase, note: NoteRow, here: Login): Promise<void> {
   const files = (await attachmentsOf(db, note.client_id)).filter((file) => file.state !== "lost");
   const photos = photosOf(note);
   const upload: NoteUpload = {
@@ -370,14 +497,14 @@ async function sendNote(db: SQLite.SQLiteDatabase, note: NoteRow): Promise<void>
       .map((file) => ({
         clientId: file.client_id,
         kind: file.kind,
-        mimeType: file.mime_type,
+        mimeType: MIME_TYPE.test(file.mime_type) ? file.mime_type : USUAL_TYPE[file.kind],
         byteSize: file.byte_size,
         ...(file.sha256 ? { sha256: file.sha256 } : {}),
         ...(file.duration_ms !== null ? { durationMs: file.duration_ms } : {}),
       })),
   };
 
-  const { note: stored } = await api.putNote(note.client_id, upload);
+  const { note: stored } = await api.putNote(note.client_id, upload, here.headers);
   const onServer = new Map(stored.media.map((file) => [file.clientId, file]));
 
   for (const file of files) {
@@ -392,7 +519,7 @@ async function sendNote(db: SQLite.SQLiteDatabase, note: NoteRow): Promise<void>
       await db.runAsync("update attachments set state = 'lost' where client_id = ?", file.client_id);
       continue;
     }
-    const result = await uploadFile(file);
+    const result = await uploadFile(file, here);
     if (!confirms(result, file)) throw new ApiError(409, "The server's copy of a file does not match. It will be sent again.");
     await markUploaded(db, file);
   }
@@ -411,36 +538,73 @@ async function sendNote(db: SQLite.SQLiteDatabase, note: NoteRow): Promise<void>
   );
 }
 
-async function waitingCount(db: SQLite.SQLiteDatabase): Promise<number> {
-  const row = await db.getFirstAsync<{ n: number }>(
-    "select count(*) as n from notes where dirty = 1 or client_id in (select note_client_id from attachments where state in ('staging', 'ready'))",
-  );
-  return row?.n ?? 0;
+const waitingOf = (db: SQLite.SQLiteDatabase, { owner }: Login): Promise<NoteRow[]> =>
+  db.getAllAsync<NoteRow>(`select * from notes where owner = ? and ${IS_WAITING} order by created_ms, rowid`, owner);
+
+/**
+ * Makes several notes of one that holds more than the server takes. The first
+ * keeps its id. Each word and file is on one of them. An app from before saved
+ * such notes as they were, and they were turned down each time.
+ */
+async function part(db: SQLite.SQLiteDatabase, note: NoteRow): Promise<boolean> {
+  const files = (await attachmentsOf(db, note.client_id)).filter(({ state }) => state !== "lost");
+  const isLong = (note.text?.length ?? 0) > ONE_NOTE.characters;
+  if (!isLong && files.length <= ONE_NOTE.files) return false;
+  const texts = isLong ? textInParts(note.text ?? "") : [note.text];
+  const count = Math.max(texts.length, Math.ceil(files.length / ONE_NOTE.files));
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    await tx.runAsync("update notes set text = ?, revision = revision + 1, dirty = 1, last_error = null where client_id = ?", texts[0] ?? null, note.client_id);
+    for (let at = 1; at < count; at += 1) {
+      const id = Crypto.randomUUID();
+      // Only the first is about the old photos it was written for. The others are of the same day.
+      await tx.runAsync(
+        `insert into notes (client_id, captured_at, timezone, lat, lng, accuracy_m, text, day, owner, created_ms)
+         select ?, ?, timezone, lat, lng, accuracy_m, ?, day, owner, created_ms + ? from notes where client_id = ?`,
+        id,
+        new Date(Date.parse(note.captured_at) + at).toISOString(),
+        texts[at] ?? null,
+        at,
+        note.client_id,
+      );
+      for (const { client_id } of files.slice(at * ONE_NOTE.files, (at + 1) * ONE_NOTE.files)) {
+        await tx.runAsync("update attachments set note_client_id = ? where client_id = ?", id, client_id);
+      }
+    }
+  });
+  return true;
 }
 
 async function runSync(): Promise<SyncOutcome> {
   const db = await database();
   await recover(db);
-  const waiting = await db.getAllAsync<NoteRow>(
-    "select * from notes where dirty = 1 or client_id in (select note_client_id from attachments where state in ('staging', 'ready')) order by created_ms",
-  );
+  const here = await whoIsHere(db);
+  if (!here) {
+    const left = await db.getFirstAsync<{ n: number }>(`select count(*) as n from notes where ${IS_WAITING}`);
+    return { sent: 0, waiting: left?.n ?? 0, stoppedBecause: left?.n ? LOGGED_OUT : null };
+  }
   let sent = 0;
   let stoppedBecause: string | null = null;
+  /** How many in a row could not be sent for a reason that may be the same for all. */
+  let inARow = 0;
 
-  for (const note of waiting) {
+  for (const note of await waitingOf(db, here)) await part(db, note);
+  for (const note of await waitingOf(db, here)) {
     try {
-      await sendNote(db, note);
+      await sendNote(db, note, here);
       sent += 1;
+      inARow = 0;
     } catch (error) {
       const status = error instanceof ApiError ? error.status : -1;
       const message = status === 401 ? LOGGED_OUT : error instanceof Error ? error.message : String(error);
       await db.runAsync("update notes set last_error = ? where client_id = ?", message, note.client_id);
-      // Offline, logged out or a server fault affects every note, so stop and try later.
-      // A refusal of this one note (4xx) does not hold up the others.
-      if (status <= 0 || status === 401 || status >= 500) {
-        stoppedBecause = message;
-        break;
-      }
+      // A refusal of this one note does not hold up the others.
+      if (status > 0 && status < 500 && status !== 401) continue;
+      // Offline, logged out or a server fault mostly affects every note, so stop and try later. It can
+      // be this one all the same, a long video on a bad connection or something the server trips over,
+      // and that must not keep the others waiting for good. So the next one is tried too.
+      stoppedBecause = message;
+      inARow += 1;
+      if (status === 401 || inARow > 1) break;
     }
   }
 
@@ -450,7 +614,7 @@ async function runSync(): Promise<SyncOutcome> {
     Date.now() - KEEP_SENT_NOTES_MS,
   );
   changed();
-  return { sent, waiting: await waitingCount(db), stoppedBecause };
+  return { sent, waiting: (await waitingOf(db, here)).length, stoppedBecause };
 }
 
 let running: Promise<SyncOutcome> | null = null;
@@ -479,13 +643,13 @@ function planNextTry(outcome: SyncOutcome): void {
 
 function sync(): Promise<SyncOutcome> {
   if (running) {
-    // Something new was saved mid-run; go round once more when this run ends.
+    // Something new was saved mid-run, or somebody else logged in; go round once more when this run ends.
     again = true;
     return running;
   }
   running = (async () => {
     let outcome = await runSync();
-    while (again && !outcome.stoppedBecause) {
+    while (again && (!outcome.stoppedBecause || outcome.stoppedBecause === LOGGED_OUT)) {
       again = false;
       outcome = await runSync();
     }
@@ -504,6 +668,10 @@ export const queue: CaptureQueue = {
   setText,
   list,
   sync,
+  loggedInAs,
+  unclaimed,
+  claim,
+  remove,
   subscribe(listener) {
     listeners.add(listener);
     return () => {

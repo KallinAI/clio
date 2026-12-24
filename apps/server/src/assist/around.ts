@@ -295,8 +295,35 @@ export interface LookedAround {
   isAway: boolean;
 }
 
+const HOUR_MS = 3_600_000;
+/** After a look that could not see everything, the next one: in an hour, then twice as long each time, but never more than a day. */
+const nextLook = (tries: number, now: Date): Date => new Date(now.getTime() + Math.min(24, 2 ** Math.min(tries, 5)) * HOUR_MS);
+
+/**
+ * Keeps how a look went. Only one that saw everything counts as one: otherwise a day would never
+ * get what an evening without Immich or the calendar kept from it, however soon they are back.
+ */
+async function keepLook(db: Db, ownerId: string, day: string, isAway: boolean, now: Date): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [before] = await tx.select({ tries: days.lookTries }).from(days).where(and(eq(days.ownerId, ownerId), eq(days.day, day))).for("update");
+    const tries = before?.tries ?? 0;
+    const look = isAway ? { lookTries: tries + 1, lookNextAt: nextLook(tries, now) } : { lookedAroundAt: sql`clock_timestamp()`, lookTries: 0, lookNextAt: null };
+    await tx
+      .insert(days)
+      .values({ ownerId, day, ...look })
+      // Not something you did to the day, so an import of it can still be undone.
+      .onConflictDoUpdate({ target: [days.ownerId, days.day], set: { ...look, updatedAt: sql`${days.updatedAt}` } });
+  });
+}
+
 /** Holds the photos and the calendar of a day against its entries. Doing it again changes nothing, unless there is something new. */
 export async function lookAround(db: Db, connect: Connect, ownerId: string, day: string, now: Date = new Date()): Promise<LookedAround> {
+  const went = await lookAtBoth(db, connect, ownerId, day, now);
+  await keepLook(db, ownerId, day, went.isAway, now);
+  return went;
+}
+
+async function lookAtBoth(db: Db, connect: Connect, ownerId: string, day: string, now: Date): Promise<LookedAround> {
   const went = await lookAt(db, connect, ownerId, day, now);
   // What was written after midnight is about the day before, which comes up by itself only when it has notes of its own.
   const written = await db.select({ capturedAt: notes.capturedAt, timezone: notes.timezone }).from(notes).where(and(eq(notes.ownerId, ownerId), eq(notes.day, day), ne(notes.status, "dismissed")));
@@ -434,12 +461,6 @@ async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, no
       went.asked += Math.max(0, more);
       if (!isAlone) went.asked += await askWhoTheyAre(tx, ownerId, note.id, entry.id, got.faces, faces, taken(got.moments));
     }
-
-    await tx
-      .insert(days)
-      .values({ ownerId, day, lookedAroundAt: sql`clock_timestamp()` })
-      // Not something you did to the day, so an import of it can still be undone.
-      .onConflictDoUpdate({ target: [days.ownerId, days.day], set: { lookedAroundAt: sql`clock_timestamp()`, updatedAt: sql`${days.updatedAt}` } });
     return went;
   });
 }

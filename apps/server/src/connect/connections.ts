@@ -68,7 +68,7 @@ export function calendarAccounts(db: DbOrTx, ownerId: string) {
  */
 export async function lookAgain(tx: DbOrTx, ownerId: string, which?: readonly string[]): Promise<void> {
   // Not something you did to the day, so an import of it can still be undone.
-  await tx.update(days).set({ lookedAroundAt: null, updatedAt: sql`${days.updatedAt}` }).where(and(eq(days.ownerId, ownerId), which ? inArray(days.day, [...which]) : undefined));
+  await tx.update(days).set({ lookedAroundAt: null, lookTries: 0, lookNextAt: null, updatedAt: sql`${days.updatedAt}` }).where(and(eq(days.ownerId, ownerId), which ? inArray(days.day, [...which]) : undefined));
 }
 
 /** Your Immich account with its key opened, ready to ask Immich something. Null when it is not connected. */

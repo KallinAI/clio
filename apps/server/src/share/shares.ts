@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { pageOf, type ShareDTO, type SharedPage, type ShareLookDTO, type ShareOf, type SharePageDTO, type SharePhoto, type ShareSave, type SharesDTO } from "@clio/schema";
+import { pageOf, type ShareDTO, type SharedPage, type ShareLookDTO, type ShareOf, type SharePageDTO, type SharePhoto, type ShareSave, type SharesDTO, versionOf } from "@clio/schema";
 import { and, desc, eq, isNotNull, lte } from "drizzle-orm";
 import type { Connect } from "../connect/connections.ts";
 import { ImmichProblem } from "../connect/immich.ts";
@@ -32,7 +32,10 @@ export interface Shares {
   look(ownerId: string, of: ShareOf): Promise<ShareLookDTO>;
   /** A page again, to change it. */
   open(ownerId: string, id: string): Promise<SharePageDTO | null>;
-  /** Makes a page, or makes it anew in the same place. That takes a moment and goes on in the background. */
+  /**
+   * Makes a page, or makes it anew in the same place, exactly as you saw it: when your
+   * log changed since, it is refused. That takes a moment and goes on in the background.
+   */
   share(ownerId: string, id: string, save: ShareSave): Promise<ShareDTO>;
   /** Takes it down. What you chose is kept, to share it again. */
   stop(ownerId: string, id: string): Promise<ShareDTO | null>;
@@ -64,6 +67,8 @@ const SWEEP_EVERY_MS = 60_000;
 
 const NOT_SET_UP = "Sharing is not set up on this server.";
 const NOTHING_ON_IT = "There is nothing on this page yet. Leave in some photos, or say something about one of the entries.";
+const CHANGED = "Something in your log changed since you looked at this page, so it was not shared. Look at it again first.";
+const OLD_APP = "Clio shares only what you have seen, and this app does not say yet which page that was. Update the app, or load it again in the browser.";
 const INTERRUPTED = "The server was restarted while this page was being made. Share it again.";
 const NO_PHOTOS = "None of the photos could be read, so the page was not made.";
 const BROKEN = "The page could not be made. Try again in a moment.";
@@ -92,8 +97,8 @@ export function createShares({
   /** Nobody can reach this one. A page is made here and then moved, and taken down by moving it back. */
   const work = resolve(env.SHARES_DIR, "work");
 
-  /** How far the pages are that are being made, by their id. */
-  const making = new Map<string, { since: Date; done: number; of: number }>();
+  /** The pages that are being made, by their id: what is to be on each, which is what you saw, and how far it is. */
+  const making = new Map<string, { since: Date; page: SharedPage; done: number; of: number }>();
   let queue: Promise<unknown> = Promise.resolve();
   let last: Promise<unknown> = Promise.resolve();
   let closed = false;
@@ -181,7 +186,8 @@ export function createShares({
       const [row] = await db.select().from(shares).where(stillWanted);
       const now = making.get(id);
       if (!row || !address || now?.since !== since) return;
-      const page = pageOf(row.choices, (await lookFor(ownerId, row)).entries);
+      // Not worked out from the log again: that may have changed since you pressed the button.
+      const { page } = now;
       const photos = photosOf(page);
       now.of = photos.length;
       await mkdir(folder, { recursive: true });
@@ -261,24 +267,28 @@ export function createShares({
 
     async open(ownerId, id) {
       const row = await find(ownerId, id);
-      return row && { share: toDTO(row), choices: row.choices, look: await lookFor(ownerId, row) };
+      return row && { share: toDTO(row), choices: row.choices, look: await lookFor(ownerId, row), seen: row.seen };
     },
 
-    async share(ownerId, id, { of, choices }) {
-      if (!address) throw new SaveProblem(409, NOT_SET_UP);
-      if (pageOf(choices, (await lookFor(ownerId, { of, choices })).entries).days.length === 0) throw new SaveProblem(400, NOTHING_ON_IT);
+    async share(ownerId, id, { of, choices, seen }) {
+      if (!address) throw new SaveProblem(400, NOT_SET_UP);
       const before = await find(ownerId, id);
       // The same press, sent again because its answer got lost.
-      if (before?.makingSince && isDeepStrictEqual([before.of, before.choices], [of, choices])) return toDTO(before);
+      if (before?.makingSince && isDeepStrictEqual([before.of, before.choices, before.seen], [of, choices, seen])) return toDTO(before);
+      const now = await lookFor(ownerId, { of, choices });
+      const page = pageOf(choices, now.entries);
+      if (page.days.length === 0) throw new SaveProblem(400, NOTHING_ON_IT);
+      if (seen === undefined) throw new SaveProblem(409, OLD_APP);
+      if (seen !== versionOf(choices, now)) throw new SaveProblem(409, CHANGED);
 
       const since = new Date();
       const [row] = await db
         .insert(shares)
-        .values({ id, ownerId, of, choices, makingSince: since })
-        .onConflictDoUpdate({ target: shares.id, set: { of, choices, makingSince: since, problem: null, updatedAt: since }, setWhere: eq(shares.ownerId, ownerId) })
+        .values({ id, ownerId, of, choices, seen, makingSince: since })
+        .onConflictDoUpdate({ target: shares.id, set: { of, choices, seen, makingSince: since, problem: null, updatedAt: since }, setWhere: eq(shares.ownerId, ownerId) })
         .returning();
       if (!row) throw new SaveProblem(404, "There is no such page.");
-      making.set(id, { since, done: 0, of: 0 });
+      making.set(id, { since, page, done: 0, of: 0 });
       queue = queue.then(() => make(ownerId, id, since)).catch((error: unknown) => log(`A page to share could not be made: ${reasonOf(error)}`));
       return toDTO(row);
     },

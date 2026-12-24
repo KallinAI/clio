@@ -158,7 +158,7 @@ describe("a Timeline", () => {
   /** A place of your own, on an entry of long ago so that it is in the log. */
   async function place(name: string, data: Record<string, unknown>): Promise<string> {
     const id = randomUUID();
-    const entry: Partial<EntrySave> = { date: "2010-01-01", title: "Something", links: [{ thingId: id, role: "at" }], newThings: [{ id, kind: "place", name, data }] };
+    const entry: Partial<EntrySave> = { date: "2010-01-01", title: "Something", links: [{ thingId: id, role: "at" }], newThings: [{ id, kind: "place", name, data, allowSameName: true }] };
     expect((await send("PUT", `/api/entries/${randomUUID()}`, entry)).status).toBe(201);
     return id;
   }
@@ -201,6 +201,7 @@ describe("a Timeline", () => {
       latitude: moms.spot[0],
       longitude: moms.spot[1],
       placeId: moms.id,
+      maybe: [],
       usually: { weekday: 0, from: "12:00", minutes: 235 },
       days: 39,
       first: "2018-01-14",
@@ -310,6 +311,89 @@ describe("a Timeline", () => {
     expect([later.places, later.unnamed.map(({ id }) => nameOf(id))]).toEqual([[], ["gym", "moms", "hotel"]]);
   });
 
+  describe("next to several places of yours", () => {
+    const seen = ({ places, unnamed }: FoundInTimeline) => ({
+      places: places.map(({ place, days }) => `${place.name} ${days}`),
+      unnamed: unnamed.map(({ id, days, maybe }) => `${nameOf(id)} ${days}${maybe.length > 0 ? `: ${maybe.join(" or ")}` : ""}`),
+    });
+    const NIGHTS = [...madeUpVisits(), visit("bar", "2018-02-10T19:00", "2018-02-10T21:00"), visit("bar", "2018-03-10T19:00", "2018-03-10T21:00"), visit("bar", "2018-04-07T19:00", "2018-04-07T22:00")];
+
+    it("is the one that is closest, whatever they are called", async () => {
+      await place("Amber Cafe", near(gym, 50));
+      await place("Zen Garden", near(gym, 1));
+      await place("Attic", near(moms, 2));
+      await place("Mom's house", near(moms, 40));
+      expect(seen(await look())).toEqual({ places: ["Zen Garden 73", "Attic 39"], unnamed: ["diner 18", "hotel 6"] });
+    });
+
+    it("leaves each spot the place that is closest to it", async () => {
+      // Both are nearer to the bar than to the diner, and only one of them can be the bar.
+      await place("Alma's", near(PLACES.bar, -14));
+      await place("Zed's", near(PLACES.bar, 2));
+      expect(seen(await look(read(madeUpTimeline(NIGHTS)))).places).toEqual(["Alma's 18", "Zed's 3"]);
+    });
+
+    it("is asked about when it could be either, however often you were there", async () => {
+      const [amber, zen] = [await place("Zen Garden", near(gym, 12)), await place("Amber Cafe", near(gym, -25))];
+      await place("Castle", near(PLACES.palace, 30));
+      await place("Another castle", near(PLACES.palace, -28));
+      const found = await look();
+      // Nobody asks about a place you saw once, unless it may be one of yours.
+      expect(seen(found)).toEqual({ places: [], unnamed: ["gym 73: Zen Garden or Amber Cafe", "moms 39", "diner 18", "hotel 6", "palace 1: Another castle or Castle"] });
+      expect(await would({ places: [amber, zen] })).toMatchObject({ inserted: { entries: 0 } });
+
+      // Said once, it is known from then on.
+      const choices = { spots: [{ id: gym.id, name: "Amber Cafe" }] };
+      expect((await would(choices)).candidates).toMatchObject([{ id: `spot:${gym.id}`, existing: [{ id: zen }], likely: zen }]);
+      expect(await bring(choices, { [`spot:${gym.id}`]: zen })).toMatchObject({ ok: true, inserted: { things: 0, entries: 73 } });
+      expect(seen(await look()).unnamed).toEqual(["moms 39", "diner 18", "hotel 6", "palace 1: Another castle or Castle"]);
+      const later = read(madeUpTimeline([...madeUpVisits(), visit("gym", "2020-01-06T17:45", "2020-01-06T18:50")]));
+      expect(seen(await look(later)).places).toEqual(["Amber Cafe 1"]);
+    });
+
+    it("is asked about when one place could be either of two spots", async () => {
+      const between = { latitude: (diner.spot[0] + PLACES.bar.spot[0]) / 2, longitude: (diner.spot[1] + PLACES.bar.spot[1]) / 2 };
+      await place("Golden Nugget", between);
+      expect(seen(await look(read(madeUpTimeline(NIGHTS))))).toEqual({ places: [], unnamed: ["gym 73", "moms 39", "diner 18: Golden Nugget", "hotel 6", "bar 3: Golden Nugget"] });
+    });
+
+    it("is not one that is known to be somewhere else", async () => {
+      expect(await bring({ spots: [{ id: moms.id, name: "Mom's house" }] })).toMatchObject({ ok: true });
+      const bakery = read(JSON.stringify(["2020-03-01", "2020-03-08", "2020-03-15"].map((date) => visit("bakery", `${date}T09:00`, `${date}T09:30`))));
+      expect(seen(await look(bakery))).toEqual({ places: [], unnamed: ["bakery 3"] });
+    });
+
+    const e7 = (degrees: number) => Math.round(degrees * 1e7);
+    const old = ({ id, spot }: { id: string; spot: readonly [number, number] }, name: string, date: string) => ({
+      placeVisit: { location: { placeId: id, latitudeE7: e7(spot[0]), longitudeE7: e7(spot[1]), name, address: "Chicago" }, duration: { startTimestamp: `${date}T18:00:00Z`, endTimestamp: `${date}T19:30:00Z` } },
+    });
+
+    it("goes by the name first, and asks when two of yours have it", async () => {
+      const file = read(JSON.stringify({ timelineObjects: [old(gym, "Corner Coffee", "2016-02-02"), old(diner, "Corner Coffee", "2016-02-03")] }));
+      await place("Right there", near(gym, 1));
+      const far = await place("Corner Coffee", near(gym, 200));
+      await place("Corner Coffee", near(gym, 290));
+      await place("Corner Coffee", near(diner, 100));
+      await place("Corner Coffee", near(diner, -110));
+      const found = await look(file);
+      expect(found.places.map(({ place }) => place.id)).toEqual([far]);
+      expect(found.named.map(({ id }) => nameOf(id))).toEqual(["diner"]);
+      const asks = await would({ from: 2016, spots: [{ id: diner.id, name: "Corner Coffee" }] }, {}, file);
+      expect(asks.candidates).toMatchObject([{ likely: null }]);
+    });
+
+    it("is the closer one of two spots with its name, and that before one without any name", async () => {
+      // An old download knows the diner by its name. The phone's own file was at the bar next door, and has no names.
+      const [names, none] = [JSON.stringify({ timelineObjects: [old(diner, "Night Owl", "2016-02-03")] }), JSON.stringify([visit("bar", "2018-02-10T19:00", "2018-02-10T21:00")])];
+      const owl = await place("Night Owl", near(PLACES.bar, 1));
+      expect((await look(read(names, none))).places).toMatchObject([{ place: { id: owl }, days: 1, first: "2016-02-03" }]);
+      const twice = read(JSON.stringify({ timelineObjects: [old(gym, "Early Bird", "2016-02-03"), old({ id: "ChIJ_moved", spot: [gym.spot[0] + 20 / 111_320, gym.spot[1]] }, "Early Bird", "2016-02-04")] }));
+      await place("Early Bird", near(gym, 6));
+      const found = await look(twice);
+      expect([found.places.map(({ first }) => first), found.named.map(({ first }) => first)]).toEqual([["2016-02-03"], ["2016-02-04"]]);
+    });
+  });
+
   it("leaves out what a day says already, and what you deleted", async () => {
     const golden = await place("Golden Nugget", near(diner, 25));
     const said: Partial<EntrySave> = { date: "2018-02-02", title: "Dinner", links: [{ thingId: golden, role: "at" }] };
@@ -329,6 +413,11 @@ describe("a Timeline", () => {
     expect(found.unnamed.map(({ id }) => nameOf(id))).toEqual(["moms", "diner", "hotel"]);
     expect(found.places).toEqual([]);
     expect(await would({ places: [mine] })).toMatchObject({ inserted: { entries: 0 } });
+    // As good as on the spot it is the gym. When it could be next door as well, that is all there is to ask.
+    await place("Juice bar", near(gym, 15));
+    expect((await look()).unnamed.map(({ id }) => nameOf(id))).toEqual(["moms", "diner", "hotel"]);
+    await send("PUT", `/api/things/${mine}`, { name: "The gym", aliases: [], tags: [], data: { ...near(gym, -10), routine: true } });
+    expect((await look()).unnamed.map(({ id, maybe }) => [nameOf(id), maybe])).toEqual([["gym", ["Juice bar"]], ["moms", []], ["diner", []], ["hotel", []]]);
   });
 
   it("knows names from an older file, and which of them you have", async () => {

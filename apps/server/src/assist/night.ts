@@ -167,11 +167,13 @@ export async function goOver(db: Db, assistant: Assistant, ownerId: string, day:
       went.asked += 1;
     }
     went.named = await answerFromDay(tx, ownerId, day);
+    // Whatever is new in it is worth a look at its photos, without waiting for the next try.
+    const over = { goneOverAt: sql`${began}::timestamptz`, lookTries: 0, lookNextAt: null };
     await tx
       .insert(days)
-      .values({ ownerId, day, goneOverAt: sql`${began}::timestamptz` })
+      .values({ ownerId, day, ...over })
       // Not something you did to the day, so an import of it can still be undone.
-      .onConflictDoUpdate({ target: [days.ownerId, days.day], set: { goneOverAt: sql`${began}::timestamptz`, updatedAt: sql`${days.updatedAt}` } });
+      .onConflictDoUpdate({ target: [days.ownerId, days.day], set: { ...over, updatedAt: sql`${days.updatedAt}` } });
     return went;
   });
 }
@@ -196,17 +198,23 @@ export async function daysToGoOver(db: DbOrTx, { now = new Date(), quietMs = QUI
  * who somebody is was changed, and for a while now and then all the same, since
  * photos often arrive days later. The older the day, the less often. One with
  * a note from a moment ago waits until that is gone over too, unless `evenNow`.
+ *
+ * One where Immich or a calendar did not answer comes up until they do, however
+ * old it is, each time after a longer wait. Those that nobody tried yet come
+ * first, and then whichever waited longest: a calendar that is gone for good
+ * must not keep the other days from getting their photos.
  */
 export async function daysToLookAround(db: DbOrTx, { now = new Date(), ownerId, evenNow = false }: { now?: Date; ownerId?: string; evenNow?: boolean } = {}): Promise<{ ownerId: string; day: string }[]> {
   const at = sql`${now.toISOString()}::timestamptz`;
   const found = await db.execute<{ owner_id: string; day: string }>(sql`
     select d.owner_id, d.day::text as day from days as d
     where d.gone_over_at is not null ${ownerId ? sql`and d.owner_id = ${ownerId}` : sql``}
-      and (d.looked_around_at is null or d.looked_around_at < d.gone_over_at
+      and (d.looked_around_at is null or d.looked_around_at < d.gone_over_at or d.look_next_at is not null
         or (d.day > ${at}::date - ${RECENT_DAYS}::int and d.looked_around_at < ${at} - greatest(${at}::date - d.day, 1) * interval '1 hour'))
+      ${evenNow ? sql`` : sql`and (d.look_next_at is null or d.look_next_at <= ${at})`}
       and exists (select 1 from connector_accounts as c where c.owner_id = d.owner_id)
       ${evenNow ? sql`` : sql`and not exists (select 1 from notes as n where n.owner_id = d.owner_id and n.day = d.day and n.status <> 'dismissed' and n.updated_at > d.gone_over_at)`}
-    order by d.day desc, d.owner_id`);
+    order by d.look_next_at nulls first, d.day desc, d.owner_id`);
   return found.rows.map(({ owner_id, day }) => ({ ownerId: owner_id, day }));
 }
 

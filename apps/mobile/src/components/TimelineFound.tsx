@@ -7,7 +7,7 @@ import { listed, plural } from "@/lib/format";
 import { mapLink, usuallyThere } from "@/lib/timeline";
 import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { type Offer, Offers, pickedOf, spanOf, StartWith, type Turned } from "./Offers";
-import { Field, TextLink } from "./ui";
+import { Chip, Field, TextLink } from "./ui";
 
 /** How many places to ask about before "Show more", and how many more that is. */
 const FIRST = 12;
@@ -97,6 +97,9 @@ export function TimelineFound(props: {
   const lastYear = found.years.at(-1) ?? found.from;
   const homes = found.homes.map(({ name, from, to }) => `${name} (${from === to ? from : `${from} to ${to}`})`);
   const isEmpty = towns.length + places.length + named.length + found.unnamed.length === 0;
+  const either = found.unnamed.filter(({ maybe }) => maybe.length > 0);
+  const unnamed = found.unnamed.filter(({ maybe }) => maybe.length === 0);
+  const askAbout = (spot: SeenSpot) => <Unnamed key={spot.id} spot={spot} name={nameOf(props.names, spot.id)} onName={(name) => props.onName(spot.id, name)} theme={theme} />;
   return (
     <>
       <View style={styles.card}>
@@ -113,16 +116,19 @@ export function TimelineFound(props: {
       <Offers title="Where you were away" about="Towns away from home, a day at a time." offers={towns} turned={turned} onTurn={props.onTurn} />
       <Offers title="Places in your log" about="Days you were at a place you have already." offers={places} turned={turned} onTurn={props.onTurn} />
       <Offers title="Places it has a name for" about="Every shop is among them, so tap the ones that count." offers={named} turned={turned} onTurn={props.onTurn} />
-      {found.unnamed.length > 0 ? (
+      {either.length > 0 ? (
+        <View style={styles.card}>
+          <Text style={styles.heading}>Which of yours was it?</Text>
+          <Text style={styles.muted}>The file does not say, and there is more than one place right there. Pick the one it was, and each day there becomes an entry. The others stay out.</Text>
+          {either.map(askAbout)}
+        </View>
+      ) : null}
+      {unnamed.length > 0 ? (
         <View style={styles.card}>
           <Text style={styles.heading}>Places you kept going back to</Text>
           <Text style={styles.muted}>The file does not say what they are. Give the ones that count a name, and each day there becomes an entry. The others stay out.</Text>
-          {found.unnamed.slice(0, shown).map((spot) => (
-            <Unnamed key={spot.id} spot={spot} name={nameOf(props.names, spot.id)} onName={(name) => props.onName(spot.id, name)} theme={theme} />
-          ))}
-          {found.unnamed.length > shown ? (
-            <TextLink label={`Show more, ${found.unnamed.length - shown} are left`} onPress={() => setShown(shown + FIRST)} accessibilityLabel="Show more places without a name" />
-          ) : null}
+          {unnamed.slice(0, shown).map(askAbout)}
+          {unnamed.length > shown ? <TextLink label={`Show more, ${unnamed.length - shown} are left`} onPress={() => setShown(shown + FIRST)} accessibilityLabel="Show more places without a name" /> : null}
         </View>
       ) : null}
     </>
@@ -147,8 +153,24 @@ function Unnamed({ spot, name, onName, theme }: { spot: SeenSpot; name: string; 
       <Link href={mapLink(spot) as never} target="_blank" style={styles.link} accessibilityLabel={`See on Google Maps where you were for ${days}`}>
         See it on Google Maps ›
       </Link>
+      {spot.maybe.length > 0 ? (
+        <View style={styles.chips}>
+          {spot.maybe.map((one) => (
+            <Chip
+              key={one}
+              label={one}
+              selected={name === one}
+              onPress={() => {
+                setTyped(null);
+                onName(name === one ? "" : one);
+              }}
+              accessibilityLabel={`${one}, where you were for ${days}`}
+            />
+          ))}
+        </View>
+      ) : null}
       <Field
-        label="What is it?"
+        label={spot.maybe.length > 0 ? "Or something else" : "What is it?"}
         accessibilityLabel={`What is it, where you were for ${days}${spot.town ? ` in ${spot.town}` : ""}?`}
         value={typed ?? name}
         onChangeText={setTyped}
@@ -172,5 +194,6 @@ function makeStyles(theme: Theme) {
     link: { color: theme.accent, fontSize: 15, fontWeight: "600" },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
     steps: { gap: space.sm },
+    chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   });
 }

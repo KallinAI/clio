@@ -6,7 +6,7 @@ import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, Pre
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { currentLocation } from "@/capture/location";
 import { queue } from "@/capture/queue";
-import { errorMessage, Problem } from "@/capture/ui";
+import { errorMessage, Problem, SeveralNotes } from "@/capture/ui";
 import { captureLabel } from "@/lib/capture";
 import { plural } from "@/lib/format";
 import { keptWords, keepWords } from "@/lib/keep";
@@ -51,7 +51,7 @@ export function Writer({ userId, box }: { userId: string; box: { onFocus: () => 
     setBusy(true);
     try {
       const where = await Promise.race([location.current ?? currentLocation(), new Promise<null>(resolve => setTimeout(() => resolve(null), 400))]);
-      await queue.save({ id, text, location: where });
+      await queue.save({ id, text, location: where, mayBecomeSeveral: true });
       location.current = null;
       setRestore(undefined);
       selection.current = undefined;
@@ -90,7 +90,6 @@ export function Writer({ userId, box }: { userId: string; box: { onFocus: () => 
         placeholder="What would you like to remember?"
         placeholderTextColor={theme.muted}
         multiline
-        maxLength={20000}
         autoFocus={expanded && Platform.OS !== "android"}
         editable={!busy}
         value={text}
@@ -109,6 +108,7 @@ export function Writer({ userId, box }: { userId: string; box: { onFocus: () => 
         textAlignVertical="top"
         style={[styles.editor, expanded ? styles.full : styles.preview]}
       />
+      <SeveralNotes text={text} />
       <Problem message={problem} />
       <View style={styles.bottom}>
         {Platform.OS !== "web" && !expanded ? (["photo", "voice"] as const).map(kind => (

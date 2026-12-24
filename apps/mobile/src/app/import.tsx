@@ -98,7 +98,7 @@ export default function ImportScreen() {
   /** Set when nothing on this server can read them. */
   const [unread, setUnread] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  /** What you said about names that are in the log already. */
+  /** What you said about names and entries that may be in the log already. */
   const [said, setSaid] = useState<Record<string, string>>({});
   const [done, setDone] = useState<ImportReport | null>(null);
 
@@ -426,7 +426,7 @@ export default function ImportScreen() {
             <ImportLook
               report={report}
               said={said}
-              onSay={(id, what) => setSaid({ ...said, [id]: what })}
+              onSay={(what) => setSaid({ ...said, ...what })}
               onImport={(decisions) => bring.mutate({ id, decisions })}
               busy={bring.isPending}
               problem={bring.error?.message ?? null}

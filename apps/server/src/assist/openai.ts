@@ -54,10 +54,17 @@ export function openAiStyleAssistant(options: { url: string; model: string; apiK
       if (!response.ok) {
         const detail = `${response.status} ${(await response.text().catch(() => "")).slice(0, 500)}`;
         if (response.status === 401 || response.status === 403) {
-          throw new AssistantProblem("The assistant's key was turned down. It needs to be set again on the server.", { detail, away: true });
+          throw new AssistantProblem("The assistant's key was turned down. It needs to be set again on the server.", { detail, away: "key" });
+        }
+        // OpenAI says so with the same number as when it is asked too often.
+        if (response.status === 402 || (response.status === 429 && /insufficient_quota/.test(detail))) {
+          throw new AssistantProblem("The assistant's account has no credit left, or has reached its spending limit.", { detail, away: "credit" });
+        }
+        if (response.status === 404) {
+          throw new AssistantProblem("The assistant's model was not found. Its name needs to be put right on the server.", { detail, away: "model" });
         }
         if (response.status === 429) {
-          throw new AssistantProblem("The assistant is busy right now. Try again in a minute.", { detail, away: true });
+          throw new AssistantProblem("The assistant is busy right now. Try again in a minute.", { detail, away: "busy" });
         }
         throw new AssistantProblem(
           response.status >= 500

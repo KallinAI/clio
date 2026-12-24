@@ -1,13 +1,14 @@
+import { MAX_UPLOAD_BYTES } from "@clio/schema";
 import { Image } from "expo-image";
 import { Stack, useRouter } from "expo-router";
 import { type ResolvedSharePayload, useIncomingShare } from "expo-sharing";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { fileExists } from "@/capture/fileExists";
+import { fileSize } from "@/capture/fileSize";
 import { queue } from "@/capture/queue";
 import type { CapturedFile } from "@/capture/types";
-import { BigButton, errorMessage, Problem } from "@/capture/ui";
+import { BigButton, errorMessage, Problem, SeveralNotes } from "@/capture/ui";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 
@@ -19,6 +20,8 @@ interface Shared {
   skipped: number;
   /** Files the other app offered but did not let this app read. */
   unreadable: number;
+  /** Files that are larger than the server takes. */
+  tooLarge: number;
 }
 
 function kindOf(payload: ResolvedSharePayload): CapturedFile["kind"] | null {
@@ -36,6 +39,7 @@ function sortOut(payloads: ResolvedSharePayload[]): Shared {
   const files: CapturedFile[] = [];
   let skipped = 0;
   let unreadable = 0;
+  let tooLarge = 0;
   for (const payload of payloads) {
     if (payload.contentType === "website" || payload.contentType === "text" || !payload.contentUri) {
       if (payload.value.trim()) words.push(payload.value.trim());
@@ -49,8 +53,10 @@ function sortOut(payloads: ResolvedSharePayload[]): Shared {
     const mime = (payload.contentMimeType ?? payload.mimeType ?? "").toLowerCase();
     // Android hands over "file:/data/..."; the file tools want three slashes.
     const uri = payload.contentUri.replace(/^file:\/(?!\/)/, "file:///");
-    if (!fileExists(uri)) {
-      unreadable += 1;
+    const size = fileSize(uri);
+    if (size === 0 || size > MAX_UPLOAD_BYTES) {
+      if (size === 0) unreadable += 1;
+      else tooLarge += 1;
       continue;
     }
     files.push({
@@ -59,7 +65,7 @@ function sortOut(payloads: ResolvedSharePayload[]): Shared {
       mimeType: /^(image|audio|video)\/[a-z0-9.+-]+$/.test(mime) ? mime : FALLBACK_MIME[kind],
     });
   }
-  return { text: words.join("\n\n"), files, skipped, unreadable };
+  return { text: words.join("\n\n"), files, skipped, unreadable, tooLarge };
 }
 
 function describe(files: CapturedFile[]): string {
@@ -104,7 +110,7 @@ export default function ShareScreen() {
     setBusy(true);
     setProblem(null);
     try {
-      await queue.save({ text: words, files: shared.files });
+      await queue.save({ text: words, files: shared.files, mayBecomeSeveral: true });
       // Only now that the note and its files are kept is the shared copy let go.
       incoming.clearSharedPayloads();
       setSaved(true);
@@ -171,6 +177,15 @@ export default function ShareScreen() {
               }
             />
           ) : null}
+          {shared.tooLarge > 0 ? (
+            <Problem
+              message={
+                shared.tooLarge === 1
+                  ? "One file is larger than 500 MB, the most that Clio takes, so it is left out."
+                  : `${shared.tooLarge} files are larger than 500 MB, the most that Clio takes, so they are left out.`
+              }
+            />
+          ) : null}
           {shared.skipped > 0 ? (
             <Text style={styles.muted}>
               {shared.skipped === 1 ? "One item is" : `${shared.skipped} items are`} left out: the log keeps words, photos, videos and
@@ -186,6 +201,7 @@ export default function ShareScreen() {
             multiline
             accessibilityLabel="Words for this note"
           />
+          <SeveralNotes text={words} files={shared.files.length} />
           <Problem message={problem} />
           <BigButton label="Save" onPress={() => void save()} busy={busy} disabled={empty} />
           <BigButton label="Discard" onPress={discard} quiet disabled={busy} />
@@ -213,6 +229,8 @@ function makeStyles(theme: Theme) {
       padding: space.lg,
       fontSize: 17,
       minHeight: 120,
+      // A long text moves inside its box, so that "Save" stays within reach.
+      maxHeight: 320,
       textAlignVertical: "top",
     },
   });

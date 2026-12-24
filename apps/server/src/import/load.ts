@@ -2,14 +2,18 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
   type DetailKind,
+  type EntryPrecision,
   EXPORT_SOURCE,
+  formatEntryDate,
   type ImportCandidate,
   type ImportCounts,
+  type ImportDouble,
   type ImportedList,
   type ImportFormat,
   type ImportItem,
   type ImportReport,
   type ImportThing,
+  isOfNote,
   parseEntryDate,
   type ParsedImport,
   parseImportText,
@@ -51,6 +55,7 @@ import {
 import { settleNotes } from "../placing.ts";
 import { recordsNow } from "../export/log.ts";
 import { hintOf, KIND_WORDS, type NamedThing, sameNameThings, tagTargets } from "../things.ts";
+import { hasWords, isDeed, ownWords } from "./doubles.ts";
 import { readGoodreads } from "./goodreads.ts";
 import { inShort, saidIn } from "./said.ts";
 import { type MyTag, tagsOf } from "./tags.ts";
@@ -76,7 +81,7 @@ export interface ImportOptions {
   filename?: string | undefined;
   /** The app makes this up, so that the same import can be sent again. */
   batchId?: string;
-  /** What names that are in the log already stand for, by their id in the file: a thing, or "new". */
+  /** What names that are in the log already stand for, by their id in the file: a thing, or "new". And whether an entry is one there is, by the id of the question: "same", or "new". */
   decisions?: Record<string, string>;
   /** Makes a new thing of every such name nothing was decided about. */
   allowNameMatches?: boolean;
@@ -156,6 +161,7 @@ const emptyReport = (dryRun: boolean): ImportReport => ({
   skipped: noCounts(),
   matched: { things: 0 },
   candidates: [],
+  doubles: [],
   settled: [],
   conflicts: [],
   kinds: [],
@@ -293,10 +299,14 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, parsed: Pars
           )
       : [];
   // What you did, whenever that was. Having begun a book is not having read it.
-  const did = hasUndated
+  const did: Done[] = hasUndated
     ? await tx
         .select({
           id: entries.id,
+          day: entries.day,
+          precision: entries.datePrecision,
+          title: entries.title,
+          body: entries.body,
           links: sql<string[]>`array(select ${sql.raw(WHAT_IT_SAYS)} from entry_links l where l.entry_id = entries.id and coalesce(l.detail ->> 'progress', '') not in ('started', 'continued'))`,
           details: DETAILS,
         })
@@ -317,6 +327,18 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, parsed: Pars
     did,
     exported,
   };
+}
+
+/** Something you did, in the log or in an entry that is about to come in. */
+interface Done {
+  id: string;
+  day: string | null;
+  precision: EntryPrecision;
+  title: string | null;
+  body: string | null;
+  links: string[];
+  details: string[];
+  inFile?: true;
 }
 
 /** What an entry says, a piece each, so that two can be compared. The tables are named, because a query of one table writes its columns without. */
@@ -410,7 +432,7 @@ const LATEST = 5;
 
 function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report: ImportReport; rows: Rows } {
   const report = { ...emptyReport(options.dryRun ?? false), source: parsed.header?.source ?? null };
-  const { errors, inserted, skipped, matched, candidates, settled, conflicts } = report;
+  const { errors, inserted, skipped, matched, candidates, doubles, settled, conflicts } = report;
   /** Notes are written by hand: they call someone by the first name, and say one thing about a book here and another there. */
   const byHand = report.source === PASTED_SOURCE;
   const fromPhotos = report.source === PHOTOS_SOURCE;
@@ -655,10 +677,31 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     /** One that is about nothing goes by its words, and without any by its tags. */
     const isAlike = (entry: { title: string | null; body: string | null; tags: string[] }) =>
       entry.title === title && entry.body === body && (Boolean(title ?? body) || said.size > 0 || (record.tags ?? []).every((name) => entry.tags.includes(tagged.find(name)?.id ?? "")));
-    // The same thing done on the same day was written down by hand already. Without a date, having done it at all is enough.
-    const already =
-      log.sameDays.get(`${when.datePrecision} ${when.day}`)?.find((entry) => !isItself(entry) && hasIts(entry) && (its.length > 0 || isAlike(entry))) ??
-      (when.day === null && its.length > 0 ? log.did.find((entry) => !isItself(entry) && hasIts(entry)) : undefined);
+    const words = ownWords(report.source, record);
+    const [hasDate, isDone] = [when.day !== null, isDeed(links)];
+    /** What there is about the same, that day. What has no date adds nothing to something that says when. */
+    const alike = new Map<string, Done>();
+    for (const entry of log.sameDays.get(`${when.datePrecision} ${when.day}`) ?? []) if (!isItself(entry) && hasIts(entry) && (its.length > 0 || isAlike(entry))) alike.set(entry.id, entry);
+    if (!hasDate && its.length > 0) for (const entry of log.did) if (!isItself(entry) && hasIts(entry)) alike.set(entry.id, entry);
+    let already = [...alike.values()].find((entry) => its.length === 0 || hasWords(entry, words));
+    // Without a date, everything with Pat, ever, is nothing to ask about.
+    if (!already && alike.size > 0 && (hasDate || isDone)) {
+      // A book that was read that day was read once, whatever is said about it. What was written about a day is in no other entry, and an export knows its entries by their ids.
+      const double: ImportDouble = {
+        line,
+        id: `entry ${record.id}`,
+        date: record.date,
+        title,
+        body,
+        existing: [...alike.values()].map((entry) => ({ date: formatEntryDate(entry.day, entry.precision), title: entry.title, body: entry.body, inFile: entry.inFile === true })),
+        likely: isDone && !exported && !(byHand && isOfNote(record.id)) ? "same" : "new",
+        decided: null,
+      };
+      const said = options.decisions?.[double.id];
+      if (said === "new" || said === "same") double.decided = said;
+      doubles.push(double);
+      if ((double.decided ?? double.likely) === "same") [already] = alike.values();
+    }
     // The entry has its photos, and which ones they were is nothing to compare later.
     const { photos: _, ...withoutPhotos } = record;
     remember("entry", record.id, fromPhotos ? withoutPhotos : record, already?.id ?? entryId, !already);
@@ -682,7 +725,7 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     // In an export, two that say the same are two that were written down.
     if (exported) continue;
     const finished = links.filter(({ detail }) => detail?.progress !== "started" && detail?.progress !== "continued");
-    log.did.push({ id: entryId, links: finished.map(whatItSays), details: [...said.values()].map(sayingOf) });
+    log.did.push({ id: entryId, day: when.day, precision: when.datePrecision, title, body, links: finished.map(whatItSays), details: [...said.values()].map(sayingOf), inFile: true });
   }
   if (fresh.length > 0) {
     const calledHere = (id: string) => (log.byId.get(id) ?? rows.things.find((thing) => thing.id === id))?.name ?? "";

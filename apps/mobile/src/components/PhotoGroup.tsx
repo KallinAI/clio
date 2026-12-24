@@ -6,7 +6,7 @@ import { Link, useRouter } from "expo-router";
 import { useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { queue } from "@/capture/queue";
-import { BigButton } from "@/capture/ui";
+import { BigButton, SeveralNotes } from "@/capture/ui";
 import { clockSpan, countPhotos, formatDay } from "@/lib/format";
 import { keepWords, keptWords } from "@/lib/keep";
 import { heading, space, type Theme, useTheme } from "@/lib/theme";
@@ -51,7 +51,7 @@ export function PhotoGroup(props: {
   const [newPeople, setNewPeople] = useState<string[]>([]);
 
   const save = useMutation({
-    mutationFn: ({ words, photos }: { words: string; photos: AboutPhotos }) => queue.save({ id, text: words, day: group.date, photos }),
+    mutationFn: ({ words, photos }: { words: string; photos: AboutPhotos }) => queue.save({ id, text: words, day: group.date, photos, mayBecomeSeveral: true }),
     onSuccess: () => {
       keepWords(place, "");
       props.onSaved();
@@ -123,9 +123,9 @@ export function PhotoGroup(props: {
               onChangeText={change}
               editable={!busy}
               placeholder="We got lost on the way to dinner, and found the best ramen of the whole trip"
-              maxLength={20_000}
               {...props.sight.box}
             />
+            <SeveralNotes text={text} />
             {save.error ? <Text style={styles.problem}>{save.error.message}</Text> : null}
             <View style={styles.actions}>
               <BigButton label="Save and next" onPress={send} busy={save.isPending} disabled={props.busy || !hasWords} />

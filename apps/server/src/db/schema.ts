@@ -672,8 +672,11 @@ export const days = pgTable(
     journal: text("journal"),
     /** When Clio last went over the whole day, after it ended. Whatever changes in its notes after this makes it do so again. */
     goneOverAt: timestamp("gone_over_at", { withTimezone: true }),
-    /** When its photos and calendar were last held against its entries. Null when that is still to do, or to do again. */
+    /** When its photos and calendar were last held against its entries, and all of them could be read. Null when that is still to do, or to do again. */
     lookedAroundAt: timestamp("looked_around_at", { withTimezone: true }),
+    /** How often since then Immich or a calendar did not answer, and the time before which not to try again. Null when nothing is left to try. */
+    lookTries: integer("look_tries").notNull().default(0),
+    lookNextAt: timestamp("look_next_at", { withTimezone: true }),
     /** You said that it was part of a trip, or that it was not, so it is not offered as one again. */
     tripSettled: boolean("trip_settled").notNull().default(false),
     createdAt: createdAt(),
@@ -751,6 +754,8 @@ export const shares = pgTable(
     /** What it was made of, and what you chose for it. Kept so that it can be changed and shared again. */
     of: jsonb("of").$type<ShareOf>().notNull(),
     choices: jsonb("choices").$type<ShareChoices>().notNull(),
+    /** Which page you were shown when you shared it (`versionOf`). Null for one from before that was kept. */
+    seen: text("seen"),
     /** What its address ends in. Null when it is not up. A page that was taken down gets another one the next time. */
     token: text("token"),
     publishedAt: timestamp("published_at", { withTimezone: true }),

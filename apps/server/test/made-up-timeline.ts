@@ -19,6 +19,8 @@ export const PLACES = {
   diner: { id: "ChIJ_diner", spot: [41.9484, -87.6553], timezone: CHICAGO },
   // Next door to the diner.
   bar: { id: "ChIJ_bar", spot: [41.9486, -87.6556], timezone: CHICAGO },
+  // Down the street from Mom's house.
+  bakery: { id: "ChIJ_bakery", spot: [41.7511, -88.1535], timezone: CHICAGO },
   lodge: { id: "ChIJ_lodge", spot: [41.3187, -88.9948], timezone: CHICAGO },
   gas: { id: "ChIJ_gas", spot: [41.5868, -93.625], timezone: CHICAGO },
   motel: { id: "ChIJ_motel", spot: [40.6995, -99.0832], timezone: CHICAGO },

@@ -9,7 +9,7 @@ import type { z } from "zod";
 import { setFace } from "./connect/connections.ts";
 import type { Db, DbOrTx } from "./db/client.ts";
 import { entries, entryEvents, entryLinks, entryPhotos, entrySources, media, notes, taggings, tags } from "./db/schema.ts";
-import { dropEntries, dropUnused, settleNotes, takeOver, thingsIn } from "./placing.ts";
+import { dropEntries, dropUnused, keepTheRest, settleNotes, takeOver, thingsIn } from "./placing.ts";
 import { hydrateEntries } from "./queries.ts";
 import { saveValues } from "./tags.ts";
 import { addThings, KIND_WORDS, learnWhere, SaveProblem, tagTarget } from "./things.ts";
@@ -197,6 +197,7 @@ export async function deleteEntry(db: Db, ownerId: string, entryId: string): Pro
     await dropEntries(tx, [entryId]);
     await dropUnused(tx, ownerId, linked);
     await settleNotes(tx, ownerId, before, "dismiss");
+    await keepTheRest(tx, before);
     return true;
   });
 }

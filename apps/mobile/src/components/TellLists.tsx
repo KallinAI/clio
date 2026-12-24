@@ -11,7 +11,7 @@ import { BigButton } from "@/capture/ui";
 import { api } from "@/lib/api";
 import { keepWords, keptWords } from "@/lib/keep";
 import { changesBy, taggedBy } from "@/lib/lists";
-import { stillToCome, useRefreshWhenRead } from "@/lib/reading";
+import { stillToCome, useHeldUp, useRefreshWhenRead } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { Asked } from "./Asked";
@@ -103,6 +103,7 @@ function WhatCame({ said, onUndone }: { said: LocalNote; onUndone: () => void })
   const note = noteIn(day.data);
   const isWaiting = !note || note.reading === "waiting";
   useRefreshWhenRead(isWaiting);
+  const held = useHeldUp(note !== undefined && isWaiting);
   const lists = useQuery({ queryKey: ["log", "lists"], queryFn: api.lists });
 
   const again = useMutation({ mutationFn: (its: DayNoteDTO) => api.readNoteAgain(its.id), onSuccess: () => refreshLog(client) });
@@ -117,7 +118,7 @@ function WhatCame({ said, onUndone }: { said: LocalNote; onUndone: () => void })
   const busy = again.isPending || undo.isPending;
 
   if (isWaiting) {
-    const isHeldUp = note !== undefined && stillToCome([note], true) === "later";
+    const isHeldUp = held !== null || (note !== undefined && stillToCome([note], true) === "later");
     return (
       <View style={styles.state} accessibilityLiveRegion="polite">
         {isUnsent || isHeldUp || day.error ? null : <ActivityIndicator size="small" color={theme.muted} />}
@@ -125,7 +126,7 @@ function WhatCame({ said, onUndone }: { said: LocalNote; onUndone: () => void })
           {isUnsent
             ? "Saved on this phone. Clio reads it as soon as it is sent."
             : isHeldUp
-              ? "Clio reads it as soon as it can. Until then it is in your log for today."
+              ? `${held ? `Clio cannot read it just now. ${held.problem}` : "Clio reads it as soon as it can."} Until then it is in your log for today.`
               : (day.error?.message ?? "Clio is reading it…")}
         </Text>
       </View>

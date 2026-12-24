@@ -1,15 +1,15 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import type { DayDTO, ListPageDTO, NoteUploadResult, QuestionQueueDTO, ThingDTO } from "@clio/schema";
+import type { DayDTO, HeldUpDTO, ListPageDTO, NoteUploadResult, QuestionQueueDTO, ThingDTO } from "@clio/schema";
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { MOST_TRIES, readNext, startNoteReader } from "../src/assist/fill.ts";
-import { AssistantProblem } from "../src/assist/provider.ts";
+import { heldUp, MOST_TRIES, readBetter, readNext, startNoteReader } from "../src/assist/fill.ts";
+import { AssistantProblem, type Trouble } from "../src/assist/provider.ts";
 import { days, entries, notes } from "../src/db/schema.ts";
 import { placeTold } from "../src/notes.ts";
 import { placeWaiting } from "../src/placing.ts";
 import { transcribeNext } from "../src/transcribe.ts";
 import { BASE_URL } from "./helpers.ts";
-import { answer, assistant, at, cookie, ctx, day, elsewhen, form, get, holdModel, known, labels, lined, listsNow, names, other, ownerId, plain, read, said, send, valueOf, work, write } from "./note-bench.ts";
+import { answer, assistant, at, cookie, ctx, day, elsewhen, form, get, holdModel, known, labels, lined, listsNow, names, other, ownerId, plain, read, said, send, shapes, valueOf, work, write } from "./note-bench.ts";
 
 /** A note is an entry from the moment it arrives. Clio fills in the rest, and asks about what it is not sure of. */
 
@@ -210,6 +210,82 @@ describe("when the model is not there or makes no sense", () => {
     await reader.stop();
   });
 
+  it("says how many of your notes wait for it and what to do, until it goes on", async () => {
+    const held = (as?: string) => send<HeldUpDTO>("GET", "/api/reading", undefined, 200, as);
+    expect(await held()).toEqual({ waiting: 0, problem: null });
+    for (const start of ["Soup", "Theirs"]) lined.notes.set(start, new AssistantProblem("Turned down.", { away: "key" }));
+    await write("2026-02-20", "Soup with Dana");
+    await write("2026-02-21", "Soup again");
+    const gone = await write("2026-02-22", "Soup, to be deleted");
+    await send("PATCH", `/api/notes/${gone.id}`, { status: "dismissed" });
+    // This one waits for the words of its recording first, and not for the model.
+    await write("2026-02-23", null, { attachments: [{ clientId: randomUUID(), kind: "audio", mimeType: "audio/mp4", byteSize: 5 }] });
+    await send("PUT", `/api/notes/${randomUUID()}`, { capturedAt: "2026-02-20T18:00:00.000Z", timezone: "America/Chicago", text: "Theirs" }, 201, other);
+    await ctx.settled();
+    const problem = "The key for the model was turned down. Put one that works into the settings on the server.";
+    expect(await held()).toEqual({ waiting: 2, problem });
+    expect(await held(other)).toEqual({ waiting: 1, problem });
+    expect((await day("2026-02-23")).notes).toMatchObject([{ reading: "waiting" }]);
+    expect((await ctx.app.request("/api/reading")).status).toBe(401);
+
+    // It says something else is wrong now, and then it answers.
+    for (const start of ["Soup", "Theirs"]) lined.notes.set(start, new AssistantProblem("Nothing left.", { away: "credit" }));
+    await setBack();
+    await ctx.settled();
+    expect((await held()).problem).toMatch(/^The account that pays for the model has no credit left/);
+    lined.notes.delete("Soup");
+    lined.notes.delete("Theirs");
+    await setBack();
+    await ctx.settled();
+    expect(await held()).toEqual({ waiting: 0, problem: null });
+    expect(await held(other)).toEqual({ waiting: 0, problem: null });
+  });
+
+  it("is said to be busy or not there only when that goes on for some time", async () => {
+    const now = new Date("2026-02-24T18:00:00Z");
+    const minutesAgo = (minutes: number) => new Date(now.getTime() - minutes * 60_000);
+    const said = async (why: Trouble, minutes: number) => (await heldUp(ctx.db, ownerId, { why, since: minutesAgo(minutes) }, now)).problem;
+    expect(await heldUp(ctx.db, ownerId, null, now)).toEqual({ waiting: 0, problem: null });
+    expect([await said("busy", 4), await said("away", 4)]).toEqual([null, null]);
+    expect([await said("busy", 6), await said("away", 6)]).toEqual(["The model is busy.", "The server cannot reach the model."]);
+    for (const why of ["key", "credit", "model"] as const) expect(await said(why, 0)).toMatch(/ (?:Put|Add) /);
+  });
+
+  it("is not said to answer again when nobody asked it anything", async () => {
+    lined.notes.set("Rice", new AssistantProblem("Turned down.", { away: "key" }));
+    const lines: string[] = [];
+    const reader = startNoteReader({ db: ctx.db, assistant, everyMs: 600_000, log: (line) => lines.push(line) });
+    await write("2026-02-25", "Rice with Dana");
+    await setBack();
+    reader.nudge();
+    await reader.idle();
+    // A photo without a word has nothing to read.
+    const photo = await write("2026-02-26", null, { attachments: [{ clientId: randomUUID(), kind: "photo", mimeType: "image/jpeg", byteSize: 5 }] });
+    await ctx.db.update(notes).set({ readState: "waiting" }).where(eq(notes.id, photo.id));
+    reader.nudge();
+    await reader.idle();
+    expect(lines).toEqual(["The model cannot be asked, so notes wait until it can. Turned down."]);
+    const first = reader.trouble();
+    expect(first).toMatchObject({ why: "key" });
+    await setBack();
+    await new Promise((done) => setTimeout(done, 5));
+    reader.nudge();
+    await reader.idle();
+    expect(reader.trouble()).toEqual(first);
+    // One it says no to is an answer as well.
+    lined.notes.set("Rice", new AssistantProblem("I would rather not."));
+    await setBack();
+    reader.nudge();
+    await reader.idle();
+    expect(lines.slice(1)).toEqual(["The model answers again."]);
+    expect(reader.trouble()).toBeNull();
+    lined.notes.delete("Rice");
+    await setBack();
+    reader.nudge();
+    await reader.idle();
+    await reader.stop();
+  });
+
   it("gives up on one it cannot make anything of, until you ask again", async () => {
     const date = "2026-02-02";
     lined.notes.set("Gibberish", new AssistantProblem("No.", { invalid: true, detail: "nonsense" }));
@@ -248,6 +324,109 @@ describe("when the model is not there or makes no sense", () => {
     await ctx.settled();
     expect(read.filter((text) => text.startsWith("Note ")).sort()).toEqual(Array.from({ length: 6 }, (_, at) => `Note ${at} with Dana`));
     expect((await day(date)).notes.every(({ reading }) => reading === "done")).toBe(true);
+  });
+});
+
+describe("what you deleted", () => {
+  const setBack = () => ctx.db.update(notes).set({ readNextAt: null });
+  /** A note that cannot be read yet, since the model is not there. */
+  async function waiting(date: string, text: string): Promise<string> {
+    lined.notes.set(text.slice(0, 8), new AssistantProblem("Not now.", { away: true }));
+    const { id } = await write(date, text);
+    lined.notes.set(text.slice(0, 8), [form("With Dana", { people: ["Dana"], how: "in_person" })]);
+    shapes.length = 0;
+    return id;
+  }
+
+  it("does not go to the model any more when it was still to be read, and is read once you put it back", async () => {
+    const ways: ((entryId: string, noteId: string) => Promise<unknown>)[] = [
+      (entryId) => send("DELETE", `/api/entries/${entryId}`),
+      (_, noteId) => send("PATCH", `/api/notes/${noteId}`, { status: "dismissed" }),
+    ];
+    for (const [at, deleteIt] of ways.entries()) {
+      const date = `2026-02-1${at}`;
+      const noteId = await waiting(date, `Swimming ${at} with Dana`);
+      const [entry] = (await day(date)).entries;
+      await deleteIt(entry?.id ?? "", noteId);
+      await setBack();
+      await ctx.settled();
+      expect(await readNext(ctx.db, assistant)).toBe("nothing");
+      expect(shapes).toEqual([]);
+      expect(await day(date)).toMatchObject({ entries: [], notes: [{ status: "dismissed" }] });
+
+      await send("PATCH", `/api/notes/${noteId}`, { status: "inbox" });
+      await ctx.settled();
+      expect(shapes).toContain("note");
+      const back = await day(date);
+      expect(back.notes).toMatchObject([{ status: "used", reading: "done" }]);
+      expect(said(back.entries[0])).toEqual(["with Dana Whitfield in_person"]);
+    }
+  });
+
+  it("goes no further when it was being read just then", async () => {
+    const date = "2026-02-12";
+    lined.notes.set("Rowing", [form("Rowing", { people: ["Dana"], how: "in_person" })]);
+    const text = "Rowing with Dana, and Omar came along";
+    const open = holdModel();
+    const { note } = await send<NoteUploadResult>("PUT", `/api/notes/${randomUUID()}`, { capturedAt: `${date}T18:00:00Z`, timezone: "UTC", text }, 201);
+    // The first thing it is asked about the note is on its way already.
+    await expect.poll(() => shapes.length).toBe(1);
+    await send("DELETE", `/api/entries/${(await day(date)).entries[0]?.id}`);
+    open();
+    await ctx.settled();
+    expect(shapes).toHaveLength(1);
+    expect(await day(date)).toMatchObject({ entries: [], notes: [{ status: "dismissed" }] });
+
+    // Left alone, the same note is asked about more than once.
+    await send("PATCH", `/api/notes/${note.id}`, { status: "inbox" });
+    await ctx.settled();
+    expect(shapes.length).toBeGreaterThan(2);
+    expect((await day(date)).notes).toMatchObject([{ reading: "done" }]);
+  });
+
+  it("is not read when only a list is left of it", async () => {
+    const date = "2026-02-13";
+    lined.lists.set("Dune", [{ name: "Dune", list: "To read", workMedium: "book" }]);
+    lined.notes.set("Coffee", [form("Coffee with Dana", { people: ["Dana"], how: "in_person" })]);
+    const { id } = await write(date, "Coffee with Dana this morning. Add Dune to my reading list.");
+    // As when notes are to be read better than before.
+    await ctx.db.update(notes).set({ readState: "waiting", readVersion: 1 }).where(eq(notes.id, id));
+    await send("DELETE", `/api/entries/${(await day(date)).entries[0]?.id}`);
+    shapes.length = 0;
+    await ctx.settled();
+    expect(shapes).toEqual([]);
+    const [note] = (await day(date)).notes;
+    expect(note).toMatchObject({ status: "used", usedIn: [{ list: true, thing: { name: "Dune" } }] });
+    expect((await day(date)).entries).toEqual([]);
+    await send("DELETE", `/api/lists/${note?.usedIn[0]?.id}`);
+    expect((await day(date)).notes).toMatchObject([{ status: "dismissed" }]);
+  });
+
+  it("does not come back when notes are read better than before", async () => {
+    // Only notes of the last two weeks are.
+    const date = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+    lined.notes.set("Chess with Dana", [form("Chess", { people: ["Dana"], how: "in_person" }), form("Heat", { works: [work("Heat", "movie")] })]);
+    const { id } = await write(date, "Chess with Dana.\nThen I watched Heat.");
+    const readByBetter = async () => {
+      shapes.length = 0;
+      await readBetter(ctx.db);
+      await ctx.settled();
+      return shapes.length > 0;
+    };
+    const byOlder = () => ctx.db.update(notes).set({ readVersion: 1 }).where(eq(notes.id, id));
+    await byOlder();
+    expect(await readByBetter()).toBe(true);
+    const [chess, heat] = (await day(date)).entries;
+
+    await byOlder();
+    await send("DELETE", `/api/entries/${chess?.id}`);
+    expect(await readByBetter()).toBe(false);
+    expect((await day(date)).entries.map((entry) => entry.id)).toEqual([heat?.id]);
+    // Nor when it was waiting for that already.
+    await ctx.db.update(notes).set({ readVersion: 1, readState: "waiting" }).where(eq(notes.id, id));
+    await send("DELETE", `/api/entries/${heat?.id}`);
+    expect(await readByBetter()).toBe(false);
+    expect(await day(date)).toMatchObject({ entries: [], notes: [{ status: "dismissed" }] });
   });
 });
 

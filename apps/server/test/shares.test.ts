@@ -16,7 +16,9 @@ import {
   type ShareLookDTO,
   type ShareOf,
   type SharePageDTO,
+  type ShareSave,
   type SharesDTO,
+  versionOf,
 } from "@clio/schema";
 import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -128,8 +130,12 @@ const page = async (share: ShareDTO) => (await file(share, "index.html")).toStri
 /** Only what somebody reads there. */
 const words = (html: string) => html.slice(html.indexOf("<main>"), html.indexOf("</main>")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
+/** What the app sends when you share: what you chose, and which page that was on the screen. */
+const asSeen = (of: ShareOf, choices: ShareChoices, its: ShareLookDTO): ShareSave => ({ of, choices, seen: versionOf(choices, its) });
+
 async function publish(change: Partial<ShareChoices> = {}, { id = randomUUID(), of = TRIP }: { id?: string; of?: ShareOf } = {}): Promise<ShareDTO> {
-  await me.send<ShareDTO>("PUT", `/api/shares/${id}`, { of, choices: { ...firstChoices(await look(of)), ...change } });
+  const its = await look(of);
+  await me.send<ShareDTO>("PUT", `/api/shares/${id}`, asSeen(of, { ...firstChoices(its), ...change }, its));
   await ctx.shares.idle();
   const share = (await list()).find((one) => one.id === id);
   if (!share) throw new Error("it is not in the list");
@@ -368,14 +374,15 @@ describe("more photos of those days", () => {
     expect(words(await page(share))).not.toContain("November 4");
   });
 
-  it("count towards what fits, and an app that does not know them can still share", async () => {
-    const { loose: none, ...choices } = firstChoices(await look());
+  it("count towards what fits, and need not be there", async () => {
+    const its = await look();
+    const { loose: none, ...choices } = firstChoices(its);
     expect(none).toEqual([]);
     const many = Array.from({ length: 298 }, () => ({ ...loose(pier!), id: randomUUID() }));
     const { error } = await me.send<{ error: string }>("PUT", `/api/shares/${randomUUID()}`, { of: TRIP, choices: { ...choices, loose: many } }, 400);
     expect(error).toBe("That is too many photos for one page. 300 fit on it.");
     const id = randomUUID();
-    await me.send("PUT", `/api/shares/${id}`, { of: TRIP, choices });
+    await me.send("PUT", `/api/shares/${id}`, { of: TRIP, choices, seen: versionOf(firstChoices(its), its) });
     await ctx.shares.idle();
     expect((await list()).find((share) => share.id === id)).toMatchObject({ entries: 3, photos: 3, problem: null });
   });
@@ -482,8 +489,8 @@ describe("sharing it", () => {
 
   it("does it once when the same press arrives twice, and goes by the last one when they differ", async () => {
     const id = randomUUID();
-    const choices = firstChoices(await look());
-    const press = (title: string) => me.send<ShareDTO>("PUT", `/api/shares/${id}`, { of: TRIP, choices: { ...choices, title } });
+    const its = await look();
+    const press = (title: string) => me.send<ShareDTO>("PUT", `/api/shares/${id}`, asSeen(TRIP, { ...firstChoices(its), title }, its));
     const count = (await up()).length;
     const [one, two] = [await press("One"), await press("One")];
     expect(one.making).not.toBeNull();
@@ -494,6 +501,99 @@ describe("sharing it", () => {
     const share = (await list()).find((it) => it.id === id);
     expect(share).toMatchObject({ title: "Two", making: null, problem: null });
     expect(words(await page(share!))).toMatch(/^Two /);
+  });
+
+  it("puts up only the page you saw, whatever changed in your log since", async () => {
+    const [dock, quinn, june] = [randomUUID(), randomUUID(), randomUUID()];
+    const of: ShareOf = { from: "2020-06-06", to: "2020-06-08" };
+    const save = { date: "2020-06-06", body: null, newThings: [], tags: [], noteIds: [], mediaIds: [], links: [{ thingId: dock, role: "at" }, { thingId: quinn, role: "with", detail: { medium: "in_person" } }] };
+    const newThings = [{ id: dock, kind: "place", name: "Pine Landing", data: { category: "park" } }, { id: quinn, kind: "person", name: "Quinn", data: {} }];
+    const photos = [{ id: lake.id, kind: "photo", takenAt: "2020-06-06T18:00:00.000Z", latitude: null, longitude: null }];
+    const entry = (its: object, id?: string) => me.entry({ ...save, title: "Canoe", photos, ...its } as unknown as EntrySave, id);
+    const { id: canoe } = await entry({ newThings });
+    const { id: swim } = await entry({ date: "2020-06-08", title: "Swim", photos: [] });
+
+    const id = randomUUID();
+    const choices = { ...firstChoices(await look(of)), who: true };
+    const press = (its: ShareLookDTO, status = 200) => me.send<{ error: string }>("PUT", `/api/shares/${id}`, asSeen(of, choices, its), status);
+    const thing = (its: object, name: string) => me.send("PUT", `/api/things/${its === newThings[0] ? dock : quinn}`, { name, aliases: [], data: {}, tags: [] });
+
+    let seen = await look(of);
+    // None of that is on it.
+    await entry({ title: "Canoe, and more about it", body: "At length" }, canoe);
+    await press(seen);
+    await ctx.shares.idle();
+    const [first] = (await list()).filter((share) => share.id === id);
+    const before = await page(first!);
+    expect(words(before)).toBe("June 6 to 8, 2020 June 6 to 8, 2020 Saturday, June 6 Pine Landing · With Quinn Monday, June 8 Pine Landing · With Quinn");
+
+    const changes: [string, () => Promise<unknown>][] = [
+      ["a place has another name", () => thing(newThings[0]!, "Quinn's dock")],
+      ["and so has somebody", () => thing(newThings[1]!, "Quinn Ames")],
+      ["it was on another day", () => entry({ date: "2020-06-07" }, canoe)],
+      ["it has no photo", () => entry({ date: "2020-06-07", photos: [] }, canoe)],
+      ["somebody else was there", () => entry({ date: "2020-06-07", photos: [], links: [{ thingId: dock, role: "at" }] }, canoe)],
+      ["one is deleted", () => me.send("DELETE", `/api/entries/${swim}`)],
+      ["there is somebody in the log who is named on it now", () => entry({ date: "2020-07-01", newThings: [{ id: june, kind: "person", name: "June", data: {} }], links: [{ thingId: june, role: "mentioned" }] })],
+    ];
+    for (const [what, change] of changes) {
+      seen = await look(of);
+      await change();
+      expect((await press(seen, 409)).error, what).toMatch(/^Something in your log changed since you looked at this page/);
+      await ctx.shares.idle();
+      expect((await list()).find((share) => share.id === id), what).toEqual(first);
+      expect(await page(first!), what).toBe(before);
+    }
+    // Looked at again, it goes up.
+    await press(await look(of));
+    await ctx.shares.idle();
+    const after = (await list()).find((share) => share.id === id);
+    expect(after).toMatchObject({ url: first?.url, problem: null });
+    expect(words(await page(after!))).toBe("June 6 to 8, 2020 Sunday, June 7, 2020 Quinn&#39;s dock");
+  });
+
+  it("puts up what you saw, also when your log changes while it is still to be made", async () => {
+    const landing = randomUUID();
+    await me.entry({ date: "2020-08-01", title: "Ferry", body: null, newThings: [{ id: landing, kind: "place", name: "Old Landing", data: { category: "park" } }], links: [{ thingId: landing, role: "at" }], tags: ["ferry"], noteIds: [], mediaIds: [] } as unknown as EntrySave);
+    // Pages are made one after the other, and the one before this one takes its time.
+    let goOn: () => void = () => undefined;
+    const held = new Promise<void>((done) => (goOn = done));
+    const real = globalThis.fetch;
+    const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if (String(input).includes("/assets/")) await held;
+      return real(input, init);
+    });
+    const id = randomUUID();
+    const [trip, ferry] = [await look(), await look({ tag: "ferry" })];
+    await me.send("PUT", `/api/shares/${randomUUID()}`, asSeen(TRIP, firstChoices(trip), trip));
+    await me.send("PUT", `/api/shares/${id}`, asSeen({ tag: "ferry" }, firstChoices(ferry), ferry));
+    await me.send("PUT", `/api/things/${landing}`, { name: "New Landing", aliases: [], data: { category: "park" }, tags: [] });
+    goOn();
+    await ctx.shares.idle();
+    spy.mockRestore();
+    const share = (await list()).find((one) => one.id === id);
+    expect(words(await page(share!))).toBe("Ferry Saturday, August 1, 2020 Old Landing");
+  });
+
+  it("is refused to an app that does not say which page you saw", async () => {
+    const count = (await up()).length;
+    const { error } = await me.send<{ error: string }>("PUT", `/api/shares/${randomUUID()}`, { of: TRIP, choices: firstChoices(await look()) }, 409);
+    expect(error).toMatch(/Update the app/);
+    await ctx.shares.idle();
+    expect(await up()).toHaveLength(count);
+  });
+
+  it("remembers which page you saw, to tell whether it still is that one when you try again", async () => {
+    const id = randomUUID();
+    immich.state.down = true;
+    const failed = await publish({ title: "Not yet" }, { id });
+    immich.state.down = false;
+    expect(failed.problem).toMatch(/^Immich did not answer/);
+    const { choices, look: its, seen } = await me.get<SharePageDTO>(`/api/shares/${id}`);
+    expect(seen).toBe(versionOf(choices, its));
+    await me.send("PUT", `/api/shares/${id}`, { of: its.of, choices, seen });
+    await ctx.shares.idle();
+    expect((await list()).find((share) => share.id === id)).toMatchObject({ title: "Not yet", problem: null, photos: 3 });
   });
 
   it("is not possible on a server without an address for it", async () => {
@@ -525,7 +625,8 @@ describe("taking it down", () => {
   it("works while it is still being made", async () => {
     const id = randomUUID();
     const count = (await up()).length;
-    await me.send("PUT", `/api/shares/${id}`, { of: TRIP, choices: firstChoices(await look()) });
+    const its = await look();
+    await me.send("PUT", `/api/shares/${id}`, asSeen(TRIP, firstChoices(its), its));
     await me.send("POST", `/api/shares/${id}/stop`);
     await ctx.shares.idle();
     expect(await up()).toHaveLength(count);
@@ -596,7 +697,7 @@ describe("taking it down", () => {
     await third.entry({ date: "2020-02-02", title: "Mine", body: null, newThings: [], links: [], tags: ["x"], noteIds: [], mediaIds: [] } as unknown as EntrySave);
     const its = await look({ tag: "x" }, third);
     const id = randomUUID();
-    await third.send("PUT", `/api/shares/${id}`, { of: { tag: "x" }, choices: { ...firstChoices(its), entries: [{ id: its.entries[0]?.id, text: "Hello", photos: [] }] } });
+    await third.send("PUT", `/api/shares/${id}`, asSeen({ tag: "x" }, { ...firstChoices(its), entries: [{ id: its.entries[0]?.id ?? "", text: "Hello", photos: [] }] }, its));
     await ctx.shares.idle();
     const [share] = await list(third);
     expect(await isUp(share!)).toBe(true);
@@ -611,8 +712,9 @@ it("leaves the pages of others alone", async () => {
   await other.send("GET", `/api/shares/${share.id}`, undefined, 404);
   await other.send("POST", `/api/shares/${share.id}/stop`, undefined, 404);
   await other.send("DELETE", `/api/shares/${share.id}`);
-  const theirs = firstChoices({ ...(await look(TRIP, other)) });
-  await other.send("PUT", `/api/shares/${share.id}`, { of: TRIP, choices: { ...theirs, entries: [{ ...theirs.entries[0], text: "Mine now" }] } }, 404);
+  const its = await look(TRIP, other);
+  const theirs = firstChoices(its);
+  await other.send("PUT", `/api/shares/${share.id}`, asSeen(TRIP, { ...theirs, entries: [{ ...theirs.entries[0]!, text: "Mine now" }] }, its), 404);
   await ctx.shares.idle();
   expect(await list(other)).toEqual([]);
   expect((await list()).find(({ id }) => id === share.id)).toEqual(share);

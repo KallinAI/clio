@@ -12,6 +12,7 @@ import type {
   EntrySave,
   FoundInTimeline,
   FoundWork,
+  HeldUpDTO,
   HolidayDTO,
   ImportBatchDTO,
   ImportReport,
@@ -124,7 +125,8 @@ export function withTimeLimit<T>(
   });
 }
 
-function request<T>(method: string, path: string, body?: unknown, { within = ANSWER_WITHIN_MS } = {}): Promise<T> {
+/** `as` is the login to send it with, where that must not be whoever is logged in by the time it goes out. */
+function request<T>(method: string, path: string, body?: unknown, { within = ANSWER_WITHIN_MS, as }: { within?: number; as?: Record<string, string> | undefined } = {}): Promise<T> {
   return withTimeLimit(within, async (signal) => {
     let response: Response;
     try {
@@ -133,7 +135,7 @@ function request<T>(method: string, path: string, body?: unknown, { within = ANS
         headers: {
           Accept: "application/json",
           ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
-          ...(await sessionHeaders()),
+          ...(as ?? (await sessionHeaders())),
         },
         body: body !== undefined ? JSON.stringify(body) : undefined,
         // The browser sends its cookie itself; the phone sends the stored one as a header.
@@ -236,6 +238,7 @@ export const api = {
   days: () => request<DaySummaryDTO[]>("GET", "/api/days?limit=30"),
   day: (date: string) => request<DayDTO>("GET", `/api/days/${date}`),
   /** What Clio was not sure about, from all days. */
+  reading: () => request<HeldUpDTO>("GET", "/api/reading"),
   questions: () => request<QuestionQueueDTO>("GET", "/api/questions"),
   /** Takes a birthday that a note brought off that person's page again. */
   takeOffBirthday: (id: string) => request<{ ok: true }>("DELETE", `/api/birthdays/${id}`),
@@ -284,7 +287,7 @@ export const api = {
   timeline: (its: Timeline, from: number | null) => request<FoundInTimeline>("POST", "/api/imports/timeline", { timeline: its, from }, { within: IMPORT_WITHIN_MS }),
   undoImport: (id: string) => request<ImportUndoneDTO>("DELETE", `/api/imports/${id}`, undefined, { within: IMPORT_WITHIN_MS }),
   /** Safe to repeat: the server stores a note with the same id once. */
-  putNote: (clientId: string, note: NoteUpload) => request<NoteUploadResult>("PUT", `/api/notes/${clientId}`, note),
+  putNote: (clientId: string, note: NoteUpload, as?: Record<string, string>) => request<NoteUploadResult>("PUT", `/api/notes/${clientId}`, note, { as }),
   changeNote: (id: string, change: NoteChange) => request<NoteDTO>("PATCH", `/api/notes/${id}`, change),
   /** Undoes what Clio made of a note, and has it leave the note alone. */
   justMyWords: (id: string) => request<{ ok: true }>("POST", `/api/notes/${id}/own-words`),

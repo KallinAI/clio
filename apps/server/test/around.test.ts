@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { AskedDTO, ConnectionsDTO, DayPhotosDTO, EntryDTO, EntrySave, NoteDTO, NoteUploadResult, QuestionQueueDTO, ThingDTO } from "@clio/schema";
-import { eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { eq, inArray, sql } from "drizzle-orm";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { lookAround } from "../src/assist/around.ts";
 import { daysToGoOver, daysToLookAround, goOver, startNights } from "../src/assist/night.ts";
+import { lookAgain } from "../src/connect/connections.ts";
+import { FeedProblem } from "../src/connect/feed.ts";
 import { days, notes, photoGroups } from "../src/db/schema.ts";
 import { calendar, event, startFakeCalendar } from "./fake-calendar.ts";
 import { type FakePhoto, startFakeImmich } from "./fake-immich.ts";
@@ -705,6 +707,121 @@ describe("which days are looked at", () => {
     expect(await at("2026-05-19T23:00:00Z")).toBe(false);
   });
 
+  describe("when Immich or a calendar does not answer", () => {
+    const now = new Date();
+    const after = (hours: number) => new Date(now.getTime() + hours * 3_600_000);
+    /** A day that Clio went over a moment ago, with nothing newer in it. */
+    const goneOver = async (date: string, text: string, time = "20:40") => {
+      const note = await say(date, time, text);
+      await ctx.db.update(notes).set({ updatedAt: sql`now() - interval '1 hour'` }).where(eq(notes.id, note.id));
+      await ctx.db.insert(days).values({ ownerId, day: date, goneOverAt: sql`now() - interval '1 minute'` });
+    };
+    const calendarIs = (page: string | number) => {
+      service.state.pages[FEED] = page;
+      ctx.connect.calendars.forget(`http://${service.host}${FEED}`);
+    };
+    const working = () => calendarIs(calendar("pat@example.test"));
+    afterEach(working);
+
+    it("come up again until it does, however old they are", async () => {
+      const date = "2023-10-10";
+      await goneOver(date, "Dinner on the last warm evening");
+      const photo = taken(date, "19:05", JOES, DANA);
+      expect(await due(now)).toContain(date);
+      calendarIs(503);
+      immich.state.down = true;
+      expect(await look(date, now)).toEqual({ changed: 0, asked: 0, isAway: true });
+      expect(await due(after(0.9))).not.toContain(date);
+      for (const hours of [1.1, 24, 30 * 24]) expect(await due(after(hours))).toContain(date);
+      // With one of the two back, the entry has what that one says, and the other is still to come.
+      immich.state.down = false;
+      expect(await look(date, after(2))).toEqual({ changed: 1, asked: 0, isAway: true });
+      expect(photosOf(await only(date))).toEqual([photo.id]);
+      expect(await due(after(30 * 24))).toContain(date);
+      working();
+      expect(await look(date, after(5))).toEqual({ changed: 0, asked: 0, isAway: false });
+      for (const hours of [5, 24, 30 * 24]) expect(await due(after(hours))).not.toContain(date);
+    });
+
+    it("wait longer each time, but never more than a day", async () => {
+      const date = "2023-10-11";
+      await goneOver(date, "Nothing much today");
+      calendarIs(404);
+      let at = 0;
+      for (const wait of [1, 2, 4, 8, 16, 24, 24, 24]) {
+        expect(await look(date, after(at))).toMatchObject({ isAway: true });
+        expect(await due(after(at + wait - 0.1))).not.toContain(date);
+        at += wait + 0.1;
+        expect(await due(after(at))).toContain(date);
+      }
+      // It is nothing you did to the day.
+      const [row] = await ctx.db.select({ created: days.createdAt, changed: days.updatedAt }).from(days).where(eq(days.day, date));
+      expect(row?.changed).toEqual(row?.created);
+      // Right now, for whoever asks for it.
+      expect((await daysToLookAround(ctx.db, { ownerId, now: after(0), evenNow: true })).map((one) => one.day)).toContain(date);
+      working();
+      await look(date, after(at));
+      // The next time something is wrong, the waiting begins small again.
+      calendarIs(503);
+      await ctx.db.update(days).set({ goneOverAt: sql`clock_timestamp()` }).where(eq(days.day, date));
+      await look(date, after(at));
+      expect(await due(after(at + 1.1))).toContain(date);
+    });
+
+    it("come up again when it was only the evening before that could not be read", async () => {
+      const [before, date] = ["2023-10-13", "2023-10-14"];
+      await goneOver(date, "Home from the quiz, what a night", "00:30");
+      const { calendars } = ctx.connect;
+      const half = { ...ctx.connect, calendars: { ...calendars, eventsOn: (address: string, day: string, zone: string) => (day === before ? Promise.reject(new FeedProblem("away", "Not now")) : calendars.eventsOn(address, day, zone)) } };
+      expect(await lookAround(ctx.db, half, ownerId, date, now)).toMatchObject({ isAway: true });
+      expect(await due(after(24))).toContain(date);
+      expect(await look(date, after(24))).toMatchObject({ isAway: false });
+      expect(await due(after(48))).not.toContain(date);
+    });
+
+    it("are looked at right away once there is a reason to", async () => {
+      const date = "2023-10-15";
+      await goneOver(date, "Raked the leaves");
+      calendarIs(503);
+      await look(date, now);
+      expect(await due(after(0.1))).not.toContain(date);
+      // Something else about the day.
+      await goOver(ctx.db, assistant, ownerId, date);
+      expect(await due(after(0.1))).toContain(date);
+      await look(date, now);
+      expect(await due(after(0.1))).not.toContain(date);
+      // Something else about what is connected.
+      await lookAgain(ctx.db, ownerId);
+      expect(await due(after(0.1))).toContain(date);
+      working();
+      await look(date, now);
+    });
+
+    it("do not keep the others from their turn", async () => {
+      await ctx.db.update(days).set({ goneOverAt: sql`now() - interval '1 minute'`, lookedAroundAt: sql`now()`, lookTries: 0, lookNextAt: null });
+      const dates = ["2023-10-16", "2023-10-17", "2023-10-18"];
+      const photos: string[][] = [];
+      for (const [at, date] of dates.entries()) {
+        await goneOver(date, `Dinner number ${at + 1} at last`);
+        photos.push([taken(date, "19:05", JOES).id]);
+      }
+      // A calendar that is gone for good. Every day is tried once before any of them is tried again, and gets its photos all the same.
+      calendarIs(404);
+      const nights = startNights({ db: ctx.db, assistant, connect: ctx.connect, everyMs: 20, log: () => undefined });
+      await expect.poll(async () => Promise.all(dates.map(async (date) => photosOf(await only(date)))), { timeout: 5000 }).toEqual(photos);
+      await nights.stop();
+      expect((await ctx.db.select({ tries: days.lookTries }).from(days).where(inArray(days.day, dates))).map(({ tries }) => tries)).toEqual([1, 1, 1]);
+      expect(await due(after(0.5))).toEqual([]);
+      // From then on it is whichever waited longest, and the newest first was tried first.
+      await look("2023-10-17", after(0.5));
+      expect(await due(after(3))).toEqual(["2023-10-18", "2023-10-16", "2023-10-17"]);
+      await ctx.db.insert(days).values({ ownerId, day: "2023-10-09", goneOverAt: sql`now() - interval '1 minute'` });
+      expect((await due(after(3)))[0]).toBe("2023-10-09");
+      working();
+      for (const date of ["2023-10-09", ...dates]) await look(date, after(1));
+    });
+  });
+
   it("are all of them after a new connection, and none without one", async () => {
     await ctx.db.update(days).set({ goneOverAt: sql`now() - interval '2 minutes'`, lookedAroundAt: sql`now()` });
     await ctx.db.update(notes).set({ updatedAt: sql`now() - interval '1 hour'` });
@@ -763,9 +880,10 @@ describe("which days are looked at", () => {
 describe("a photo on a note", () => {
   /** What a phone hands over of a photo in Immich: as long as that one, and not the same, since where it was taken is blanked out. */
   const fileOf = (photo: FakePhoto) => ({ clientId: randomUUID(), kind: photo.type === "VIDEO" ? "video" : "photo", mimeType: photo.type === "VIDEO" ? "video/mp4" : "image/jpeg", byteSize: photo.size });
-  const arrive = async (files: readonly ReturnType<typeof fileOf>[], as = cookie) => {
+  /** Those of one length are the same file, unless they are filled with something else. */
+  const arrive = async (files: readonly ReturnType<typeof fileOf>[], as = cookie, filled = 7) => {
     for (const { clientId, byteSize } of files) {
-      const res = await ctx.app.request(`/api/media/${clientId}`, { method: "PUT", headers: { origin: BASE_URL, cookie: as }, body: Buffer.alloc(byteSize, 7) });
+      const res = await ctx.app.request(`/api/media/${clientId}`, { method: "PUT", headers: { origin: BASE_URL, cookie: as }, body: Buffer.alloc(byteSize, filled) });
       expect(res.status).toBe(200);
     }
     await ctx.settled();
@@ -936,13 +1054,59 @@ describe("a photo on a note", () => {
 
   it("is the one that says where it was, when Immich has a copy from another app too", async () => {
     const date = "2026-04-20";
-    const copy = ownOne(date, "19:19", null);
+    // Without where it was, Immich does not know the timezone either. By the clock everywhere, one comes before it and one after.
+    const copy = Object.assign(ownOne(date, "19:20", null), { offset: 0 });
     const its = Object.assign(taken(date, "19:20", JOES, DANA), { size: copy.size });
-    Object.assign(taken(date, "19:21", null), { size: copy.size });
+    const more = Object.assign(taken(date, "19:20", null), { size: copy.size, offset: -8 });
     await sayWith(date, "21:30", "That pie", [its]);
     await look(date);
-    expect(said(await only(date))).toEqual(["with Dana Whitfield photos in_person", "at Joe's Diner photos"]);
-    expect(filesOf(await only(date))).toEqual([clock(date, "19:20")]);
+    const entry = await only(date);
+    expect(said(entry)).toEqual(["with Dana Whitfield photos in_person", "at Joe's Diner photos"]);
+    expect(filesOf(entry)).toEqual([clock(date, "19:20")]);
+    // There is one photo, however often Immich has it.
+    expect(photosOf(entry)).toEqual([]);
+    const stops = await stopsOn(date);
+    expect(stops.flatMap(({ photos }) => photos.map(({ id }) => id)).sort()).toEqual([copy.id, its.id, more.id].sort());
+    expect(stops.map(({ usedIn }) => usedIn.map(({ id }) => id))).toEqual(stops.map(() => [entry.id]));
+  });
+
+  it("is told apart from another one of the same length", async () => {
+    const date = "2026-04-22";
+    const walk = ownOne(date, "10:00", [41.3, -87.1], DANA);
+    const pie = Object.assign(taken(date, "19:20", JOES, GRANDMA), { size: walk.size });
+    const [first, second] = [[fileOf(walk)], [fileOf(pie)]];
+    await say(date, "10:05", "What a morning", {}, { attachments: first });
+    await arrive(first);
+    await say(date, "21:30", "That pie", {}, { attachments: second });
+    await arrive(second, cookie, 8);
+    await look(date);
+    const its = await entriesOn(date);
+    expect(its.map(filesOf)).toEqual([[clock(date, "10:00")], [clock(date, "19:20")]]);
+    expect(its.map((entry) => said(entry).sort())).toEqual([["with Dana Whitfield photos in_person"], ["at Joe's Diner photos", "with Grandma photos in_person"]]);
+    expect((await stopsOn(date)).map(({ usedIn }) => usedIn.map(({ id }) => id))).toEqual(its.map(({ id }) => [id]));
+    expect(await look(date)).toEqual({ changed: 0, asked: 0, isAway: false });
+  });
+
+  it("is left alone when it could be either of two, whatever it was taken for", async () => {
+    const date = "2026-04-23";
+    const walk = ownOne(date, "10:00", PARK, DANA);
+    Object.assign(taken(date, "14:00", [41.2, -87.2], GRANDMA), { size: walk.size });
+    const [first, second] = [[fileOf(walk)], [fileOf(walk)]];
+    await say(date, "21:30", "That smile", {}, { attachments: first });
+    await arrive(first);
+    await say(date, "22:30", "And that one", {}, { attachments: second });
+    await arrive(second, cookie, 8);
+    const without = { changed: 0, asked: 0, isAway: false };
+    expect(await look(date)).toEqual(without);
+    expect((await entriesOn(date)).map((entry) => [said(entry), filesOf(entry)])).toEqual([[[], [null]], [[], [null]]]);
+
+    // As it was before anybody compared the two: both are the first one there is.
+    const ids = [...first, ...second].map(({ clientId }) => clientId);
+    await ctx.pool.query("update media set immich_asset_id = $1, taken_at = $2, lat = $3, lng = $4 where client_id = any($5)", [walk.id, clock(date, "10:00"), ...PARK, ids]);
+    expect((await entriesOn(date)).flatMap(filesOf)).toEqual([clock(date, "10:00"), clock(date, "10:00")]);
+    expect(await look(date)).toEqual(without);
+    expect((await entriesOn(date)).flatMap(filesOf)).toEqual([null, null]);
+    expect((await ctx.pool.query("select immich_asset_id, taken_at, lat, lng from media where client_id = any($1)", [ids])).rows).toEqual(ids.map(() => ({ immich_asset_id: null, taken_at: null, lat: null, lng: null })));
   });
 
   it("is of another as well when you said so", async () => {

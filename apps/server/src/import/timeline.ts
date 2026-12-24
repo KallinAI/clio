@@ -24,10 +24,14 @@ import { type Around, lookAround } from "./visits.ts";
 /** Google's id for a place, in `thing_ids`. A place that has one is known again in every export. */
 export const GOOGLE_PLACE = "google_place";
 
-/** A spot with no name to go by is a place in the log when it is this close, and nothing else is closer. */
+/** A spot with no name to go by is a place in the log when it is this close, and nothing else comes near that. */
 const RIGHT_THERE_M = 60;
 /** With the same name it may be further: the log can have the other end of the park. */
 const SAME_NAME_M = 300;
+/** A phone is off by the house next door. Two that are less than this apart in how far away they are could be either. */
+const NEXT_DOOR_M = 20;
+/** Unless one is as good as on the spot, because that point is from the same map. */
+const ON_THE_SPOT_M = 3;
 /** A spot without a name is only worth asking about when you came back to it. */
 const CAME_BACK_DAYS = 3;
 
@@ -47,7 +51,7 @@ interface MyPlace {
 
 /** What there is in it that the log does not know about yet. `from` is the year to start with: without one, the first there is. */
 export async function timelineFound(db: Db, ownerId: string, timeline: Timeline, from: number | null): Promise<FoundInTimeline> {
-  const { around, known, mine } = await lookedAround(db, ownerId, timeline, {});
+  const { around, known, mine, maybe } = await lookedAround(db, ownerId, timeline, {});
   // Those you went anywhere in.
   const years = [...new Set(around.spots.flatMap(({ date, town, place }) => (town === null && place === null ? [] : [yearOf(date)])))].sort((a, b) => a - b);
   const start = from ?? years[0] ?? new Date().getFullYear();
@@ -63,7 +67,7 @@ export async function timelineFound(db: Db, ownerId: string, timeline: Timeline,
     if (at === undefined || !spot) return [];
     const { id, name, address, latitude, longitude } = spot;
     const town = around.townOf[at]?.town;
-    return [{ id, name, address, town: town ? townName(town) : null, latitude, longitude, placeId: googleId(id), usually: around.usually.get(at) ?? { weekday: null, from: "12:00", minutes: 0 }, ...days }];
+    return [{ id, name, address, town: town ? townName(town) : null, latitude, longitude, placeId: googleId(id), maybe: maybe.get(at) ?? [], usually: around.usually.get(at) ?? { weekday: null, from: "12:00", minutes: 0 }, ...days }];
   });
   return {
     visits: timeline.visits.filter(([, at]) => new Date(at * 1000).getUTCFullYear() >= start).length,
@@ -79,7 +83,8 @@ export async function timelineFound(db: Db, ownerId: string, timeline: Timeline,
       return place ? [{ place: { id, kind: place.kind, name: place.name }, ...days }] : [];
     }),
     named: spots.filter(({ name }) => name !== null),
-    unnamed: spots.filter(({ name, days }) => name === null && days >= CAME_BACK_DAYS),
+    // One that may be a place of yours is asked about however often you were there.
+    unnamed: spots.filter(({ name, days, maybe: its }) => name === null && (days >= CAME_BACK_DAYS || its.length > 0)),
   };
 }
 
@@ -148,7 +153,7 @@ const googleId = (id: string) => (id.startsWith("at:") ? null : id);
 const pointOn = ({ latitude, longitude }: Point) => ({ latitude: Number(latitude.toFixed(5)), longitude: Number(longitude.toFixed(5)) });
 
 /** The visits held against what is in the log. */
-async function lookedAround(db: Db, ownerId: string, timeline: Timeline, decisions: Record<string, string>): Promise<{ around: Around; known: Known; mine: MyPlace[]; targets: ReadonlyMap<string, string> }> {
+async function lookedAround(db: Db, ownerId: string, timeline: Timeline, decisions: Record<string, string>): Promise<{ around: Around; known: Known; mine: MyPlace[]; maybe: ReadonlyMap<number, string[]>; targets: ReadonlyMap<string, string> }> {
   const rows = await db
     .select({ id: things.id, name: things.name, aliases: things.aliases, placeId: things.placeId, data: things.data })
     .from(things)
@@ -162,7 +167,7 @@ async function lookedAround(db: Db, ownerId: string, timeline: Timeline, decisio
     .innerJoin(things, eq(things.id, thingIds.thingId))
     .where(and(eq(things.ownerId, ownerId), eq(thingIds.source, GOOGLE_PLACE)));
   const byGoogle = new Map(ids.map(({ googleId, thingId }) => [googleId, thingId]));
-  const inLog = placesOf(timeline, mine, (id) => byGoogle.get(id) ?? targets.get(spotId(id)));
+  const { inLog, maybe } = placesOf(timeline, mine, (id) => byGoogle.get(id) ?? targets.get(spotId(id)), new Set(byGoogle.values()));
   const routine = new Set(mine.flatMap(({ id, data }) => (data.routine === true ? [id] : [])));
   const around = lookAround(timeline, await openTowns(), (at) => {
     const id = inLog.get(at);
@@ -173,33 +178,71 @@ async function lookedAround(db: Db, ownerId: string, timeline: Timeline, decisio
     town: (date, key) => has(date, ...as(townId(key)), called(key.split(", ")[0] ?? key)),
     place: (date, id) => has(date, ...as(id)),
   };
-  return { around, known, mine, targets };
+  return { around, known, mine, maybe, targets };
 }
 
-/** Which of your places a spot is, by its number in the list: known from an earlier import, or right there. */
-function placesOf({ spots }: Timeline, mine: readonly MyPlace[], before: (id: string) => string | undefined): Map<number, string> {
+/** A spot and a place of yours that it may be. */
+interface Pair {
+  at: number;
+  place: MyPlace;
+  away: number;
+}
+
+/**
+ * Which of your places each spot is, by its number in the list: known from an
+ * earlier import, or right there. The ones that are closest to each other find
+ * each other first, and what they are called has no say in it. Where that could
+ * be either of two, it is neither, and `maybe` has what it could be.
+ */
+function placesOf({ spots }: Timeline, mine: readonly MyPlace[], before: (id: string) => string | undefined, onMap: ReadonlySet<string>): { inLog: Map<number, string>; maybe: Map<number, string[]> } {
   const here = new Set(mine.map(({ id }) => id));
-  const found = new Map<number, string>();
+  const inLog = new Map<number, string>();
   spots.forEach(({ id }, at) => {
     const its = before(id);
-    if (its && here.has(its)) found.set(at, its);
+    if (its && here.has(its)) inLog.set(at, its);
   });
-  const settled = new Set(found.values());
-  for (const place of mine) {
-    const { latitude, longitude, category } = place.data;
-    // A whole town has a point on the map too, but nobody is "at" it.
-    if (settled.has(place.id) || category === "city" || typeof latitude !== "number" || typeof longitude !== "number") continue;
-    const names = [place.name, ...place.aliases].map(norm);
-    const [nearest] = spots
-      .flatMap((spot, at) => {
+  const settled = new Set(inLog.values());
+  const isOpen = ({ at, place }: Pair) => !inLog.has(at) && !settled.has(place.id);
+
+  const [named, unnamed] = [true, false].map((byName) =>
+    mine.flatMap((place) => {
+      const { latitude, longitude, category } = place.data;
+      // A whole town has a point on the map too, but nobody is "at" it. And one that Google's map has is known by its number there, or by its name.
+      if (category === "city" || typeof latitude !== "number" || typeof longitude !== "number" || (!byName && onMap.has(place.id))) return [];
+      const names = [place.name, ...place.aliases].map(norm);
+      return spots.flatMap((spot, at): Pair[] => {
         // Less than this apart in latitude alone, or it is not worth working out.
-        if (found.has(at) || Math.abs(spot.latitude - latitude) > 0.01) return [];
+        if (byName !== (spot.name !== null) || Math.abs(spot.latitude - latitude) > 0.01) return [];
         const away = distance(spot, { latitude, longitude });
-        const isIt = spot.name === null ? away <= RIGHT_THERE_M : away <= SAME_NAME_M && names.includes(norm(spot.name));
-        return isIt ? [{ at, away }] : [];
-      })
-      .sort((a, b) => a.away - b.away);
-    if (nearest) found.set(nearest.at, place.id);
+        const isIt = byName ? away <= SAME_NAME_M && names.includes(norm(spot.name ?? "")) : away <= RIGHT_THERE_M;
+        return isIt ? [{ at, place, away }] : [];
+      });
+    }),
+  ) as [Pair[], Pair[]];
+
+  /** Finds those that nothing else comes near, until there are no more. One that is found makes room for others. */
+  function settle(pairs: readonly Pair[], byName: boolean) {
+    for (let [left, count] = [pairs.filter(isOpen), -1]; left.length !== count; ) {
+      count = left.length;
+      const [ofSpot, ofPlace] = [Map.groupBy(left, ({ at }) => at), Map.groupBy(left, ({ place }) => place.id)];
+      const sure = left.filter((one) => {
+        const apart = one.away <= ON_THE_SPOT_M ? ON_THE_SPOT_M : NEXT_DOOR_M;
+        return (
+          (ofSpot.get(one.at) ?? []).every((other) => other === one || other.away - one.away >= apart) &&
+          // Two spots with the name of a place are both called right. It is the closer one.
+          (ofPlace.get(one.place.id) ?? []).every((other) => other === one || other.away - one.away >= (byName ? 0 : apart))
+        );
+      });
+      for (const { at, place } of sure) {
+        inLog.set(at, place.id);
+        settled.add(place.id);
+      }
+      left = left.filter(isOpen);
+    }
   }
-  return found;
+  settle(named, true);
+  settle(unnamed, false);
+  // Home and work are never said, so nobody is asked whether it was there.
+  const either = Map.groupBy(unnamed.filter((one) => isOpen(one) && one.place.data.routine !== true).sort((a, b) => a.away - b.away), ({ at }) => at);
+  return { inLog, maybe: new Map([...either].map(([at, its]) => [at, [...new Set(its.map(({ place }) => place.name))]])) };
 }

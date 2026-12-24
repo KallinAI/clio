@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysAround, firstChoices, MOST_SHARED_PHOTOS, namesOn, pageOf, type ShareableEntry, shareChoices, type ShareChoices, type ShareLookDTO, type ShareOf, wordsOf } from "../src/shares.ts";
+import { daysAround, firstChoices, MOST_SHARED_PHOTOS, namesOn, pageOf, type ShareableEntry, shareChoices, type ShareChoices, type ShareLookDTO, type ShareOf, versionOf, wordsOf } from "../src/shares.ts";
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -230,8 +230,7 @@ describe("dates on a page", () => {
   });
 });
 
-describe("names in your words", () => {
-
+describe("names on a page", () => {
   it("says whom a page names, in your words or as having been there", () => {
     const look = { ...lookAt([...TRIP.slice(0, 2), entry(5, { date: "2018-11-06", title: "Pie", who: ["Mia"] })]), names: ["Dana", "Dana Lee", "Omar", "Sam", "Joe"] };
     const choices = firstChoices(look);
@@ -241,6 +240,58 @@ describe("names in your words", () => {
     expect(namesOn({ ...choices, who: true, entries: words("omar!") }, look)).toEqual(["Dana", "Omar", "Mia"]);
     // Whoever is only on what you left out is not on the page.
     expect(namesOn({ ...choices, who: true, entries: choices.entries.slice(2) }, look)).toEqual(["Mia"]);
+  });
+
+  it("finds the ones that a place is called after", () => {
+    const at = (n: number, where: string, whereUnnamed: string | null, who: string[] = []) => entry(n, { date: `2018-06-0${n}`, where, whereUnnamed, who });
+    const look = { ...lookAt([at(1, "Nora's cabin, Moab", "Moab"), at(2, "Theo's Tacos, Moab", "Theo's Tacos, Moab"), at(3, "The Slickrock", "The Slickrock", ["Nora Bell"])]), names: ["June", "Nora", "Nora Bell", "Theo", "Rock"] };
+    const choices = firstChoices(look);
+    const on = (change: Partial<ShareChoices> = {}) => [JSON.stringify(pageOf({ ...choices, ...change }, look.entries)), namesOn({ ...choices, ...change }, look)] as const;
+    // A cabin says only its town. A restaurant goes by its name, whoever is called that too.
+    expect(on()[0]).not.toContain("Nora");
+    expect(on()[1]).toEqual(["Theo"]);
+    expect(on({ who: true })[0]).toContain("Nora's cabin, Moab");
+    expect(on({ who: true })[1]).toEqual(["Nora Bell", "Theo"]);
+    // Without her on the third day it is still her cabin.
+    expect(on({ who: true, entries: choices.entries.slice(0, 1) })[1]).toEqual(["Nora"]);
+    expect(on({ where: false })[1]).toEqual([]);
+    // It was in June, and that is nobody.
+    expect(on()[0]).toContain("June 1");
+  });
+});
+
+describe("which page you saw", () => {
+  const look = { ...lookAt(TRIP), names: ["Dana", "Omar"] };
+  const choices = firstChoices(look);
+  const now = (its: Partial<ShareLookDTO> = {}, change: Partial<ShareChoices> = {}) => versionOf({ ...choices, ...change }, { ...look, ...its });
+  const withFirst = (its: Partial<ShareableEntry>) => ({ entries: [{ ...TRIP[0]!, ...its }, ...TRIP.slice(1)] });
+
+  it("is the same for as long as nothing on it is another", () => {
+    expect(now()).toMatch(/^[0-9a-f]{16}$/);
+    expect(now()).toBe(now());
+    // Nothing of that is on it.
+    expect(now(withFirst({ title: "Another title", body: "More words", where: "Omar's cabin, Duluth", who: ["Sam"], at: "2018-11-03T12:00:00.000Z" }))).toBe(now());
+    expect(now({ title: "Another tag", names: ["Dana", "Omar", "Sam"] })).toBe(now());
+    // A phone and the server make the same of what was typed.
+    expect(now({}, { title: " Lake trip " })).toBe(now());
+  });
+
+  it("is another one when anything on it is, or whom it names", () => {
+    const others = [
+      now(withFirst({ whereUnnamed: "Proctor" })),
+      now(withFirst({ date: "2018-11-04" })),
+      now(withFirst({ photos: [photo(101)] })),
+      now(withFirst({ photos: [photo(102), photo(101)] })),
+      now({ entries: TRIP.slice(1) }),
+      now({}, { title: "Lake trips" }),
+      now({}, { intro: "Hello" }),
+      now({}, { who: true }),
+      now({}, { entries: choices.entries.map((choice) => ({ ...choice, text: "Hello" })) }),
+      now({ names: ["Lake"] }),
+    ];
+    expect(new Set([now(), ...others]).size).toBe(others.length + 1);
+    // Said once you put names on it, that place is another one.
+    expect(now(withFirst({ where: "Omar's cabin, Duluth" }), { who: true })).not.toBe(now({}, { who: true }));
   });
 });
 

@@ -6,7 +6,7 @@ import { type Assistant, AssistantProblem } from "../src/assist/provider.ts";
 import { entries } from "../src/db/schema.ts";
 import { lookNext, toldBy } from "../src/older.ts";
 import { createUser } from "../src/users.ts";
-import { abouts, assistant, at, ctx, form, get, holdModel, known, lined, other, ownerId, plain, read, send, write } from "./note-bench.ts";
+import { abouts, assistant, at, ctx, form, get, holdModel, known, lined, other, ownerId, plain, read, send, shapes, write } from "./note-bench.ts";
 
 /** Entries from before a tag was there, and whether it fits them: what Clio looks through, what it offers, and what a yes or a no comes to. */
 
@@ -376,6 +376,28 @@ describe("The look itself", () => {
     expect(await waits()).toEqual([{ state: "waiting" }]);
     expect(await lookNext(ctx.db, changing)).toBe("done");
     expect(await waits()).toEqual([{ state: "fits" }]);
+  });
+
+  it("goes no further with an entry that is deleted meanwhile", async () => {
+    const id = await log("2026-12-31", { body: "Mended the kite, twine and all" });
+    lined.tags.set("Mended the kite", ["repairs"]);
+    await meant("repairs", "things I mended", { details: [{ id: randomUUID(), name: "What it is", kind: "words" }] });
+    // Left alone, it is asked about more than once.
+    expect(shapes).toContain("details");
+    await ctx.db.execute(sql`update tag_looks set state = 'waiting' where entry_id = ${id}`);
+    shapes.length = 0;
+    const deleting: Assistant = {
+      ...assistant,
+      extract: async (request) => {
+        const answer = await assistant.extract(request);
+        if (shapes.length === 1) await send("DELETE", `/api/entries/${id}`);
+        return answer;
+      },
+    };
+    expect(await lookNext(ctx.db, deleting)).toBe("done");
+    expect(shapes).toHaveLength(1);
+    expect(await lookNext(ctx.db, deleting)).toBe("nothing");
+    expect((await look("repairs")).found).toEqual([]);
   });
 
   it("asks about no more of a long entry than a model takes at once, and shows how it begins", async () => {

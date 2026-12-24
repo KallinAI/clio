@@ -45,7 +45,7 @@ function App() {
     SplashScreen.hideAsync();
   }, [isPending, loaded, fontError]);
 
-  useSyncTriggers(loggedIn);
+  useSyncTriggers(session ? { account: session.user.id, token: session.session.token } : null);
   useNotificationTaps();
 
   useEffect(() => {

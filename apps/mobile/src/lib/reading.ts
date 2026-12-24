@@ -1,6 +1,8 @@
 import type { EntryDTO, NoteDTO } from "@clio/schema";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsFocused } from "expo-router";
 import { useEffect, useRef } from "react";
+import { api } from "./api";
 import { refreshLog } from "./refresh";
 
 /** Clio reads a note within seconds. One that waits longer is held up: the model is busy, or away. */
@@ -26,6 +28,25 @@ export function lookAgainIn(notes: readonly NoteDTO[], assistant: boolean): numb
 }
 
 export const notesOf = (entries: readonly EntryDTO[] | undefined): NoteDTO[] => (entries ?? []).flatMap((entry) => entry.sources.notes);
+
+/** How often to see whether notes are still held up, as long as some wait. */
+const HELD_UP_MS = 5000;
+
+/**
+ * What keeps Clio from filling in notes, and how many of yours wait for that.
+ * Null while it reads them as they come. A page that knows of none that wait
+ * need not ask (`mayWait`).
+ */
+export function useHeldUp(mayWait = true): { waiting: number; problem: string } | null {
+  const showing = useIsFocused();
+  const { data } = useQuery({
+    queryKey: ["log", "reading"],
+    queryFn: api.reading,
+    enabled: mayWait,
+    refetchInterval: ({ state }) => showing && (state.data?.waiting ?? 0) > 0 && HELD_UP_MS,
+  });
+  return mayWait && data?.problem && data.waiting > 0 ? { waiting: data.waiting, problem: data.problem } : null;
+}
 
 /** When Clio is done with the notes on this page, everything else that shows them is out of date. */
 export function useRefreshWhenRead(waiting: boolean): void {

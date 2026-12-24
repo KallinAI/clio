@@ -232,6 +232,13 @@
       "when": 1798102069053,
       "tag": "0032_details_of_several",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798128963484,
+      "tag": "0033_seen_pages_and_tries",
+      "breakpoints": true
     }
   ]
 }

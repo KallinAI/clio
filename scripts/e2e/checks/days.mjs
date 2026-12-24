@@ -147,10 +147,33 @@ say("without an assistant they come in as they are written", await seen("No assi
 await shot("days-no-assistant");
 await page.unroute("**/api/imports/notes/read");
 
-// And out again.
+// Something else with the same person, on a day that is there.
 await button("Back to the note").click();
-await page.getByRole("button", { name: /^Undo the import of Your notes/ }).first().click();
-await button("Yes, undo it").click();
+await box("Your note").fill("5/12/19 - long walk by the river with Alex\n9/10/19 - first snow, in September");
+await button("Read it").click();
+say("asks about what may be there already, in other words", await seen("Written down already?", true, 100) && await has("This is about the same as something you have, in other words. If it is the same, it can stay out, so that it is not there twice.") && await has("In your log: “Dinner at Joe's with Alex”"), (await visible(/^In your log/).allTextContents()).join(" | "));
+const isPicked = async (name) => (await button(name).getAttribute("aria-pressed")) === "true";
+const [KEEP, SAME] = ["Keep “Time with Alex” as well", "“Time with Alex” is the same, leave it out"];
+say("and brings it in unless you say otherwise", await isPicked(KEEP) && !(await isPicked(SAME)) && await has("2 entries, from May 12, 2019 to Sep 10, 2019"));
+await shot("days-double");
+await button(SAME).click();
+say("the same one stays out", await seen("1 entry, on Sep 10, 2019") && await isPicked(SAME));
+await button(KEEP).click();
+await seen("2 entries, from May 12, 2019 to Sep 10, 2019");
+await button("Import").click();
+await seen("It's in", true);
+const both = (await entries()).filter(({ date }) => date === "2019-05-12").map(({ body }) => body).sort();
+say("kept, both are in the log", both.join(" | ") === "dinner w/ Alex at Joe's, short rib was amazing | long walk by the river with Alex", both.join(" | "));
+await button("Import something else").click();
+
+// And out again.
+const undo = page.getByRole("button", { name: /^Undo the import of Your notes/ }).filter({ visible: true });
+await until(async () => (await undo.count()) === 2);
+for (let left = await undo.count(); left > 0; left--) {
+  await undo.first().click();
+  await button("Yes, undo it").click();
+  await until(async () => (await undo.count()) === left - 1);
+}
 say("comes out again", await seen("Taken out:"));
 const after = { things: (await api("GET", "/api/things")).json.length, entries: (await entries()).length };
 say("and leaves nothing behind", JSON.stringify(after) === JSON.stringify(before), JSON.stringify({ before, after }));

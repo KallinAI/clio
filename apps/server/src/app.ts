@@ -53,6 +53,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import { answerAsked as answerFromLog } from "./answer.ts";
 import { answerAsked, openQuestions } from "./assist/clarify.ts";
+import { heldUp, type ModelTrouble } from "./assist/fill.ts";
 import { namesInLog, tagsInUse } from "./assist/known.ts";
 import { readOldNote } from "./assist/oldNote.ts";
 import { type Assistant, AssistantProblem } from "./assist/provider.ts";
@@ -113,6 +114,8 @@ interface AppDeps {
   assistant?: Assistant | null;
   /** Called when a note is waiting to be filled in, so that starts straight away. */
   onNoteWaiting?: () => void;
+  /** Why the model cannot be asked just now. */
+  modelTrouble?: () => ModelTrouble | null;
 }
 
 type Vars = { Variables: { user: MeDTO } };
@@ -128,7 +131,7 @@ function refused(c: Context, error: unknown) {
 /** An app from before notes were entries. It gets by, except for what it can no longer do. */
 const UPDATE_APP = "Clio works differently now: notes are in your log right away. Update the app to go on here.";
 
-export function createApp({ db, auth, env, connect, lookup, shares, onRecordingStored, assistant, onNoteWaiting }: AppDeps) {
+export function createApp({ db, auth, env, connect, lookup, shares, onRecordingStored, assistant, onNoteWaiting, modelTrouble }: AppDeps) {
   const app = new Hono();
   const assisted = Boolean(assistant);
 
@@ -513,6 +516,8 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       const done = id.success && (await tagEntries(db, c.get("user").id, body.data.tag, { entries: [id.data], on: false }));
       return done ? c.json({ ok: true }) : c.json({ error: "No such entry." }, 404);
     })
+    // How many notes wait to be filled in, and what is in the way.
+    .get("/reading", async (c) => c.json(await heldUp(db, c.get("user").id, modelTrouble?.() ?? null)))
     // What Clio was not sure about: everything still open from days that are over, with the entries it is about.
     .get("/questions", async (c) => {
       const questions = await openQuestions(db, c.get("user").id);
@@ -596,6 +601,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
     .put("/notes/:clientId", async (c) => {
       const clientId = z.uuid().safeParse(c.req.param("clientId"));
       if (!clientId.success) return c.json({ error: "Bad note id" }, 400);
+      if (isOfAnother(c.req.header("clio-account"), c.get("user").id)) return c.json({ error: OF_ANOTHER }, 403);
       const body = noteUpload.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
       const result = await saveNote(db, c.get("user").id, clientId.data, body.data);
@@ -616,6 +622,8 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
       const note = await changeNote(db, c.get("user").id, id.data, body.data);
       onNoteWaiting?.();
+      // One that is put back may have a recording that was never turned into words.
+      if (note?.media.some(({ transcriptState }) => transcriptState === "waiting")) onRecordingStored?.();
       return note ? c.json(note) : c.json({ error: "No such note" }, 404);
     })
     // "Just my words": what Clio made of a note is undone, and it stays that way.
@@ -636,6 +644,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
     .put("/media/:clientId", async (c) => {
       const clientId = z.uuid().safeParse(c.req.param("clientId"));
       if (!clientId.success) return c.json({ error: "Bad file id" }, 400);
+      if (isOfAnother(c.req.header("clio-account"), c.get("user").id)) return c.json({ error: OF_ANOTHER }, 403);
       const declared = Number(c.req.header("content-length") ?? 0);
       if (declared > MAX_UPLOAD_BYTES) return c.json({ error: "The file is too large." }, 413);
       try {
@@ -917,6 +926,10 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
 
   return app;
 }
+
+const OF_ANOTHER = "This was saved in another account, so it was not added to this one.";
+/** The phone says with each note whose it is. A mix-up there must not put it into the log of whoever is logged in. An app from before says nothing. */
+const isOfAnother = (account: string | undefined, userId: string): boolean => account !== undefined && account !== userId;
 
 /** True when any text in what was sent holds the NUL character. */
 function hasNul(value: unknown): boolean {

@@ -361,8 +361,12 @@ export type ImportFormat = (typeof IMPORT_FORMATS)[number];
 /** The most one file may hold. Ten thousand books with reviews take less. */
 export const MAX_IMPORT_CHARS = 20_000_000;
 
-/** What you said about names that are in the log already, by their id in the file: which thing it is, or "new". */
-const decisions = z.record(z.string(), z.union([z.uuid().toLowerCase(), z.literal("new")])).default({});
+/**
+ * What you said about names that are in the log already, by their id in the file:
+ * which thing it is, or "new". And about entries that may be one you have, by the
+ * id in the question: "same" leaves it out, "new" brings it in.
+ */
+const decisions = z.record(z.string(), z.union([z.uuid().toLowerCase(), z.literal("new"), z.literal("same")])).default({});
 
 /** A file, what you want from the photos the server has just looked through, or a Timeline as the app read it with what you want from that. */
 export const importRequest = z.discriminatedUnion("format", [
@@ -409,6 +413,26 @@ export interface ImportCandidate {
 }
 
 /**
+ * An entry about the same people, places or works as one there is already, in
+ * other words: breakfast with Pat and dancing with Pat are both "with Pat" that
+ * day. Whether it is the same is yours to say. What is not in any entry word for
+ * word is never left out without being in here.
+ */
+export interface ImportDouble {
+  line: number;
+  /** What your answer goes by. */
+  id: string;
+  date: string;
+  title: string | null;
+  body: string | null;
+  /** What there is: in the log, or further up in the same file. */
+  existing: { date: string; title: string | null; body: string | null; inFile: boolean }[];
+  /** What is done unless you say otherwise: "new" brings it in as well, "same" leaves it out. */
+  likely: "new" | "same";
+  decided: "new" | "same" | null;
+}
+
+/**
  * Something that was imported before and is different in the file now. For an
  * export, something in the log that is different in the file. The log keeps what it has.
  */
@@ -448,6 +472,7 @@ export interface ImportReport {
   /** Things that are something you have. Nothing about that is changed. */
   matched: { things: number };
   candidates: ImportCandidate[];
+  doubles: ImportDouble[];
   /** Names you settled in an import before, which your log has under another one: "Sam" is Sam Okafor. */
   settled: { name: string; is: string }[];
   conflicts: ImportConflict[];

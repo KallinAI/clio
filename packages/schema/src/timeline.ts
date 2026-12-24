@@ -72,6 +72,8 @@ export interface SeenSpot extends SeenOnDays {
   longitude: number;
   /** Google's id, for its page on Google Maps. */
   placeId: string | null;
+  /** Places of yours that are right there, the nearest first, when it could be any of them or the spot next to it. */
+  maybe: string[];
   usually: {
     /** The day of the week it mostly was, 0 for Sunday. Null when there is no such day. */
     weekday: number | null;

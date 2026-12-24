@@ -32,6 +32,8 @@ function hashOf(text: string): string {
 
 /** What a part of a note is known by, made of its date and its own words, so that it is recognized when it is pasted again. Its entries are this with a number behind it. */
 export const noteKey = ({ date, text }: OldNote) => `note:${date}:${hashOf(text.toLowerCase().replace(/\s+/g, " ").trim())}`;
+/** Whether an entry of a file is what somebody wrote about a day, by its id. The others in such a file are lines of a list. */
+export const isOfNote = (id: string) => id.startsWith("note:");
 
 /** Asks which parts of a note came in before. */
 export const knownNotesRequest = z.strictObject({ keys: z.array(z.string().min(1).max(100)).max(10_000) });

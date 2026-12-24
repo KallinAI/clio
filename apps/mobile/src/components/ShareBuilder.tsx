@@ -1,10 +1,10 @@
-import { aboutOf, daysAround, type LoosePhoto, namedIn, namesOn, pageOf, type ShareableEntry, type ShareChoices, type ShareDTO, type ShareLookDTO, type SharePhoto, wordsOf } from "@clio/schema";
+import { aboutOf, daysAround, type LoosePhoto, namedIn, namesOn, pageOf, type ShareableEntry, type ShareChoices, type ShareDTO, type ShareLookDTO, type SharePhoto, versionOf, wordsOf } from "@clio/schema";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { keepPageDraft } from "@/lib/drafts";
 import { formatDate, formatDay, listed, plural } from "@/lib/format";
 import { countOn, HOW_LONG, type PageDraft, photosBesides, sharedPhotoSource } from "@/lib/shares";
@@ -32,16 +32,20 @@ export function ShareBuilder(props: {
   userId: string;
   /** Whether a page is up already that this one takes the place of. */
   isUp: boolean;
+  /** Your log changed since you last shared this one, so it begins with how the page would look now. */
+  isOther?: boolean;
+  /** Reads your log again, when the page would be another one by now. */
+  onStale: () => Promise<unknown>;
   onGrow: MakeRoom;
   onToTop: () => void;
   onShared: (share: ShareDTO) => void;
   onCancel: () => void;
 }) {
-  const { look, isUp, onGrow } = props;
+  const { look, isUp, isOther = false, onGrow } = props;
   const theme = useTheme();
   const styles = makeStyles(theme);
   const [draft, setDraftHere] = useState(props.first);
-  const [looking, setLooking] = useState(false);
+  const [looking, setLooking] = useState(isOther);
   const [all, setAll] = useState(false);
   const { choices } = draft;
 
@@ -60,10 +64,17 @@ export function ShareBuilder(props: {
   }
 
   const share = useMutation({
-    mutationFn: () => api.putShare(draft.id, { of: look.of, choices }),
+    mutationFn: () => api.putShare(draft.id, { of: look.of, choices, seen: versionOf(choices, look) }),
     onSuccess: (made) => {
       keepPageDraft(props.userId, props.keptAs, null);
       props.onShared(made);
+    },
+    // Nobody else gets to see it before you do.
+    onError: async (error) => {
+      if (!isStale(error)) return;
+      await props.onStale();
+      setLooking(true);
+      props.onToTop();
     },
   });
 
@@ -82,7 +93,8 @@ export function ShareBuilder(props: {
   const shown = all || look.entries.length <= AT_FIRST + 5 ? look.entries : look.entries.slice(0, AT_FIRST);
   const until = shown.length < look.entries.length ? shown.at(-1)?.date : undefined;
   const days = [...new Set([...shown.map(({ date }) => date), ...[...others.keys()].filter((date) => until === undefined || date <= until)])].sort();
-  const problem = share.error?.message;
+  // What is said over the preview then is not said again next to the button.
+  const problem = isStale(share.error) ? null : share.error?.message;
   const noPhotos = taken.data?.problem ?? taken.error?.message;
 
   const send = (
@@ -117,6 +129,11 @@ export function ShareBuilder(props: {
   if (looking) {
     return (
       <>
+        {share.isPending || !(isStale(share.error) || (isOther && !share.error)) ? null : (
+          <Text style={styles.problem} aria-live="polite">
+            Something in your log changed, and with it this page. This is how it is now. If that is right, share it.
+          </Text>
+        )}
         <Text style={styles.muted}>This is all that will be on it. Tap a photo to see it larger.</Text>
         <SharedPreview page={page} />
         {send}
@@ -218,6 +235,9 @@ export function ShareBuilder(props: {
     </>
   );
 }
+
+/** Whether the server found that this page would be another one by now. */
+const isStale = (error: Error | null) => error instanceof ApiError && error.status === 409;
 
 /** What an entry goes by here: how it starts in your log. */
 const firstWords = ({ title, body, where }: ShareableEntry) => title ?? body ?? where ?? "An entry without words";

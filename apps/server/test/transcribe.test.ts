@@ -211,6 +211,24 @@ describe("voice note transcription", () => {
     expect(await row(voice)).toMatchObject({ transcriptState: "done", transcript: "Back again.", transcriptError: null });
   });
 
+  it("leaves the recording of a deleted note alone, until that is put back", async () => {
+    const [gone, stays] = [await upload("audio"), await upload("audio")];
+    const change = async (status: string) => {
+      const res = await ctx.app.request(`/api/notes/${(await row(gone)).noteId}`, { method: "PATCH", headers: { origin: BASE_URL, cookie, "content-type": "application/json" }, body: JSON.stringify({ status }) });
+      expect(res.status).toBe(200);
+    };
+    await change("dismissed");
+    const service = fake(() => "the words of it");
+    expect(await transcribeNext(ctx.db, uploads(), service)).toBe("done");
+    expect(await transcribeNext(ctx.db, uploads(), service)).toBe("nothing");
+    expect(service.calls).toEqual([expect.stringContaining(stays)]);
+    expect(await row(gone)).toMatchObject({ transcriptState: "waiting", transcript: null });
+
+    await change("inbox");
+    expect(await transcribeNext(ctx.db, uploads(), service)).toBe("done");
+    expect(noteWith(await kept(), gone).transcript).toBe("the words of it");
+  });
+
   it("gives up on a recording the service keeps refusing, and can be asked to try again", async () => {
     const voice = await upload("audio");
     const refuses = fake(() => {

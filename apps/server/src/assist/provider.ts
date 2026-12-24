@@ -82,22 +82,44 @@ export interface Assistant {
 }
 
 /**
+ * Why a service cannot be asked anything: it turns down the key, the account has
+ * no credit left, it has no model of that name, it has too much to do, or it is
+ * not there. The first three stay that way until somebody does something.
+ */
+export type Trouble = "key" | "credit" | "model" | "busy" | "away";
+
+/**
  * A failure to pass on to the person. `message` is plain words fit to show;
  * `detail` is for the server log. `invalid` marks a reply that came back but
  * was not usable, which is worth asking for once more. `away` marks a service
- * that could not be asked at all, which says nothing about what was asked.
+ * that could not be asked at all, which says nothing about what was asked, and
+ * `trouble` says why.
  */
 export class AssistantProblem extends Error {
   readonly detail: string | null;
   readonly invalid: boolean;
   readonly away: boolean;
-  constructor(message: string, options: { detail?: string; invalid?: boolean; away?: boolean } = {}) {
+  readonly trouble: Trouble | null;
+  constructor(message: string, options: { detail?: string; invalid?: boolean; away?: boolean | Trouble } = {}) {
     super(message);
     this.detail = options.detail ?? null;
     this.invalid = options.invalid ?? false;
-    this.away = options.away ?? false;
+    this.trouble = options.away === true ? "away" : options.away || null;
+    this.away = this.trouble !== null;
   }
 }
+
+/** Thrown in place of a request about something that was deleted, or says something else by now. */
+export class NoLongerThere extends Error {}
+
+/** The same model, asked only for as long as what it is asked about is still there. That is looked up right before each request. */
+export const askingWhile = (assistant: Assistant, isThere: () => Promise<boolean>): Assistant => ({
+  ...assistant,
+  async extract(request) {
+    if (!(await isThere())) throw new NoLongerThere("what this is about is not there any more");
+    return assistant.extract(request);
+  },
+});
 
 export const DEFAULT_CLAUDE_MODEL = "claude-opus-5-6";
 /** Whoever adds a key to a server that had its own model leaves that one's name in the settings, and Anthropic knows no such model. */

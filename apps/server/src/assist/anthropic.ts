@@ -92,16 +92,16 @@ const isOutOfCredit = ({ status, errorCode, message }: InstanceType<typeof Anthr
 /** Whatever has nothing to do with what was asked is `away`: the key, the account, the model's name, the connection. */
 function problemFrom(error: unknown): AssistantProblem {
   if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
-    return new AssistantProblem("The assistant's key was turned down. It needs to be set again on the server.", { detail: error.message, away: true });
+    return new AssistantProblem("The assistant's key was turned down. It needs to be set again on the server.", { detail: error.message, away: "key" });
   }
   if (error instanceof Anthropic.APIError && isOutOfCredit(error)) {
-    return new AssistantProblem("The assistant's account has no credit left, or has reached its spending limit.", { detail: error.message, away: true });
+    return new AssistantProblem("The assistant's account has no credit left, or has reached its spending limit.", { detail: error.message, away: "credit" });
   }
   if (error instanceof Anthropic.NotFoundError) {
-    return new AssistantProblem("The assistant's model was not found. Its name needs to be put right on the server.", { detail: error.message, away: true });
+    return new AssistantProblem("The assistant's model was not found. Its name needs to be put right on the server.", { detail: error.message, away: "model" });
   }
   if (error instanceof Anthropic.RateLimitError) {
-    return new AssistantProblem("The assistant is busy right now. Try again in a minute.", { detail: error.message, away: true });
+    return new AssistantProblem("The assistant is busy right now. Try again in a minute.", { detail: error.message, away: "busy" });
   }
   if (error instanceof Anthropic.BadRequestError) {
     return new AssistantProblem("The assistant could not take this request. The server log says why.", { detail: error.message });

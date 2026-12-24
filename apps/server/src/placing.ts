@@ -313,10 +313,30 @@ export async function readAgain(tx: DbOrTx, ownerId: string, noteId: string): Pr
   return true;
 }
 
+/** Nothing of these notes goes to the model any more. One you put back is read from the start. */
+const stopReading = (tx: DbOrTx, noteIds: readonly string[]) =>
+  tx.update(notes).set({ readState: "off", readNextAt: null, readError: null }).where(and(inArray(notes.id, [...noteIds]), eq(notes.readState, "waiting")));
+
+/** Higher than any version of the reading (`READING_VERSION` in assist/fill.ts), so that none goes over a note by itself again. */
+const READ_FOR_GOOD = 1_000;
+
+/**
+ * You deleted one of the entries these notes are. Read again, they would bring
+ * it back, so what else came of them stays the way it is unless you ask.
+ */
+export async function keepTheRest(tx: DbOrTx, noteIds: readonly string[]): Promise<void> {
+  if (noteIds.length === 0) return;
+  await tx
+    .update(notes)
+    .set({ readState: "done", readVersion: READ_FOR_GOOD, readNextAt: null, readError: null })
+    .where(and(inArray(notes.id, [...noteIds]), inArray(notes.readState, ["waiting", "done"]), sql`exists (select 1 from entry_sources as s where s.note_id = ${notes.id})`));
+}
+
 /**
  * Brings notes in line after entries or lists changed. One that is in an entry,
  * put something on a list or asked for a list is used. One that was taken out of its entry gets
- * its own again, and one whose entry was deleted is gone with it.
+ * its own again, and one whose entry was deleted is gone with it. One that is in no entry any
+ * more is not read either, also when something of it is still on a list.
  */
 export async function settleNotes(tx: DbOrTx, ownerId: string, noteIds: readonly string[], left: "place" | "dismiss"): Promise<void> {
   if (noteIds.length === 0) return;
@@ -330,6 +350,7 @@ export async function settleNotes(tx: DbOrTx, ownerId: string, noteIds: readonly
   const made = await tx.selectDistinct({ noteId: lists.noteId }).from(lists).where(inArray(lists.noteId, ids));
   const used = new Set([...usedRows, ...askedFor, ...made].map((row) => row.noteId));
   const here = await tx.select({ id: notes.id, status: notes.status }).from(notes).where(and(eq(notes.ownerId, ownerId), inArray(notes.id, ids)));
+  if (left === "dismiss") await stopReading(tx, here.flatMap(({ id }) => (usedRows.some(({ noteId }) => noteId === id) ? [] : [id])));
   for (const { id, status } of here) {
     if (used.has(id)) {
       if (status !== "used") await tx.update(notes).set({ status: "used" }).where(eq(notes.id, id));

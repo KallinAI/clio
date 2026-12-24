@@ -92,7 +92,8 @@ export function Field({ label, grow, minHeight = 96, style, ...input }: TextInpu
           styles.input,
           focused && { borderColor: theme.accent },
           grow ? { minHeight, textAlignVertical: "top" } : null,
-          grow && Platform.OS === "web" ? { height: Math.max(minHeight, contentHeight + 2) } : null,
+          // It never measures less than it is tall, so once it is emptied that says nothing.
+          grow && Platform.OS === "web" ? { height: input.value === "" ? minHeight : Math.max(minHeight, contentHeight + 2) } : null,
           style,
         ]}
       />

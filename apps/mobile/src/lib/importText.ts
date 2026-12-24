@@ -1,4 +1,4 @@
-import { EXPORT_SOURCE, type ImportBatchDTO, type ImportCounts, type ImportReport, isDay, PHOTOS_SOURCE, type ThingKind, TIMELINE_SOURCE, type WorkMedium } from "@clio/schema";
+import { EXPORT_SOURCE, type ImportBatchDTO, type ImportCounts, type ImportDouble, type ImportReport, isDay, PHOTOS_SOURCE, type ThingKind, TIMELINE_SOURCE, type WorkMedium } from "@clio/schema";
 import { WORKS } from "./answerText";
 import { formatDate, listed, plural } from "./format";
 
@@ -56,6 +56,10 @@ export function staysPut({ matched, skipped, lists, notes }: ImportReport): stri
     ...(notes > 0 ? [`${plural(notes, "quick note", "quick notes")} in the file ${notes === 1 ? "is" : "are"} not brought in. What you made of ${notes === 1 ? "it" : "them"} is.`] : []),
   ];
 }
+
+/** The entries that one of the file may be the same as, a line for each: "In your log: “Breakfast with Pat”". */
+export const whatThereIs = ({ date, existing }: ImportDouble) =>
+  existing.map((one) => `In ${one.inFile ? "this file" : "your log"}${one.date === date ? "" : `, ${formatDate(one.date)}`}: ${one.title || one.body ? `“${cut(one.title ?? one.body ?? "")}”` : "without any words"}`);
 
 /** What an import brought in or took away, in one go: "312 things, 240 entries and 75 on lists". */
 export function counts({ things, entries, items, days, tags }: ImportCounts): string {

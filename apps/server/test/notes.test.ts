@@ -127,6 +127,21 @@ describe("notes", () => {
     expect(((await res.json()) as NoteUploadResult).note.text).toBe("First draft");
   });
 
+  it("takes words with a character in them that the database has no room for, without it", async () => {
+    // Pasted text can have one. Turned down, the note would hold up every one behind it on the phone.
+    const id = randomUUID();
+    expect((await putNote(id, { ...base, text: "Soup\u0000 with Theo" })).status).toBe(201);
+    expect((await kept()).find((note) => note.clientId === id)?.text).toBe("Soup with Theo");
+    const note = (await kept()).find((one) => one.clientId === id)!;
+    const changed = await ctx.app.request(`/api/notes/${note.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", origin: BASE_URL, cookie },
+      body: JSON.stringify({ text: "Lentil\u0000 soup with Theo" }),
+    });
+    expect(changed.status).toBe(200);
+    expect((await kept()).find((one) => one.clientId === id)?.text).toBe("Lentil soup with Theo");
+  });
+
   it("rejects a malformed note and says why", async () => {
     const res = await putNote(randomUUID(), { ...base, capturedAt: "yesterday" });
     expect(res.status).toBe(400);

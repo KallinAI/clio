@@ -35,7 +35,7 @@ const transcription = transcriber ? startTranscriptionWorker({ db, uploadsDir: e
 const lookup = createLookup(env);
 const shares = createShares({ db, connect, env });
 await shares.start();
-const app = createApp({ db, auth, env, connect, lookup, shares, onRecordingStored: transcription?.nudge, assistant, onNoteWaiting: reader?.nudge });
+const app = createApp({ db, auth, env, connect, lookup, shares, onRecordingStored: transcription?.nudge, assistant, onNoteWaiting: reader?.nudge, modelTrouble: reader?.trouble });
 
 const server = serve({ fetch: app.fetch, hostname: env.HOST, port: env.PORT }, (info) => {
   console.log(`Clio server listening on http://${info.address}:${info.port} (public address ${env.BASE_URL})`);

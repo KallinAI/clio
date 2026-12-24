@@ -6,11 +6,16 @@ import { currentLocation } from "./location";
 import { queue } from "./queue";
 import type { LocalNote } from "./types";
 
-/** Sends waiting notes when the app opens, comes back to the front, or gets a connection. */
-export function useSyncTriggers(enabled: boolean): void {
+/** Sends waiting notes when the app opens, comes back to the front, or gets a connection. `login` is null while nobody is logged in. */
+export function useSyncTriggers(login: { account: string; token: string } | null): void {
+  const { account, token } = login ?? {};
   useEffect(() => {
-    if (!enabled || !queue.worksOffline) return;
-    void queue.sync();
+    if (!account || !token || !queue.worksOffline) return;
+    // Whose login it is comes first, so that what they saved with an earlier one is sent as well.
+    void queue
+      .loggedInAs(account, token)
+      .catch(() => undefined)
+      .then(() => queue.sync());
     void registerBackgroundSync();
     const appState = AppState.addEventListener("change", (state) => {
       if (state === "active") void queue.sync();
@@ -22,17 +27,21 @@ export function useSyncTriggers(enabled: boolean): void {
       appState.remove();
       network.remove();
     };
-  }, [enabled]);
+  }, [account, token]);
 }
 
-/** The phone's own notes, kept up to date. */
-export function useLocalNotes(): LocalNote[] {
+/** Your notes that are on this phone, kept up to date. */
+export const useLocalNotes = (): LocalNote[] => useNotes("list");
+
+/** Notes on this phone that may be yours, and nobody can say. */
+export const useUnclaimedNotes = (): LocalNote[] => useNotes("unclaimed");
+
+function useNotes(which: "list" | "unclaimed"): LocalNote[] {
   const [notes, setNotes] = useState<LocalNote[]>([]);
   useEffect(() => {
     let active = true;
     const load = () => {
-      queue
-        .list()
+      queue[which]()
         .then((list) => {
           if (active) setNotes(list);
         })
@@ -44,7 +53,7 @@ export function useLocalNotes(): LocalNote[] {
       active = false;
       stop();
     };
-  }, []);
+  }, [which]);
   return notes;
 }
 

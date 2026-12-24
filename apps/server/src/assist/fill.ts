@@ -1,5 +1,5 @@
-import { type CheckedEntry, entrySave, type ReadLink } from "@clio/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { type CheckedEntry, entrySave, type HeldUpDTO, type ReadLink } from "@clio/schema";
+import { and, eq, ne, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { asked, notes } from "../db/schema.ts";
 import { saveEntry } from "../entries.ts";
@@ -16,7 +16,7 @@ import { filledOf, knownThings, listsOf, namesInLog, tagsInUse } from "./known.t
 import { READ_WELL } from "./longNote.ts";
 import { type BuiltLink, buildLinks, freshId, type KnownThing, nearlyCalled, norm, placeIn, resolveName } from "./match.ts";
 import { seeToLists } from "./onLists.ts";
-import { type Assistant, AssistantProblem } from "./provider.ts";
+import { askingWhile, type Assistant, AssistantProblem, NoLongerThere, type Trouble } from "./provider.ts";
 import { type NotePart, type NoteReading, readNote } from "./readNote.ts";
 import { seeToBirthdays } from "./seeToBirthdays.ts";
 import { withStarters } from "./wishDrafts.ts";
@@ -214,6 +214,13 @@ export async function readBetter(db: DbOrTx): Promise<number> {
   return again.rowCount ?? 0;
 }
 
+/** Whether a note (`n`) is waiting for a model. One with a recording waits for its words first, but not for ever: the phone may never send it. */
+const isUnread = (now: Date) => sql`
+  n.read_state = 'waiting' and n.status <> 'dismissed' and not exists (
+    select 1 from media as m
+    where m.note_id = n.id and m.kind = 'audio' and (m.stored_at is null or m.transcript_state = 'waiting') and n.created_at > ${now}::timestamptz - interval '1 day'
+  )`;
+
 export type ReadOutcome =
   /** No note is waiting right now. */
   | "nothing"
@@ -231,16 +238,11 @@ export type ReadOutcome =
  */
 export async function readNext(db: Db, assistant: Assistant, now: Date = new Date()): Promise<ReadOutcome> {
   // Claim it by pushing its next-try time out, so that two workers never get the same note.
-  // One with a recording waits for its words, but not for ever: the phone may never send it.
   const claimed = await db.execute<{ id: string }>(sql`
     update notes set read_next_at = ${new Date(now.getTime() + CLAIM_MS)}
     where id = (
       select n.id from notes as n
-      where n.read_state = 'waiting' and (n.read_next_at is null or n.read_next_at <= ${now})
-        and not exists (
-          select 1 from media as m
-          where m.note_id = n.id and m.kind = 'audio' and (m.stored_at is null or m.transcript_state = 'waiting') and n.created_at > ${now}::timestamptz - interval '1 day'
-        )
+      where ${isUnread(now)} and (n.read_next_at is null or n.read_next_at <= ${now})
       order by n.created_at, n.captured_at, n.id
       limit 1
       for update skip locked
@@ -251,7 +253,9 @@ export async function readNext(db: Db, assistant: Assistant, now: Date = new Dat
   if (!id) return "nothing";
   const [note] = await db.select().from(notes).where(eq(notes.id, id));
   if (!note) return "done";
-  const waiting = and(eq(notes.id, id), eq(notes.readState, "waiting"));
+  const waiting = and(eq(notes.id, id), eq(notes.readState, "waiting"), ne(notes.status, "dismissed"));
+  // Reading it takes several requests. What you delete or write anew meanwhile goes no further.
+  const asking = askingWhile(assistant, async () => (await db.select({ text: notes.text }).from(notes).where(waiting))[0]?.text === note.text);
   const finish = { readState: "done" as const, readVersion: READING_VERSION, readAttempts: 0, readNextAt: null, readError: null };
 
   try {
@@ -263,20 +267,19 @@ export async function readNext(db: Db, assistant: Assistant, now: Date = new Dat
     }
     const [names, own] = [await namesInLog(db, note.ownerId), await listsOf(db, note.ownerId)];
     const aboutPhotos = (await shownIn(db, note.ownerId, note.id)) !== null;
-    const reading = await readNote(assistant, { date: note.day, text: words, aboutPhotos }, { ...names, lists: withStarters(own), filled: await filledOf(db, note.ownerId), inUse: await tagsInUse(db, note.ownerId) });
+    const reading = await readNote(asking, { date: note.day, text: words, aboutPhotos }, { ...names, lists: withStarters(own), filled: await filledOf(db, note.ownerId), inUse: await tagsInUse(db, note.ownerId) });
     await db.transaction(async (tx) => {
       const [now] = await tx.select().from(notes).where(waiting).for("update");
-      // Its words changed meanwhile, or it was deleted. In the first case it is still waiting, and read again.
+      // It was deleted meanwhile, or its words changed. Then it is still waiting, and read again.
       if (!now || (await wordsOfNote(tx, now)) !== words) return;
-      if (now.status !== "dismissed") {
-        await apply(tx, now, words, reading);
-        // Whoever only the rest of the day says is meant is a guess, and a page is no place for one.
-        await seeToBirthdays(tx, now, words, await decisions(tx, now.ownerId, now.day, { guesses: false }));
-      }
+      await apply(tx, now, words, reading);
+      // Whoever only the rest of the day says is meant is a guess, and a page is no place for one.
+      await seeToBirthdays(tx, now, words, await decisions(tx, now.ownerId, now.day, { guesses: false }));
       await tx.update(notes).set(finish).where(eq(notes.id, id));
     });
     return "done";
   } catch (error) {
+    if (error instanceof NoLongerThere) return "done";
     const message = error instanceof AssistantProblem ? (error.detail ?? error.message) : error instanceof Error ? error.message : String(error);
     if (error instanceof AssistantProblem && error.away) {
       await db.update(notes).set({ readNextAt: new Date(now.getTime() + 60_000), readError: message }).where(waiting);
@@ -292,11 +295,37 @@ export async function readNext(db: Db, assistant: Assistant, now: Date = new Dat
   }
 }
 
+/** Why the model cannot be asked, and since when. */
+export interface ModelTrouble {
+  why: Trouble;
+  since: Date;
+}
+
+/** What is wrong, and what somebody has to do about it where that is needed. */
+const WRONG: Record<Trouble, string> = {
+  key: "The key for the model was turned down. Put one that works into the settings on the server.",
+  credit: "The account that pays for the model has no credit left, or has reached its spending limit. Add credit or raise the limit there.",
+  model: "The model named in the settings on the server was not found. Put its name right there.",
+  busy: "The model is busy.",
+  away: "The server cannot reach the model.",
+};
+/** What goes by itself has mostly gone after this long, and until then there is nothing to say. */
+const GOES_BY_MS = 5 * 60_000;
+const goesBy = ({ why, since }: ModelTrouble, now: Date) => (why === "busy" || why === "away") && now.getTime() - since.getTime() < GOES_BY_MS;
+
+/** How many notes of somebody's wait to be filled in, and what to tell them about it. */
+export async function heldUp(db: Db, ownerId: string, trouble: ModelTrouble | null, now: Date = new Date()): Promise<HeldUpDTO> {
+  const found = await db.execute<{ waiting: number }>(sql`select count(*)::int as waiting from notes as n where n.owner_id = ${ownerId} and ${isUnread(now)}`);
+  return { waiting: found.rows[0]?.waiting ?? 0, problem: trouble && !goesBy(trouble, now) ? WRONG[trouble.why] : null };
+}
+
 export interface NoteReader {
   /** Call when a note has arrived or got its words, so it is not left until the next check. */
   nudge(): void;
   /** Resolves once nothing is being read. For tests, and for shutting down. */
   idle(): Promise<void>;
+  /** Why the model cannot be asked, going by the last time it was. Kept only here: after a restart the first note finds out anew. */
+  trouble(): ModelTrouble | null;
   stop(): Promise<void>;
 }
 
@@ -310,16 +339,24 @@ export function startNoteReader(options: { db: Db; assistant: Assistant; everyMs
   let running: Promise<void> | null = null;
   let again = false;
   let stopped = false;
-  let isAway = false;
-  /** Why the model could not be asked, for the log. */
-  let why = "";
+  let trouble: ModelTrouble | null = null;
+  const answers = () => {
+    if (trouble) log("The model answers again.");
+    trouble = null;
+  };
   const asking: Assistant = {
     ...assistant,
     async extract(request) {
       try {
-        return await assistant.extract(request);
+        const reply = await assistant.extract(request);
+        answers();
+        return reply;
       } catch (error) {
-        if (error instanceof AssistantProblem && error.away) why = error.message;
+        if (error instanceof AssistantProblem && error.trouble) {
+          // Say it once, not every half minute.
+          if (trouble?.why !== error.trouble) log(`The model cannot be asked, so notes wait until it can. ${error.message}`);
+          trouble = { why: error.trouble, since: trouble?.since ?? new Date() };
+        } else if (error instanceof AssistantProblem) answers();
         throw error;
       }
     },
@@ -329,15 +366,7 @@ export function startNoteReader(options: { db: Db; assistant: Assistant; everyMs
     while (!stopped) {
       const read = await readNext(db, asking);
       const outcome = read === "nothing" ? await lookNext(db, asking) : read;
-      if (outcome === "nothing") return;
-      if (outcome === "away") {
-        // Say it once, not every half minute.
-        if (!isAway) log(`The model cannot be asked, so notes wait until it can. ${why}`);
-        isAway = true;
-        return;
-      }
-      if (isAway) log("The model answers again.");
-      isAway = false;
+      if (outcome === "nothing" || outcome === "away") return;
     }
   }
 
@@ -367,6 +396,7 @@ export function startNoteReader(options: { db: Db; assistant: Assistant; everyMs
     async idle() {
       while (running) await running;
     },
+    trouble: () => trouble,
     async stop() {
       stopped = true;
       clearInterval(timer);

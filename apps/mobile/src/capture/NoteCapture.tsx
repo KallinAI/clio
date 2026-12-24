@@ -6,7 +6,7 @@ import { MAX_WIDTH, prose, space, useTheme } from "@/lib/theme";
 import { useBarBelow } from "@/lib/useBarBelow";
 import { useWhereAndWhen } from "./hooks";
 import { queue } from "./queue";
-import { BigButton, errorMessage, Problem } from "./ui";
+import { BigButton, errorMessage, Problem, SeveralNotes } from "./ui";
 
 /** Type, tap Save. From the widget that is two taps. */
 export function NoteCapture({ day, onDone }: { day?: string | undefined; onDone: () => void }) {
@@ -25,7 +25,7 @@ export function NoteCapture({ day, onDone }: { day?: string | undefined; onDone:
     setBusy(true);
     setProblem(null);
     try {
-      await queue.save({ id, text, ...(await whereAndWhen()) });
+      await queue.save({ id, text, ...(await whereAndWhen()), mayBecomeSeveral: true });
       setSaved(true);
       setTimeout(onDone, 500);
     } catch (error) {
@@ -53,6 +53,7 @@ export function NoteCapture({ day, onDone }: { day?: string | undefined; onDone:
         textAlignVertical="top"
       />
       <View style={[styles.footer, { paddingBottom: below + space.lg }]}>
+        <SeveralNotes text={text} />
         <Problem message={problem} />
         {saved ? (
           <Text style={[styles.saved, { color: theme.accent }]}>Saved</Text>

@@ -13,12 +13,13 @@ import { queue } from "@/capture/queue";
 import { ComingUp } from "@/components/ComingUp";
 import { Days } from "@/components/Days";
 import { EntryCard } from "@/components/EntryCard";
+import { HeldUp } from "@/components/HeldUp";
 import { ListRows } from "@/components/ListRows";
 import { OldPhotos } from "@/components/OldPhotos";
 import { PhoneSettings } from "@/components/PhoneSettings";
 import { ShareLink } from "@/components/ShareLink";
 import { RecentTrip } from "@/components/TripsFound";
-import { Unsent } from "@/components/Unsent";
+import { Unclaimed, Unsent } from "@/components/Unsent";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { formatDay, plural, today } from "@/lib/format";
@@ -141,7 +142,9 @@ export default function HomeScreen() {
                 <Writer key={session.user.id} userId={session.user.id} box={writing.box} />
               </View>
             ) : null}
+            <Unclaimed />
             <Unsent />
+            <HeldUp />
             <Questions theme={theme} />
             {loading ? <ActivityIndicator color={theme.muted} /> : null}
             {problem ? (

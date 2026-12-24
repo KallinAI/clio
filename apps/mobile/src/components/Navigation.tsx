@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { type Href, Link, useGlobalSearchParams, usePathname } from "expo-router";
 import { type ReactNode, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { queue } from "@/capture/queue";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { clearDrafts } from "@/lib/drafts";
-import { KIND_HEADINGS, KIND_ORDER } from "@/lib/format";
+import { KIND_HEADINGS, KIND_ORDER, plural } from "@/lib/format";
 import { canPickFile } from "@/lib/pickFile";
 import { SHARES } from "@/lib/shares";
 import { caption, space, useTheme, walnut } from "@/lib/theme";
@@ -94,6 +95,23 @@ function IndexLinks({ paper = false }: { paper?: boolean }) {
   );
 }
 
+/** Notes that are not sent yet stay on this phone when you log out, and nobody else gets them. Whoever leaves for good should know. */
+async function mayLogOut(): Promise<boolean> {
+  const left = (await queue.list().catch(() => [])).filter(({ synced }) => !synced).length;
+  if (left === 0) return true;
+  return new Promise((resolve) => {
+    Alert.alert(
+      `${plural(left, "note is", "notes are")} not sent yet`,
+      `${left === 1 ? "It stays on this phone and is" : "They stay on this phone and are"} sent when you log in here again.`,
+      [
+        { text: "Stay logged in", style: "cancel", onPress: () => resolve(false) },
+        { text: "Log out", onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    );
+  });
+}
+
 function Account({ paper = false }: { paper?: boolean }) {
   const theme = useTheme();
   const email = authClient.useSession().data?.user.email;
@@ -102,7 +120,8 @@ function Account({ paper = false }: { paper?: boolean }) {
     <View style={[styles.account, paper && { borderTopColor: theme.border }]}>
       <Text style={{ color, fontSize: 13 }} numberOfLines={1}>{email}</Text>
       <Pressable
-        onPress={() => {
+        onPress={async () => {
+          if (!(await mayLogOut())) return;
           clearDrafts();
           void pauseEvening();
           void pauseBirthdays();

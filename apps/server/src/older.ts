@@ -5,7 +5,7 @@ import { decisions } from "./assist/clarify.ts";
 import { readDetails, tieDetails, withDetails } from "./assist/details.ts";
 import { knownThings, tagsInUse } from "./assist/known.ts";
 import { type KnownThing, resolveName, words } from "./assist/match.ts";
-import { type Assistant, AssistantProblem } from "./assist/provider.ts";
+import { askingWhile, type Assistant, AssistantProblem, NoLongerThere } from "./assist/provider.ts";
 import { isOver, whichFit } from "./assist/tagging.ts";
 import type { Db, DbOrTx } from "./db/client.ts";
 import { entries, entryLinks, tagLooks, tags, things } from "./db/schema.ts";
@@ -142,21 +142,23 @@ export async function lookNext(db: Db, assistant: Assistant): Promise<"nothing" 
   await db.delete(tagLooks).where(and(waiting, sql`exists (select 1 from tags as t where t.id = tag_looks.tag_id and ${isSettled("t", "tag_looks.entry_id")})`));
   const asked = await db.select({ id: tags.id, name: tags.name, about: tags.about }).from(tagLooks).innerJoin(tags, and(eq(tags.id, tagLooks.tagId), eq(tags.ownerId, ownerId))).where(waiting);
   const fitting = new Map<string, Awaited<ReturnType<typeof readDetails>>>();
+  // Deleted while it is being looked at, it goes no further.
+  const asking = askingWhile(assistant, async () => (await db.$count(entries, and(eq(entries.id, entryId), eq(entries.ownerId, ownerId)))) > 0);
   try {
     const told = (await toldIn(db, ownerId, [entryId])).get(entryId);
     const text = told?.text.slice(0, MOST_TOLD) ?? "";
     if (text !== "" && asked.length > 0) {
       const names = asked.map(({ name }) => name);
       const own = await tagsInUse(db, ownerId, names);
-      for (const name of await whichFit(assistant, text, names, own, { isTitled: told?.links.some(({ thing }) => thing.kind === "work") })) {
+      for (const name of await whichFit(asking, text, names, own, { isTitled: told?.links.some(({ thing }) => thing.kind === "work") })) {
         const its = withDetails(name, own);
-        fitting.set(name, its ? await readDetails(assistant, text, its).catch(orNoDetails) : []);
+        fitting.set(name, its ? await readDetails(asking, text, its).catch(orNoDetails) : []);
       }
     }
   } catch (error) {
     if (error instanceof AssistantProblem && error.away) return "away";
     // Never what the entry says.
-    console.error("an older entry could not be held against a tag:", error instanceof AssistantProblem ? (error.detail ?? error.message) : error);
+    if (!(error instanceof NoLongerThere)) console.error("an older entry could not be held against a tag:", error instanceof AssistantProblem ? (error.detail ?? error.message) : error);
   }
   for (const { id, name, about } of asked) {
     const says = fitting.get(name)?.map(({ tag: _, ...said }) => said);

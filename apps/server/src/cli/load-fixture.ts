@@ -42,6 +42,9 @@ for (const e of summary.errors) console.error(`line ${e.line}: ${e.message}`);
 for (const c of summary.candidates) {
   console.error(`line ${c.line}: "${c.name}" has the same name as ${c.existing.map((x) => `${x.name} (${x.id})`).join(", ")}`);
 }
+for (const { line, title, body, existing, decided, likely } of summary.doubles) {
+  console.error(`line ${line}: "${title ?? body}" is about the same as "${existing[0]?.title ?? existing[0]?.body}", and ${(decided ?? likely) === "same" ? "stays out" : "comes in as well"}`);
+}
 const verb = summary.dryRun ? "would insert" : "inserted";
 console.log(
   `${summary.ok ? "OK" : "NOT IMPORTED"}: ${verb} ${summary.inserted.things} things and ${summary.inserted.entries} entries; ` +
