@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { describeLink, formatDate, KIND_HEADINGS, MEDIUM_CHOICES, plural, REACTION_CHOICES, ROLE_WORDS, WORK_MEDIUM_WORDS, workWord } from "@/lib/format";
-import { allTags, detailsOn, type FoundName, hasTag, hasYear, isOut, namesIn, plainly, renameAll, type ReviewedEntry, type ReviewedNote, saidFor, switchTag, tagsOn, whenFrom, withDetail, withTags } from "@/lib/oldNotes";
+import { allTags, detailsOn, type FoundName, hasTag, hasYear, isOut, namesIn, plainly, renameAll, type ReviewedEntry, type ReviewedNote, saidFor, setsIn, switchTag, tagsOn, whenFrom, withDetail, withTags } from "@/lib/oldNotes";
 import { typedTags } from "@/lib/tags";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { useDetailsOf } from "@/lib/useDetailsOf";
@@ -252,7 +252,7 @@ function OneEntry({ entry, note, onChange, theme }: { entry: ReviewedEntry; note
           ))}
         </View>
       ) : null}
-      <TagValues values={detailsOn(entry).map(({ tag, detail, kind, words }) => ({ tag, detailId: detail, name: detail, kind, thing: null, words }))} />
+      <TagValues values={detailsOn(entry).map(({ tag, detail, kind, words, set }) => ({ tag, detailId: detail, name: detail, kind, thing: null, words, set: set ?? 0 }))} />
     </View>
   );
 }
@@ -331,18 +331,24 @@ function EntryForm({ entry, onDone, onCancel, theme }: { entry: ReviewedEntry; o
       <Field label="Tags, with commas between" value={tagged} onChangeText={setTagged} autoCapitalize="none" maxLength={1000} />
       {tags.map((tag) => {
         const its = detailsOf(tag);
+        // The ones it came with: a box that is emptied stays, to be filled in again.
+        const sets = setsIn(entry.details, tag);
         return its.length === 0 ? null : (
           <View key={tag} style={styles.group}>
             <Text style={styles.label}>#{tag}</Text>
-            {its.map(({ name, kind }) => (
-              <DetailField
-                key={name}
-                label={name}
-                called={`${name}, for ${tag}`}
-                isPerson={kind === "person"}
-                said={saidFor(details, tag, name).map(({ words }) => words)}
-                onChange={(typed) => setDetails((now) => withDetail(now, tag, its, name, typed))}
-              />
+            {sets.map((set, at) => (
+              <View key={set} style={at > 0 ? styles.nextSet : styles.group}>
+                {its.map(({ name, kind }) => (
+                  <DetailField
+                    key={name}
+                    label={name}
+                    called={`${name}, for ${tag}${sets.length > 1 ? `, ${at + 1} of ${sets.length}` : ""}`}
+                    isPerson={kind === "person"}
+                    said={saidFor(details, tag, set, name).map(({ words }) => words)}
+                    onChange={(typed) => setDetails((now) => withDetail(now, tag, set, its, name, typed))}
+                  />
+                ))}
+              </View>
             ))}
           </View>
         );
@@ -412,6 +418,7 @@ function makeStyles(theme: Theme) {
     link: { color: theme.text, backgroundColor: theme.chip, fontSize: 14, borderRadius: 999, paddingHorizontal: space.md, paddingVertical: 6, overflow: "hidden" },
     tag: { color: theme.muted },
     group: { gap: space.sm },
+    nextSet: { gap: space.sm, borderTopColor: theme.border, borderTopWidth: 1, paddingTop: space.md },
     row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.lg },
     chips: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm },
     actions: { flexDirection: "row", flexWrap: "wrap", gap: space.xl },

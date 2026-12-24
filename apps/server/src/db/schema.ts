@@ -424,6 +424,8 @@ export const taggingValues = pgTable(
     /** Someone or something from the log. Null for words. */
     thingId: uuid("thing_id").references(() => things.id, { onDelete: "restrict" }),
     words: text("words"),
+    /** Which of several things with that tag it is said of, counted from 0. What has the same one goes together: the scarf is from Mom, the record from Theo. */
+    set: integer("set").notNull().default(0),
     position: integer("position").notNull(),
   },
   (t) => [

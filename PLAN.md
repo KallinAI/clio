@@ -129,7 +129,7 @@ Every table has an owner and provenance fields: `source` (manual, session, note,
 | `things` | People, places, works, dishes | `kind`, `name`, `aliases`, `data` (fields per kind) |
 | `thing_ids` | Outside identifiers for matching | `thing`, `source` (tmdb, isbn13, google_place, immich_person, jellyfin), `external_id` |
 | `tags`, `taggings` | Freeform tags on entries and things. One tag for a name, whatever its capitals | name |
-| `tag_details`, `tagging_values` | The details of a tag, and what an entry with it says for each | name and kind of a detail; someone or something from the log, or words |
+| `tag_details`, `tagging_values` | The details of a tag, and what an entry with it says for each | name and kind of a detail; someone or something from the log, or words; which of several things it is said of |
 | `tag_looks` | Entries from before a tag was there, while they are looked through and until you answered | tag, entry, state (waiting, fits, yes, no), what it says for the details |
 
 Fields per kind:
@@ -291,6 +291,7 @@ A tag is a word on an entry or a thing. It can also have details, which you choo
 
 - **One system for all of them:** nothing in the app is made for gifts, or for any other tag. A new tag with new details needs no change to Clio.
 - **What a detail holds:** someone or something from the log, or plain words. The day and the year come from the entry.
+- **Several at once:** a note that tells of three presents has a line for each, with who gave it to whom. So has a note about two things done to the car. It is one entry all the same, and three lines on the list.
 - **What it is for, in your own words:** "dreams I had at night". Clio goes by that when it tags a note, and by nothing else then, also for one of the tags it knows itself.
 - **Older entries too:** when you say what a tag is for, Clio looks through what was logged before and shows what fits together, for one yes. What you leave out does not come up again.
 - **A page for each tag:** everything that has it, a line each, with what it says for the details. They are named, ordered, added and taken out there. A tag gets another name there, or is deleted.
@@ -373,6 +374,7 @@ Rules:
 - An entry says when it was, as `date`: a day, a month, a year, or `"unknown"`. Leaving it out is a mistake.
 - A thing may have `tags`, like an entry. A tag goes by its name, whatever its capitals, and needs no record of its own.
 - What an entry says for the details of its tags is in `tagDetails`, each a `thing` or `words`. Whoever writes is `"me"`. "Gift", "car" and "concert" have their usual details. For any others a `tag` record says what a tag has details for and of what kind: `words`, `person`, `place`, `dish` or `work`. It can also say what the tag is for (`about`) and that Clio leaves it to you (`byHand`).
+- An entry that tells of several things with one tag says with `set` which of them a detail is about: 0 is the first and needs not be written, 1 the second, and so on.
 - A tag you have already stays as it is. It only gets a detail that something in the file needs.
 - A list with a `tag` fills itself with whatever has that tag, and has no items.
 - A list item is either a thing's `id` or an object with `thing` and optional `note`, `suggestedBy`, `done`, `reaction` and `added` (the day it was put there). Plain words have `line` in place of `thing`: `{"line":"Passport"}`. A list may hold things of any kind. Its items may come in over several imports, and a list you have by the same name gets them after its own.
@@ -939,6 +941,24 @@ Clio filling in the details, built 2026-12-23:
 - The answer to "Which Sam?" holds for the gift as well. Two notes about one gift make one gift, and "wool blanket" takes the place of "blanket".
 - It works for any tag and any details, going by their names. "Trail", "Miles" and "With" are enough for "Devil's Lake with Marcus, six miles". A tag you have given details counts before anything has it.
 - On 63 made-up notes the small model on the server found all 152 details, with about 3 that the note does not say. Of the 75 in 28 notes kept apart until the rules were done it found 74, with 2 too many.
+
+Several presents in one note, built 2026-12-24. "I gave her the scarf, she gave me a cookbook, and Dad got socks from Nora" is how a note about Christmas sounds, and all of it ended up in one heap: three things, three givers, three people who got them, and no telling who gave what to whom.
+
+- An entry says the details of a tag once for each thing now, on a line of its own: on its day, on the page of the tag, on the list, in a question's answer, and in the form, where one can be added or taken out. Two things that all the same goes with, like glasses and a corkscrew from you to the same two people, stay on one line.
+- When a note names more than one thing for a tag, the model is asked once more what goes with each, by number, with the words of the note first. What it leaves out is asked about again. Rules then hold each answer against the note's own words: "I got a linen apron" is no present from you, "Dana had me" where names were drawn is one from Dana, and "me - a case of beer" is none at all.
+- It works for any tag. "New battery $140, wipers $30" is two things for the car, each with its price.
+- Presents were often not noticed in the first place: with all tags to choose from at once, the small model overlooked "gift" in more than one note in four. Asked outright whether somebody was given something, it hardly ever misses. So every note with any sign of a present is asked about that by itself, which takes under a second.
+- Sums of money and what is said in half a sentence ("From Ruth: $200", "her uncles gave them a goat") were read past as well. Rules find those.
+- What it does not do: know who "her" is when only an earlier sentence says it, or put a present on another entry than the rest of its note's presents.
+
+How well it does, on notes that others made up together with their right answers, looked at only afterwards:
+
+| Notes | Rules | Presents found | With the right giver and receiver | Made up | Notes all right |
+|---|---|---|---|---|---|
+| 76 by two people, 110 presents, tried once | before | 78 | 14 | 10 | 33 |
+| the same | new | 88 | 79 | 10 | 48 |
+| 80 by two others, 191 presents, which helped write the rules | before | 133 | 16 | 8 | 18 |
+| the same | new | 177 | 160 | 3 | 60 |
 
 Talking to a list that fills itself, built 2026-12-23:
 

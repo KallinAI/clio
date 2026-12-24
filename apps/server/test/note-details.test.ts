@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { EntryDTO, ListPageDTO, TagPageDTO } from "@clio/schema";
+import { bySet, type EntryDTO, linesOf, type ListPageDTO, type TagPageDTO } from "@clio/schema";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { READING_VERSION, readBetter } from "../src/assist/fill.ts";
@@ -11,7 +11,7 @@ import { answer, assistant, ctx, day, form, get, known, labels, lined, names, ow
 
 /** What Clio fills in for the details of a tag when it reads a note: "Got Mom a blanket for Christmas" says what, from whom, to whom and for what. */
 
-const details = (entry: EntryDTO | undefined) => entry?.tagValues.map(({ name, thing, words }) => `${name}: ${thing ? `[${thing.name}]` : words}`) ?? [];
+const details = (entry: Pick<EntryDTO, "tagValues"> | undefined) => entry?.tagValues.map(({ name, thing, words }) => `${name}: ${thing ? `[${thing.name}]` : words}`) ?? [];
 const only = async (date: string) => (await day(date)).entries[0];
 const teapot = { "What it is": ["a teapot"], From: ["me"], To: ["Dana"], Occasion: ["her birthday"] };
 
@@ -84,6 +84,62 @@ describe("the details of a tag", () => {
     expect(details(entries[0])).toEqual(["What it is: wool blanket", "From: me", "To: [Dana Whitfield]", "Occasion: birthday"]);
   });
 
+  it("say for each present in a note who gave it to whom", async () => {
+    const text = "Presents! Dana gave me a kettle, I had a kite for her, and Marcus brought us all cookies";
+    lined.notes.set("Presents!", [form("Presents with Dana", { people: ["Dana", "Marcus"], how: "in_person" })]);
+    lined.tags.set("Presents!", ["gift"]);
+    lined.details.set("Presents!", { "What it is": ["a kettle", "a kite", "cookies"], From: ["Dana", "me", "Marcus"], To: ["me", "Dana", "us"], Occasion: [] });
+    lined.each.set("Presents!", [
+      ["Dana gave me a kettle", { From: ["Dana"], To: ["me"] }],
+      ["I had a kite for her", { From: ["me"], To: ["Dana"] }],
+      ["Marcus brought us all cookies", { From: ["Marcus"], To: ["us"] }],
+    ]);
+    const note = await write("2025-02-11", text);
+    const entry = await only("2025-02-11");
+    const each = [["What it is: kettle", "From: [Dana Whitfield]", "To: me"], ["What it is: kite", "From: me", "To: [Dana Whitfield]"], ["What it is: cookies", "From: [Marcus]", "To: us"]];
+    expect(bySet(entry?.tagValues ?? []).map((tagValues) => details({ tagValues }))).toEqual(each);
+
+    // On its list each of them is a line, and what anybody gave is what they gave.
+    const listId = randomUUID();
+    await send("PUT", `/api/lists/${listId}`, { name: "Presents", description: null, ranked: false, ticksOff: false, suggests: null, tag: "gift" });
+    const list = await get<ListPageDTO>(`/api/lists/${listId}`);
+    expect(list.count).toBe((list.tagged?.items ?? []).flatMap(linesOf).length);
+    await send("DELETE", `/api/lists/${listId}`);
+
+    // Read again it is the same, and in just your words there is none of it.
+    await send("POST", `/api/notes/${note.id}/read`);
+    await ctx.settled();
+    expect(bySet((await only("2025-02-11"))?.tagValues ?? []).map((tagValues) => details({ tagValues }))).toEqual(each);
+    // Without an answer for each, all of it is there, as it was before Clio could tell them apart.
+    lined.each.set("Presents!", new AssistantProblem("Unreadable.", { invalid: true }));
+    await send("POST", `/api/notes/${note.id}/read`);
+    await ctx.settled();
+    const flat = (await only("2025-02-11"))?.tagValues ?? [];
+    expect([new Set(flat.map(({ set }) => set)).size, flat.length]).toEqual([1, 9]);
+    await send("POST", `/api/notes/${note.id}/own-words`);
+    expect(await only("2025-02-11")).toMatchObject({ tags: [], tagValues: [] });
+  });
+
+  it("stay with their present when the notes of a day become one entry, and when they are taken apart", async () => {
+    const date = "2025-02-12";
+    lined.notes.set("Got Dana a lamp", [form("A lamp for Dana", { people: ["Dana"], how: "in_person" })]);
+    lined.notes.set("She had socks", [form("Socks from Dana", { people: ["Dana"], how: "in_person" })]);
+    lined.tags.set("Got Dana a lamp", ["gift"]);
+    lined.tags.set("She had socks", ["gift"]);
+    lined.details.set("Got Dana a lamp", { "What it is": ["a lamp"], From: ["me"], To: ["Dana"], Occasion: ["birthday"] });
+    lined.details.set("She had socks", { "What it is": ["socks"], From: ["Dana"], To: ["me"] });
+    lined.together.set("She had socks", "Got Dana a lamp");
+    await write(date, "Got Dana a lamp for her birthday");
+    await write(date, "She had socks for me too, Dana always does that");
+    await goOver(ctx.db, assistant, ownerId, date);
+    const { entries } = await day(date);
+    expect(entries).toHaveLength(1);
+    expect(bySet(entries[0]?.tagValues ?? []).map((tagValues) => details({ tagValues }))).toEqual([["What it is: lamp", "From: me", "To: [Dana Whitfield]", "Occasion: birthday"], ["What it is: socks", "From: [Dana Whitfield]", "To: me"]]);
+    await send("POST", `/api/entries/${entries[0]?.id}/apart`);
+    await ctx.settled();
+    expect((await day(date)).entries.map((entry) => [details(entry).length, new Set(entry.tagValues.map(({ set }) => set)).size])).toEqual([[4, 1], [3, 1]]);
+  });
+
   it("go with a tag you take off, and stay gone", async () => {
     lined.tags.set("Gave Dana a ride", ["gift"]);
     lined.details.set("Gave Dana a ride", { "What it is": ["a ride"], To: ["Dana"] });
@@ -135,5 +191,29 @@ describe("notes from before", () => {
     expect(await readBetter(ctx.db)).toBe(1);
     await ctx.settled();
     expect(read.some((text) => text.startsWith("A long walk"))).toBe(true);
+  });
+
+  it("are read again where they may tell of several presents", async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    await send("PUT", "/api/tags/bird", { details: [{ id: randomUUID(), name: "Which", kind: "words" }] });
+    lined.tags.set("Both got something", ["gift"]);
+    lined.tags.set("One thing for two", ["gift"]);
+    lined.tags.set("Two owls", ["bird"]);
+    lined.details.set("Both got something", { "What it is": ["a sled", "a drum"], From: ["me"], To: ["Dana", "Marcus"] });
+    lined.details.set("One thing for two", { "What it is": ["a tent"], From: ["me"], To: ["Dana", "Marcus"] });
+    lined.details.set("Two owls", { Which: ["owls", "a heron"] });
+    const texts = ["Both got something: a sled for Dana, a drum for Marcus", "One thing for two: a tent for Dana and Marcus", "Two owls and a heron"];
+    const written = [];
+    for (const text of texts) written.push(await write(today, text));
+    for (const { id } of written) await ctx.db.update(notes).set({ readVersion: 9 }).where(eq(notes.id, id));
+    lined.each.set("Both got something", [["a sled for Dana", { From: ["me"], To: ["Dana"] }], ["a drum for Marcus", { From: ["me"], To: ["Marcus"] }]]);
+    read.length = 0;
+    // One present for two people was read right, and so was a tag that says nothing else of its birds.
+    expect(await readBetter(ctx.db)).toBe(1);
+    await ctx.settled();
+    expect(read).toEqual([texts[0]]);
+    const entry = (await day(today)).entries.find(({ title }) => title?.startsWith("Both got"));
+    expect(bySet(entry?.tagValues ?? []).map((tagValues) => details({ tagValues }))).toEqual([["What it is: sled", "From: me", "To: [Dana Whitfield]"], ["What it is: drum", "From: me", "To: Marcus"]]);
+    expect(await readBetter(ctx.db)).toBe(0);
   });
 });

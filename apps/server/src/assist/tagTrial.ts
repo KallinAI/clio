@@ -159,6 +159,33 @@ export const TRIAL_TAGS: TrialTags[] = [
   note("The laundry room flooded again and there's a sign that says SORRY in three languages", ["home"]),
   note("The smoke detector started chirping at four in the morning, and of course it's the one over the stairs", ["home"]),
   note("Waited for Dana in the lobby of her office for half an hour, their fish are huge"),
+
+  // Presents that nobody calls one, and what is told in the same words and is none.
+  note("The neighbor left us a basket of tomatoes on the porch", ["gift", "?home"]),
+  note("White elephant at Tessa's. Went in with a candle, came out with a waffle iron.", ["gift", "?party", "?holiday"]),
+  note("Thank-you notes all morning: Grandma for the quilt, Eric for the headphones", ["gift"]),
+  note("Christmas shopping is done!\nMom - slippers\nDad - a birdhouse\nNora - a fondue pot", ["gift", "?holiday"]),
+  note("Dana built me a bookshelf for the hallway and carried it up three flights", ["gift", "?home"]),
+  note("Mrs. Kowalski sent us home with half a pie", ["gift"]),
+  note("Leo turned six today. Haul: a scooter (Grandma), a chemistry set (Eric), forty dollars (Aunt Carol)", ["gift", "?party", "?money"]),
+  note("We all went in on a hammock for Karen's last day", ["gift", "?work"]),
+  note("Hannah slipped me an envelope on the way out. Two tickets for the ballet in March.", ["gift", "?concert"]),
+  note("Secret Santa. Somebody who knows me well got me a label maker", ["gift", "?work", "?holiday", "?party"]),
+  note("Nora wants me to have her grandmother's ring, so now I'm wearing it", ["gift", "?news"]),
+  note("nana slipped me $40 at the door like she always does", ["gift", "?money"]),
+  note("Eric got us a night at the hotel with the pool for xmas", ["gift", "?travel", "?holiday"]),
+  note("The waiter brought us the wrong plates twice"),
+  note("Eric gave me his cold, thanks a lot", ["?health"]),
+  note("Mom sent me home early, she said I looked tired", ["?health"]),
+  note("Got the car back. They had given us a loaner for two days.", ["car"]),
+  note("Dana made me a sandwich and we finished the puzzle"),
+  note("The super left us a note about the water", ["?home"]),
+  note("Christmas dinner is sorted: Mom - ham, Eric - salad, me - pies", ["holiday", "?cooking"]),
+  note("My boss gave me the whole Baxter account", ["work"]),
+  note("Tessa gave me a haircut in the kitchen and it's not even bad"),
+  note("I left her a voicemail, she left me one back, we'll be at this for days"),
+  note("The doctor gave me two more weeks of antibiotics", ["health"]),
+  note("Hannah brought her dog and he ate my glove", ["?pet"]),
 ];
 
 /** Kept apart until the rules were done. */

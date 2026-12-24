@@ -150,7 +150,7 @@ function recordsOf(log: Awaited<ReturnType<typeof readLog>>, files: ReadonlyMap<
         body: entry.body ?? undefined,
         links: (log.links.get(entry.id) ?? []).map(({ thingId, role, detail }) => withoutEmpty({ thing: thingId, role, detail })),
         tags: tagsOf("entry", entry.id),
-        tagDetails: (log.values.get(entry.id) ?? []).map(({ tag, detail, thingId, words }) => withoutEmpty<ImportTagDetail>({ tag, detail, thing: thingId ?? undefined, words: words ?? undefined })),
+        tagDetails: (log.values.get(entry.id) ?? []).map(({ tag, detail, thingId, words, set }) => withoutEmpty<ImportTagDetail>({ tag, detail, thing: thingId ?? undefined, words: words ?? undefined, set: set || undefined })),
         written: entry.createdAt.toISOString(),
         photos: photosOf(entry.id).map(({ immichId, kind, takenAt, lat, lng }) => ({ id: immichId, kind, takenAt: takenAt.toISOString(), latitude: lat, longitude: lng })),
         events: (log.events.get(entry.id) ?? []).map(({ eventId, title, startsAt }) => ({ id: eventId, title, startsAt: startsAt?.toISOString() ?? null })),
@@ -224,12 +224,12 @@ async function readLog(tx: DbOrTx, ownerId: string) {
     .where(eq(tags.ownerId, ownerId))
     .orderBy(asc(tagDetails.position), asc(tagDetails.id));
   const values = await tx
-    .select({ entryId: taggingValues.targetId, tag: tags.name, detail: tagDetails.name, thingId: taggingValues.thingId, words: taggingValues.words })
+    .select({ entryId: taggingValues.targetId, tag: tags.name, detail: tagDetails.name, thingId: taggingValues.thingId, words: taggingValues.words, set: taggingValues.set })
     .from(taggingValues)
     .innerJoin(tagDetails, eq(tagDetails.id, taggingValues.detailId))
     .innerJoin(tags, eq(tags.id, taggingValues.tagId))
     .where(and(eq(tags.ownerId, ownerId), eq(taggingValues.targetType, "entry")))
-    .orderBy(asc(tagDetails.position), asc(tagDetails.id), asc(taggingValues.position), asc(taggingValues.id));
+    .orderBy(asc(taggingValues.set), asc(tagDetails.position), asc(tagDetails.id), asc(taggingValues.position), asc(taggingValues.id));
 
   const mine = and(eq(entries.ownerId, ownerId), eq(entries.status, "confirmed"));
   const myEntries = await tx

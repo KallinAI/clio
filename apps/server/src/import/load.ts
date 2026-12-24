@@ -624,7 +624,8 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     });
     /** What it says for the details of its tags, each once. */
     const said = new Map<string, Rows["values"][number]>();
-    (record.tagDetails ?? []).forEach(({ tag: tagName, detail: called, thing: fileId, words = "" }, position) => {
+    const sayingOf = ({ detailId, thingId, words }: Rows["values"][number]) => `${detailId} ${thingId ?? norm(words ?? "")}`;
+    (record.tagDetails ?? []).forEach(({ tag: tagName, detail: called, thing: fileId, words = "", set = 0 }, position) => {
       const its = tagged.detailOf(tagName, called);
       if (!its) problems.push(`tagDetails.${position}: the tag "${tagName}" has no detail "${called}"`);
       if (fileId !== undefined && !lookUp(fileId)) problems.push(`tagDetails.${position}.thing: nothing with id "${fileId}"`);
@@ -633,8 +634,9 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
       const thing = fileId === undefined ? whoIs(detail.kind, words) : lookUp(fileId);
       // A place where only a person can stand is still there by its name.
       const what = thing?.kind === detail.kind ? { thingId: thing.id } : { words: (thing?.name ?? words).slice(0, 300) };
-      const key = `${detail.id} ${what.thingId ?? norm(what.words ?? "")}`;
-      if (!said.has(key)) said.set(key, { tagId: tag.id, targetType: "entry", targetId: entryId, detailId: detail.id, ...what, position });
+      const value = { tagId: tag.id, targetType: "entry" as const, targetId: entryId, detailId: detail.id, ...what, set, position };
+      const key = `${set} ${sayingOf(value)}`;
+      if (!said.has(key)) said.set(key, value);
     });
     if (problems.length > 0) {
       // Something it needs could not be read either, and that is said already.
@@ -649,7 +651,7 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     // A note that is only a photo stays where it was exported, and there is nothing else to its entry.
     if (exported && !title && !body && links.length === 0 && !record.tags?.length && !record.photos?.length && !record.events?.length && !isFromHere) continue;
     const its = links.map(whatItSays);
-    const hasIts = (entry: { links: string[]; details: string[] }) => its.every((link) => entry.links.includes(link)) && [...said.keys()].every((detail) => entry.details.includes(detail));
+    const hasIts = (entry: { links: string[]; details: string[] }) => its.every((link) => entry.links.includes(link)) && [...said.values()].every((value) => entry.details.includes(sayingOf(value)));
     /** One that is about nothing goes by its words, and without any by its tags. */
     const isAlike = (entry: { title: string | null; body: string | null; tags: string[] }) =>
       entry.title === title && entry.body === body && (Boolean(title ?? body) || said.size > 0 || (record.tags ?? []).every((name) => entry.tags.includes(tagged.find(name)?.id ?? "")));
@@ -680,7 +682,7 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     // In an export, two that say the same are two that were written down.
     if (exported) continue;
     const finished = links.filter(({ detail }) => detail?.progress !== "started" && detail?.progress !== "continued");
-    log.did.push({ id: entryId, links: finished.map(whatItSays), details: [...said.keys()] });
+    log.did.push({ id: entryId, links: finished.map(whatItSays), details: [...said.values()].map(sayingOf) });
   }
   if (fresh.length > 0) {
     const calledHere = (id: string) => (log.byId.get(id) ?? rows.things.find((thing) => thing.id === id))?.name ?? "";

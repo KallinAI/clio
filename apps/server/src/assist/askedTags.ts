@@ -1,6 +1,6 @@
 import { addDays, type AskedName, askedOfTag, type FromTag, TAG_STARTERS } from "@clio/schema";
 import type { z } from "zod";
-import { endOf, heldAgainst, KIND_OF_ANSWER, type TagWithDetails } from "./details.ts";
+import { endOf, heldAgainst, KIND_OF_ANSWER, type TagWithDetails } from "./held.ts";
 import { literally, norm, SMALL, words } from "./match.ts";
 import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
 import { type Asked, WHEN } from "./question.ts";

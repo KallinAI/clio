@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
-import type { AboutPhotos, DayDTO, EntryDTO, ImportReport, NoteUploadResult, PhotoGroupDTO, PhotoHistoryDTO, PhotoQueueDTO, ThingDTO } from "@clio/schema";
+import { type AboutPhotos, bySet, type DayDTO, type EntryDTO, type ImportReport, type NoteUploadResult, type PhotoGroupDTO, type PhotoHistoryDTO, type PhotoQueueDTO, type ThingDTO } from "@clio/schema";
 import { afterAll, describe, expect, it, vi } from "vitest";
+import type { Save } from "../src/assist/change.ts";
 import { goOver } from "../src/assist/night.ts";
+import { asOne } from "../src/assist/withPhotos.ts";
 import { createConnect } from "../src/connect/connections.ts";
 import { queuePhotos } from "../src/connect/queue.ts";
 import { type FakePhoto, READ_ONLY, startFakeImmich } from "./fake-immich.ts";
@@ -74,6 +76,7 @@ async function startOver(key = "with-albums"): Promise<PhotoQueueDTO> {
   await ctx.pool.query("delete from thing_ids");
   await ctx.pool.query("update connector_accounts set data = data - 'leaveOut'");
   await ctx.pool.query("delete from list_items");
+  await ctx.pool.query("delete from tagging_values");
   await ctx.pool.query("delete from things where not exists (select 1 from entry_links where thing_id = things.id)");
   await send("PUT", "/api/connections/immich", { key });
   return look();
@@ -190,6 +193,24 @@ describe("old photos to write about", () => {
     // And that place learned where it is.
     const fern = (await get<ThingDTO[]>("/api/things")).find(({ name }) => name === "Blue Fern");
     expect(fern?.data).toEqual({ latitude: 41.88, longitude: -87.63 });
+  });
+
+  it("keep each present by itself when what your words say of them is one entry", async () => {
+    await startOver();
+    const group = await first("2018-08-11");
+    lined.notes.set("Leah got her telescope", [form("Leah's telescope", { people: ["Leah"], how: "in_person" }), form("Dad's watch")]);
+    lined.tags.set("Leah got her telescope", ["gift"]);
+    lined.details.set("Leah got her telescope", { "What it is": ["telescope", "watch"], From: ["me", "Mom"], To: ["Leah", "Dad"] });
+    lined.each.set("Leah got her telescope", [["Leah got her telescope from me", { From: ["me"], To: ["Leah"] }], ["Dad his watch from Mom", { From: ["Mom"], To: ["Dad"] }]]);
+    const entry = await tell(group, "Leah got her telescope from me and Dad his watch from Mom", { newPeople: [], people: [] });
+    expect(bySet(entry.tagValues).map((its) => its.map(({ name, thing, words }) => `${name}: ${thing?.name ?? words}`))).toEqual([["What it is: telescope", "From: me", "To: Leah"], ["What it is: watch", "From: Mom", "To: Dad"]]);
+  });
+
+  it("keep each thing by itself when several parts of a note tell of one, and one that two of them tell of is one", () => {
+    const part = (title: string, ...said: [detail: string, words: string, set?: number][]): Save => ({ date: "2018-08-11", title, body: null, tags: ["boats"], links: [], newThings: [], mediaIds: [], noteIds: [], photoPeople: [], status: "confirmed", tagValues: said.map(([detail, words, set]) => ({ tag: "boats", detail, words, ...(set === undefined ? {} : { set }) })) });
+    const { tagValues = [], tags, body } = asOne([part("Out on the canoe", ["Boat", "canoe"], ["With", "Dana"]), part("Then the raft", ["Boat", "raft"], ["With", "Sam"], ["Boat", "tube", 1]), part("The canoe again", ["Boat", "canoe"], ["With", "Dana"])], "Out on the canoe, then the raft");
+    expect(tagValues.map(({ detail, words, set }) => `${set} ${detail}: ${words}`)).toEqual(["0 Boat: canoe", "0 With: Dana", "1 Boat: raft", "1 With: Sam", "2 Boat: tube"]);
+    expect([tags, body]).toEqual([["boats"], null]);
   });
 
   it("keep who and where, however often the words change", async () => {

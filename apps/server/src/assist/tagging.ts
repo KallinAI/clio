@@ -1,6 +1,7 @@
 import { fittingTags, noteAbout, type NotedTag, notedTags, type SaidWhen, saidWhen, TAG_STARTERS } from "@clio/schema";
 import type { StoredExchange } from "../db/schema.ts";
-import type { TagWithDetails } from "./details.ts";
+import { NO_PRESENT } from "./given.ts";
+import type { TagWithDetails } from "./held.ts";
 import { norm, SMALL, words } from "./match.ts";
 import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
 import { asker } from "./read.ts";
@@ -217,10 +218,20 @@ export const secondLook = (text: string, tags: readonly NotedTag[], aboutPhotos 
  * second look asks about those too. Only ones that seldom mean anything else:
  * a "game" is often one with cards, and a "job" somebody else's.
  */
-const NO_PRESENT = "(?:ride|lift|hug|kiss|call|text|message|e?-?mail|letter|hand|look|tour|heads|break|chance|keys?|hard time|high five|beers?|drinks?|coffee|cup|glass|room|table|seat|cold|flu|bath|walk|quote|bill|bit|lot|few|pictures?|photos?|pics?|selfies?|videos?|links?|songs?|memes?|screenshots?|update|warning|invit(?:e|ation))\\b";
 /** What somebody makes in a kitchen, for "Made soup" without a word more. */
 const DISHES = "(?:chili|soup|stew|pasta|lasagna|curry|risotto|pancakes|waffles|bread|banana bread|pizza|tacos|roast|casserole|pies?|cookies|cakes?|muffins|brownies|dumplings|gnocchi|ramen|paella|omelets?|breakfast|lunch|dinner)";
-const HINTS: Record<string, RegExp | RegExp[]> = {
+/** Those a present is for, where they go without a name: "brought us all a tin of toffees". */
+const THEM = "(?:me|us|him|her|them|each other)(?: (?:all|both|each))?";
+const SOME = "(?:an?|the|her|his|their|that|those|these|this|some|one|two|three|four|five|six|a couple of|\\d+)";
+/** "Mom - slippers", "a scooter (Grandma)" or "a kite for Leo", as in a list of who gets what. Nobody is called Christmas. */
+const LINE_OF_LIST =
+  /(?:^|[\n,;.:])\s*[^\n,;.:()]{2,40}(?:\s[-–—]\s*|:\s|\s?\()[$£€]?[\p{L}\d]|\p{L} for (?!(?:Christmas|Xmas|Thanksgiving|Easter|Halloween|Hanukkah|Passover|Ramadan|Eid|Diwali|New Year|Valentine|(?:Mother|Father)s?['’]?s? Day|\p{L}+day|January|February|March|April|May|June|July|August|September|October|November|December)(?![\p{Ll}]))\p{Lu}\p{Ll}+/gu;
+const FOR_WHICH = /\b(?:christmas|xmas|hanukkah|birthday|b-?day|turn(?:s|ed|ing) (?:\d+|\p{L}+(?:-\p{L}+)?)|wedding|(?:mother|father)s?['’]?s? day|thank[- ]?you['’]?s?)\b/iu;
+/** Several of those under one of these days: "Christmas is done! Mom - slippers, Dad - a birdhouse". */
+const whoGetsWhat = (text: string): string | undefined => (FOR_WHICH.test(text) && [...text.matchAll(LINE_OF_LIST)].length > 1 ? FOR_WHICH.exec(text)?.[0] : undefined);
+
+type Hint = RegExp | ((text: string) => string | undefined);
+const HINTS: Record<string, Hint | Hint[]> = {
   work: /\b(?:my (?:boss|manager)|meetings|colleagues?|co-?workers?|promotion|the job in|job offer|deadline|(?:got|was|been) (?:laid off|fired)|gave (?:my )?notice|(?:night|graveyard|late|early|double|closing|opening) shift)\b/i,
   health: /\b(?:doctor|dentist|clinic|surgery|fever|flu|migraine|headache|prescription|antibiotics|stitches|sprained|sore throat)\b/i,
   exercise: /\b(?:(?:to|at) the gym|swam|laps|yoga|hiked|hiking|workout|worked out|kayak\p{L}*|skied|skiing|pickleball|tennis)\b/iu,
@@ -245,22 +256,32 @@ const HINTS: Record<string, RegExp | RegExp[]> = {
   // "Bought Mark those coasters again", "got the book from Chloe".
   gift: [
     new RegExp(
-      `\\b(?:bought|got|gave|sent|mailed|brought|knit(?:ted)?) (?!(?:me|us|myself|ourselves|everybody|everyone|people|up|home|in|out|back|there|it|to|off|on|all|into|over|down|away|with|at|from|for|the|an?|my|some|so|very|really|only|just|around|lost|stuck|sick) )(?:(?:aunt|uncle|cousin) )?\\p{L}+ (?:an?|the|that|those|these|this|some|two|three|four|\\d+) (?!${NO_PRESENT})`,
+      `\\b(?:bought|got|g(?:av|va)e|sent|mailed|brought|knit(?:ted)?) (?!(?:me|us|myself|ourselves|everybody|everyone|people|up|home|in|out|back|there|it|to|off|on|all|into|over|down|away|with|at|from|for|the|an?|my|some|so|very|really|only|just|around|through|thru|past|lost|stuck|sick) )(?:(?:aunt|uncle|cousin) )?\\p{L}+ (?:an?|the|that|those|these|this|my|our|some|two|three|four|\\d+) (?!${NO_PRESENT})`,
       "iu",
     ),
     // Names have a capital here: "got a cheap one from the shop" came from nobody.
     new RegExp(`\\b[Gg]ot (?:the|that|those|these|this|an?) (?!${NO_PRESENT})[^.!?\\n]{2,40} from (?:(?:[Aa]unt|[Uu]ncle|[Cc]ousin) \\p{L}+|[Mm][ou]m|[Dd]ad|[Gg]rand(?:ma|pa)|\\p{Lu}\\p{L}+)(?![\\p{L}'’])`, "u"),
     /\b(?:sent|brought|mailed|left) (?:(?:me|us) )?(?:flowers|a (?:card|care package|package|bouquet)|chocolates)\b/i,
+    // "Left us a basket of tomatoes", but not "made us a curry" or "gave me a ride".
+    new RegExp(`\\b(?:g(?:av|va)e|giv(?:es|ing)|slipped|handed|sent|mailed|br(?:ought|ing)|left|got|bought|made|built|knit(?:ted)?|crocheted|sewed|sewn|wove|carved|painted|welded|beaded|baked) ${THEM} (?:${SOME} |(?=[$£€]))(?!${NO_PRESENT}|${DISHES}(?!\\p{L}))`, "iu"),
+    new RegExp(`\\bg(?:av|va)e (?:me|us) (?:n|and|&|\\+) \\p{L}+ (?!${NO_PRESENT})`, "iu"),
+    // "Eric got me socks", "she sent us lilies".
+    new RegExp(`\\b(?:g(?:av|va)e|sent|brought|got|bought) ${THEM} (?!(?:thr(?:ough|u)|across|towards|directions|instructions|hives|chills|goosebumps|this|his|yes)(?!\\p{L})|${NO_PRESENT}|${DISHES}(?!\\p{L}))(?:\\p{L}+ )?\\p{L}{2,}s(?!\\p{L})`, "iu"),
+    /\bsent (?:me|us|him|her|them|\p{Lu}\p{L}+) (?:home|off|away|back) with\b/u,
+    /\b(?:got|bought|ordered|found|picked (?:up|out)|knit(?:ted)?|wrapped|mailed) [^.!?,\n]{2,40} for (?:my \p{L}+|m[ou]m|mama|dad|papa|gran(?:dma|dpa|ny)?|nana?|lola|sis|bro)(?!\p{L})/iu,
+    /\b(?:secret santa|white elephant|yankee swap|(?:gift|present) (?:exchange|swap)|drew names|chipped in|clubbed together|went in (?:together )?on|thank[- ]?you (?:letters?|notes?|cards?)|thank[- ]?yous|(?<!long[- ])haul|loot|stocking stuffers?|unwrapp(?:ed|ing)|gift cards?|(?:presents?|gifts?) (?:for|from)|(?:birthday|christmas|xmas|wedding|farewell|goodbye|graduation|housewarming) (?:presents?|gifts?)|(?:christmas|xmas|holiday|birthday|b-?day) (?:sho[p]{1,2}ing|list|money|box|parcel|package)|(?:package|parcel|box) (?:to|from) \p{L}+|wants (?:me|us) to have)\b/iu,
+    /\bwith (?:an?|some|two|three) [^.!?\n]{2,60} for (?:me|us)\b/i,
+    whoGetsWhat,
     /\b[Ww]rapped (?:up )?(?:an?|the|his|her|their|some|my|two|three) [^.!?\n]{2,40}? for (?:(?:Mrs?|Ms|Dr)\. )?\p{Lu}\p{L}+/u,
   ],
   holiday: /\b(?:christmas|xmas|thanksgiving|halloween|easter|hanukkah|passover|ramadan|eid|diwali|new year['’]?s|fourth of july|valentine['’]?s|labor day|memorial day)\b/i,
   news: /\b(?:is engaged|got engaged|pregnant|passed away|getting married|laid off|had (?:the|a|her) baby)\b/i,
 };
 
-const hinted = (text: string): NotedTag[] =>
+export const hinted = (text: string): NotedTag[] =>
   Object.entries(HINTS).flatMap(([tag, hints]) => {
-    const said = [hints].flat().reduce<RegExpExecArray | null>((found, hint) => found ?? hint.exec(text), null);
-    return said ? [{ words: said[0], tag }] : [];
+    const said = [hints].flat().reduce<string | undefined>((found, hint) => found ?? (typeof hint === "function" ? hint(text) : hint.exec(text)?.[0]), undefined);
+    return said ? [{ words: said, tag }] : [];
   });
 
 /** Tickets and a deposit are something done that day, for another one. */
@@ -295,6 +316,12 @@ const ON_THE_PHONE = /\b(?:call(?:ed)?|phoned|rang|phone|chat(?:ted)?|texted|cau
 const MY_JOB = /\b(?:I|my|our|boss|manager|meetings?|colleagues?|co-?workers?|clients?|project|office|interview|raise|promotion)\b/i;
 /** "It's Mom's 70th birthday" tells of no present. */
 const ONLY_WHOSE = /^\P{L}*(?:(?:it['’]?s|it was|today(?: is| was|['’]s)?)\s+)?(?:(?:my|our)\s+)?[\p{L}'’]+\s+(?:\d+(?:st|nd|rd|th)\s+)?(?:birthday|b-?day)\P{L}*$/iu;
+/** "Might make my mother a step stool", "a teapot? She has nine": that is no present yet. */
+const ONLY_AN_IDEA = /\b(?:might|maybe|perhaps|could|should|thinking (?:of|about)|ideas?|wants?(?! (?:me|us) to have)|wish(?:es)?|if only|need(?:s)? to|have to)\b|\?/i;
+const HANDED_OVER = /\b(?:g(?:av|va)e|got|bought|ordered|found|made|built|sent|mailed|brought|wrapped|picked (?:up|out)|knit(?:ted)?)\b/i;
+/** What was lent, thought of or caught is no present, whatever it was given with. */
+const NOT_GIVEN = (words: string) => (/\b(?:lent|loaned|borrow(?:ed|s)?)\b/i.test(words) && !HANDED_OVER.test(words)) || (ONLY_AN_IDEA.test(words) && !HANDED_OVER.test(words)) || GAVE_NO_PRESENT.test(words);
+const GAVE_NO_PRESENT = new RegExp(`\\bg(?:av|va)e ${THEM} (?:(?:${SOME}|my|our) )?(?:\\p{L}+['’]s )?${NO_PRESENT}`, "iu");
 /** What only sounds like it, going by the words that were copied for it. */
 const SOUNDS_LIKE: Record<string, (words: string) => boolean> = {
   cooking: (words) => (BY_OTHERS.test(words) && !BY_ME.test(words)) || (THEIR_DISH.test(words) && !COOKED.test(words)),
@@ -302,7 +329,7 @@ const SOUNDS_LIKE: Record<string, (words: string) => boolean> = {
   exercise: (words) => BY_OTHERS.test(words) && !BY_ME.test(words),
   work: (words) => (words.replace(COMMUTE, "") !== words && !JOB.test(words.replace(COMMUTE, ""))) || (ON_THE_PHONE.test(words) && !MY_JOB.test(words)),
   health: (words) => /\bsick (?:of|and tired of)\b/i.test(words),
-  gift: (words) => (/\b(?:my|our)sel(?:f|ves)\b/i.test(words) && !/\b(?:presents?|gave|for (?:his|her|their))\b/i.test(words)) || /^(?:i |we )?(?:just |all )?(?:called|phoned|rang|texted|visited|wished|sang)\b/i.test(words) || ONLY_WHOSE.test(words),
+  gift: (words) => (/\b(?:my|our)sel(?:f|ves)\b/i.test(words) && !/\b(?:presents?|gave|for (?:his|her|their))\b/i.test(words)) || NOT_GIVEN(words) || /^(?:i |we )?(?:just |all )?(?:called|phoned|rang|texted|visited|wished|sang)\b/i.test(words) || ONLY_WHOSE.test(words),
   car: (words) => /\b(?:bikes?|bicycle|scooter|stroller)\b/i.test(words) && !/\bcar\b/i.test(words),
   party: (words) => /\b(?:neighbou?rs?|upstairs|downstairs|next door)\b/i.test(words) && !/\b(?:we|i|us|me|invited)\b/i.test(words),
 };
@@ -318,6 +345,9 @@ const PRESENT = new RegExp(
 /** What people get for a birthday that is no present: "the table for his birthday dinner". */
 const FOR_THE_DAY = /\b(?:cake|candles|balloons|decorations|table|reservations?|dinner|lunch|brunch|food|drinks|groceries|party)\b/i;
 
+/** Whoever says thank you for something was given it: "Thank-you notes: Grandma for the quilt, Eric (headphones)". */
+const THANKS_FOR = /\bthank[- ]?you(?:['’]?s| (?:letters?|notes?|cards?))\b[^\n]*?(?:\(\p{L}| for (?:the|an?|her|his|their|my|our|all the)\b)/iu;
+
 /** Whoever goes to the vet goes there with an animal. */
 const VET = /\b(?:the|our|a|her|his|emergency) vet\b/i;
 
@@ -325,8 +355,9 @@ const VET = /\b(?:the|our|a|her|his|emergency) vet\b/i;
 function plainly(text: string): NotedTag[] {
   const present = PRESENT.exec(text);
   const isPresent = present !== null && !FOR_THE_DAY.test(present[0]) && !FOR_THE_DAY.test(/^\s+\p{L}+/u.exec(text.slice(present.index + present[0].length))?.[0] ?? "");
+  const thanks = THANKS_FOR.exec(text);
   const vet = VET.exec(text);
-  return [...(isPresent ? [{ words: present[0], tag: "gift" }] : []), ...(vet ? [{ words: vet[0], tag: "pet" }] : [])];
+  return [...(isPresent ? [{ words: present[0], tag: "gift" }] : thanks ? [{ words: thanks[0], tag: "gift" }] : []), ...(vet ? [{ words: vet[0], tag: "pet" }] : [])];
 }
 
 /** More than this on one note says nothing about it any more. */
@@ -393,7 +424,14 @@ export async function whichTags(
   const wrong = new Set(
     unsure.filter((one, at) => {
       const its = looked?.reply.statements.find(({ number }) => number === at + 1);
-      return its !== undefined ? !holds(one, its, text) : missed.includes(one);
+      if (!its) return missed.includes(one);
+      const isGift = norm(one.tag) === "gift";
+      if (isGift && missed.includes(one) && NOT_GIVEN(its.words)) return true;
+      // Of three presents in a note one may have been given long before, and the tag is right for the others.
+      const others = said.filter(({ tag, words }) => tag === one.tag && !close(words).includes(close(its.words)) && !close(its.words).includes(close(words)));
+      const isOneOfThem = others.length > 0 && others.length < said.filter(({ tag }) => tag === one.tag).length;
+      const isMore = isGift && its.words.trim() !== "" && text.includes(its.words) && hinted(text.replace(its.words, " … ")).some(({ tag }) => tag === "gift");
+      return !holds(one, its, text) && !(its.when === "before" && (isOneOfThem || isMore));
     }),
   );
   const theirs = [...fits].flatMap(([tag, its]) => (its?.fits && !first.some((one) => one.tag === tag) ? [{ words: its.tells, tag }] : []));

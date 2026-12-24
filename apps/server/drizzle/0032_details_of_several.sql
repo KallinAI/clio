@@ -1,0 +1,1 @@
+ALTER TABLE "tagging_values" ADD COLUMN "set" integer DEFAULT 0 NOT NULL;

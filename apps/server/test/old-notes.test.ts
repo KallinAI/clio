@@ -8,8 +8,10 @@ import { createUser } from "../src/users.ts";
 import { allThatDay, createTestContext, type TestContext } from "./helpers.ts";
 
 type Form = ExtractedNote["entries"][number];
+/** What goes with each of several things a note tells of: the words about it, and its details. */
+type Each = [words: string, details: Record<string, string[]>];
 /** What the model finds a note to be tagged with, by the first words of it, and what it says for the details of each. */
-type Tagged = Record<string, { words: string; tag: string; details?: Record<string, string[]> }[]>;
+type Tagged = Record<string, { words: string; tag: string; details?: Record<string, string[]>; each?: Each[] }[]>;
 const form = (title: string, some: Partial<Form> = {}): Form => ({ title, people: [], how: null, place: null, ate: [], drank: [], works: [], ...some });
 const plain = (...names: string[]) => names.map((name) => ({ name, reaction: null }));
 
@@ -28,6 +30,10 @@ function standIn(answers: Record<string, Form[] | AssistantProblem>, tagged: Tag
       if (request.shape === "details") {
         const details = its.find(({ tag }) => request.text.includes(`<note tag="${tag}">`))?.details ?? {};
         return { value: { details: Object.entries(details).map(([detail, said]) => ({ detail, said })) }, model: "stand-in", usage: null };
+      }
+      if (request.shape === "each") {
+        const each = its.find(({ tag }) => request.text.includes(`<note tag="${tag}">`))?.each ?? [];
+        return { value: { each: each.map(([words, details], at) => ({ number: at + 1, words, details: Object.entries(details).map(([detail, said]) => ({ detail, said })) })) }, model: "stand-in", usage: null };
       }
       const answer = Object.entries(answers).find(([start]) => told.startsWith(start))?.[1];
       if (!answer) throw new Error(`nothing lined up for: ${told}`);
@@ -222,6 +228,23 @@ describe("the tags of an old note", () => {
     expect(entries[1]?.details).toEqual([]);
   });
 
+  it("say for each of several presents what goes with it", async () => {
+    const note = "Xmas at home. Gave Grandma a scarf, and Dana sent me a book about owls.";
+    const each: Each[] = [["Gave Grandma a scarf", { From: ["me"], To: ["Grandma"] }], ["Dana sent me a book about owls", { From: ["Dana"], To: ["me"] }]];
+    const { entries, asked } = await readWith({ ...LOG, inUse: [] }, note, { [note]: [{ words: "Gave Grandma a scarf", tag: "gift", details: { "What it is": ["a scarf", "a book about owls"], From: ["me", "Dana"], To: ["Grandma", "me"], Occasion: ["Xmas"] }, each }] });
+    expect(asked.filter((shape) => shape === "each")).toHaveLength(1);
+    expect(entries.flatMap(({ details }) => details).map(({ detail, words, set }) => `${set ?? 0} ${detail}: ${words}`)).toEqual([
+      "0 What it is: scarf",
+      "0 From: me",
+      "0 To: Grandma Jo",
+      "0 Occasion: Xmas",
+      "1 What it is: book about owls",
+      "1 From: Dana Whitfield",
+      "1 To: me",
+      "1 Occasion: Xmas",
+    ]);
+  });
+
   it("are only looked for when it is said which there are", async () => {
     const { entries, asked } = await readWith(LOG);
     expect(asked).toEqual(["note"]);
@@ -279,11 +302,18 @@ May 2019 - watched Chernobyl, wow`;
     broken: new AssistantProblem("The assistant did not answer.", { detail: "down" }),
     "Gave Mom": [form("Gave Mom a kettle", { people: ["Mom"], how: "in_person" })],
     "Uncle Ray": [form("A knife from Uncle Ray")],
+    "Mom gave me": [form("Presents with Mom")],
     "Second day in Lisbon": [form("Rain in Lisbon")],
     "Third day in Lisbon": [form("Rain in Lisbon")],
   }, {
     "Gave Mom": [{ words: "Gave Mom a kettle for Christmas", tag: "gift", details: { "What it is": ["a kettle"], From: ["me"], To: ["Mom"], Occasion: ["Christmas"] } }],
     "Uncle Ray": [{ words: "Uncle Ray sent me a knife", tag: "gift", details: { "What it is": ["a knife"], From: ["Uncle Ray"], To: ["me"] } }],
+    "Mom gave me": [{
+      words: "Mom gave me a teapot",
+      tag: "gift",
+      details: { "What it is": ["a teapot", "gloves"], From: ["Mom", "me"], To: ["me", "Mom"] },
+      each: [["Mom gave me a teapot", { From: ["Mom"], To: ["me"] }], ["I had gloves for her", { From: ["me"], To: ["Mom"] }]],
+    }],
   });
   let t: TestContext;
   let bare: TestContext;
@@ -388,6 +418,17 @@ May 2019 - watched Chernobyl, wow`;
     ]);
     expect(await look(await fileOf("12/25/17 - Gave Mom a kettle for Christmas"))).toMatchObject({ conflicts: [], inserted: { entries: 0 } });
     expect(await json<ImportUndoneDTO>(t.app.request(`/api/imports/${batch}`, { method: "DELETE", headers: auth() }))).toMatchObject({ removed: { things: 1, entries: 2, tags: 3 }, kept: [] });
+  });
+
+  it("bring several presents of one note, each with what goes with it", async () => {
+    const note = "12/24/16 - Mom gave me a teapot, I had gloves for her";
+    const batch = randomUUID();
+    const file = await fileOf(note);
+    expect(await bring(batch, file)).toMatchObject({ ok: true, errors: [], inserted: { entries: 1 } });
+    const { items } = await json<TagPageDTO>(t.get("/api/tags/gift", auth()));
+    expect(items.map(({ values }) => values.map(({ set, name, words }) => `${set} ${name}: ${words}`))).toEqual([["0 What it is: teapot", "0 From: Mom", "0 To: me", "1 What it is: gloves", "1 From: me", "1 To: Mom"]]);
+    expect(await look(file)).toMatchObject({ conflicts: [], inserted: { entries: 0 } });
+    expect(await json<ImportUndoneDTO>(t.app.request(`/api/imports/${batch}`, { method: "DELETE", headers: auth() }))).toMatchObject({ kept: [] });
   });
 
   it("bring the town you were in as one, and never ask whether it is a place that is called after it", async () => {

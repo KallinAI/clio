@@ -89,6 +89,31 @@ describe("tags in a file from elsewhere", () => {
     expect(entry?.tagValues.map(({ thing, words }) => [thing?.kind ?? null, words])).toEqual([[null, "Joe's"], ["person", null], [null, "Christmas"]]);
   });
 
+  it("tell several things in one entry apart", async () => {
+    const me = await someone();
+    const said = (tag: string, detail: string, words: string, set?: number) => ({ tag, detail, words, ...(set === undefined ? {} : { set }) });
+    const scarf = [said("gift", "What it is", "scarf"), said("gift", "From", "Mom", 0), said("gift", "To", "me"), said("gift", "Occasion", "Yule")];
+    const atlas = [said("gift", "What it is", "atlas", 4), said("gift", "From", "me", 4), said("gift", "To", "Mom", 4), said("gift", "Occasion", "Yule", 4)];
+    const entry = (tagDetails: object[]) => ({ type: "entry", id: "g1", date: "2025-12-25", tags: ["gift"], tagDetails });
+    const batch = randomUUID();
+    expect(await me.bring(file(entry([...atlas, ...scarf])), batch)).toMatchObject({ ok: true, inserted: { entries: 1 } });
+    const its = async () => (await me.get<EntryDTO[]>("/api/entries")).map(({ tagValues }) => tagValues.map(({ set, name, words }) => `${set} ${name}: ${words}`));
+    // Both were for the same day, and that is said of each.
+    const both = ["0 What it is: scarf", "0 From: Mom", "0 To: me", "0 Occasion: Yule", "1 What it is: atlas", "1 From: me", "1 To: Mom", "1 Occasion: Yule"];
+    expect((await its()).map((all) => all.map((one) => one.replace(/^4/, "1")))).toEqual([both]);
+
+    // Somebody else gave the atlas by now, and it says which of the two that is about.
+    const changed = await me.look(file(entry([...scarf, ...atlas.map((one) => (one.detail === "From" ? { ...one, words: "Theo" } : one))])));
+    expect(changed.conflicts.map(({ changes }) => changes)).toEqual([
+      [{ what: "Details", was: expect.stringMatching(/^1\. From: Mom .* 1\. What it is: scarf .* 5\. From: me .* 5\. What it is: atlas /), is: expect.stringMatching(/^1\. From: Mom .* 1\. What it is: scarf .* 5\. From: Theo .* 5\. What it is: atlas /) }],
+    ]);
+    // Written down in the log already, all of it is known there.
+    await me.undo(batch);
+    await me.entry({ date: "2025-12-25", tags: ["gift"], tagValues: [...scarf.map(({ set: _, ...one }) => one), ...atlas.map((one) => ({ ...one, set: 1 }))] });
+    expect(await me.look(file(entry([...scarf, ...atlas])))).toMatchObject({ inserted: { entries: 0 }, skipped: { entries: 1 } });
+    expect((await me.look(file(entry(scarf.map((one) => ({ ...one, set: -1 })))))).ok).toBe(false);
+  });
+
   it("know who is meant by a name, in the file first and then in the log", async () => {
     const me = await someone();
     const [susan, one, other, park] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];

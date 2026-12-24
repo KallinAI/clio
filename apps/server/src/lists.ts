@@ -55,8 +55,9 @@ export const lineAsHit = (itemId: string, line: string | null): ThingHit => ({
 /** On a list that ticks off, what is done is counted by itself. Elsewhere being done means nothing. */
 const isDone = sql`(${lists.ticksOff} and ${listItems.doneOn} is not null)`;
 
-/** How much there is on a list that fills itself: every entry with its tag, and whatever else has that. */
-const TAGGED = sql<number>`(select count(*)::int from ${taggings} left join ${entries} on ${taggings.targetType} = 'entry' and ${entries.id} = ${taggings.targetId}
+/** How much there is on a list that fills itself: every thing that an entry with its tag tells of, and whatever else has that. */
+const TAGGED = sql<number>`(select coalesce(sum(greatest(1, (select count(distinct v."set") from tagging_values as v where v.tag_id = ${taggings.tagId} and v.target_type = ${taggings.targetType} and v.target_id = ${taggings.targetId}))), 0)::int
+  from ${taggings} left join ${entries} on ${taggings.targetType} = 'entry' and ${entries.id} = ${taggings.targetId}
   where ${taggings.tagId} = ${lists.tagId} and (${taggings.targetType} = 'thing' or ${entries.status} = 'confirmed'))`;
 
 /** Your lists by name, optionally only the ones that fit. */

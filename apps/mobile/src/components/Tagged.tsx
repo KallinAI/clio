@@ -1,4 +1,4 @@
-import { type TagDetailDTO, type TaggedDTO, taggedLine, type TagPageDTO } from "@clio/schema";
+import { linesOf, type TagDetailDTO, type TaggedDTO, taggedLine, type TagPageDTO } from "@clio/schema";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
@@ -20,7 +20,8 @@ const FIRST_LINES = 100;
 /**
  * Everything with a tag, for the page of the tag and for a list that fills
  * itself from it. Each entry is one line, with what it says for the details of
- * the tag, and opens in place.
+ * the tag, and opens in place. One that tells of several presents is a line for
+ * each of them.
  */
 export function Tagged({ tag }: { tag: TagPageDTO }) {
   const theme = useTheme();
@@ -28,7 +29,7 @@ export function Tagged({ tag }: { tag: TagPageDTO }) {
   const [typed, setTyped] = useState("");
   const [picked, setPicked] = useState<Facet[]>([]);
 
-  const lines = tag.items.map((item) => ({ item, traits: traitsOf(item), ...taggedLine(item, tag.details) }));
+  const lines = tag.items.flatMap(linesOf).map((item) => ({ item, traits: traitsOf(item), ...taggedLine(item, tag.details) }));
   const several = lines.length >= SEVERAL;
   const fitting = several ? lines.filter(({ item, traits, name, rest }) => hasAll(traits, picked) && saysAll([name, ...rest, item.title, item.body, formatDate(item.date)], typed)) : lines;
 
@@ -44,24 +45,25 @@ export function Tagged({ tag }: { tag: TagPageDTO }) {
   );
 }
 
-/** Entries with a tag, one line each. A line opens the whole entry in place. */
+/** Entries with a tag, one line for each thing they tell of. A line opens the whole entry in place. */
 export function TaggedLines({ items, details, atFirst = FIRST_LINES }: { items: TaggedDTO[]; details: TagDetailDTO[]; atFirst?: number }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const [open, setOpen] = useState<string | null>(null);
   const [all, setAll] = useState(false);
-  const shown = all ? items : items.slice(0, atFirst);
+  const lines = items.flatMap(linesOf).map((item) => ({ item, key: `${item.id} ${item.values[0]?.set ?? 0}` }));
+  const shown = all ? lines : lines.slice(0, atFirst);
   return (
     <>
       <View style={styles.card}>
-        {shown.map((item, index) => (
-          <View key={item.id} style={index > 0 ? styles.divided : null}>
-            <Line item={item} {...taggedLine(item, details)} open={open === item.id} onPress={() => setOpen(open === item.id ? null : item.id)} styles={styles} />
-            {open === item.id ? <Opened id={item.id} theme={theme} /> : null}
+        {shown.map(({ item, key }, index) => (
+          <View key={key} style={index > 0 ? styles.divided : null}>
+            <Line item={item} {...taggedLine(item, details)} open={open === key} onPress={() => setOpen(open === key ? null : key)} styles={styles} />
+            {open === key ? <Opened id={item.id} theme={theme} /> : null}
           </View>
         ))}
       </View>
-      {shown.length < items.length ? <TextLink label={`Show all ${items.length}`} onPress={() => setAll(true)} /> : null}
+      {shown.length < lines.length ? <TextLink label={`Show all ${lines.length}`} onPress={() => setAll(true)} /> : null}
     </>
   );
 }

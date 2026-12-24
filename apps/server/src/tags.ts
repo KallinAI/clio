@@ -276,7 +276,11 @@ export const tieWords = (tx: DbOrTx, entryId: string, { kind, name }: { kind: De
     where ${tagDetails.id} = ${taggingValues.detailId} and ${tagDetails.kind} = ${kind}
       and ${taggingValues.targetType} = 'entry' and ${taggingValues.targetId} = ${entryId} and lower(${taggingValues.words}) = lower(${name})`);
 
-/** What an entry says for the details of its tags, or of one of them, in place of what it said there before. `byId` has everything in the log. */
+/**
+ * What an entry says for the details of its tags, or of one of them, in place of
+ * what it said there before. `byId` has everything in the log. What comes
+ * without a set, from an app that knows of none, stays in the one it is in.
+ */
 export async function saveValues(
   tx: DbOrTx,
   ownerId: string,
@@ -285,7 +289,10 @@ export async function saveValues(
   byId: ReadonlyMap<string, NamedThing>,
   tagId?: string,
 ): Promise<void> {
-  await tx.delete(taggingValues).where(and(eq(taggingValues.targetType, "entry"), eq(taggingValues.targetId, entryId), tagId === undefined ? undefined : eq(taggingValues.tagId, tagId)));
+  const before = await tx
+    .delete(taggingValues)
+    .where(and(eq(taggingValues.targetType, "entry"), eq(taggingValues.targetId, entryId), tagId === undefined ? undefined : eq(taggingValues.tagId, tagId)))
+    .returning({ detailId: taggingValues.detailId, thingId: taggingValues.thingId, words: taggingValues.words, set: taggingValues.set });
   if (values.length === 0) return;
   const known = await tx
     .select({ id: tagDetails.id, tagId: tags.id, tag: tags.name, name: tagDetails.name, kind: tagDetails.kind })
@@ -293,8 +300,14 @@ export async function saveValues(
     .innerJoin(tags, and(eq(tags.id, tagDetails.tagId), eq(tags.ownerId, ownerId)))
     .innerJoin(taggings, and(eq(taggings.tagId, tags.id), eq(taggings.targetType, "entry"), eq(taggings.targetId, entryId)));
   const called = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const sameAs = (value: { detailId: string; thingId: string | null; words: string | null }) => `${value.detailId} ${value.thingId ?? value.words?.toLowerCase()}`;
+  const was = before.sort((a, b) => a.set - b.set);
+  const setBefore = (value: Parameters<typeof sameAs>[0]) => {
+    const at = was.findIndex((one) => sameAs(one) === sameAs(value));
+    return at < 0 ? 0 : (was.splice(at, 1)[0]?.set ?? 0);
+  };
   const said = new Set<string>();
-  const rows = values.flatMap(({ tag, detail: name, thingId = null, words = null }, position) => {
+  const rows = values.flatMap(({ tag, detail: name, thingId = null, words = null, set: given }, position) => {
     // The tag was taken off, or this detail of it, while the entry was being written.
     const detail = known.find((one) => called(one.tag, tag) && called(one.name, name));
     if (!detail) return [];
@@ -303,10 +316,14 @@ export async function saveValues(
       if (!thing) throw new SaveProblem(400, `tagValues.${position}: that is not in your log`);
       if (thing.kind !== detail.kind) throw new SaveProblem(400, `tagValues.${position}: "${thing.name}" is a ${KIND_WORDS[thing.kind]}, and "${detail.name}" is not for that`);
     }
-    const key = `${detail.id} ${thingId ?? words?.toLowerCase()}`;
+    const value = { detailId: detail.id, thingId, words };
+    const set = given ?? setBefore(value);
+    const key = `${set} ${sameAs(value)}`;
     if (said.has(key)) return [];
     said.add(key);
-    return [{ tagId: detail.tagId, targetType: "entry" as const, targetId: entryId, detailId: detail.id, thingId, words, position }];
+    return [{ tagId: detail.tagId, targetType: "entry" as const, targetId: entryId, ...value, set, position }];
   });
-  if (rows.length > 0) await tx.insert(taggingValues).values(rows);
+  // Counted from 0 for each tag, without gaps.
+  const setsOf = (its: string) => [...new Set(rows.filter((row) => row.tagId === its).map(({ set }) => set))].sort((a, b) => a - b);
+  if (rows.length > 0) await tx.insert(taggingValues).values(rows.map((row) => ({ ...row, set: setsOf(row.tagId).indexOf(row.set) })));
 }

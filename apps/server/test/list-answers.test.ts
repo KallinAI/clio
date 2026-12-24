@@ -224,4 +224,19 @@ describe("questions about a list that fills itself from a tag", () => {
     expect(where.fromLists).toBeUndefined();
     expect(where.things.map(({ name }) => name)).toEqual(["Uchi"]);
   });
+
+  it("has a line for each present that an entry tells of", async () => {
+    const id = randomUUID();
+    await send("PUT", `/api/entries/${id}`, {
+      date: "2026-12-12",
+      title: "Early Christmas",
+      tags: ["gift"],
+      tagValues: [["What it is", "sled", 0], ["From", "me", 0], ["To", "Rosa", 0], ["What it is", "thermos", 1], ["From", "Rosa", 1], ["To", "me", 1]].map(([detail, said, set]) => ({ tag: "gift", detail, words: said, set })),
+    });
+    const all = await ask("What's on my gifts list?");
+    expect(found(all)?.slice(0, 2)).toEqual(["Sled", "Thermos"]);
+    expect(all.fromLists?.found.map(({ item }) => [item.id, item.note]).slice(0, 2)).toEqual([[id, "From: me · To: Rosa"], [`${id}/1`, "From: Rosa · To: me"]]);
+    expect((await ask("How many things are on my gifts list?", { want: "count" })).inShort).toEqual({ type: "count", count: 5 });
+    expect(found(await ask("Is the thermos on my gifts list?", { words: ["thermos"] }))).toEqual(["Thermos"]);
+  });
 });

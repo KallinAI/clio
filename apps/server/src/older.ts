@@ -1,4 +1,4 @@
-import { formatEntryDate, type LinkRole, listed, type olderAnswer, type OlderEntryDTO, type TagLookDTO, type TagManyDTO, type TagValueDTO, tagValueSave, type ThingKind } from "@clio/schema";
+import { formatEntryDate, type LinkRole, listed, type olderAnswer, type OlderEntryDTO, type TagLookDTO, type TagManyDTO, type TagValueDTO, tagValueSave, type ThingKind, valueText } from "@clio/schema";
 import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { decisions } from "./assist/clarify.ts";
@@ -49,7 +49,7 @@ interface TellingLink {
   creators: string[];
 }
 
-type TellingValue = Pick<TagValueDTO, "tag" | "name" | "words" | "thing">;
+type TellingValue = Pick<TagValueDTO, "tag" | "name" | "words" | "thing" | "set">;
 
 /**
  * What an entry tells, for a tag to be held against: its words, and where they
@@ -67,9 +67,9 @@ export function toldBy({ title, body, links, values, isNote }: { title: string |
     const its = links.filter((link) => link.role === role && !isSaid(link.thing.name, link.thing.kind));
     return its.length > 0 ? [`${did} ${listed(its.map(({ thing, creators }) => (creators.length > 0 ? `${thing.name} by ${listed(creators)}` : thing.name)))}.`] : [];
   });
-  // "gift. What it is: Wool blanket. To: Mom."
-  const more = values.map(({ tag, name, words: its, thing }) => ({ tag, name, what: thing?.name ?? its ?? "", kind: thing?.kind })).filter(({ what, kind }) => !isSaid(what, kind));
-  const detailed = [...Map.groupBy(more, ({ tag }) => tag)].map(([tag, its]) => [tag, ...its.map(({ name, what }) => `${name}: ${what}`)].join(". ").concat("."));
+  // "gift. What it is: Wool blanket. To: Mom." And the same over again for what else was given.
+  const more = values.filter((value) => !isSaid(valueText(value), value.thing?.kind));
+  const detailed = [...Map.groupBy(more, ({ tag, set }) => `${set} ${tag}`).values()].map((its) => [its[0]?.tag, ...its.map((value) => `${value.name}: ${valueText(value)}`)].join(". ").concat("."));
   return [own, [...done, ...detailed].join(" ")].filter(Boolean).join("\n");
 }
 
@@ -201,7 +201,7 @@ export async function lookFor(db: Db, ownerId: string, name: string): Promise<Ta
     of: tag.lookOf,
     seen: tag.lookOf - left,
     lookedAt: tag.lookedAt?.toISOString() ?? null,
-    found: rows.map(({ id, day, precision, says }): OlderEntryDTO => ({ id, date: formatEntryDate(day, precision), precision, says: (told.get(id)?.text ?? "").slice(0, SHOWN), details: says.map(({ detail, words: said }) => ({ name: detail, words: said })) })),
+    found: rows.map(({ id, day, precision, says }): OlderEntryDTO => ({ id, date: formatEntryDate(day, precision), precision, says: (told.get(id)?.text ?? "").slice(0, SHOWN), details: says.map(({ detail, words: said, set = 0 }) => ({ name: detail, words: said, set })) })),
     more: all - rows.length,
   };
 }
@@ -270,9 +270,9 @@ async function sayDetails(tx: DbOrTx, ownerId: string, tag: { id: string; name: 
     const linked = (its?.links ?? []).map(({ thing }) => thing);
     const decided = its?.day ? await decisions(tx, ownerId, its.day) : {};
     const values = says.flatMap((one) => {
-      const { detail, kind, words: name } = one;
+      const { detail, kind, words: name, set = 0 } = one;
       const on = kind === "words" ? null : resolveName(linked, { kind, name, placeId: null }, undefined);
-      return on?.type === "known" ? [{ tag: tag.name, detail, thingId: on.thing.id }] : tieDetails([{ ...one, tag: tag.name }], [], mine, decided);
+      return on?.type === "known" ? [{ tag: tag.name, detail, thingId: on.thing.id, set }] : tieDetails([{ ...one, tag: tag.name }], [], mine, decided);
     });
     await saveValues(tx, ownerId, id, values.map((value) => tagValueSave.parse(value)), byId, tag.id);
   }

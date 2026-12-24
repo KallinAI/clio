@@ -281,4 +281,37 @@ describe("answering one", () => {
     expect(says(await ask("Where did I hike with Theo?", { known: [{ detail: "With", said: "Theo" }], wanted: "Trail" }, { names: [person("Theo")] }))).toEqual(["West Bluff"]);
     expect((await ask("When was my last hike?")).inShort).toEqual({ type: "when", date: "2026-09-12" });
   });
+
+  it("looks at each of several presents by itself, or who gave the one would have given the others", async () => {
+    const present = (set: number, said: Record<string, string>) => Object.entries(said).map(([detail, name]) => ({ tag: "gift", detail, set, ...(people.has(name) ? { thingId: ids[name] } : { words: name }) }));
+    await send("PUT", `/api/entries/${randomUUID()}`, {
+      date: "2026-12-10",
+      title: "St. Nicholas came late",
+      body: "I had a globe for Theo and he had a puzzle for me, and Sam gave us both a pie dish",
+      tags: ["gift"],
+      newThings: thing("person", "Sam Okafor"),
+      tagValues: [...present(0, { "What it is": "globe", From: "me", To: "Theo Brandt" }), ...present(1, { "What it is": "puzzle", From: "Theo Brandt", To: "me" }), ...present(2, { "What it is": "pie dish", From: "Sam Okafor", To: "me" }), ...present(2, { To: "Theo Brandt" })],
+    });
+    const theo = { names: [person("Theo")] };
+    const gave = await ask("What did I give Theo?", { known: [{ detail: "To", said: "Theo" }], wanted: "What it is" }, theo);
+    expect(says(gave)).toEqual(["globe"]);
+    // Only what the question is about comes along, and with it what goes with that.
+    expect(gave.fromTag?.found[0]?.values.map(({ name, thing: its, words: own }) => `${name}: ${its?.name ?? own}`)).toEqual(["What it is: globe", "From: me", "To: Theo Brandt"]);
+    expect(says(await ask("What did Theo give me?", { known: [{ detail: "From", said: "Theo" }], wanted: "What it is" }, theo))).toEqual(["puzzle"]);
+    expect(says(await ask("Who gave me the puzzle?", { known: [{ detail: "What it is", said: "the puzzle" }], wanted: "From" }))).toEqual(["Theo Brandt"]);
+    // The words of the entry have all three in them. What it calls one of them is about that one.
+    const whatWas = ({ fromTag }: AnswerDTO) => fromTag?.found.map(({ values }) => values.filter(({ name }) => name === "What it is").map((value) => value.words).join(", "));
+    const globe = await ask("Did Theo ever give me a globe?", {}, theo);
+    expect([whatWas(globe), globe.fromTag?.unsaid]).toEqual([["puzzle"], ["globe"]]);
+    // Half of what one is called is about that one as well.
+    const dish = await ask("Did Theo ever give me a dish?", {}, theo);
+    expect([whatWas(dish), dish.fromTag?.unsaid]).toEqual([["puzzle"], ["dish"]]);
+    expect((await ask("Did Sam give us a pie dish?", {}, { names: [person("Sam")] })).fromTag).toMatchObject({ unsaid: [], total: 1, lines: 1 });
+    // And what it says of none of them goes for each.
+    const late = await ask("Did Theo give me a present that came late?", {}, theo);
+    expect([whatWas(late), late.fromTag?.unsaid]).toEqual([["puzzle"], []]);
+    // Three presents in one entry, two of them for you, and those are what is counted.
+    const mine = await ask("How many presents did I get this month?", { known: [{ detail: "To", said: "me" }] }, { want: "count", from: "2026-12-01", to: "2026-12-31" });
+    expect([mine.inShort, mine.fromTag?.total, mine.fromTag?.lines]).toEqual([{ type: "count", count: 2 }, 1, 2]);
+  });
 });

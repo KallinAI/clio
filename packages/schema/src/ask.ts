@@ -123,6 +123,8 @@ export interface FromTag {
   found: TaggedDTO[];
   /** How many fit in all. */
   total: number;
+  /** How many things those tell of. An entry can be about several presents, and each has what goes with it. */
+  lines: number;
 }
 
 export interface AnswerDTO {

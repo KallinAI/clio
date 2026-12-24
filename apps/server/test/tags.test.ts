@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { EntryDTO, EntrySave, ListPageDTO, ListSave, LogDTO, NewThing, TagDTO, TagPageDTO, TagSave, TagValueSave, ThingDTO, ThingPageDTO } from "@clio/schema";
+import { bySet, type EntryDTO, type EntrySave, linesOf, type ListDTO, type ListPageDTO, type ListSave, type LogDTO, type NewThing, type TagDTO, type TagPageDTO, type TagSave, type TagValueSave, type ThingDTO, type ThingPageDTO } from "@clio/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { joinEntries } from "../src/assist/join.ts";
@@ -221,6 +221,87 @@ describe("what an entry says for them", () => {
   });
 });
 
+describe("an entry that tells of several things with a tag", () => {
+  const nameOf = async (name: string) => (await ok<ThingDTO[]>(send("GET", "/api/things?kind=person"))).find((one) => one.name === name)?.id ?? "";
+  const scarf = [value("gift", "What it is", { words: "scarf" }), value("gift", "From", { words: "me" })];
+  const record = [value("gift", "What it is", { words: "record" }), value("gift", "From", { words: "Theo" }), value("gift", "To", { words: "me" })];
+  const inSet = (set: number, values: TagValueSave[]) => values.map((one) => ({ ...one, set }));
+  /** What is said of each of them. */
+  const sets = ({ tagValues }: EntryDTO) => bySet(tagValues).map((its) => [its[0]?.set, ...said({ tagValues: its })]);
+  const day = { date: "2025-12-25", title: "Presents", tags: ["gift"] };
+
+  it("says for each what goes with it", async () => {
+    const to = value("gift", "To", { thingId: await nameOf("Mom") });
+    const entry = await save({ ...day, tagValues: [...inSet(1, record), ...inSet(0, [...scarf, to])] });
+    expect(sets(entry)).toEqual([[0, "What it is: scarf", "From: me", "To: Mom"], [1, "What it is: record", "From: Theo", "To: me"]]);
+    expect((await tagPage("gift")).items.find(({ id }) => id === entry.id)?.values.map(({ set }) => set)).toEqual([0, 0, 0, 1, 1, 1]);
+  });
+
+  it("counts them without gaps, each tag by itself, and can say the same of two", async () => {
+    const entry = await save({
+      ...day,
+      tags: ["gift", "concert"],
+      tagValues: [...inSet(7, record), ...inSet(3, scarf), ...inSet(3, [value("gift", "From", { words: "ME" })]), value("concert", "Seats", { words: "Row F" }), { ...value("concert", "Who played", { words: "Low" }), set: 2 }],
+    });
+    expect(entry.tagValues.map(({ tag, name, words, set }) => `${tag} ${set} ${name}: ${words}`)).toEqual([
+      "concert 0 Seats: Row F",
+      "concert 1 Who played: Low",
+      "gift 0 What it is: scarf",
+      "gift 0 From: me",
+      "gift 1 What it is: record",
+      "gift 1 From: Theo",
+      "gift 1 To: me",
+    ]);
+    const both = await save({ ...day, tagValues: [...inSet(0, scarf), ...inSet(1, [value("gift", "What it is", { words: "hat" }), value("gift", "From", { words: "me" })])] });
+    expect(sets(both)).toEqual([[0, "What it is: scarf", "From: me"], [1, "What it is: hat", "From: me"]]);
+  });
+
+  it("keeps them apart when an app saves it that knows of none", async () => {
+    const id = randomUUID();
+    const hat = [value("gift", "What it is", { words: "hat" }), value("gift", "From", { words: "me" })];
+    const all = [...inSet(0, scarf), ...inSet(1, record), ...inSet(2, hat)];
+    const before = sets(await save({ ...day, tagValues: all }, id));
+    /** The way such an app has them: a line for each detail, with everything said there. */
+    const flat = ["What it is", "From", "To"].flatMap((detail) => all.filter((one) => one.detail === detail).map(({ set: _, ...one }) => one));
+    expect(sets(await save({ ...day, title: "Presents!", tagValues: flat }, id))).toEqual(before);
+    // One taken off there is off, and one put on goes with the first.
+    const changed = [...flat.filter(({ words }) => words !== "Theo"), value("gift", "Occasion", { words: "Christmas" })];
+    expect(sets(await save({ ...day, tagValues: changed }, id))).toEqual([[0, "What it is: scarf", "From: me", "Occasion: Christmas"], [1, "What it is: record", "To: me"], [2, "What it is: hat", "From: me"]]);
+  });
+
+  it("is as many lines of a list, and is counted that way everywhere", async () => {
+    await save({ date: "2025-12-26", title: "Two bottles", tags: ["bottle"], tagValues: [] });
+    await ok(setTag("bottle", [{ id: randomUUID(), name: "Name", kind: "words" }]));
+    const id = randomUUID();
+    expect((await ok<ListPageDTO>(newList({ name: "Bottles", tag: "bottle" }, id))).count).toBe(1);
+    // What the entry says for another tag is no line of this one.
+    const more = [0, 1, 2, 3, 4].map((set) => ({ ...value("gift", "To", { words: `Friend ${set}` }), set }));
+    await save({ date: "2025-12-27", title: "Three more", tags: ["bottle", "gift"], tagValues: [...more, ...[0, 1, 1, 2].map((set, at) => ({ ...value("bottle", "Name", { words: ["Malbec", "Rioja", "Cava", "Port"][at] ?? "" }), set }))] });
+    const list = await ok<ListPageDTO>(send("GET", `/api/lists/${id}`));
+    expect([list.count, list.tagged?.items.length]).toEqual([4, 2]);
+    expect((await ok<ListDTO[]>(send("GET", "/api/lists"))).find((one) => one.id === id)?.count).toBe(4);
+    // The tag itself is on two entries.
+    expect((await ok<TagDTO[]>(send("GET", "/api/tags"))).find(({ name }) => name === "bottle")?.entries).toBe(2);
+    expect((await ok<ListDTO[]>(send("GET", "/api/lists", undefined, otherCookie))).map(({ name }) => name)).toEqual([]);
+  });
+
+  it("stays that way when entries become one, and what is one present in both is one still", async () => {
+    const join = async (...all: TagValueSave[][]) => {
+      const parts: EntryDTO[] = [];
+      for (const tagValues of all) parts.push(await save({ ...day, date: "2026-12-06", tagValues }));
+      const joined = await ctx.db.transaction((tx) => joinEntries(tx, ownerId, parts.map(({ id }) => id)));
+      return sets(await ok<EntryDTO>(send("GET", `/api/entries/${joined}`)));
+    };
+    expect(await join(scarf, record)).toEqual([[0, "What it is: scarf", "From: me"], [1, "What it is: record", "From: Theo", "To: me"]]);
+    const woolly = [value("gift", "What it is", { words: "wool scarf" }), value("gift", "To", { thingId: await nameOf("Mom") })];
+    expect(await join([...inSet(0, record), ...inSet(1, scarf)], woolly)).toEqual([[0, "What it is: record", "From: Theo", "To: me"], [1, "What it is: wool scarf", "From: me", "To: Mom"]]);
+    // A scarf from somebody else is not that one, however much more is said of it.
+    expect(await join(scarf, [value("gift", "What it is", { words: "wool scarf" }), value("gift", "From", { words: "Theo" })])).toEqual([[0, "What it is: scarf", "From: me"], [1, "What it is: wool scarf", "From: Theo"]]);
+    // Three of them: what the first two say together is what the third is held against.
+    expect(await join(scarf, record, [value("gift", "What it is", { words: "record" }), value("gift", "Occasion", { words: "Christmas" })])).toEqual([[0, "What it is: scarf", "From: me"], [1, "What it is: record", "From: Theo", "To: me", "Occasion: Christmas"]]);
+  });
+});
+
 describe("a list that fills itself", () => {
   const id = randomUUID();
 
@@ -228,7 +309,7 @@ describe("a list that fills itself", () => {
     await save({ date: "unknown", title: "A watch", tags: ["gift"], tagValues: [value("gift", "What it is", { words: "Watch" })] });
     const list = await ok<ListPageDTO>(newList({ name: "Gifts", tag: "gift" }, id));
     expect(list).toMatchObject({ name: "Gifts", tag: "gift", ranked: false, ticksOff: false, suggests: null, items: [], done: 0 });
-    expect(list.count).toBe(list.tagged?.items.length);
+    expect(list.count).toBe(list.tagged?.items.flatMap(linesOf).length);
     const dates = list.tagged?.items.map(({ date }) => date) ?? [];
     expect(dates.at(-1)).toBe("unknown");
     expect(dates.slice(0, -1)).toEqual([...dates.slice(0, -1)].sort().reverse());

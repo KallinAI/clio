@@ -117,6 +117,10 @@ export type TagSave = z.input<typeof tagSave>;
  * What an entry says for a detail of one of its tags: someone or something from
  * the log, or words, such as "me". The detail goes by its name, because one of a
  * tag that is only made with this save has no id yet.
+ *
+ * An entry can tell of several things with the same tag: a scarf from Mom and a
+ * record from Theo. What has the same `set` goes together. An app that does not
+ * know of those leaves it out, and then what was there stays in the set it is in.
  */
 export const tagValueSave = z
   .strictObject({
@@ -124,6 +128,7 @@ export const tagValueSave = z
     detail: detailName,
     thingId: id.optional(),
     words: z.string().trim().min(1).max(300).optional(),
+    set: z.number().int().min(0).max(99).optional(),
   })
   .refine(({ thingId, words }) => (thingId === undefined) !== (words === undefined), { message: "Either something in the log or words" });
 export type TagValueSave = z.input<typeof tagValueSave>;
@@ -138,6 +143,8 @@ export interface TagValueDTO {
   /** Exactly one of these two is there. */
   thing: ThingSummary | null;
   words: string | null;
+  /** Which of several things with this tag it is said of, counted from 0. */
+  set: number;
 }
 
 export interface TagDTO {
@@ -163,7 +170,7 @@ export interface OlderEntryDTO {
   /** What it was held against: the beginning of its words, or else what was read, eaten and so on. */
   says: string;
   /** What would go with the tag, for its details. */
-  details: { name: string; words: string }[];
+  details: { name: string; words: string; set: number }[];
 }
 
 /** How far Clio is with looking through older entries for ones that a tag fits, and what it found. */
@@ -210,8 +217,59 @@ export interface TagPageDTO extends TagDTO {
   lists: { id: string; name: string }[];
 }
 
+/** What is said for a detail of a tag, in an entry or in one that is being written. */
+interface SaidValue {
+  tag: string;
+  thing: { name: string } | null;
+  words: string | null;
+  set: number;
+}
+
 /** What is said for a detail: "Mom", "Wool blanket". */
-export const valueText = ({ thing, words }: Pick<TagValueDTO, "thing" | "words">): string => thing?.name ?? words ?? "";
+export const valueText = ({ thing, words }: Pick<SaidValue, "thing" | "words">): string => thing?.name ?? words ?? "";
+
+/** What is said of each of several things with one tag, apart: who gave the scarf, and who the record. */
+export function bySet<T extends { set: number }>(values: readonly T[]): T[][] {
+  const sets = [...new Set(values.map(({ set }) => set))].sort((a, b) => a - b);
+  return sets.map((set) => values.filter((value) => value.set === set));
+}
+
+/** An entry that tells of several things with a tag is as many lines of a list. */
+export const linesOf = <T extends Pick<TaggedDTO, "values">>(entry: T): T[] => (entry.values.length > 0 ? bySet(entry.values).map((values) => ({ ...entry, values })) : [entry]);
+
+const plainWords = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").match(/[\p{L}\p{N}]+/gu) ?? [];
+const isWithin = (inner: readonly string[], outer: readonly string[]) => inner.length > 0 && outer.some((_, at) => inner.every((word, step) => outer[at + step] === word));
+
+/** "Blanket" may well be the "wool blanket", and "Sam" Sam Okafor. */
+function saysTheSame(one: SaidValue, other: SaidValue): boolean {
+  const [a, b] = [plainWords(valueText(one)), plainWords(valueText(other))];
+  return isWithin(a, b) || isWithin(b, a);
+}
+
+/**
+ * What another entry says for the details of its tags, with the sets that it
+ * belongs in here once the two are one. What does not speak against each other
+ * is the same thing: "gave Mom a blanket" and "the wool blanket was from us
+ * both". Anything else stays a thing of its own, or who gave the scarf would
+ * have given the record too.
+ */
+export function setsBeside<T extends SaidValue>(mine: readonly T[], theirs: readonly T[], detailOf: (value: T) => string): T[] {
+  const called = (value: T) => detailOf(value).toLowerCase();
+  const of = (all: readonly T[], tag: string) => all.filter((value) => value.tag.toLowerCase() === tag);
+  /** For every detail that both say something for, some of it is the same. */
+  const mayBeOne = (one: readonly T[], other: readonly T[]) =>
+    one.filter((value) => other.some((its) => called(its) === called(value))).every((value) => one.some((also) => called(also) === called(value) && other.some((its) => called(its) === called(value) && saysTheSame(also, its))));
+  return [...new Set(theirs.map((value) => value.tag.toLowerCase()))].flatMap((tag) => {
+    const here = bySet(of(mine, tag));
+    let next = Math.max(-1, ...here.flatMap((its) => its.map(({ set }) => set))) + 1;
+    return bySet(of(theirs, tag)).flatMap((its) => {
+      const at = here.findIndex((one) => mayBeOne(one, its));
+      // Two of theirs are two here as well.
+      const set = at < 0 ? next++ : (here.splice(at, 1)[0]?.[0]?.set ?? 0);
+      return its.map((value) => ({ ...value, set }));
+    });
+  });
+}
 
 /** What is said for each detail, several of one together. */
 export function byDetail<T extends { name: string }>(values: readonly T[]): { name: string; values: T[] }[] {
@@ -237,6 +295,9 @@ export type NotedTag = z.infer<typeof notedTags>["tags"][number];
 
 /** What a note says for each detail of a tag, copied from it. Nothing, where it does not say. */
 export const saidDetails = z.object({ details: z.array(z.object({ detail: z.string(), said: z.array(z.string()) })) });
+
+/** What a note says for the other details of each of several things with the same tag, by their numbers: who gave the scarf, and who the cookbook. */
+export const saidOfEach = z.object({ each: z.array(z.object({ number: z.number().int(), words: z.string(), details: saidDetails.shape.details })) });
 
 /** What a note is about: what happened, and the numbers of what fits that among the things it was given to pick from. */
 export const noteAbout = z.object({ happened: z.string(), about: z.array(z.number().int()) });

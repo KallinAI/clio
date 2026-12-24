@@ -1,4 +1,4 @@
-import { askedOfTag, askedReading, extractedList, extractedNote, extraction, fittingTags, listedNames, mainThings, namedInNote, noteAbout, notedTags, notesTogether, saidCompany, saidDetails, saidFound, saidWhen, wishExtraction } from "@clio/schema";
+import { askedOfTag, askedReading, extractedList, extractedNote, extraction, fittingTags, listedNames, mainThings, namedInNote, noteAbout, notedTags, notesTogether, saidCompany, saidDetails, saidFound, saidOfEach, saidWhen, wishExtraction } from "@clio/schema";
 import type { ModelSettings } from "../env.ts";
 import { anthropicAssistant } from "./anthropic.ts";
 import { openAiStyleAssistant } from "./openai.ts";
@@ -8,10 +8,10 @@ import { openAiStyleAssistant } from "./openai.ts";
  * on a list and what a new one is, read a question into what to look for, read a
  * note, list what a long one names and what it is about, say which of the things
  * in it were that day, what it gets tagged with
- * and what it says for the details of a tag, and which notes of a day are about
- * the same thing.
+ * and what it says for the details of a tag, what of that goes with which of
+ * several things, and which notes of a day are about the same thing.
  */
-export const SHAPES = { day: extraction, lists: wishExtraction, newList: extractedList, question: askedReading, note: extractedNote, names: listedNames, named: namedInNote, company: saidCompany, found: saidFound, things: mainThings, when: saidWhen, tags: notedTags, fits: fittingTags, about: noteAbout, tagQuestion: askedOfTag, details: saidDetails, together: notesTogether } as const;
+export const SHAPES = { day: extraction, lists: wishExtraction, newList: extractedList, question: askedReading, note: extractedNote, names: listedNames, named: namedInNote, company: saidCompany, found: saidFound, things: mainThings, when: saidWhen, tags: notedTags, fits: fittingTags, about: noteAbout, tagQuestion: askedOfTag, details: saidDetails, each: saidOfEach, together: notesTogether } as const;
 
 /** What a model is asked, already written out as text. */
 export interface AssistantRequest {
@@ -56,6 +56,7 @@ export const SORRY: Record<AssistantRequest["shape"], { declined: string; tooMuc
   fits: NOTE_SORRY,
   about: NOTE_SORRY,
   details: NOTE_SORRY,
+  each: NOTE_SORRY,
   together: DAY_SORRY,
   question: QUESTION_SORRY,
   tagQuestion: QUESTION_SORRY,

@@ -1,5 +1,5 @@
 import { type ReadDetail, TAG_STARTERS } from "@clio/schema";
-import type { TagWithDetails } from "./details.ts";
+import type { TagWithDetails } from "./held.ts";
 import { norm } from "./match.ts";
 
 /**

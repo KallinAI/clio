@@ -136,7 +136,7 @@ export function pastedFile(lists: readonly PastedList[], notes: readonly NoteEnt
       return clean({ thing: put(kind, name, about), role, detail: role === "with" ? { ...detail, medium: detail.medium ?? "unknown" } : detail });
     });
     // Who a name in there is, the import finds out. Nobody new is made for it.
-    const tagDetails = details.map(({ tag, detail, words }) => ({ tag, detail, words }));
+    const tagDetails = details.map(({ tag, detail, words, set }) => ({ tag, detail, words, ...(set ? { set } : {}) }));
     entries.set(id, clean({ type: "entry", id, date, title, body, tags, tagDetails, links: its }));
   }
 

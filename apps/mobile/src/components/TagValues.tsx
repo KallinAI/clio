@@ -1,21 +1,22 @@
-import { byDetail, type TagValueDTO, valueText } from "@clio/schema";
+import { byDetail, bySet, type TagValueDTO, valueText } from "@clio/schema";
 import { Link } from "expo-router";
 import { Fragment } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { space, type Theme, useTheme } from "@/lib/theme";
 
-/** What an entry says for the details of its tags: who a gift is from and who it is for. A line for each tag. */
+/** What an entry says for the details of its tags: who a gift is from and who it is for. A line for each tag, and for each of several gifts. */
 export function TagValues({ values }: { values: TagValueDTO[] }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const tags = [...new Set(values.map(({ tag }) => tag))];
   if (tags.length === 0) return null;
+  const lines = tags.flatMap((tag) => bySet(values.filter((value) => value.tag === tag)).map((own, at) => ({ key: `${tag} ${at}`, tag, own })));
   return (
     <View style={styles.lines}>
-      {tags.map((tag) => (
-        <Text key={tag} style={styles.line}>
+      {lines.map(({ key, tag, own }) => (
+        <Text key={key} style={styles.line}>
           {tags.length > 1 ? `#${tag}  ` : ""}
-          {byDetail(values.filter((value) => value.tag === tag)).map(({ name, values: its }, at) => (
+          {byDetail(own).map(({ name, values: its }, at) => (
             <Fragment key={name}>
               {at > 0 ? "  ·  " : ""}
               <Text style={styles.name}>{name}: </Text>

@@ -28,6 +28,8 @@ export const lined = {
   about: new Map<string, AssistantProblem>(),
   /** What it says for the details of its tags, the same way. */
   details: new Map<string, Record<string, string[]> | AssistantProblem>(),
+  /** What it says goes with each of several things, in the order of the details' first answers, the same way. Nothing, unless it is lined up. */
+  each: new Map<string, Each[] | AssistantProblem>(),
   /** Asked which entries of a day are about the same thing: the beginning of a note, and that of the earlier one it goes with. */
   together: new Map<string, string>(),
   /** Asked when something was, by a name in the statement. Null when it leaves that one out. */
@@ -40,6 +42,8 @@ export const lined = {
   things: new Map<string, [words: string, title: string][] | AssistantProblem>(),
 };
 type Named = NamedInNote & { people: string[]; places: string[] };
+/** What a stand-in says about one of several things: the words of the note that tell of it, and its details. */
+export type Each = [words: string, details: Record<string, string[]>];
 const NOTHING_NAMED: NamedInNote = { food: [], drinks: [], films: [], books: [], music: [], games: [] };
 /** Whoever is named here only comes up in a note, as part of another day. */
 export const elsewhen = new Set<string>();
@@ -139,6 +143,11 @@ export const assistant: Assistant = {
       if (its instanceof AssistantProblem) throw its;
       return { value: { details: Object.entries(its).map(([detail, said]) => ({ detail, said })) }, model: null, usage: null };
     }
+    if (shape === "each") {
+      const its = [...lined.each].find(([start]) => text.includes(start))?.[1] ?? [];
+      if (its instanceof AssistantProblem) throw its;
+      return { value: { each: its.map(([words, details], at) => ({ number: at + 1, words, details: Object.entries(details).map(([detail, said]) => ({ detail, said })) })) }, model: null, usage: null };
+    }
     if (shape === "together") {
       const told = [...text.matchAll(/^(\d+)\. (?:\d\d:\d\d )?(.*)$/gm)].map(([, number, words = ""]) => ({ number: Number(number), words }));
       const same = (words: string) => told.find((one) => [...lined.together].some(([start, earlier]) => words.startsWith(start) && one.words.startsWith(earlier)))?.number ?? null;
@@ -186,6 +195,7 @@ beforeEach(() => {
   lined.tags.clear();
   lined.about.clear();
   lined.details.clear();
+  lined.each.clear();
   lined.together.clear();
   lined.when.clear();
   lined.named.clear();

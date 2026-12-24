@@ -179,6 +179,7 @@ export async function valuesOf(db: DbOrTx, entryIds: readonly string[], tag?: st
       name: tagDetails.name,
       kind: tagDetails.kind,
       words: taggingValues.words,
+      set: taggingValues.set,
       thingId: things.id,
       thingKind: things.kind,
       thingName: things.name,
@@ -188,7 +189,7 @@ export async function valuesOf(db: DbOrTx, entryIds: readonly string[], tag?: st
     .innerJoin(tags, eq(tags.id, taggingValues.tagId))
     .leftJoin(things, eq(things.id, taggingValues.thingId))
     .where(and(eq(taggingValues.targetType, "entry"), isOneOf(taggingValues.targetId, entryIds), tag === undefined ? undefined : sql`lower(${tags.name}) = lower(${tag})`))
-    .orderBy(asc(tags.name), asc(tagDetails.position), asc(tagDetails.id), asc(taggingValues.position), asc(taggingValues.id));
+    .orderBy(asc(tags.name), asc(taggingValues.set), asc(tagDetails.position), asc(tagDetails.id), asc(taggingValues.position), asc(taggingValues.id));
   for (const { entryId, thingId, thingKind, thingName, ...value } of rows) {
     const thing = thingId && thingKind && thingName ? { id: thingId, kind: thingKind, name: thingName } : null;
     found.set(entryId, [...(found.get(entryId) ?? []), { ...value, thing }]);

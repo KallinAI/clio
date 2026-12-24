@@ -178,7 +178,7 @@ const toYou = (said: string) => (/^me$/i.test(said) ? "you" : /^us$/i.test(said)
 const SAID = 3;
 
 /** The answer to a question about what a tag says more about: "Dana Whitfield", for who the teapot is from. */
-export function headlineFromTag({ tag, after, wanted, only, details, unsaid, found, total }: FromTag, today: string): Headline {
+export function headlineFromTag({ tag, after, wanted, only, details, unsaid, found, total, lines }: FromTag, today: string): Headline {
   const [latest] = found;
   if (!latest) return { answer: NONE_WRITTEN.entries };
   const { name } = taggedLine(latest, details);
@@ -204,7 +204,7 @@ export function headlineFromTag({ tag, after, wanted, only, details, unsaid, fou
     case "whether":
       return { answer: "Yes", under: total === 1 ? (dated ? `${name}, ${formatDate(latest.date)}` : name) : `${total} times${dated ? `, the last on ${formatDate(latest.date)}` : ""}` };
     case "count":
-      return { answer: String(total), under: `${total === 1 ? "Entry" : "Entries"} with the tag #${tag}` };
+      return lines > total ? { answer: String(lines), under: `In ${plural(total, "entry", "entries")} with the tag #${tag}` } : { answer: String(total), under: `${total === 1 ? "Entry" : "Entries"} with the tag #${tag}` };
     case "all":
       return { answer: plural(total, "entry", "entries") };
   }

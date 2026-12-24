@@ -1,6 +1,9 @@
-import { type DetailKind, type ReadDetail, saidDetails, TAG_STARTERS, type TagValueSave } from "@clio/schema";
+import { type ReadDetail, saidDetails, saidOfEach, TAG_STARTERS, type TagValueSave } from "@clio/schema";
 import type { StoredExchange } from "../db/schema.ts";
 import { sameNameThings } from "../things.ts";
+import { checkEach, eachRequest } from "./eachThing.ts";
+import { overlookedPresents } from "./given.ts";
+import { aboutOf, endOf, EVERYBODY, fullest, heldAgainst, I_WAS_GIVEN, IS_SOMEBODYS, isLeftOut, KIND_OF_ANSWER, onlyAfter, type TagWithDetails } from "./held.ts";
 import { type BuiltLink, type KnownThing, literally, nameKey, norm, resolveName, words } from "./match.ts";
 import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
 import { asker } from "./read.ts";
@@ -11,13 +14,6 @@ import { asker } from "./read.ts";
  * for each detail, and rules hold them against the note. No database, and
  * nothing here knows one tag from another, except by what is said of its details.
  */
-
-export interface TagWithDetails {
-  name: string;
-  details: readonly { name: string; kind: DetailKind }[];
-}
-
-export const KIND_OF_ANSWER: Record<DetailKind, string> = { words: "in a few words", person: "who, by name", place: "the name of the place", dish: "what was eaten or drunk", work: "the title, as the note has it" };
 
 const INSTRUCTIONS = `Someone writes short notes about their day and tags them. Each tag has a few details. Fill in what a note says for each detail of its tag.
 
@@ -38,8 +34,6 @@ Example: a note with the tag "gift": "Xmas: Tom - red gloves, Lena - a ring"
 Example: a note with the tag "sailing": "Two hours out on the water with Lena, hardly any wind."
 {"details":[{"detail":"Boat","said":[]},{"detail":"With","said":["Lena"]},{"detail":"How long","said":["Two hours"]}]}`;
 
-const aboutOf = (tag: string, detail: string) => TAG_STARTERS.find(({ name }) => norm(name) === norm(tag))?.details?.find(({ name }) => norm(name) === norm(detail))?.about;
-
 export const detailRequest = (text: string, { name, details }: TagWithDetails): AssistantRequest => ({
   shape: "details",
   instructions: INSTRUCTIONS,
@@ -49,133 +43,38 @@ export const detailRequest = (text: string, { name, details }: TagWithDetails): 
 /** More than this for one detail is not an answer. */
 const MOST_SAID = 8;
 
-/** So few words are an answer. More of them are the note over again. */
-const MOST_WORDS = 9;
-
-const ME = /^(?:i|me|my|mine|myself|the writer|writer)$/i;
-const WE = /^(?:we|us|our|ours|ourselves)$/i;
-/** What says nothing by itself. */
-const NOTHING =
-  /^(?:none|nobody|no one|nothing|n\/a|unknown|not (?:said|mentioned|given|stated)|he|she|they|him|her|them|it|his|hers|theirs|this|that|these|those|someone|somebody|one|ones|package|(?:something|everything|stuff|things?|presents?|gifts?)(?: for .+)?|\p{L}+['’]s)$/iu;
-const ARTICLE = "(?:(?:a|an|the|some|my|our|his|her|their|that|those|these)\\s+)?(?=\\S)";
-/** What only leads up to it: "for Christmas", "needed a new starter", "from my parents", "along the lake". */
-const BEFORE = {
-  words: new RegExp(`^(?:for\\s+|(?:just\\s+|finally\\s+)?(?:got|needed|needs)\\s+(?=(?:an?|the|some|new|two|my|our)\\s))?${ARTICLE}`, "i"),
-  someone: new RegExp(`^(?:(?:for|to|from|by|with|of)\\s+)?${ARTICLE}`, "i"),
-  somewhere: new RegExp(`^(?:(?:at|in|along|near|around|by|on|to|from|inside|outside|behind)\\s+)?${ARTICLE}`, "i"),
-};
-/** Where it was is no part of what it was: "Secret Santa at the office". */
-const AT = /\s+at (?:the office|work|home|school|church|the \p{L}+|\p{Lu}\p{L}*['’]s)$/u;
-
-/** What the note says for a detail, without what is around it. */
-const bare = (said: string, kind: DetailKind) => {
-  const own = said
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/^["“'‘]+|["”'’.,;:!?]+$/g, "")
-    .replace(kind === "words" ? BEFORE.words : kind === "place" ? BEFORE.somewhere : BEFORE.someone, "")
-    .trim();
-  return kind === "words" ? own.replace(AT, "") : own;
-};
-
-/** "She's always cold" says something about it, and is no answer. "They Might Be Giants" is a name. */
-const IS_SENTENCE = /^(?:[Ii]|[Yy]ou|[Hh]e|[Ss]he|[Ii]t|[Ww]e|[Tt]hey)(?:['’]\p{Ll}+)?\s+\p{Ll}/u;
-/** Who brought it is no part of what it was: "the Barolo Eric brought". */
-const WHO = /\s+(?:\p{Lu}[\p{L}'’-]*|he|she|we|they)$/u;
-const BROUGHT_IT =
-  /^\s+(?:had\s+)?(?:gave|got|brought|bought|made|sent|found|chose|picked|baked|knit(?:ted)?|sewed|wrote|drew|built|ordered|recommended)(?:\s+(?:me|us|him|her|them|over|along|back|home|for|from|to|at|last|yesterday|today|tonight|was|is|were|are|goes)(?!\p{L})|\s*[.,;:!?)]|\s*$)/iu;
-/** "Big Thief brought the house down" is not that: there it is what they brought that comes after. */
-function withoutWho(said: string, text: string): string {
-  const its = said.replace(WHO, "");
-  const at = text.toLowerCase().indexOf(said.toLowerCase());
-  return its !== said && at > 0 && /\b(?:the|an?|that|some)\s+$/i.test(text.slice(0, at)) && BROUGHT_IT.test(text.slice(at + said.length)) ? its : said;
-}
-
 /** "Last fall" says when it was, and that is no answer to anything else. */
-const ONLY_WHEN = /^(?:(?:last|this|next) (?:night|week|weekend|month|year|spring|summer|fall|autumn|winter|\p{L}+day|january|february|march|april|may|june|july|august|september|october|november|december)|yesterday|today|tonight|tomorrow)$/iu;
-const ASKS_WHEN = /\b(?:when|date|day|time|year|season|month|since|until|by|back|due|start(?:ed)?|end(?:ed)?)\b/i;
+const ONLY_WHEN = /^(?:(?:last|this|next|every|each) (?:night|week|weekend|month|year|spring|summer|fall|autumn|winter|\p{L}+day|january|february|march|april|may|june|july|august|september|october|november|december)|yesterday|today|tonight|tomorrow)$/iu;
+const ASKS_WHEN = /\b(?:when|date|day|time|year|season|month|since|until|by|back|due|start(?:ed)?|end(?:ed)?|often)\b/i;
+/** Dinner is no occasion for a present, and neither is "opened presents". A "goodbye present" is for a goodbye. */
+const ASKS_OCCASION = /\boccasion\b/i;
+const NO_OCCASION = /^(?:breakfast|brunch|lunch|dinner|supper|coffee|drinks|(?:(?:open|unwrap|wrap|trad|swap|exchang|bring|buy|mail|send)\p{L}*\s+|(?:got|gave|bought|brought|sent)\s+)?(?:gifts?|presents?)(?:\s.+)?)$/iu;
+/** "Because she's always cold" says how somebody is. "It's Christmas" says what day it is. */
+const HOW_THEY_ARE = "(?:i|you|he|she|we|they)(?:['’](?:m|s|re)| (?:am|is|are|was|were)) ";
+const ITS_PRESENT = /\s+(?:gifts?|presents?)$/i;
 /** Nor does "at the lake house", unless a place is asked for. */
 const ONLY_WHERE = /^at (?:the|my|our|his|her|their|\p{Lu}\p{L}*['’]s)(?!\p{L})/iu;
 const ASKS_WHERE = /\b(?:where|seats?|spot|place|location|room|table|section|side|position|area)\b/i;
 const ASKS_SOURCE = /\b(?:where|from|shop|store|source|origin|brand|maker|seller|bought|got)\b/i;
-/** Whether the note has these words only right after such others. */
-function onlyAfter(before: string, said: string, text: string): boolean {
-  const count = (pattern: string) => [...text.matchAll(new RegExp(`(?<!\\p{L})${pattern}(?!\\p{L})`, "giu"))].length;
-  return count(literally(said)) > 0 && count(literally(said)) === count(`${before}${literally(said)}`);
-}
 /** Whether it answers something else than what is asked. "From the village fair" says where it came from. */
 const isBeside = (said: string, detail: string, text: string) =>
   (ONLY_WHEN.test(said) && !ASKS_WHEN.test(detail)) || (ONLY_WHERE.test(said) && !ASKS_WHERE.test(detail)) || (!ASKS_SOURCE.test(detail) && onlyAfter("from (?:the |an? )", said, text));
-/** Next to another answer, "with Tessa" is who came along, and "the one with the gold lid" says which one it is. */
-const isWithIt = (said: string, text: string) => (/^\p{Lu}/u.test(said) && onlyAfter("with ", said, text)) || onlyAfter("one with (?:the |an? )?", said, text);
-
-/** "Something for everybody except Dad" is not for him, and "everybody" is nobody once there are names. */
-const EVERYBODY = /^(?:everybody|everyone|all)$/i;
-const isLeftOut = (name: string, text: string) => new RegExp(`\\b(?:except|but not|besides|apart from|other than)(?: for)? (?:my )?${literally(name)}(?!\\p{L})`, "iu").test(text);
+/** Next to another answer, "with Tessa" is who came along, and "the one with the gold lid" or "mine are green" says which one it is. */
+const isWithIt = (said: string, text: string) => (/^\p{Lu}/u.test(said) && onlyAfter("with ", said, text)) || onlyAfter("one with (?:the |an? )?", said, text) || onlyAfter("(?:mine|ours|his|hers|theirs|they|it) (?:is|are|was|were) ", said, text);
 
 /** "Two wine glasses and a corkscrew" are two things, "mac and cheese" is one. */
 const apart = (said: string) => said.split(/,?\s+and\s+(?=(?:a|an|the|some|two|three|four|five|six|my|his|her|their)\s)/i);
 
 /** "Got her a kettle, the red one" tells of one thing. In small letters: Air Force Ones are shoes. */
-const POINTS_BACK = /^ones?(?!\p{L})|(?<!\p{L})ones?$/u;
+const POINTS_BACK = /^ones?(?=$|\s+(?:with|that|which|who|from|in|on|at|for|by|I|we|he|she|they|you|\p{Lu}\p{L}*)(?!\p{L}))|(?<!\p{L})ones?$/u;
 
-/** "Aunt Carol's birthday" is a birthday, once it is said that the gift is for her. */
+const BEFORE_NAMES = /^(?:my|our|and|n|aunt|auntie|uncle|cousin|mr|mrs|ms|miss|dr)$/;
+/** "Aunt Carol's birthday" is a birthday, once it is said that the gift is for her, and so is "omars bday". "Her grandmother's jam" is a jam all the same. */
 function withoutWhose(said: string, named: readonly string[]): string {
-  const [whole = "", whose = ""] = /^(.{1,60}?)['’]s\s+(?=\S)/u.exec(said) ?? [];
-  return whose !== "" && named.some((name) => words(name).length > 0 && words(name).every((word) => words(whose).includes(word))) ? said.slice(whole.length) : said;
-}
-
-/** Whether the note has these words, one after the other. */
-function isIn(said: string, text: string): boolean {
-  const [inner, outer] = [words(said), words(text)];
-  return inner.length > 0 && outer.some((_, at) => inner.every((word, index) => outer[at + index] === word));
-}
-
-/** Each thing said once, the way that says the most: "wool blanket", and not "blanket" as well. */
-export const fullest = (all: readonly string[]): string[] =>
-  all.filter((said, at) => !all.some((other, index) => (norm(other) === norm(said) ? index < at : words(other).length > words(said).length && isIn(said, other))));
-
-/** "The book, the one with the blue cover" is easily copied as "the book with the blue cover". The book is what the note has. */
-const MORE_OF_IT = /\s+(?:with|that|which|who|from|in|on|at|for|by|called)\s.*$/i;
-
-/** One answer of a model for a detail, the way it is kept, or null when the text does not say it. */
-export function heldAgainst(said: string, kind: DetailKind, text: string): string | null {
-  const own = kind === "words" ? withoutWho(bare(said, kind), text) : bare(said, kind);
-  if (ME.test(own) || ME.test(said.trim())) return kind === "person" ? "me" : null;
-  if (WE.test(own)) return kind === "person" ? "us" : null;
-  if (own === "" || NOTHING.test(own) || IS_SENTENCE.test(own) || words(own).length > MOST_WORDS) return null;
-  if (isIn(own, text)) return own.slice(0, 300);
-  const start = own.replace(MORE_OF_IT, "");
-  return start !== own && isIn(start, text) && !NOTHING.test(start) ? start : null;
-}
-
-const GIVES = /^(?:give[ns]?|gave|giving|brings?|brought|buys?|bought|makes?|made|sends?|sent|knit(?:ted)?|hand(?:ed)?)$/;
-const GETS = /^(?:gets?|got|gotten|getting|receive[ds]?|unwrap(?:ped)?)$/;
-const BETWEEN = /^(?:ever|already|actually|really|usually|even|also|just|last|first|always|recently|both|once)$/;
-const SOMEBODY = /^(?:me|us|him|her|them|my|our|his|their|you|everybody|everyone)$/;
-const token = (word: string) => words(word)[0] ?? word.toLowerCase();
-
-/**
- * Which end of giving and getting somebody is at, going by the words around the
- * name: "gave Theo", "for Omar", "did Mom get". Null when they do not say.
- */
-export function endOf(text: string, name: string, people: readonly string[]): "from" | "to" | null {
-  const said = (text.match(/[\p{L}\p{N}'’]+/gu) ?? []).map(token);
-  const own = (name.match(/[\p{L}\p{N}'’]+/gu) ?? []).map(token);
-  const names = new Set(people.flatMap((one) => (one.match(/[\p{L}\p{N}'’]+/gu) ?? []).map(token)));
-  for (let at = 0; at + own.length <= said.length; at++) {
-    if (!own.every((word, step) => said[at + step] === word)) continue;
-    let next = at + own.length;
-    while (BETWEEN.test(said[next] ?? "")) next++;
-    const verb = said[next] ?? "";
-    if (GIVES.test(verb)) return "from";
-    // "What did Sam get me" is from Sam, and "what did Mom get for her birthday" is not from Mom.
-    if (GETS.test(verb)) return SOMEBODY.test(said[next + 1] ?? "") || names.has(said[next + 1] ?? "") ? "from" : "to";
-    const before = said.slice(0, at).filter((word) => !/^(?:my|our|the)$/.test(word)).at(-1) ?? "";
-    if (/^(?:from|by)$/.test(before)) return "from";
-    if (/^(?:for|to)$/.test(before) || GIVES.test(before) || GETS.test(before)) return "to";
-  }
-  return null;
+  const [whole = "", whose = ""] = /^(.{1,60}?)['’]?s\s+(?=\S)/u.exec(said) ?? [];
+  const theirs = words(whose).filter((word) => !BEFORE_NAMES.test(word));
+  const all = named.flatMap(words);
+  return theirs.length > 0 && theirs.every((word) => all.includes(word) || all.includes(`${word}s`)) ? said.slice(whole.length) : said;
 }
 
 const THEIR_DAY = "(?:\\d+\\p{L}* )?(?:birthday|b-?day|anniversary|graduation|wedding|(?:baby |bridal )?shower|retirement|housewarming|\\d+(?:st|nd|rd|th))";
@@ -201,14 +100,18 @@ export function checkDetails(found: readonly { detail: string; said: readonly st
     const its = found.filter(({ detail }) => norm(detail) === norm(name)).flatMap(({ said }) => said);
     const held = its.flatMap(apart).flatMap((said) => heldAgainst(said, kind, text) ?? []);
     const isNamed = held.some((said) => !EVERYBODY.test(said) && said !== "me" && said !== "us");
-    const kept = fullest(kind === "words" ? held.map((said) => withoutWhose(said, named)).filter((said) => !isBeside(said, name, text)) : held.filter((said) => kind !== "person" || !(isLeftOut(said, text) || (isNamed && EVERYBODY.test(said)))));
+    const isOccasion = kind === "words" && ASKS_OCCASION.test(name);
+    // "My birthday present, a kite" is a kite, and by itself nobody knows what it was.
+    const inWords = isOccasion ? held.filter((said) => !NO_OCCASION.test(said) && !onlyAfter(HOW_THEY_ARE, said, text)).map((said) => said.replace(ITS_PRESENT, "")) : held.filter((said) => !ITS_PRESENT.test(said));
+    const kept = fullest(kind === "words" ? inWords.map((said) => withoutWhose(said, named)).filter((said) => !isBeside(said, name, text)) : held.filter((said) => kind !== "person" || !(isLeftOut(said, text) || (isNamed && EVERYBODY.test(said)))));
     const itself = kept.filter((said) => !(POINTS_BACK.test(said) || (kind === "words" && isWithIt(said, text))));
     return (itself.length > 0 ? itself : kept).slice(0, MOST_SAID).map((said) => ({ tag: tag.name, detail: name, kind, words: said }));
   });
   // Nobody is at both ends: "the necklace for our anniversary" is from me, and to somebody it does not name.
   const isOnlyMe = (name: string) => all.some(({ detail }) => detail === name) && all.every(({ detail, words: said }) => detail !== name || said === "me");
   const onlyMe = tag.details.filter(({ name }) => isOnlyMe(name)).map(({ name }) => name);
-  return whoseDay(all.filter(({ detail }) => !onlyMe.slice(1).includes(detail)), text, tag);
+  const wrong = norm(onlyMe[0] ?? "") === "from" && onlyMe.length > 1 && I_WAS_GIVEN.test(text) ? onlyMe.slice(0, 1) : onlyMe.slice(1);
+  return whoseDay(all.filter(({ detail }) => !wrong.includes(detail)), text, tag);
 }
 
 /** The details to fill in for a tag: the ones it has in this log, or those it will come with once it is there. */
@@ -218,38 +121,75 @@ export function withDetails(name: string, own: readonly { name: string; details?
   return details.length > 0 ? { name, details } : null;
 }
 
-/** "Tessa's baby" is not Tessa. */
-const IS_SOMEBODYS = /['’]s\s+\S/;
-
 /**
  * What an entry is to say for the details of its tags. A name stands for
  * whoever goes by it among the links of that entry, or else in the log. One that
  * could be several, or nobody the log knows, stays a word: nobody is made for a detail.
  */
 export function tieDetails(said: readonly ReadDetail[], linked: readonly BuiltLink[], mine: readonly KnownThing[], decided: Record<string, string>): TagValueSave[] {
-  return said.map(({ tag, detail, kind, words: name }) => {
-    const asWords = { tag, detail, words: name };
+  return said.map(({ tag, detail, kind, words: name, set = 0 }) => {
+    const asWords = { tag, detail, words: name, set };
     if (kind === "words" || name === "me" || name === "us") return asWords;
     const want = { kind, name, placeId: null };
     const on = linked.find(({ link, key }) => key.startsWith(nameKey(want)) || (link.thing.kind === kind && norm(link.thing.name) === norm(name)));
-    if (on) return { tag, detail, thingId: on.link.thing.id };
+    if (on) return { tag, detail, thingId: on.link.thing.id, set };
     // A dish belongs to its place, which is not known here.
     if (kind === "dish" || (kind === "person" && IS_SOMEBODYS.test(name))) return asWords;
     const found = resolveName(mine, want, decided[nameKey(want)]);
     // "Paddington 2" is not "Paddington".
     if (found.type !== "known" || (kind === "work" && sameNameThings([found.thing], want).length === 0)) return asWords;
-    return { tag, detail, thingId: found.thing.id };
+    return { tag, detail, thingId: found.thing.id, set };
   });
 }
+
+/** With what a first answer read past (`added`), for a tag of what goes from somebody to somebody. */
+function withOverlooked(flat: readonly ReadDetail[], text: string, tag: TagWithDetails): { all: ReadDetail[]; added: string[] } {
+  const [first] = tag.details;
+  const people = tag.details.filter(({ name, kind }) => kind === "person" && /^(?:from|to)$/i.test(name));
+  if (first?.kind !== "words" || people.length < 2) return { all: [...flat], added: [] };
+  const all = [...flat];
+  const added: string[] = [];
+  const isThing = ({ detail }: ReadDetail) => detail === first.name;
+  const placeOf = (said: string) => text.toLowerCase().indexOf(said.toLowerCase());
+  for (const { said, at } of overlookedPresents(text, all.filter(isThing).map((one) => one.words), flat.filter(({ kind }) => kind === "person").map((one) => one.words))) {
+    if (all.filter(isThing).length >= MOST_SAID) break;
+    const after = all.findIndex((one) => !isThing(one) || placeOf(one.words) > at);
+    all.splice(after < 0 ? all.length : after, 0, { tag: tag.name, detail: first.name, kind: first.kind, words: said });
+    added.push(said);
+  }
+  return { all, added };
+}
+
+/** A model that stops halfway is asked again, but not for ever. */
+const MOST_ROUNDS = 3;
 
 /** What a note says for the details of one of its tags. Nothing, when nothing can be made of the answer. */
 export async function readDetails(assistant: Assistant, text: string, tag: TagWithDetails, transcript: StoredExchange[] = []): Promise<ReadDetail[]> {
   if (tag.details.length === 0) return [];
-  const answer = await asker(assistant, transcript)
-    .ask(detailRequest(text, tag), saidDetails)
-    .catch((problem: AssistantProblem) => {
-      if (!problem.invalid) throw problem;
-      return null;
+  const ask = asker(assistant, transcript).ask;
+  const unlessInvalid = (problem: AssistantProblem) => {
+    if (!problem.invalid) throw problem;
+    return null;
+  };
+  const answer = await ask(detailRequest(text, tag), saidDetails).catch(unlessInvalid);
+  if (!answer) return [];
+  const flat = checkDetails(answer.reply.details, text, tag);
+  const [first] = tag.details;
+  const { all, added } = withOverlooked(flat, text, tag);
+  const things = all.filter(({ detail }) => detail === first?.name).map(({ words: said }) => said);
+  if (things.length < 2 || tag.details.length < 2) return flat;
+  // Told all at once, who gave what to whom is lost. A small model may stop halfway through, and is asked about the others then.
+  const told: Awaited<ReturnType<typeof askEach>> = [];
+  const askEach = async (left: readonly { thing: string; number: number }[]) =>
+    ((await ask(eachRequest(text, tag, left.map(({ thing }) => thing)), saidOfEach).catch(unlessInvalid))?.reply.each ?? []).flatMap((one) => {
+      const its = left[one.number - 1];
+      return its ? [{ ...one, number: its.number }] : [];
     });
-  return answer ? checkDetails(answer.reply.details, text, tag) : [];
+  for (let round = 0; round < MOST_ROUNDS; round++) {
+    const left = things.map((thing, at) => ({ thing, number: at + 1 })).filter(({ number }) => !told.some((one) => one.number === number));
+    const found = left.length > 0 ? await askEach(left) : [];
+    if (found.length === 0) break;
+    told.push(...found);
+  }
+  return checkEach(told, all, text, tag, added) ?? flat;
 }

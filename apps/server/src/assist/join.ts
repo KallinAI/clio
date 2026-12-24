@@ -1,4 +1,4 @@
-import type { EntryDTO, LinkDetail, LinkRole, TagValueSave } from "@clio/schema";
+import { type EntryDTO, type LinkDetail, type LinkRole, setsBeside, type TagValueDTO, type TagValueSave } from "@clio/schema";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { DbOrTx } from "../db/client.ts";
 import { asked, entries, entryLinks, listItems, notes } from "../db/schema.ts";
@@ -7,7 +7,7 @@ import { dropEntries, dropUnused, isUntouched, thingsIn } from "../placing.ts";
 import { hydrateEntries } from "../queries.ts";
 import { townIds } from "../things.ts";
 import { asSave, bothDetails, MOST_QUESTIONS, moveDishes, type Save } from "./change.ts";
-import { fullest } from "./details.ts";
+import { fullest } from "./held.ts";
 import { knownThings } from "./known.ts";
 import { norm } from "./match.ts";
 
@@ -41,6 +41,13 @@ export function once(links: Save["links"]): Save["links"] {
   return kept
     .filter(({ role, thingId }) => role !== "mentioned" || !kept.some((other) => other.role !== "mentioned" && other.thingId === thingId))
     .sort((a, b) => rank(a.role) - rank(b.role));
+}
+
+/** What entries say for the details of their tags, as one of them would. What was one gift in two notes is one still, and "wool blanket" is what "blanket" was. */
+export function valuesTogether(all: readonly Pick<EntryDTO, "tagValues">[]): TagValueSave[] {
+  const said = all.reduce<TagValueDTO[]>((before, { tagValues }) => [...before, ...setsBeside(before, tagValues, ({ name }) => name)], []);
+  const isBest = ({ detailId, words, set }: TagValueDTO) => words === null || fullest(said.flatMap((one) => (one.detailId === detailId && one.set === set ? (one.words ?? []) : []))).includes(words);
+  return said.filter(isBest).map(({ tag, name, thing, words, set }) => ({ tag, detail: name, ...(thing ? { thingId: thing.id } : { words: words ?? "" }), set }));
 }
 
 /** An entry with whether Clio wrote it, title and all. */
@@ -109,9 +116,6 @@ export async function joinEntries(tx: DbOrTx, ownerId: string, entryIds: readonl
   // A tag you took off one of them does not come back with another, unless you put it there.
   const byHand = noteIds.length > 0 ? await tx.select({ on: notes.tagsOn, off: notes.tagsOff }).from(notes).where(inArray(notes.id, noteIds)) : [];
   const off = byHand.flatMap(({ off }) => off.map(norm)).filter((tag) => !byHand.some(({ on }) => on.map(norm).includes(tag)));
-  // What was one gift in two notes is one still: whatever each of them says about it counts, and "wool blanket" is what "blanket" was.
-  const said = all.flatMap(({ tagValues }) => tagValues.map(({ tag, name, thing, words }): TagValueSave => ({ tag, detail: name, ...(thing ? { thingId: thing.id } : { words: words ?? "" }) })));
-  const isBest = ({ tag, detail, words }: TagValueSave) => words === undefined || fullest(said.flatMap((one) => (one.tag === tag && one.detail === detail ? (one.words ?? []) : []))).includes(words);
   const save: Save = {
     ...asSave(main),
     body: body || null,
@@ -121,7 +125,7 @@ export async function joinEntries(tx: DbOrTx, ownerId: string, entryIds: readonl
     mediaIds: unique(all.flatMap(({ sources }) => sources.media.map(({ id }) => id))),
     photos: all.flatMap(({ sources }) => sources.photos),
     events: all.flatMap(({ sources }) => sources.events),
-    tagValues: said.filter(isBest).slice(0, 100),
+    tagValues: valuesTogether(all).slice(0, 100),
   };
   // "Short rib is unreal" did not say where. Now it does.
   const towns = await townIds(tx, ownerId);

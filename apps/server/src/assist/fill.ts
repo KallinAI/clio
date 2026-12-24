@@ -37,9 +37,12 @@ type NoteRow = typeof notes.$inferSelect;
  * Goes up by one when notes are read noticeably better than before. Recent ones
  * are then read again, as long as nobody has changed what came of them.
  */
-export const READING_VERSION = 9;
-/** Version 6 is better at nothing but the details of tags, 7 at the towns you were in, 8 at birthdays and 9 at long notes, so what the ones before read is only read again where there may be any. */
-const [BEFORE_DETAILS, BEFORE_TOWNS, BEFORE_BIRTHDAYS, BEFORE_LONG] = [5, 6, 7, 8];
+export const READING_VERSION = 10;
+/**
+ * Version 6 is better at nothing but the details of tags, 7 at the towns you were in, 8 at birthdays, 9 at long notes and
+ * 10 at several presents in one note, so what the ones before read is only read again where there may be any.
+ */
+const [BEFORE_DETAILS, BEFORE_TOWNS, BEFORE_BIRTHDAYS, BEFORE_LONG, BEFORE_SEVERAL] = [5, 6, 7, 8, 9];
 const MAY_TELL_BIRTHDAY = "\\m(birth[ -]?days?|b['’ -]?days?|turn(s|ed|ing)|born)\\M";
 /** "in Denver", "to Lisbon", "home from Boston", "Chicago to Madison". */
 const MAY_NAME_TOWN = "\\m([Ii]n|[Tt]o|[Ff]rom|[Aa]round|[Tt]hrough|[Vv]isit(ed|ing)?|[Ee]xplor(ed|ing)|[Ll]eaving|[Ll]eft|[Rr]eached)\\s+(the\\s+|downtown\\s+|old\\s+)?[[:upper:]]";
@@ -201,6 +204,12 @@ export async function readBetter(db: DbOrTx): Promise<number> {
           or (n.read_version <= ${BEFORE_LONG} and (
             select sum(array_length(regexp_split_to_array(trim(said.words), '\\s+'), 1)) from (select n.text as words union all select m.transcript from media as m where m.note_id = n.id) as said
           ) > ${READ_WELL})
+          or (n.read_version <= ${BEFORE_SEVERAL} and exists (
+            select 1 from tagging_values as v join tag_details as d on d.id = v.detail_id
+            where v.target_type = 'entry' and v.target_id = s.entry_id and d.id = (select f.id from tag_details as f where f.tag_id = d.tag_id order by f.position, f.id limit 1)
+              and exists (select 1 from tag_details as f where f.tag_id = d.tag_id and f.id <> d.id)
+            group by v.detail_id having count(*) > 1
+          ))
         )
       )
       and not exists (

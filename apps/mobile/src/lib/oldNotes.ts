@@ -83,16 +83,25 @@ export const withTags = ({ tags, off }: Pick<ReviewedEntry, "tags" | "off">, typ
 
 const isMe = (name: string) => /^(?:i|me|my ?self)$/i.test(name);
 
-/** What is said for one detail of a tag. */
-export const saidFor = (details: readonly ReadDetail[], tag: string, name: string) => details.filter((one) => norm(one.tag) === norm(tag) && norm(one.detail) === norm(name));
+const setOf = ({ set }: ReadDetail) => set ?? 0;
+const isOf = (tag: string, set: number) => (one: ReadDetail) => norm(one.tag) === norm(tag) && setOf(one) === set;
 
-/** Puts what was typed for a detail of a tag in place of what was said there. People have commas between them, and anything else is one text. */
-export function withDetail(details: readonly ReadDetail[], tag: string, its: readonly Pick<TagDetailDTO, "name" | "kind">[], name: string, typed: string): ReadDetail[] {
-  const others = details.filter((one) => norm(one.tag) !== norm(tag));
+/** Of how many things with a tag something is said, as their numbers: the scarf, and the record. There is always one to fill in. */
+export function setsIn(details: readonly ReadDetail[], tag: string): number[] {
+  const sets = [...new Set(details.filter((one) => norm(one.tag) === norm(tag)).map(setOf))].sort((a, b) => a - b);
+  return sets.length > 0 ? sets : [0];
+}
+
+/** What is said for one detail of one of the things with a tag. */
+export const saidFor = (details: readonly ReadDetail[], tag: string, set: number, name: string) => details.filter((one) => isOf(tag, set)(one) && norm(one.detail) === norm(name));
+
+/** Puts what was typed for a detail in place of what was said there. People have commas between them, and anything else is one text. */
+export function withDetail(details: readonly ReadDetail[], tag: string, set: number, its: readonly Pick<TagDetailDTO, "name" | "kind">[], name: string, typed: string): ReadDetail[] {
+  const others = details.filter((one) => !isOf(tag, set)(one));
   const said = its.flatMap((detail) => {
-    if (detail.name !== name) return saidFor(details, tag, detail.name);
+    if (detail.name !== name) return saidFor(details, tag, set, detail.name);
     const words = (detail.kind === "person" ? typed.split(",") : [typed]).map((one) => one.trim()).filter(Boolean);
-    return words.map((one) => ({ tag, detail: name, kind: detail.kind, words: detail.kind === "person" && isMe(one) ? "me" : one }));
+    return words.map((one): ReadDetail => ({ tag, detail: name, kind: detail.kind, words: detail.kind === "person" && isMe(one) ? "me" : one, set }));
   });
   return [...others, ...said];
 }
@@ -149,7 +158,7 @@ export function renameAll(notes: readonly ReviewedNote[], name: FoundName, to: s
         ...entry,
         // Two names that are one now are in an entry once, and once in each detail.
         links: links.filter((link, at) => links.findIndex((other) => other.role === link.role && isIt(other, link)) === at),
-        details: details.filter((said, at) => details.findIndex((other) => other.tag === said.tag && other.detail === said.detail && norm(other.words) === norm(said.words)) === at),
+        details: details.filter((said, at) => details.findIndex((other) => other.tag === said.tag && setOf(other) === setOf(said) && other.detail === said.detail && norm(other.words) === norm(said.words)) === at),
       };
     }),
   }));

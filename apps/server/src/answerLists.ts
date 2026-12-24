@@ -2,6 +2,7 @@ import {
   type AnswerDTO,
   type FoundOnList,
   likelyWith,
+  linesOf,
   type ListDTO,
   type ListItemDTO,
   type ListSuggests,
@@ -45,13 +46,14 @@ interface Row extends FoundOnList {
   entry?: TaggedDTO;
 }
 
-/** An entry on a list that fills itself, as the line it is there. What it says for the details of the tag is its note. */
-function asItem(entry: TaggedDTO, details: readonly TagDetailDTO[]): ListItemDTO {
+/** One of the lines that an entry is on a list that fills itself. What it says for the details of the tag is its note. */
+function asItem(entry: TaggedDTO, at: number, details: readonly TagDetailDTO[]): ListItemDTO {
   const { name, rest } = taggedLine(entry, details);
+  const id = at === 0 ? entry.id : `${entry.id}/${at}`;
   return {
-    id: entry.id,
+    id,
     line: name,
-    thing: lineAsHit(entry.id, name),
+    thing: lineAsHit(id, name),
     data: {},
     tags: [],
     note: rest.join(" · ") || null,
@@ -112,7 +114,7 @@ export async function answerFromLists(db: Db, ownerId: string, asked: Asked, abo
   const rows = pages.flatMap((page): Row[] => {
     if (!page) return [];
     const { items, tagged, ...list } = page;
-    if (tagged) return tagged.items.map((entry) => ({ listId: list.id, list, item: asItem(entry, tagged.details), entry, rank: null }));
+    if (tagged) return tagged.items.flatMap((entry) => linesOf(entry).map((line, at) => ({ listId: list.id, list, item: asItem(line, at, tagged.details), entry: line, rank: null })));
     const ranked = items.filter((item) => !list.ticksOff || !item.done);
     return items.map((item) => ({ listId: list.id, list, item, rank: list.ranked && ranked.includes(item) ? ranked.indexOf(item) + 1 : null }));
   });

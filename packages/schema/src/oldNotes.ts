@@ -111,6 +111,8 @@ export interface ReadDetail {
   detail: string;
   kind: DetailKind;
   words: string;
+  /** Which of several things with that tag it is said of, counted from 0. Left out for the first. */
+  set?: number;
 }
 
 /** An entry as it was read. Its text is always the note's own words. */

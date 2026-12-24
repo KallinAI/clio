@@ -1,4 +1,4 @@
-import type { TagLookDTO } from "@clio/schema";
+import { byDetail, bySet, type TagLookDTO } from "@clio/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useIsFocused } from "expo-router";
 import { useState } from "react";
@@ -104,7 +104,7 @@ export function OlderEntries({ tag, asked = false }: { tag: string; asked?: bool
               <PickLine
                 key={id}
                 name={says}
-                rest={[formatDate(date), ...details.map(({ name, words }) => `${name}: ${words}`)]}
+                rest={[formatDate(date), ...bySet(details).flatMap((its) => byDetail(its).map(({ name, values }) => `${name}: ${values.map(({ words }) => words).join(", ")}`))]}
                 isIn={!without.includes(id)}
                 divided={index > 0}
                 onPress={() => turn(id)}

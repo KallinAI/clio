@@ -2,6 +2,7 @@ import { type CheckedReply, extractedList, wishExtraction } from "@clio/schema";
 import { readAskedTag } from "../assist/askedTags.ts";
 import { readDetails } from "../assist/details.ts";
 import { TRIAL_DETAILS, UNSEEN_DETAILS, wrongInDetails } from "../assist/detailTrial.ts";
+import { TRIAL_EACH, wrongInEach } from "../assist/eachTrial.ts";
 import { FILLED_LISTS, TRIAL_FILLED, UNSEEN_FILLED, wrongInFilled } from "../assist/filledTrial.ts";
 import { asksForList, checkList, listOfTagged, listRequest, withoutList } from "../assist/newLists.ts";
 import { LISTS_THERE, TAGS_THERE, TRIAL_NEW_LISTS, UNSEEN_NEW_LISTS, wrongNewList } from "../assist/newListTrial.ts";
@@ -57,6 +58,7 @@ import { loadModelSettings } from "../env.ts";
  *   --older       entries from before some tags were there, and which of those belong on each
  *   --old-tags    parts of old notes, with the tags each gets and what it says for their details
  *   --details     notes that have a tag, and what each says for the details of it
+ *   --each        notes that tell of several things with one tag, and what goes with which
  *   --tag-questions  questions about such details, and some that only sound like it
  *   --unseen      with one of those: the ones kept apart
  *   --library     the questions with a whole library in the log and questions about it, or the sentences with the lists that come with one
@@ -66,8 +68,8 @@ const args = process.argv.slice(2);
 const overrides: Record<string, string> = {};
 const numbers = { "--times": 1, "--at-once": 1 };
 let show = false;
-type Other = "questions" | "lists" | "new-lists" | "filled" | "both" | "notes" | "long" | "other-days" | "rambling" | "old-photos" | "towns" | "together" | "tags" | "own-tags" | "older" | "old-tags" | "details" | "tag-questions";
-const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--filled", "--both", "--notes", "--long", "--other-days", "--rambling", "--old-photos", "--towns", "--together", "--tags", "--own-tags", "--older", "--old-tags", "--details", "--tag-questions"];
+type Other = "questions" | "lists" | "new-lists" | "filled" | "both" | "notes" | "long" | "other-days" | "rambling" | "old-photos" | "towns" | "together" | "tags" | "own-tags" | "older" | "old-tags" | "details" | "each" | "tag-questions";
+const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--filled", "--both", "--notes", "--long", "--other-days", "--rambling", "--old-photos", "--towns", "--together", "--tags", "--own-tags", "--older", "--old-tags", "--details", "--each", "--tag-questions"];
 let instead: Other | null = null;
 let unseen = false;
 let library = false;
@@ -211,6 +213,17 @@ if (instead === "details") {
     return { got: got.map(({ detail, words }) => `${detail}: ${words}`), wrong: result.wrong };
   });
   console.log(`${found} of ${facts} details were found, and ${extra} were filled in that the note does not say.`);
+  process.exit(0);
+}
+if (instead === "each") {
+  let [things, found, whole, extra] = [0, 0, 0, 0];
+  await tryEach(TRIAL_EACH, "notes that tell of several things with one tag", (each) => each.text, async (each) => {
+    const got = await readDetails(assistant!, each.text, each.tag);
+    const result = wrongInEach(got, each);
+    [things, found, whole, extra] = [things + result.things, found + result.found, whole + result.whole, extra + result.extra];
+    return { got: got.map(({ detail, words, set = 0 }) => `${set} ${detail}: ${words}`), wrong: result.wrong };
+  });
+  console.log(`${found} of ${things} things were found, ${whole} of them with all that goes with them and nothing else, and ${extra} were made up.`);
   process.exit(0);
 }
 if (instead === "filled") {

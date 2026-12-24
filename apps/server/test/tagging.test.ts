@@ -1,14 +1,14 @@
 import type { SaidWhen } from "@clio/schema";
 import { describe, expect, it } from "vitest";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/assist/provider.ts";
-import { type OwnTag, partOfTag, whichFit, whichTags } from "../src/assist/tagging.ts";
+import { hinted, type OwnTag, partOfTag, whichFit, whichTags } from "../src/assist/tagging.ts";
 
 /** What a note is tagged with: the model picks, looks at it once more, and rules have the last word. */
 
 type Answer = { words: string; tag: string }[] | AssistantProblem;
 type About = (note: string) => string[] | null;
-/** `when` is what the second look says about the statements it is given, by a word in them, and `about` what a note or a part of it is about. */
-function standIn({ answer = [], when = {}, fits = [], about = () => [] }: { answer?: Answer; when?: Record<string, SaidWhen["when"] | null>; fits?: string[] | null; about?: About }) {
+/** `when` is what the second look says about the statements it is given, by a word in them, with the words in `copied`, and `about` what a note or a part of it is about. */
+function standIn({ answer = [], when = {}, fits = [], about = () => [], copied = "" }: { answer?: Answer; when?: Record<string, SaidWhen["when"] | null>; fits?: string[] | null; about?: About; copied?: string }) {
   const asked: AssistantRequest[] = [];
   const assistant: Assistant = {
     provider: "test",
@@ -18,7 +18,7 @@ function standIn({ answer = [], when = {}, fits = [], about = () => [] }: { answ
       if (answer instanceof AssistantProblem) throw answer;
       if (request.shape === "when") {
         const lines = /<statements>\n([\s\S]*?)\n<\/statements>/.exec(request.text)?.[1]?.split("\n") ?? [];
-        const statements = lines.map((line, at) => ({ number: at + 1, words: "", when: Object.entries(when).find(([word]) => line.includes(word))?.[1] ?? "never" }));
+        const statements = lines.map((line, at) => ({ number: at + 1, words: copied, when: Object.entries(when).find(([word]) => line.includes(word))?.[1] ?? "never" }));
         return { value: { statements }, model: null, usage: null };
       }
       if (request.shape === "fits") {
@@ -116,7 +116,7 @@ describe("what a note is tagged with", () => {
     const asks = async (text: string) => /<statements>\n([\s\S]*?)\n</.exec((await tags(text)).asked.find(({ shape }) => shape === "when")?.text ?? "")?.[1] ?? null;
     const party = "1. The writer was at a party or a celebration.";
     for (const text of ["Sarah's bday dinner, huge mess", "Birthday for Chloe, loud but fun", "Aisha's B-day, took her out", "Mom's 60th. Dad cried."]) expect(await asks(text), text).toBe(party);
-    for (const text of ["Got a card for Mom's birthday", "Leo's birthday is on Friday", "Walked by Dana's 3rd floor window", "Nora's birthday present came"]) expect(await asks(text), text).toBeNull();
+    for (const text of ["Got a card for Mom's birthday", "Leo's birthday is on Friday", "Walked by Dana's 3rd floor window"]) expect(await asks(text), text).toBeNull();
     const present = "1. Somebody was given a present, or the writer bought one.";
     for (const text of ["bought mark those weird coasters again", "Got the book from Chloe, the blue one", "gave tom the vinyl record", "mom sent flowers", "Aunt Carol mailed us a card", "Wrapped up the soap for Mrs. Lind, just because"]) expect(await asks(text), text).toBe(present);
     for (const text of ["Bought myself a winter coat", "Got a cheap one from the shop", "Gave Dana a ride home", "Got a call from Chloe", "got home a bit late", "Gave Leo a bath", "Sent Dad a picture of it", "The train stood still and they gave everybody a banana", "Wrapped the leftovers in foil"])
@@ -128,6 +128,113 @@ describe("what a note is tagged with", () => {
     const away = "1. The writer was away on a trip, or booked one.";
     for (const text of ["Weekend trip with Mike and Tom", "Drove up to Duluth after work", "Took the night train to Milwaukee", "took a bus down to the Dells"]) expect(await asks(text), text).toBe(away);
     for (const text of ["Tripped over the cat", "Drove to Mom's", "Drove to work", "Took the bus to the office", "Rode to Montrose Beach and back"]) expect(await asks(text), text).toBeNull();
+  });
+
+  it("asks whenever a note has a sign of a present", () => {
+    const signs = (text: string) => hinted(text).filter(({ tag }) => tag === "gift").length > 0;
+    for (const text of [
+      // To somebody without a name.
+      "Dana left us a basket of lemons",
+      "Omar gave me his old binoculars",
+      "Mom gvae me the good scissors",
+      "Nora slipped him $20",
+      "Uncle Lou carved them a duck",
+      "The guys brought us all a tin of toffees",
+      "Grandma knit me two hats",
+      // Without an article.
+      "Omar got me socks",
+      "She sent us fancy lemons",
+      "gave me n Omar matching mugs",
+      "Aunt Ruth sent me home with half a pie",
+      // To somebody of the family, or bought for them.
+      "Found a lamp for my sister",
+      "Ordered the boots for dad",
+      "She came by with two jars of honey for us",
+      "Wrapped a puzzle for Leo",
+      // Words for giving presents.
+      "Drew names at dinner",
+      "Secret santa got silly",
+      "The white elephant thing went on for hours",
+      "Everybody chipped in",
+      "We all went in on a hammock",
+      "Wrote thank-you cards until ten",
+      "The loot: a kite",
+      "Unwrapped the last one at noon",
+      "A gift card, again",
+      "Ruth's birthday present came",
+      "Christmas shopping, half done",
+      "xmas shoping done",
+      "A parcel from Aunt Ruth",
+      "Grandma wants me to have the clock",
+      // Who gets what, under one of these days.
+      "Christmas is sorted. Mom - slippers, Omar - a kite",
+      "Leo turned six. A scooter (Grandma), a drum (Dana)",
+      "Mother's Day: tulips for Mom, a card for Grandma",
+    ])
+      expect(signs(text), text).toBe(true);
+    for (const text of [
+      "Omar gave me a ride",
+      "Dana gave me his cold",
+      "Mom gave us directions",
+      "He gave me chills",
+      "The ghost story gave them goosebumps",
+      "She sent me home early",
+      "Omar made us a curry",
+      "They got us through customs",
+      "Got me through the week",
+      "The long haul to Denver",
+      "Found a table for two",
+      "Nora got us a table",
+      "Dana sent me a picture of it",
+      // One thing for one day is no list, and nobody is called Thanksgiving.
+      "Staying home for Christmas, and off to Ruth's for New Year's",
+      "We drive up for Thanksgiving. Christmas: at home.",
+      "Mom - slippers, Omar - a kite",
+      "Birthday week for Leo",
+    ])
+      expect(signs(text), text).toBe(false);
+  });
+
+  it("knows what only sounds like a present", async () => {
+    const only = async (words: string) => (await tags(words, [{ words, tag: "gift" }])).got.includes("gift");
+    for (const words of ["Omar lent me his ladder", "Borrowed a tent for the weekend", "Might make Mom a step stool", "A teapot? She has nine", "Dana gave me his cold", "Omar gave us a tour", "Got myself a coat"]) expect(await only(words), words).toBe(false);
+    for (const words of ["Omar gave me the ladder he had lent me", "Got Mom a stool, she wants one for the kitchen", "Grandma wants me to have the clock", "Dana gave me his bike", "Omar gave us a table lamp", "Dana gave me a coffee table"]) expect(await only(words), words).toBe(true);
+    // The words the second look copies have to hold as well.
+    const looked = async (words: string) => {
+      const { assistant } = standIn({ when: { present: "today" }, copied: words });
+      return (await whichTags(assistant, "Omar brought us a crate. He lent me his ladder too.", [])).map(({ tag }) => tag);
+    };
+    expect(await looked("Omar brought us a crate")).toEqual(["gift"]);
+    expect(await looked("He lent me his ladder")).toEqual([]);
+    // Whose day it was is no reason against a list of what they got.
+    const { assistant } = standIn({ when: { present: "today" }, copied: "Leo's 6th birthday." });
+    expect((await whichTags(assistant, "Leo's 6th birthday.\nTool belt - us\nA drum - Ruth", [])).map(({ tag }) => tag)).toContain("gift");
+  });
+
+  it("knows whoever says thank you for something was given it", async () => {
+    for (const text of ["Thank-you notes: Ruth for the quilt, Omar (mugs)", "Wrote my thank you letters. Ruth, for a teapot", "Thank-yous done. Omar (mugs), Ruth (a quilt)"]) expect((await tags(text)).got, text).toEqual(["gift"]);
+    for (const text of ["Dana said thank you for coming", "Thank you, universe, for coffee", "Bought thank-you cards"]) expect((await tags(text)).got, text).not.toContain("gift");
+  });
+
+  it("keeps the tag when only one of several was given long before", async () => {
+    const text = `${"We sat on the porch and talked about nothing much. ".repeat(4)}Omar gave me a kite. I gave him a drum. Mom still wears the scarf I gave her in 2019.`;
+    const [kite, drum, scarf] = ["Omar gave me a kite", "I gave him a drum", "the scarf I gave her in 2019"].map((words) => ({ words, tag: "gift" })) as [{ words: string; tag: string }, { words: string; tag: string }, { words: string; tag: string }];
+    const got = async (answer: { words: string; tag: string }[], copied: string) => {
+      const { assistant } = standIn({ answer, when: { present: "before" }, copied });
+      return (await whichTags(assistant, text, [])).map(({ tag }) => tag);
+    };
+    expect(await got([kite, drum, scarf], scarf.words)).toEqual(["gift"]);
+    // Only one was found, and the rest of the note has signs of others.
+    expect(await got([scarf], scarf.words)).toEqual(["gift"]);
+    const jam = "Omar knocked with a jar of jam for us. I had nothing for him, so he got the toffees Ruth had given me for Christmas";
+    const toffees = { words: "the toffees Ruth had given me for Christmas", tag: "gift" };
+    const looked = async (note: string, copied: string) => (await whichTags(standIn({ answer: [toffees], when: { present: "before" }, copied }).assistant, `${note}. ${"It rained and we talked about nothing much. ".repeat(4)}`, [])).map(({ tag }) => tag);
+    expect(await looked(jam, toffees.words)).toContain("gift");
+    expect(await looked("Ate the toffees Ruth had given me for Christmas", toffees.words)).not.toContain("gift");
+    expect(await looked(jam, "")).not.toContain("gift");
+    // It speaks of all of them, or says nothing about which.
+    expect(await got([kite, scarf], "Omar gave me a kite, and the scarf I gave her in 2019")).toEqual([]);
+    expect(await got([kite, scarf], "")).toEqual([]);
   });
 
   it("takes what was only just before for what the note is about", async () => {

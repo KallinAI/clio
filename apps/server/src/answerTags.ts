@@ -1,4 +1,4 @@
-import { type AnswerDTO, type InShort, type TaggedDTO, type TagValueDTO, type ThingKind, type ThingSummary, UNKNOWN_DATE } from "@clio/schema";
+import { type AnswerDTO, type InShort, linesOf, type TaggedDTO, type TagValueDTO, type ThingKind, type ThingSummary, UNKNOWN_DATE, valueText } from "@clio/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { isWithin } from "./answerLists.ts";
 import { type AskedOfTag, IS_ME, saysAll, type TagToAsk } from "./assist/askedTags.ts";
@@ -13,7 +13,9 @@ import { getTag } from "./tags.ts";
 /**
  * Answers a question about what a tag says more about, such as "Who gave me the
  * teapot?". What it is after comes from `assist/askedTags.ts`. This part looks
- * it up among the entries that have the tag, and no model is involved.
+ * it up among the entries that have the tag, and no model is involved. An entry
+ * that tells of several things with the tag is looked at thing by thing, or who
+ * gave the scarf would have given the record as well.
  */
 
 /** How many to send along. The total says how many there are. */
@@ -76,7 +78,7 @@ export async function answerFromTag(db: Db, ownerId: string, about: AskedOfTag, 
   const linked = async (name: string, things: readonly ThingSummary[]) => {
     const rows = things.length > 0 ? await db.selectDistinct({ id: entryLinks.entryId }).from(entryLinks).where(and(isOneOf(entryLinks.entryId, ids), isOneOf(entryLinks.thingId, things.map(({ id }) => id)))) : [];
     const having = new Set(rows.map(({ id }) => id));
-    return (item: TaggedDTO) => having.has(item.id) || item.values.some((value) => saysAll(value.thing?.name ?? value.words ?? "", name));
+    return (item: TaggedDTO) => having.has(item.id) || item.values.some((value) => saysAll(valueText(value), name));
   };
   const besides = await Promise.all(about.besides.map(({ kind, name }) => linked(name, called(kind, name))));
   const look = lookFor(about.words.join(" "), { typing: false });
@@ -84,10 +86,19 @@ export async function answerFromTag(db: Db, ownerId: string, about: AskedOfTag, 
   // The search goes by whole words, and a cookbook is a book as well.
   const inItself = (item: TaggedDTO) => saysAll([item.title, item.body, ...item.values.map(({ words: own }) => own)].filter(Boolean).join(" "), about.words.join(" "));
   const saying = having && new Set([...having, ...page.items.filter(inItself)].map(({ id }) => id));
+  // Where one of several things is called that, it is about no other one of them.
+  const isCalled = (item: TaggedDTO) => saysAll(item.values.map(valueText).join(" "), about.words.join(" "));
+  const hasWords = (item: TaggedDTO, lines: readonly TaggedDTO[]) => !saying || (saying.has(item.id) && (isCalled(item) || !lines.some(isCalled)));
 
   const until = about.to !== null && about.to < today ? about.to : null;
   const inTime = page.items.filter((item) => (about.from === null && until === null) || isWithin(item.date, about.from, until));
-  const fits = (looked: readonly (typeof known)[number][], withWords: boolean) => inTime.filter((item) => looked.every((one) => says(item, one)) && besides.every((has) => has(item)) && (!withWords || !saying || saying.has(item.id)));
+  /** The entries that fit, each with what it says of the things in it that do. */
+  const fits = (looked: readonly (typeof known)[number][], withWords: boolean) =>
+    inTime.flatMap((item): TaggedDTO[] => {
+      const lines = linesOf(item);
+      const its = lines.filter((line) => looked.every((one) => says(line, one)) && besides.every((has) => has(line)) && (!withWords || hasWords(line, lines)));
+      return its.length > 0 ? [{ ...item, values: its.flatMap(({ values }) => values) }] : [];
+    });
 
   // A word that no entry says may only be a way of speaking, or what it was for was never written down. It is left out then, and that is said.
   // Without anything to tell these entries from the others by, that would be all of them.
@@ -147,6 +158,7 @@ export async function answerFromTag(db: Db, ownerId: string, about: AskedOfTag, 
       unsaid,
       found: found.slice(0, MOST_FOUND),
       total: found.length,
+      lines: found.flatMap(linesOf).length,
     },
   };
   return { answer, missing };
@@ -154,7 +166,7 @@ export async function answerFromTag(db: Db, ownerId: string, about: AskedOfTag, 
 
 function inShort({ after }: AskedOfTag, found: readonly TaggedDTO[], unsaid: readonly string[]): InShort {
   if (unsaid.length > 0) return { type: "found" };
-  if (after === "count") return { type: "count", count: found.length };
+  if (after === "count") return { type: "count", count: found.flatMap(linesOf).length };
   const [latest] = found;
   return after === "when" && latest && latest.date !== UNKNOWN_DATE ? { type: "when", date: latest.date } : { type: "found" };
 }

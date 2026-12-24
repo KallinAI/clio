@@ -100,6 +100,8 @@ export const importTagDetail = z
     thing: recordId.optional(),
     /** In place of a thing. Whoever writes is "me". */
     words: z.string().trim().min(1).max(300).optional(),
+    /** Which of several things with that tag it is said of, counted from 0: who gave the scarf, and who the record. Left out for the first. */
+    set: z.number().int().min(0).max(99).optional(),
   })
   .refine(({ thing, words }) => (thing === undefined) !== (words === undefined), { message: "Either a thing or words" });
 

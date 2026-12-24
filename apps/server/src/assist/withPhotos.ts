@@ -24,18 +24,25 @@ export function namedByPhotos({ links }: Shown, parts: readonly NotePart[], mine
   return { ...settled, ...decided };
 }
 
+const unique = <T>(values: readonly T[], keyOf: (value: T) => string) => [...new Map(values.map((value) => [keyOf(value), value])).values()];
+
+/** What parts say for the details of their tags, each thing by itself: who gave the one did not give the other. */
+function apart(all: readonly NonNullable<Save["tagValues"]>[]): NonNullable<Save["tagValues"]> {
+  const sets = all.flatMap((its) => [...Map.groupBy(its, ({ tag, set = 0 }) => `${tag} ${set}`).values()]);
+  return unique(sets, (its) => JSON.stringify(its.map(({ set: _, ...value }) => value))).flatMap((its, set) => its.map((value) => ({ ...value, set })));
+}
+
 /** The parts of a note as one entry with all of its words: one group of photos is one entry, however much there is to tell. */
 export function asOne([first, ...others]: readonly [Save, ...Save[]], words: string): Save {
   if (others.length === 0) return first;
   const all = [first, ...others];
-  const unique = <T>(values: readonly T[], keyOf: (value: T) => string) => [...new Map(values.map((value) => [keyOf(value), value])).values()];
   return {
     ...first,
     ...inOwnWords(words),
     tags: unique(all.flatMap(({ tags }) => tags), norm),
     links: once(all.flatMap(({ links }) => links)),
     newThings: unique(all.flatMap(({ newThings }) => newThings), ({ id }) => id),
-    tagValues: unique(all.flatMap(({ tagValues = [] }) => tagValues), (value) => JSON.stringify(value)),
+    tagValues: apart(all.map(({ tagValues = [] }) => tagValues)),
   };
 }
 

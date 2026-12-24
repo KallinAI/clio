@@ -149,6 +149,10 @@ beforeAll(async () => {
         { tag: "gift", detail: "From", words: "me" },
         { tag: "gift", detail: "To", thingId: okafor },
         { tag: "gift", detail: "To", thingId: otherSam },
+        // And what came back, so that this entry tells of two.
+        { tag: "gift", detail: "What it is", words: "tea", set: 1 },
+        { tag: "gift", detail: "From", thingId: otherSam, set: 1 },
+        { tag: "gift", detail: "To", words: "me", set: 1 },
       ],
     },
     teapot,
@@ -232,6 +236,9 @@ describe("an export", () => {
         { tag: "gift", detail: "From", words: "me" },
         { tag: "gift", detail: "To", thing: okafor },
         { tag: "gift", detail: "To", thing: otherSam },
+        { tag: "gift", detail: "What it is", words: "tea", set: 1 },
+        { tag: "gift", detail: "From", thing: otherSam, set: 1 },
+        { tag: "gift", detail: "To", words: "me", set: 1 },
       ],
       written: expect.any(String),
     });

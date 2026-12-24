@@ -70,17 +70,20 @@ describe("What an entry tells", () => {
 
   it("is what the tags it has say more about, where its words do not", () => {
     const mom = { id: "mom", kind: "person" as const, name: "Mom Whitfield" };
-    const blanket = [{ tag: "gift", name: "What it is", words: "Wool blanket", thing: null }, { tag: "gift", name: "To", words: null, thing: mom }, { tag: "gift", name: "Occasion", words: "Christmas", thing: null }];
+    const blanket = [{ tag: "gift", name: "What it is", words: "Wool blanket", thing: null, set: 0 }, { tag: "gift", name: "To", words: null, thing: mom, set: 0 }, { tag: "gift", name: "Occasion", words: "Christmas", thing: null, set: 0 }];
     expect(told(null, null, [], false, blanket)).toBe("gift. What it is: Wool blanket. To: Mom Whitfield. Occasion: Christmas.");
     expect(told("Wool blanket for Mom", null, [], false, blanket)).toBe("Wool blanket for Mom\ngift. Occasion: Christmas.");
     expect(told("A blanket of wool for Mom, for Christmas", null, [], false, blanket)).toBe("A blanket of wool for Mom, for Christmas");
+    // Who gave the one did not give the other.
+    const both = [["What it is", "Scarf", 0], ["From", "me", 0], ["What it is", "Atlas", 1], ["From", "Omar", 1]] as const;
+    expect(told("Two presents", null, [], false, both.map(([name, what, set]) => ({ tag: "gift", name, words: what, thing: null, set })))).toBe("Two presents\ngift. What it is: Scarf. From: me. gift. What it is: Atlas. From: Omar.");
     const ride = [{ role: "with" as const, ...thing("person", "Omar Haddad") }];
-    expect(told(null, "Six miles in the rain", ride, false, [{ tag: "ride", name: "Bike", words: "the red one", thing: null }, ...blanket.slice(0, 1)])).toBe("Six miles in the rain\nWith Omar Haddad. ride. Bike: the red one. gift. What it is: Wool blanket.");
+    expect(told(null, "Six miles in the rain", ride, false, [{ tag: "ride", name: "Bike", words: "the red one", thing: null, set: 0 }, ...blanket.slice(0, 1)])).toBe("Six miles in the rain\nWith Omar Haddad. ride. Bike: the red one. gift. What it is: Wool blanket.");
   });
 
   it("is only the note's own words when Clio made it of one", () => {
     expect(told("Dinner at Joe's Diner", "ate at joes w dana", [{ role: "at", ...thing("place", "Joe's Diner") }], true)).toBe("ate at joes w dana");
-    expect(told("Blanket", "got mom a blanket", [], true, [{ tag: "gift", name: "Occasion", words: "Christmas", thing: null }])).toBe("got mom a blanket");
+    expect(told("Blanket", "got mom a blanket", [], true, [{ tag: "gift", name: "Occasion", words: "Christmas", thing: null, set: 0 }])).toBe("got mom a blanket");
     expect(told("A title and no more", null, [], true)).toBe("A title and no more");
   });
 });
@@ -202,11 +205,29 @@ describe("What the tag says more about", () => {
     lined.tags.set("Socks from Omar", ["knitted"]);
     lined.details.set("Socks from Omar", { Color: ["grey"] });
     const { found } = await meant("knitted", "what others knit for me", { details: [{ id: randomUUID(), name: "Color", kind: "words" }] });
-    expect(found[0]?.details).toEqual([{ name: "Color", words: "grey" }]);
+    expect(found[0]?.details).toEqual([{ name: "Color", words: "grey", set: 0 }]);
     await send("PUT", `/api/entries/${id}`, { date: "2026-10-13", body: "Socks from Omar, grey ones", tags: ["knitted"], tagValues: [{ tag: "knitted", detail: "Color", words: "Slate" }] });
     // An answer from a page that did not know that yet.
     expect(await answer("knitted", [id])).toEqual({ name: "knitted", changed: [] });
     expect((await entryOf(id)).tagValues.map(({ words }) => words)).toEqual(["Slate"]);
+  });
+
+  it("says for each of several things what goes with it, and a yes keeps them apart", async () => {
+    const text = "Sam took the blue canoe out and Dana the red one, three hours each";
+    const id = await log("2026-10-14", { body: text, links: [{ thingId: known["Dana Whitfield"], role: "with", detail: { medium: "in_person" } }] });
+    lined.tags.set("Sam took the blue canoe", ["boats"]);
+    lined.details.set("Sam took the blue canoe", { Boat: ["the blue canoe", "the red one"], "Who had it": ["Sam", "Dana"] });
+    // What only points back is no boat of its own, so it is one that is asked about, and that is no question.
+    const boats = [{ id: randomUUID(), name: "Boat", kind: "words" }, { id: randomUUID(), name: "Who had it", kind: "person" }];
+    expect((await meant("boats", "time on the water", { details: boats })).found.map(({ details }) => details)).toEqual([[{ name: "Boat", words: "blue canoe", set: 0 }, { name: "Who had it", words: "Sam", set: 0 }, { name: "Who had it", words: "Dana", set: 0 }]]);
+
+    lined.details.set("Sam took the blue canoe", { Boat: ["the blue canoe", "the red"], "Who had it": ["Sam", "Dana"] });
+    lined.each.set("Sam took the blue canoe", [["Sam took the blue canoe out", { "Who had it": ["Sam"] }], ["Dana the red one", { "Who had it": ["Dana"] }]]);
+    const { found } = await meant("boats", "hours on the water");
+    expect(found.map(({ details }) => details.map(({ name, words, set }) => `${set} ${name}: ${words}`))).toEqual([["0 Boat: blue canoe", "0 Who had it: Sam", "1 Boat: red", "1 Who had it: Dana"]]);
+    await answer("boats", [id]);
+    expect((await entryOf(id)).tagValues.map(({ name, thing, words, set }) => `${set} ${name}: ${thing ? `[${thing.name}]` : words}`)).toEqual(["0 Boat: blue canoe", "0 Who had it: Sam", "1 Boat: red", "1 Who had it: [Dana Whitfield]"]);
+    expect(await isClios(id)).toBe(false);
   });
 
   it("counts for another tag, where an entry has nothing else", async () => {

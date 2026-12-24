@@ -200,15 +200,31 @@ function tagged(text) {
   return { tags: TAGS.flatMap(([tag, word]) => sentences.filter((sentence) => word.test(sentence)).slice(0, 1).map((words) => ({ words, tag }))) };
 }
 
-/** What a present is, from whom, to whom and for what. */
+/** Each present a note tells of: what it is, from whom and to whom. "Gave Mom a scarf, Sam gave me a mug" tells of two. */
+const presentsIn = (told) => [...told.matchAll(/(?:(\p{Lu}\p{Ll}+) )?\b(?:[Gg]ave|[Gg]ot|[Bb]ought) (me|\p{Lu}\p{Ll}+) (?:an? |the )?([\p{L} ]+?)(?= for |[.,!]|$)/gu)].map(([words, from, to, what]) => ({ words, from: from ?? "me", to, what }));
+const occasionIn = (told) => /\bfor (?:his |her |their )?(birthday|Christmas|anniversary)/.exec(told)?.[1];
+const say = (detail, ...said) => ({ detail, said: [...new Set(said.filter(Boolean))] });
+
+/** What a note says for the details of a gift. */
 function detailed(text) {
   const told = section(text, 'note tag="gift"', "note");
-  const [, from, to, what] = /(?:(\p{Lu}\p{Ll}+) )?\b(?:[Gg]ave|[Gg]ot|[Bb]ought) (me|\p{Lu}\p{Ll}+) (?:an? |the )?([\p{L} ]+?)(?= for |[.,!]|$)/u.exec(told) ?? [];
-  const [, occasion] = /\bfor (?:his |her |their )?(birthday|Christmas|anniversary)/.exec(told) ?? [];
+  const presents = presentsIn(told);
+  if (presents.length > 0) return { details: [say("What it is", ...presents.map(({ what }) => what)), say("From", ...presents.map(({ from }) => from)), say("To", ...presents.map(({ to }) => to)), say("Occasion", occasionIn(told))] };
   // "A blanket for Mom", the way it is said to go on a list of gifts.
   const [, its, whom] = /^(?:an? |the )?([\p{L} ]+?) for (\p{Lu}\p{Ll}+)/iu.exec(told) ?? [];
-  const say = (detail, said) => ({ detail, said: said ? [said] : [] });
-  return { details: what ? [say("What it is", what), say("From", from ?? "me"), say("To", to), say("Occasion", occasion)] : its ? [say("What it is", its), say("To", whom)] : [] };
+  return { details: its ? [say("What it is", its), say("To", whom)] : [] };
+}
+
+/** And who gave what to whom, for each present in the list it is given. */
+function ofEach(text) {
+  const told = section(text, 'note tag="gift"', "note");
+  const presents = presentsIn(told);
+  const each = section(text, "things").split("\n").flatMap((line) => {
+    const [, number, what] = /^(\d+)\. (.*)$/.exec(line) ?? [];
+    const its = presents.find((one) => one.what === what);
+    return its ? [{ number: Number(number), words: its.words, details: [say("From", its.from), say("To", its.to), say("Occasion", occasionIn(told))] }] : [];
+  });
+  return { each };
 }
 
 const isIn = (note, word) => note.toLowerCase().includes(word.toLowerCase());
@@ -296,12 +312,12 @@ createServer((req, res) => {
       res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "stand-in model is down" }));
       return;
     }
-    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(shape === "question" ? readQuestion(day) : shape === "tagQuestion" ? askedOfTag(day) : shape === "lists" ? wanted(day) : shape === "newList" ? newList(day) : shape === "note" ? readNote(day) : shape === "names" ? namesIn(day, system) : shape === "named" ? namedIn(day) : shape === "company" ? company(day) : shape === "found" ? found(day) : shape === "things" ? mainThings(day) : shape === "when" ? whenWas(day) : shape === "together" ? together(day) : shape === "tags" ? tagged(day) : shape === "fits" ? fitting(day) : shape === "about" ? aboutWhat(day) : shape === "details" ? detailed(day) : read(day));
+    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(shape === "question" ? readQuestion(day) : shape === "tagQuestion" ? askedOfTag(day) : shape === "lists" ? wanted(day) : shape === "newList" ? newList(day) : shape === "note" ? readNote(day) : shape === "names" ? namesIn(day, system) : shape === "named" ? namedIn(day) : shape === "company" ? company(day) : shape === "found" ? found(day) : shape === "things" ? mainThings(day) : shape === "when" ? whenWas(day) : shape === "together" ? together(day) : shape === "tags" ? tagged(day) : shape === "fits" ? fitting(day) : shape === "about" ? aboutWhat(day) : shape === "details" ? detailed(day) : shape === "each" ? ofEach(day) : read(day));
     const answer = () =>
       res
         .writeHead(200, { "content-type": "application/json" })
         .end(JSON.stringify({ model: "stand-in", usage: { prompt_tokens: 0, completion_tokens: 0 }, choices: [{ finish_reason: "stop", message: { role: "assistant", content } }] }));
     // A note has many parts, and a real model takes about a second for each.
-    setTimeout(answer, /MODEL SLOW/.test(told) ? 8000 : shape === "note" ? 400 : ["names", "named", "company", "found", "things", "when", "together", "tags", "fits", "about", "details", "tagQuestion"].includes(shape) ? 100 : 1200);
+    setTimeout(answer, /MODEL SLOW/.test(told) ? 8000 : shape === "note" ? 400 : ["names", "named", "company", "found", "things", "when", "together", "tags", "fits", "about", "details", "each", "tagQuestion"].includes(shape) ? 100 : 1200);
   });
 }).listen(port, "127.0.0.1", () => console.log(`fake model service on http://127.0.0.1:${port}`));

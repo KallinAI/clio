@@ -69,7 +69,9 @@ export function saidIn(type: ImportConflict["type"], record: Record<string, unkn
       return `${ROLES[role]} ${nameOf(thing)}${about.length > 0 ? ` (${about.join(", ")})` : ""}`;
     });
     said.push(["What", list(words)], ["Tags", list(sorted(tags))]);
-    said.push(["Details", list(sorted(tagDetails.map(({ tag, detail, thing, words = "" }) => `${detail}: ${thing === undefined ? words : nameOf(thing)} (#${tag})`)))]);
+    // Two presents in one entry are told apart: "1. From: Mom", "2. From: Theo".
+    const isSeveral = (tag: string) => tagDetails.some((one) => one.tag === tag && (one.set ?? 0) > 0);
+    said.push(["Details", list(sorted(tagDetails.map(({ tag, detail, thing, words = "", set = 0 }) => `${isSeveral(tag) ? `${set + 1}. ` : ""}${detail}: ${thing === undefined ? words : nameOf(thing)} (#${tag})`)))]);
   } else if (type === "tag") {
     const { name, about, byHand, details = [] } = record as unknown as ImportTag;
     said.push(["Name", name], ["What it is for", about], ["Clio leaves it to you", plain(byHand ?? false)]);
