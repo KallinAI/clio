@@ -5,7 +5,7 @@ import { besidesBirthdays } from "./birthdaysSaid.ts";
 import { BLANK, meant, type Named, namesOf } from "./fromPhotos.ts";
 import { askAbout, howFound, howTogether, isLong, leftOut, onItsShelf, onOnePlate, peopleIn, placesIn, withTitle } from "./longNote.ts";
 import { literally, norm, SMALL, words } from "./match.ts";
-import { mentionParts } from "./mentioned.ts";
+import { isSameName, mentionParts } from "./mentioned.ts";
 import { didWithMe, entriesOf, homeOf, howWith, isCrowd, isInIt, isOnShow, isSomewhere, isWhatSortOfPlace, mayBeOnScreen, type Medium, onlyPassed, overlookedIn, ratedIn, sentencesOf, wideAwake } from "./oldNoteRules.ts";
 import { arrange, headingOf, isSameHeading, joinPieces, type Piece, placesOf, whereSaid } from "./pieces.ts";
 import type { DayMaterial } from "./prompt.ts";
@@ -219,7 +219,7 @@ function inPassing(
   { told, log }: { told: string; log: LogNames },
   { reply, links, checked }: { reply: ExtractedNote; links: readonly ExtractedLink[]; checked: (entries: ExtractedNote["entries"]) => { entries: ExtractedEntry[] } },
 ): ExtractedLink[] {
-  const isFound = ({ name }: ExtractedLink) => links.some((link) => link.role === "with" && norm(link.name) === norm(name));
+  const isFound = ({ name }: ExtractedLink) => links.some((link) => link.role === "with" && isSameName(link.name, name));
   // An actor is on every list of the people in a note, and now and then the answer has them next to you.
   const isNobodyOfYours = ({ name }: ExtractedLink) => isOnShow(name, told) || (isInIt(name, told) && meant(name, log.people).length === 0);
   return checked(leftOut({ people: [...listed], places: [], named: null }, reply, told, true).slice(0, 1))

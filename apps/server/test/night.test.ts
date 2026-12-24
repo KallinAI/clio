@@ -286,8 +286,14 @@ describe("the rest of the day", () => {
     const date = "2026-03-20";
     lined.notes.set("Coffee with Sam", [form("", { people: ["Sam"], how: "in_person" })]);
     lined.notes.set("Lunch with Sam Okafor", [form("", { people: ["Sam Okafor"], how: "in_person" })]);
+    // The model reads past this one, and the words say who it was.
+    lined.notes.set("Lunch with Sam Reyes", [form("", {})]);
+    await write("2026-03-19", "Lunch with Sam Reyes");
+    const { entries: before, asked: none } = await day("2026-03-19");
+    expect([before.map(said), none]).toEqual([[["with Sam Reyes in_person"]], []]);
+    // Whom you saw last is the best guess there is, and the rest of the day knows better.
     await write(date, "Coffee with Sam");
-    expect((await day(date)).asked).toMatchObject([{ kind: "which", text: 'Is "Sam" Sam Okafor?' }]);
+    expect((await day(date)).asked).toMatchObject([{ kind: "which", text: 'Is "Sam" Sam Reyes?' }]);
     await write(date, "Lunch with Sam Okafor");
     // It does not have to wait for the night.
     const { entries: after, asked } = await day(date);

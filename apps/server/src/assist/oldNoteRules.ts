@@ -305,7 +305,8 @@ export function homeOf(place: string, log: LogNames): string[] {
 
 /** The relatives and the people in the log whose visit or company the note tells of in so many words, whatever the model made of it. */
 function seenIn(told: string, log: LogNames): { name: string; wasThere: boolean }[] {
-  const known = log.people.flatMap(namesOf).flatMap((name) => [name, name.split(" ")[0] ?? ""]).filter((name) => name.length > 2).map(literally);
+  // The longest first, or "Sam Reyes" is Sam.
+  const known = log.people.flatMap(namesOf).flatMap((name) => [name, name.split(" ")[0] ?? ""]).filter((name) => name.length > 2).sort((a, b) => b.length - a.length).map(literally);
   const who = [RELATIVE, ...known].join("|");
   const seen = new RegExp(`\\b(?:visit(?:ed|ing|s)?(?: (?:to|with|from))?|saw|met|with|called|call (?:with|from)|chat with)\\s+(${who})(?![\\p{L}'’])`, "giu");
   const together = new RegExp(`${BEGINS}(?:(${who})\\s+(?:and|&)\\s+(?:i|me)|(?:i|me)\\s+(?:and|&)\\s+(${who}))\\s+${WE_DID}`, "giu");

@@ -30,6 +30,7 @@ async function read(text: string, found: Partial<Form>, says: (statement: string
       if (request.shape === "tags") return answer({ tags: tags.map((tag) => ({ words: text.slice(0, 40), tag })) });
       if (request.shape === "lists") return answer({ items: [] });
       if (request.shape === "names") return answer({ names: [] });
+      if (request.shape === "company") return answer({ people: [...request.text.matchAll(/^(\d+)\. (.*)$/gm)].map(([, number, name]) => ({ number: Number(number), words: name, did: "Was there too.", how: "together" })) });
       const statements = [...request.text.matchAll(/^(\d+)\. (.*)$/gm)].map(([, number, statement = ""]) => ({ number: Number(number), ...answerTo(statement, says(statement)) }));
       return answer({ statements: statements.filter(({ when }) => when !== null) });
     },
@@ -121,6 +122,18 @@ describe("words about old photos", () => {
     expect((await read("Omar, Priya and Tessa Lindqvist carried the couch.", { people: ["Omar Lindqvist", "Priya Lindqvist", "Tessa Lindqvist"] })).links).toEqual(["with Omar", "with Priya", "with Tessa Lindqvist"]);
     // The Sam in your log is the one they mean.
     expect((await read("Omar and Sam carried the couch.", { people: ["Omar", "Sam Okafor"] })).links).toEqual(["with Omar", "with Sam"]);
+  });
+
+  it("tell of one Sam where one is named in full, though your log has two", async () => {
+    for (const name of ["Sam Reyes", "Sam Okafor"]) {
+      for (const aboutPhotos of [true, false]) {
+        const { links, asked } = await read(`Concert on the hill. I went with ${name} and her sister.`, { people: [name] }, undefined, { aboutPhotos });
+        expect([aboutPhotos, links]).toEqual([aboutPhotos, [`with ${name}`]]);
+        expect(asked.map(({ shape }) => shape)).not.toContain("company");
+      }
+    }
+    // Two that are named are two.
+    expect((await read("Concert on the hill. I went with Sam Reyes and Sam Okafor.", { people: ["Sam Reyes", "Sam Okafor"] })).links).toEqual(["with Sam Reyes", "with Sam Okafor"]);
   });
 
   it("want nothing on a list, unless they say so", async () => {
