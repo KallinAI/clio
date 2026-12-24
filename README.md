@@ -74,7 +74,7 @@ Phase 7, one extra at a time:
 Waiting on the owner:
 
 - Trying the app and its widget on a real phone
-- Connecting Immich and the calendar, then a week of real days
+- Connecting the calendar, then a week of real days. Immich is connected since 2026-12-24
 - Bringing in old lists and old notes. The Goodreads library is in
 - Exporting the Timeline from their phone and picking the file on the Import page, which says how. No real one has been tried yet
 - Saying whether films should have posters too. That takes a free key from a film catalog
@@ -314,7 +314,7 @@ pnpm --filter @clio/server model:try --who --show MODEL_URL=... MODEL_NAME=...  
 - Claude. The part that talks to Anthropic follows their documentation and has only met a stand-in.
 - A Google Timeline exported from a real phone, and calendars from iCloud or Outlook.
 - The app, its widget and its notifications on a real phone. All of it was tried on an emulated one.
-- The owner's own photos and calendar in the run each night.
+- The owner's calendar in the run each night. Their photos are part of it since 2026-12-24, and that is too short to say how well it does.
 
 **What to do next**, in this order
 
