@@ -117,15 +117,16 @@ function onlyComesUp(name: string, words: string, text = ""): boolean {
   const at = placeOf(name, its);
   if (at < 0) return false;
   const [before, after] = [its.slice(0, at), its.slice(at + firstOf(name).length)];
-  if (/\bwith\s+$/i.test(before)) return BOOKED.test(before);
+  // The words are often half a sentence ("with Priya", "the show that Theo wanted to see"), and the other half says why: "Got tickets for".
+  const from = (sentence: string) => sentence.toLowerCase().indexOf(its.toLowerCase());
+  const sentences = sentencesOf(text).map(flat).filter((sentence) => from(sentence) >= 0);
+  const clauseOf = (sentence: string) => sentence.slice(0, from(sentence) + at).split(/[,;:–—]|\b(?:and|then|but|so|because|while|when)\b/i).at(-1) ?? "";
+  if (/\bwith\s+$/i.test(before)) return BOOKED.test(before) || (sentences.length > 0 && sentences.every((sentence) => BOOKED.test(clauseOf(sentence))));
   if (BOOKED.test(before) || MISSED.test(before) || THEIR_DAY_LATER.test(after) || isWhy(before, after)) return true;
-  // The words are often half a sentence ("the show that Theo wanted to see"), and the other half says why: "Got tickets for".
-  const sentence = sentencesOf(text).map(flat).find((one) => one.toLowerCase().includes(its.toLowerCase()));
+  const [sentence] = sentences;
   if (sentence === undefined) return false;
   if (THEIR_DAY_LATER.test(sentence.slice(placeOf(name, sentence) + firstOf(name).length))) return true;
-  const from = sentence.toLowerCase().indexOf(its.toLowerCase());
-  const clause = sentence.slice(0, from + at).split(/[,;:–—]|\b(?:and|then|but|so|because|while|when)\b/i).at(-1) ?? "";
-  return isWhy(clause, after || sentence.slice(from + at + firstOf(name).length));
+  return isWhy(clauseOf(sentence), after || sentence.slice(from(sentence) + at + firstOf(name).length));
 }
 
 /** "Kendra wants to trade Saturdays so I said fine": about another day, and you talked. */

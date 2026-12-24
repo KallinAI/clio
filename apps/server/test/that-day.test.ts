@@ -167,6 +167,11 @@ describe("what in a note was not that day", () => {
     expect(half("the festival that Nick has been begging me to go to", "Long day. Today I got the passes for the festival that Nick has been begging me to go to. Ouch.")).toBe(true);
     expect(half("to see Nick again", "It will be good to see Nick again.")).toBe(true);
     expect(half("Nick talked about his trip for an hour", "Got the tickets for Saturday, then Nick talked about his trip for an hour.")).toBe(false);
+    // All that was copied is "with Nick", and the rest of the sentence says what for.
+    expect(half("with Nick", "Bought the tickets for the show in February with Nick")).toBe(true);
+    expect(half("with Nick", "Booked a table for Saturday, then had coffee with Nick.")).toBe(false);
+    expect(half("with Nick", "Got the tickets for the show in February with Nick. Then I had lunch with Nick, who paid.")).toBe(false);
+    expect(half("with Nick", "Saw the show with him.")).toBe(false);
     expect(half("seeing Nick was great", "I'd been looking forward to this, and seeing Nick was great.")).toBe(false);
     expect(half("lunch with Nick", "Booked a table for the birthday on Friday, then lunch with Nick.")).toBe(false);
     // Nobody else's carbonara gets into a note.
