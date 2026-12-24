@@ -287,7 +287,7 @@ pnpm --filter @clio/server model:try --who --show MODEL_URL=... MODEL_NAME=...  
 | Tags | `--tags` | 199 of 214 | 55 of 56 |
 | Tags with a purpose in the owner's words | `--own-tags` | 31 of 35 | 29 of 36 |
 | Older entries for a tag | `--older` | 118 of 126 | 28 of 30 |
-| Old notes to tag | `--old-tags` | 205 of 207 | 113 of 121 |
+| Old notes to tag | `--old-tags` | 204 of 207 | 113 of 121 |
 | Details of tags | `--details` | 60 of 63 | 26 of 28 |
 | Several presents in one note | `--each` | 34 of 35 | |
 | Lists that fill themselves | `--filled` | 31 of 31 | 18 of 18 |
