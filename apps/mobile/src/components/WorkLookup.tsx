@@ -10,6 +10,7 @@ import { TextLink } from "./ui";
 export const LOOKUPS: Partial<Record<WorkMedium, { from: string; brings: string }>> = {
   book: { from: "Open Library", brings: "author, year and cover" },
   tv: { from: "TVmaze", brings: "year and cover" },
+  movie: { from: "Wikipedia", brings: "director and year" },
 };
 
 /** What kinds of titles this server can look up. None until that is known. */
@@ -22,8 +23,8 @@ export function useLookupMedia(): WorkMedium[] {
 export const workOf = ({ catalog, title, medium, creators, year, cover }: LookupHit): FoundWork => ({ catalog, title, medium, creators, year, cover });
 
 /**
- * What a public catalog has under these words, each with its cover, to pick
- * from. It is asked as soon as this is on screen, so show it only when someone
+ * What a public catalog has under these words, each with its cover if it has
+ * covers, to pick from. It is asked as soon as this is on screen, so show it only when someone
  * wants to look something up.
  */
 export function WorkLookup({ words, medium, onPick, busy = false }: { words: string; medium: WorkMedium; onPick: (hit: LookupHit) => void; busy?: boolean }) {
@@ -60,6 +61,8 @@ export function WorkLookup({ words, medium, onPick, busy = false }: { words: str
       </Text>
     );
   }
+  // Where none has a picture there is no need for a row of empty boxes.
+  const pictured = found.data.some(({ cover }) => cover !== null);
   return (
     <View>
       {found.data.map((hit) => {
@@ -74,7 +77,7 @@ export function WorkLookup({ words, medium, onPick, busy = false }: { words: str
             accessibilityRole="button"
             accessibilityLabel={`Pick ${[hit.title, about, known].filter(Boolean).join(". ")}`}
           >
-            <Cover cover={hit.cover} width={44} preview />
+            {pictured ? <Cover cover={hit.cover} width={44} preview /> : null}
             <View style={styles.words}>
               <Text style={styles.title}>{hit.title}</Text>
               {about ? <Text style={styles.muted}>{about}</Text> : null}

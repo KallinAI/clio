@@ -18,7 +18,7 @@ Last updated 2026-12-24. Phases 0 to 6 are built and running on the server, and 
 | 0. Foundations: server, login, backups | Built | |
 | 1. Quick capture: notes, photos and voice from the phone | Built | Checked on an emulated phone, not yet on a real one |
 | 2. From notes to entries: the assistant, photos, calendar | Built | A week of real days, with photos and the calendar connected. Comparing the local model with cloud ones |
-| 3. Browse and search: pages, questions, covers | Built | Covers for films, which need a catalog |
+| 3. Browse and search: pages, questions, covers | Built | Posters for films. Their year and director are looked up already |
 | 4. Lists and rankings | Built | |
 | 5. Bringing in old records | Built | The owner's own old notes, photos and Timeline |
 | 6. Sharing trips and albums | Built | |
@@ -73,7 +73,7 @@ Waiting on the owner:
 - Connecting Immich and the calendar, then a week of real days
 - Bringing in old lists and old notes. The Goodreads library is in
 - Exporting the Timeline from their phone and picking the file on the Import page, which says how. No real one has been tried yet
-- Picking a film catalog
+- Saying whether films should have posters too. That takes a free key from a film catalog
 - A key for a cloud model, to compare it with the local one
 
 [PLAN.md](PLAN.md) is the full plan: scope, vocabulary, data model and what each phase must prove before it counts as done.
@@ -116,7 +116,7 @@ Looking back:
 - Questions in plain language: "When did I last see Grandma?", "What did I eat at Joe's?", "What's on my reading list that Sam recommended?" The answer always comes from your log and your lists, with what it rests on
 - Questions about what a tag says more about: "What did I give Mom last year?", "Who gave me the teapot?", "How much was the last oil change?" This works for tags and details of your own too
 - What happened on this day in earlier years
-- Looking up a book in [Open Library](https://openlibrary.org) or a show in [TVmaze](https://www.tvmaze.com), for its author, year and cover
+- Looking up a book in [Open Library](https://openlibrary.org) or a show in [TVmaze](https://www.tvmaze.com), for its author, year and cover, and a film in [Wikipedia](https://www.wikipedia.org), for its director and year
 
 Lists:
 
@@ -238,4 +238,4 @@ If you make the login page public, these are what guard it:
 
 ## Credits
 
-Which town you were in is worked out with places from [GeoNames](https://www.geonames.org), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `scripts/big-cities.py` and `scripts/towns.py` say how the lists were made from them. Books and their covers come from [Open Library](https://openlibrary.org), shows from [TVmaze](https://www.tvmaze.com).
+Which town you were in is worked out with places from [GeoNames](https://www.geonames.org), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `scripts/big-cities.py` and `scripts/towns.py` say how the lists were made from them. Books and their covers come from [Open Library](https://openlibrary.org), shows from [TVmaze](https://www.tvmaze.com), and films are found through [Wikipedia](https://www.wikipedia.org) and [Wikidata](https://www.wikidata.org).

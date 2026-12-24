@@ -408,7 +408,7 @@ Importers, each of which converts a source into this format:
 | Immich | Photos per day with time and GPS, recognized people, thumbnails | 2 |
 | Calendar feed | Events with time, title and location | 2 |
 | Open Library, TVmaze | Details and covers for books and shows | 3 |
-| A film catalog, still to be picked | Details and covers for films | 3 |
+| Wikipedia with Wikidata | Director and year for films, and a link to the article. No posters | 3 |
 | Place suggestions, optional | Nearby candidates for a stop | 3 or later |
 | Jellyfin | What was watched and when | 7 |
 | Audiobookshelf | Listening progress and finished books | 7 |
@@ -742,7 +742,7 @@ Done when: a full week is logged, including days that nobody opened, and it is k
 ### Phase 3: browse and search
 
 - Timeline, thing pages with history, "on this day".
-- Lookups with covers: Open Library for books, TVmaze for shows, and a film catalog still to be picked (TMDB, the first idea, does not allow this use).
+- Lookups: Open Library for books and TVmaze for shows, both with covers, and Wikipedia for films (TMDB, the first idea, does not allow this use).
 - Tags.
 - Filters, full-text search, and questions in plain language.
 - Optionally, place suggestions.
@@ -785,7 +785,18 @@ Looking titles up, built 2026-12-22. What was settled while building it:
 - A cover is stored on the server the first time it is shown, so it is in the backups and stays when the catalog is away.
 - Open Library keeps a book under the title and the author's name it was first published with. The English title is taken from an edition and the author's name in Latin letters from the author's record, so "norwegian wood" finds Norwegian Wood by Haruki Murakami.
 - Tried on 16 real titles, among them common words ("The Road", "Educated"), translations and half titles: the right one came first every time. TVmaze answers in about half a second, Open Library in 1 to 7 seconds.
-- TMDB was the plan for films and shows. Its terms, read on 2026-12-22, forbid use "in connection with [...] a machine learning (ML) or artificial intelligence (AI) based Application" and keeping its data for longer than six months. Clio does both, so films are logged by name for now.
+- TMDB was the plan for films and shows. Its terms, read on 2026-12-22, forbid use "in connection with [...] a machine learning (ML) or artificial intelligence (AI) based Application" and keeping its data for longer than six months. Clio does both, so films come from elsewhere.
+
+Films, built 2026-12-24. What was settled while building it:
+
+- Wikipedia finds a film and Wikidata says who directed it and when. Both are free, need no key, and let you keep what they say. A film's page links to its article.
+- One small request to each is enough, about a second together. The one to Wikipedia holds two searches. The first goes by titles, and knows other names and typing slips too: "her" finds Her and not the hundred films with "her" in their title, "knives out 2" finds Glass Onion, "ratatoille" finds Ratatouille. The second goes by the words in an article, for half a title.
+- Wikidata has a search of its own, and it does not know which "Moonlight" people mean. Wikipedia's does, and it gives the film's number in Wikidata along with it. That number is what Clio keeps, so a film is the same one under any name.
+- Films called exactly that come first, the best known before the rest, then others with all of the words. Only when nothing is called that are the likeliest shown. Films made for television are found as well, and a series, a game or a book of that name is left out.
+- They like to know how to reach whoever runs a program that asks them, and allow ten requests a minute to one that does not say. Clio says nothing about you unless you fill in `LOOKUP_CONTACT`, keeps to that number, and leaves them alone for a while when they ask for it.
+- No posters. The ones in Wikipedia are there under rules that hold for Wikipedia only. OMDb has posters for a free key, if they are wanted one day.
+- Tried on twenty films with the right answers written down first: 17 came first and 18 were there. "Her" and "The Bear" were not, since the first version had only the search by words, and that is where the search by titles comes from. Then on 22 more, picked for having everyday words as a title ("It", "Go", "If", "Room"), once: 21 came first, and all were there.
+- Broken on purpose in 57 places, one at a time. The tests missed twelve at first and notice each now.
 
 ### Phase 4: lists and rankings
 

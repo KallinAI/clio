@@ -2,27 +2,30 @@ import { z } from "zod";
 import type { ThingSummary } from "./api.ts";
 import { coverRef, WORK_MEDIA } from "./things.ts";
 
-/** Public catalogs a title can be looked up in: Open Library for books, TVmaze for shows. */
-export const CATALOGS = ["openlibrary", "tvmaze"] as const;
+/** Public catalogs a title can be looked up in: Open Library for books, TVmaze for shows, and Wikidata with Wikipedia for films. */
+export const CATALOGS = ["openlibrary", "tvmaze", "wikidata"] as const;
 export type Catalog = (typeof CATALOGS)[number];
 
 /** What an id looks like in each. An id ends up in an address, so nothing else gets through. */
-const CATALOG_IDS: Record<Catalog, RegExp> = { openlibrary: /^OL\d{1,12}W$/, tvmaze: /^\d{1,12}$/ };
+const CATALOG_IDS: Record<Catalog, RegExp> = { openlibrary: /^OL\d{1,12}W$/, tvmaze: /^\d{1,12}$/, wikidata: /^Q[1-9]\d{0,11}$/ };
 
-/** Which book or show something is, in a catalog. Two with the same one are the same thing, whatever they are called. */
+/** Which book, show or film something is, in a catalog. Two with the same one are the same thing, whatever they are called. */
 export const catalogRef = z
   .strictObject({ source: z.enum(CATALOGS), id: z.string() })
   .refine(({ source, id }) => CATALOG_IDS[source].test(id), { path: ["id"], message: "Not an id from that catalog" });
 export type CatalogRef = z.infer<typeof catalogRef>;
 
-/** Where a catalog tells more about it. Both ask to be linked back to. */
-export function catalogPage({ source, id }: CatalogRef): { name: string; url: string } {
-  return source === "openlibrary"
-    ? { name: "Open Library", url: `https://openlibrary.org/works/${id}` }
-    : { name: "TVmaze", url: `https://www.tvmaze.com/shows/${id}` };
-}
+const PAGES: Record<Catalog, { name: string; at: string }> = {
+  openlibrary: { name: "Open Library", at: "https://openlibrary.org/works/" },
+  tvmaze: { name: "TVmaze", at: "https://www.tvmaze.com/shows/" },
+  // From its number there to the article about it.
+  wikidata: { name: "Wikipedia", at: "https://www.wikidata.org/wiki/Special:GoToLinkedPage/enwiki/" },
+};
 
-/** A book or show as a catalog describes it. */
+/** Where a catalog tells more about it. They ask to be linked back to. */
+export const catalogPage = ({ source, id }: CatalogRef): { name: string; url: string } => ({ name: PAGES[source].name, url: `${PAGES[source].at}${id}` });
+
+/** A book, show or film as a catalog describes it. */
 export const foundWork = z.strictObject({
   catalog: catalogRef,
   title: z.string().trim().min(1).max(200),
@@ -43,6 +46,6 @@ export type LookupQuery = z.infer<typeof lookupQuery>;
 export interface LookupHit extends FoundWork {
   /** Something more to tell it by while picking, like the channel a show was on. It is not kept. */
   note: string | null;
-  /** The one in your log that is this very book or show. */
+  /** The one in your log that is this very book, show or film. */
   inLog: ThingSummary | null;
 }

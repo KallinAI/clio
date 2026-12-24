@@ -54,6 +54,11 @@ const envSchema = z.object({
    * For a calendar server you run yourself. Every other address has to be out on the internet, over https.
    */
   CALENDAR_LOCAL_HOSTS: z.string().default(""),
+  /**
+   * How Wikipedia can reach whoever runs this server, like an address or a website of yours. They ask for
+   * it from every program, and may turn one away that does not say. Left out, they are told nothing about you.
+   */
+  LOOKUP_CONTACT: z.string().trim().max(200).optional(),
   /** Only for tests: one address that stands in for the public catalogs titles are looked up in. */
   LOOKUP_STAND_IN: z.url().transform((address) => new URL(address).origin).optional(),
   /**

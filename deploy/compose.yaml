@@ -48,6 +48,8 @@ services:
       IMMICH_URL: ${IMMICH_URL:-}
       # Only for a calendar server on your own network. A calendar's address may lead nowhere else but the internet.
       CALENDAR_LOCAL_HOSTS: ${CALENDAR_LOCAL_HOSTS:-}
+      # How Wikipedia can reach you about the films looked up there. They like to know, and are told nothing without it.
+      LOOKUP_CONTACT: ${LOOKUP_CONTACT:-}
       # The assistant that suggests entries from what you tell about a day. Claude needs only
       # ANTHROPIC_API_KEY; a service with an OpenAI-style API needs MODEL_URL and MODEL_NAME.
       # With none of these set the assistant is off and days are written by hand.

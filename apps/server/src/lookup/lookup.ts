@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { WorkMedium } from "@clio/schema";
 import type { Env } from "../env.ts";
-import { type CoverSize, type FoundTitle, HEADERS, LookupProblem, openLibrary, type TitleCatalog, tvMaze } from "./catalogs.ts";
+import { type CoverSize, type FoundTitle, HEADERS, LookupProblem, openLibrary, type TitleCatalog, tvMaze, wikipedia } from "./catalogs.ts";
 
 /** Looking titles up in public catalogs, and the pictures of their covers. */
 export interface Lookup {
@@ -25,19 +25,21 @@ const MAX_REDIRECTS = 4;
 
 const NO_PICTURE = "The picture could not be fetched. Try again in a moment.";
 
-export function createLookup(env: Pick<Env, "UPLOADS_DIR" | "LOOKUP_STAND_IN">): Lookup {
-  // Open Library asks for no more than a request a second, TVmaze for no more than two.
+export function createLookup(env: Pick<Env, "UPLOADS_DIR" | "LOOKUP_STAND_IN" | "LOOKUP_CONTACT">): Lookup {
   const standIn = env.LOOKUP_STAND_IN;
+  // Open Library asks for no more than a request a second, TVmaze for no more than two. Wikipedia and Wikidata allow ten in a minute, and many more to whoever says how to reach them.
+  const every = (pauseMs: number, atOnce = 1) => (standIn ? { pauseMs: 0 } : { pauseMs, atOnce });
   const catalogs: TitleCatalog[] = [
-    openLibrary({ search: standIn ?? "https://openlibrary.org", covers: standIn ?? "https://covers.openlibrary.org" }, standIn ? 0 : 1000),
-    tvMaze({ search: standIn ?? "https://api.tvmaze.com", pictures: standIn ?? "https://static.tvmaze.com" }, standIn ? 0 : 500),
+    openLibrary({ search: standIn ?? "https://openlibrary.org", covers: standIn ?? "https://covers.openlibrary.org" }, every(1000)),
+    wikipedia({ search: standIn ?? "https://en.wikipedia.org", facts: standIn ?? "https://query.wikidata.org" }, every(env.LOOKUP_CONTACT ? 1000 : 10_000, 4), env.LOOKUP_CONTACT),
+    tvMaze({ search: standIn ?? "https://api.tvmaze.com", pictures: standIn ?? "https://static.tvmaze.com" }, every(500)),
   ];
   const folder = resolve(env.UPLOADS_DIR, "covers");
   /** What the catalogs said lately, so that looking again costs them nothing. */
   const answers = new Map<string, { at: number; found: Promise<FoundTitle[]> }>();
 
   /** A picture may be handed on to a server of the same catalog, and to nowhere else. */
-  async function fetchPicture(catalog: TitleCatalog, address: string): Promise<Buffer | null> {
+  async function fetchPicture(hosts: RegExp, address: string): Promise<Buffer | null> {
     const signal = AbortSignal.timeout(PICTURE_WITHIN_MS);
     let url = new URL(address);
     try {
@@ -47,7 +49,7 @@ export function createLookup(env: Pick<Env, "UPLOADS_DIR" | "LOOKUP_STAND_IN">):
         if (response.status >= 300 && response.status < 400 && next) {
           await response.body?.cancel();
           url = new URL(next, url);
-          const expected = url.protocol === "https:" && catalog.pictureHosts.test(url.hostname);
+          const expected = url.protocol === "https:" && hosts.test(url.hostname);
           if (!expected && url.origin !== standIn) break;
           continue;
         }
@@ -93,12 +95,12 @@ export function createLookup(env: Pick<Env, "UPLOADS_DIR" | "LOOKUP_STAND_IN">):
 
     async cover(ref, { size, keep }) {
       const [source = "", number = ""] = ref.split(":");
-      const catalog = catalogs.find((one) => one.source === source);
-      if (!catalog || !/^[\d-]+$/.test(number)) return null;
+      const covers = catalogs.find((one) => one.source === source)?.covers;
+      if (!covers || !/^[\d-]+$/.test(number)) return null;
       const file = join(folder, `${source}-${number}.jpg`);
       const kept = await readFile(file).catch(() => null);
       if (kept) return kept;
-      const picture = await fetchPicture(catalog, catalog.picture(number, keep ? "large" : size));
+      const picture = await fetchPicture(covers.hosts, covers.at(number, keep ? "large" : size));
       if (picture && keep) {
         await mkdir(folder, { recursive: true });
         // Never half a picture under its own name.

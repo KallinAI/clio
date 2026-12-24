@@ -234,7 +234,7 @@ function InCatalog({ page: { thing, catalog }, theme }: { page: ThingPageDTO; th
           <WorkLookup words={asked} medium={medium} onPick={(hit) => change.mutate(hit)} busy={change.isPending} />
           {change.error ? <Text style={styles.problem}>{change.error.message}</Text> : null}
           <View style={styles.links}>
-            {catalog ? <TextLink label="It is none of these" onPress={() => change.mutate(null)} disabled={change.isPending} accessibilityLabel="It is none of these. Take the cover and the rest off again." /> : null}
+            {catalog ? <TextLink label="It is none of these" onPress={() => change.mutate(null)} disabled={change.isPending} accessibilityLabel={`It is none of these. Take its ${LOOKUPS[medium]?.brings} off again.`} /> : null}
             <TextLink label="Close" onPress={() => setOpen(false)} disabled={change.isPending} />
           </View>
         </>
