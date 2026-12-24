@@ -11,7 +11,7 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Progress
 
-Last updated 2026-12-23. Phases 0 to 6 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. The run each night also takes who was there and where from the day's photos and the calendar, once those are connected. A photo you add to a note helps with that too: Clio finds it again in Immich and shows it once. A tag you say the purpose of finds the older entries it fits as well, for one yes. Clio finds trips by itself, from photos, a Timeline or just your words, and puts a tag on all of one with a tap. What has a tag can be shared as a page with a link, with more photos of those days when you want them. That part is switched off until the owner says yes to a public address for it. The extras have begun: birthdays that are coming up are on the start page, and the phone can say so a week ahead. Clio picks them up from your notes.
+Last updated 2026-12-23. Phases 0 to 6 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. The run each night also takes who was there and where from the day's photos and the calendar, once those are connected. A photo you add to a note helps with that too: Clio finds it again in Immich and shows it once. A tag you say the purpose of finds the older entries it fits as well, for one yes. Clio finds trips by itself, from photos, a Timeline or just your words, and puts a tag on all of one with a tap. What has a tag can be shared as a page with a link, with more photos of those days when you want them. The pages have a public address of their own since the evening of 2026-12-23. The extras have begun: birthdays that are coming up are on the start page, and the phone can say so a week ahead. Clio picks them up from your notes.
 
 | Phase | Status | Still open |
 |---|---|---|
@@ -21,7 +21,7 @@ Last updated 2026-12-23. Phases 0 to 6 are built and running on the server, and 
 | 3. Browse and search: pages, questions, covers | Built | Covers for films, which need a catalog |
 | 4. Lists and rankings | Built | |
 | 5. Bringing in old records | Built | The owner's own old notes, photos and Timeline |
-| 6. Sharing trips and albums | Built | Switched off until there is a public address for shared pages |
+| 6. Sharing trips and albums | Built | |
 | 7. Extras: birthdays, iPhone, Jellyfin, Audiobookshelf and others | Started with birthdays | Optional, one at a time |
 
 What the first real day asked for, in this order:
@@ -55,7 +55,7 @@ Phase 5, part by part:
 
 Phase 6, part by part:
 
-- [x] A page with a link of its own, made of a tag, a day or a memory, for people without a login. You choose the photos and the words, and it can be taken down. Switched off on the server until the owner says yes to its public address
+- [x] A page with a link of its own, made of a tag, a day or a memory, for people without a login. You choose the photos and the words, and it can be taken down. Its public address is on since 2026-12-23
 - [x] Picking several entries in the log, to put a tag on all of them or to share them. This is how a trip or an album is made
 - [x] Trips that Clio finds by itself, from the days away from home, each offered with a name. For that a note now also says which town you were in: "Flew to Denver" is Denver
 - [x] More photos of those days from Immich, besides the ones the entries have, to pick from while you make a page
@@ -68,7 +68,6 @@ Phase 7, one extra at a time:
 
 Waiting on the owner:
 
-- A yes to the public address for shared pages, or another name for it
 - Trying the app and its widget on a real phone
 - Connecting Immich and the calendar, then a week of real days
 - Bringing in old lists and old notes. The Goodreads library is in
@@ -224,7 +223,7 @@ pnpm --filter @clio/server model:try MODEL_URL=... MODEL_NAME=...    # score a m
 
    `docker compose exec app node dist/cli/try-model.js --times 2` runs a set of made-up days through whichever model is set up (`--long` takes made-up notes instead) and counts what it got right.
 
-6. To share pages, give them a public name of their own that leads to nothing else, such as `share.example.com`. Add `compose.proxy.yaml` and `compose.shares.yaml` to `COMPOSE_FILE`, set `SHARE_URL=https://share.example.com`, have your reverse proxy forward that name to `clio-shares:8080`, then `docker compose up -d`. Without it the app does not offer to share.
+6. To share pages, give them a public name of their own that leads to nothing else, such as `share.example.com`. Add `compose.proxy.yaml` and `compose.shares.yaml` to `COMPOSE_FILE`, set `SHARE_URL=https://share.example.com`, have your reverse proxy forward that name to `clio-shares:8080`, then `docker compose up -d`. A page's address is all that keeps it private, so if the proxy writes a log, leave the first part of the path out of it. Without `SHARE_URL` the app does not offer to share.
 
 The server publishes no port to the internet by itself. Put it behind something that gives it HTTPS: a tailnet (Tailscale Serve), a reverse proxy, or both. `deploy/compose.proxy.yaml` joins the server to a reverse proxy's Docker network.
 

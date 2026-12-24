@@ -1,6 +1,6 @@
 # Clio: build plan
 
-Named for Clio, the Greek Muse of history. It was called Log My Life while it was planned and first built. Planning finished 2026-12-21 and was revised the same day after an outside review. Phases 0 to 6 are built, apart from a few leftovers named there, and shared pages wait for a public address; the rest is planned.
+Named for Clio, the Greek Muse of history. It was called Log My Life while it was planned and first built. Planning finished 2026-12-21 and was revised the same day after an outside review. Phases 0 to 6 are built, apart from a few leftovers named there; the rest is planned.
 
 ## 1. What this is
 
@@ -1146,7 +1146,8 @@ A page to share, built 2026-12-23. What was settled while building it:
 - A page can come down by itself after a week, a month or a year.
 - The copies of photos are made anew from the picture, so nothing the camera wrote into the file is left in them. A test holds that against a photo with a place, a camera and a name in it.
 - The pages are served by a container of its own that can read that one folder and nothing else, on no network but the one of the proxy. A page can run nothing and load nothing from elsewhere, and asks search engines to stay away.
-- Without a public address for it (`SHARE_URL`) there is no sharing, and the app does not speak of it.
+- Without a public address for it (`SHARE_URL`) there is no sharing, and the app does not speak of it. The owner said yes to one on 2026-12-23, and it is on since then.
+- The address of a page is what keeps it private, so the proxy in front leaves it out of its log. Scanners found the new name within a minute and got "There is nothing here" for everything they tried.
 - All of it was broken on purpose in 47 places, one at a time, and the tests notice each.
 - Not built: pages for a whole list, such as your favorite restaurants. An export does not have the shared pages in it, nor what you wrote only for one.
 
