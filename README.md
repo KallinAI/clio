@@ -26,6 +26,13 @@ Since 2026-12-24 it has a new name, the flower as its logo, and a new look in th
 | 6. Sharing trips and albums | Built | |
 | 7. Extras: birthdays, iPhone, Jellyfin, Audiobookshelf and others | Birthdays and holidays are built | Optional, one at a time |
 
+Being worked on, in this order:
+
+- [ ] Taking photos off a day that have nothing to do with it, with a way back. They stay in Immich. Half built
+- [ ] The owner's own entries as test cases: before an update goes out, every note is read again on a private copy and checked for who, where, what and tags, and then searched the way one would. That copy is never in this repository
+- [ ] Moving something from one list to another in one tap
+- [ ] What testers found on 2026-12-24: sharing into the Android app and its widget after Android has closed the app, and places where words you typed can get lost
+
 What the first real day asked for, in this order:
 
 - [x] Notes are read better: whole paragraphs, your own words kept, no strangers from books and films, nobody "seen" who only came up in a plan or a memory, "4 stars" understood, fewer needless questions
