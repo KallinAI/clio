@@ -61,6 +61,10 @@ export function withoutRelation(name: string): string {
 export interface SaidWho {
   name: string | null;
   relationship: string | null;
+  /** What else they go by: "everybody calls her Kit". */
+  also: string[];
+  /** Whatever else you say of them, in your own words: "She has two parrots." */
+  more: string | null;
 }
 
 const plainly = (text: string) =>
@@ -81,7 +85,7 @@ const NOTHING = new Set(
 
 /** What stands in front of a name without being part of it: "maybe", "I think it's". */
 const BEFORE_IT =
-  /^(?:(?:maybe|perhaps|probably|possibly|likely|i (?:think|guess|believe|suppose)|pretty sure|might (?:be|have been)|could (?:be|have been)|must (?:be|have been)|oh|well|ah|but|or|(?:it|that|this|s?he|they)(?:['’]s|['’]re|\s+is|\s+was|\s+are|\s+were|\s+might be|\s+could be|\s+must be|\s+must have been|\s+may be))[\s,]+)+/i;
+  /^(?:(?:maybe|perhaps|probably|possibly|likely|i (?:think|guess|believe|suppose)|pretty sure|might (?:be|have been)|could (?:be|have been)|must (?:be|have been)|oh|well|ah|but|or|(?:it|that|this|s?he|they|(?:his|her|their)(?:\s+(?:full|real|whole))?\s+name)(?:['’]s|['’]re|\s+is|\s+was|\s+are|\s+were|\s+might be|\s+could be|\s+must be|\s+must have been|\s+may be))[\s,]+)+/i;
 /** "Someone from work" says where from, and no more. */
 const SOMEBODY = /^(?:some(?:one|body)|an? (?:person|guy|man|woman|girl|boy|lady)|some (?:person|guy|man|woman|girl|boy|lady|people)|people)\s+(?:(?:that |who |whom )?(?:i|we)\s+(?:know|knew|met)\s+)?(?=(?:from|at|who|i|we|in|on|of|my|our|near|next|across|that)\b)/i;
 const KNOWN_FROM = /^(?:(?:the )?(?:work|office|gym|book club|choir|band|team|neighborhood|building)|school|high school|grad school|college|uni|university|church)$/i;
@@ -96,8 +100,16 @@ const inside = (text: string) => (/^\p{Lu}\p{Ll}*(?:\s|$)/u.test(text) ? text.ch
 const isPlainName = (its: readonly string[]) =>
   its.length > 0 && its.length <= 5 && (its.length > 1 && its.every((word) => /^\p{Lu}/u.test(word)) ? true : its.every((word, at) => !TELLS.has(plainly(word)) && (isTitle(word) || at > 0 || !isRelation(plainly(word)))));
 
+/** "Kit is Katharina Moll", "Katharina Moll is our landlady", "Kit's a friend". */
+const IS = /^(\S+(?:\s+\S+){0,3}?)(?:\s+(?:is|was|means|=)|\s?:|['’]s(?=\s+(?:my|our|an?|the|one)\b))\s+(?:(?:really|actually|also|just|short for|the same as|another name for)\s+)*(\S.*)$/iu;
+
 /** One part of an answer: who, or who they are to you, or both. */
-function readPiece(piece: string): SaidWho {
+function readPiece(piece: string): Pick<SaidWho, "name" | "relationship"> {
+  const [, whoever = "", rest = ""] = IS.exec(piece) ?? [];
+  if (whoever && isPlainName(whoever.split(" "))) {
+    const its = readPiece(rest);
+    return { name: its.name ?? whoever, relationship: its.relationship };
+  }
   const bare = (text: string) => inside(text.replace(/^(?:my|our|an?|the|just|one of my)\s+/i, "").trim());
   if (KNOWN_FROM.test(piece)) return { name: null, relationship: `from ${piece.toLowerCase()}` };
   if (NEAR_BY.test(piece)) return { name: null, relationship: piece.toLowerCase() };
@@ -113,12 +125,33 @@ function readPiece(piece: string): SaidWho {
   return { name: piece, relationship: null };
 }
 
+/** Where a sentence of an answer ends. "J. Moll", "Dr. Osei" and "Will Jr. from work" go on. */
+const ENDS = /(?<=[.!?…]["”'’)]*)(?<!(?<![\p{L}\p{N}])(?:\p{L}|Mrs?|Ms|Mx|Dr|St|Prof|Rev|Fr|Jr|Sr)\.)\s+(?=\S)|\n+/u;
+const sentencesIn = (answer: string) => answer.split(ENDS).map((sentence) => sentence.trim()).filter(Boolean);
 const piecesOf = (answer: string) =>
-  answer
-    .replace(/[.!?…]+$/, "")
-    .split(/\s*(?:,|;|\s[-–—]\s|[()])\s*/)
-    .map((piece) => piece.replace(/\s+/g, " ").trim().replace(BEFORE_IT, "").replace(SOMEBODY, "").trim())
-    .filter((piece) => plainly(piece) !== "");
+  sentencesIn(answer).flatMap((sentence) =>
+    sentence
+      .replace(/[.!?…]+$/, "")
+      .split(/\s*(?:,|;|\s[-–—]\s|[()])\s*/)
+      .map((piece) => piece.replace(/\s+/g, " ").trim().replace(BEFORE_IT, "").replace(SOMEBODY, "").trim())
+      .filter((piece) => plainly(piece) !== ""),
+  );
+
+/** "I may call her", "everybody calls her", "she goes by", "also known as". */
+const GOES_BY = /\b(?:call(?:s|ed)?\s+(?:him|her|them)|go(?:es)?\s+by|known\s+as|a\.?k\.?a\.?|nickname(?:d|\s+is|['’]s)?|(?:also|sometimes|usually|mostly)\s+called)\s+(?:just\s+|mostly\s+)?/giu;
+/** A name there, in quotes or with a capital. */
+const A_NAME = /(?:,?\s*(?:or|and|,)\s*)?(?:["“‘']([^"”’']{1,60})["”’']|(\p{Lu}[\p{L}’'-]*(?:\s+\p{Lu}[\p{L}’'-]*){0,3}))/uy;
+/** What you mean when you write a name says nothing about who they are: "Whenever I write Kit I mean her." */
+const OF_THE_NAME = /\b(?:i|we)\b(?:\s+\S+){0,3}?\s+(?:say|said|mention(?:ed)?|write|wrote|type|mean|meant|talk about|refer)\b/i;
+
+function otherNamesIn(sentence: string): string[] {
+  return [...sentence.matchAll(GOES_BY)].flatMap(({ 0: said, index }) => {
+    const names: string[] = [];
+    A_NAME.lastIndex = index + said.length;
+    for (let its = A_NAME.exec(sentence); its; its = A_NAME.exec(sentence)) names.push((its[1] ?? its[2] ?? "").trim());
+    return names.filter((name) => plainly(name) !== "" && !TELLS.has(plainly(name)));
+  });
+}
 
 /** What an answer comes to that names nobody: you do not know either, it is you or nobody, or it says nothing. Null for any other. */
 export function barely(answer: string): "unknown" | "nobody" | "nothing" | null {
@@ -130,15 +163,36 @@ export function barely(answer: string): "unknown" | "nobody" | "nothing" | null 
   return NOTHING.has(said) || left.every((piece) => NOTHING.has(piece)) ? "nothing" : null;
 }
 
-/** "Mirela Sands", "my roommate", "Mirela Sands, my old roommate", "Dana from work". */
+/** "Mirela Sands", "my roommate", "Mirela Sands, my old roommate", "Dana from work", "Kit is Katharina Moll, our landlady. She has two parrots." */
 export function whoSaid(answer: string): SaidWho {
   let name: string | null = null;
   let relationship: string | null = null;
-  for (const piece of piecesOf(answer)) {
-    if (NOTHING.has(plainly(piece)) || NOT_KNOWN.test(plainly(piece))) continue;
-    const its = readPiece(piece);
-    name ??= its.name;
-    relationship ??= its.relationship;
+  const also: string[] = [];
+  const more: string[] = [];
+  for (const sentence of sentencesIn(answer)) {
+    const others = otherNamesIn(sentence);
+    also.push(...others);
+    if (others.length > 0 && name !== null) continue;
+    if (OF_THE_NAME.test(sentence)) continue;
+    const isMore = name !== null && relationship !== null;
+    if (isMore) {
+      more.push(sentence);
+      continue;
+    }
+    const had = relationship;
+    for (const whole of piecesOf(sentence)) {
+      // "Katharina Moll aka Kit" says both, "I may call her Kit" only the one.
+      const before = otherNamesIn(whole).length > 0 ? whole.slice(0, whole.search(GOES_BY)).trim() : null;
+      const piece = before ?? whole;
+      if (piece === "" || NOTHING.has(plainly(piece)) || NOT_KNOWN.test(plainly(piece)) || (before !== null && !isPlainName(before.split(" ")))) continue;
+      const its = readPiece(piece);
+      // "Theo, Theo Falk": the whole name counts.
+      const isWhole = name !== null && its.name !== null && words(name).every((word) => words(its.name ?? "").includes(word));
+      if (name === null || isWhole) name = its.name ?? name;
+      const says = its.relationship ?? (its.name !== null && its.name !== name ? piece : null);
+      // All of what one sentence says about who they are: "our landlady, a potter".
+      if (says !== null && had === null) relationship = relationship === null ? says : `${relationship}, ${its.name === null ? piece : says}`;
+    }
   }
-  return { name: name?.slice(0, 200) || null, relationship: relationship?.slice(0, 200) || null };
+  return { name: name?.slice(0, 200) || null, relationship: relationship?.slice(0, 200) || null, also: [...new Set(also)].slice(0, 5), more: more.join(" ").slice(0, 2000) || null };
 }

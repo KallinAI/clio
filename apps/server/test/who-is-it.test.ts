@@ -205,6 +205,16 @@ describe("a name nobody has yet", () => {
     expect(await askedOn("2026-04-04")).toEqual([]);
   });
 
+  it("keeps all that a whole sentence says of them", async () => {
+    await naming("2026-04-27", "Kasia has the key to the attic", "Kasia");
+    await answer((await askedOn("2026-04-27"))[0], "Kasia is Katarzyna Moll, our landlady. Everybody calls her Kaya. She has two parrots.");
+    expect(said(await entryOf("2026-04-27", "Kasia has the key to the attic"))).toEqual(["mentioned Katarzyna Moll"]);
+    expect(await person("Katarzyna Moll")).toMatchObject({ aliases: ["Kasia", "Kaya"], data: { relationship: "landlady", notes: "She has two parrots." } });
+    await naming("2026-04-28", "Kaya is painting the stairs", "Kaya");
+    expect(said(await entryOf("2026-04-28", "Kaya is painting the stairs"))).toEqual(["mentioned Katarzyna Moll"]);
+    expect(await askedOn("2026-04-28")).toEqual([]);
+  });
+
   it("can turn out to be somebody in the log already", async () => {
     await naming("2026-04-06", "Bee has the spare key", "Bee");
     await withSome("2026-04-07", "Walk with Bee", "Bee");

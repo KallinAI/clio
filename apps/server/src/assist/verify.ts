@@ -11,7 +11,7 @@ import { once } from "./join.ts";
 import { knownThings } from "./known.ts";
 import { type KnownThing, norm, words } from "./match.ts";
 import { isNamedIn } from "./mentioned.ts";
-import { barely, whoSaid } from "./relations.ts";
+import { barely, type SaidWho, whoSaid } from "./relations.ts";
 
 /**
  * What becomes of your answer to whom a name means. The assistant had made a
@@ -24,37 +24,37 @@ import { barely, whoSaid } from "./relations.ts";
 type AskedRow = typeof asked.$inferSelect;
 type Made = AskedRow["made"];
 
+/** What you say of them, besides their name. */
+type Told = Omit<SaidWho, "name">;
+const NOTHING_TOLD: Told = { relationship: null, also: [], more: null };
+
 /** Whom you mean, as you answered. */
-type Meant =
-  | { is: "guess"; relationship: string | null }
-  | { is: "other"; person: KnownThing; relationship: string | null }
-  | { is: "new"; name: string; relationship: string | null }
-  | { is: "nobody" };
+type Meant = ({ is: "guess" } & Told) | ({ is: "other"; person: KnownThing } & Told) | ({ is: "new"; name: string } & Told) | { is: "nobody" };
 
 const goesBy = ({ name, aliases }: KnownThing, wanted: readonly string[]) => [name, ...aliases].some((other) => wanted.every((word) => words(other).includes(word)));
 
 /** Reads an answer: one that was picked, or a name, or who somebody is, in your own words. */
 function meantBy(answer: string, { about, choices }: AskedRow, said: string, people: readonly KnownThing[]): Meant {
   if (answer === LEFT_OUT) return { is: "nobody" };
-  if (answer === "new") return about.fresh ? { is: "guess", relationship: null } : { is: "new", name: said, relationship: null };
-  const is = (person: KnownThing, relationship: string | null): Meant => (person.id === about.guess ? { is: "guess", relationship } : { is: "other", person, relationship });
+  if (answer === "new") return about.fresh ? { is: "guess", ...NOTHING_TOLD } : { is: "new", name: said, ...NOTHING_TOLD };
+  const is = (person: KnownThing, told: Told): Meant => (person.id === about.guess ? { is: "guess", ...told } : { is: "other", person, ...told });
   const picked = people.find(({ id }) => id === answer);
-  if (picked) return is(picked, null);
+  if (picked) return is(picked, NOTHING_TOLD);
   if (choices.some(({ value }) => value === answer)) throw new SaveProblem(409, "That one is not in your log any more. Pick another.");
   const nobody = barely(answer);
   if (nobody === "nobody") return { is: "nobody" };
   if (nobody !== null) throw new SaveProblem(400, `"${answer}" does not say who that is. Write a name or who they are to you, or skip this one.`);
   // "Mom" is whoever goes by that, before it says what somebody is to you.
   const [mine, more] = sameNameThings(people, { kind: "person", name: answer, placeId: null });
-  if (mine && !more) return is(mine, null);
-  const { name, relationship } = whoSaid(answer);
-  if (!name || norm(name) === norm(said)) return { is: "guess", relationship };
+  if (mine && !more) return is(mine, NOTHING_TOLD);
+  const { name, ...told } = whoSaid(answer);
+  if (!name || norm(name) === norm(said)) return { is: "guess", ...told };
   const exact = sameNameThings(people, { kind: "person", name, placeId: null });
   // "Okafor" is enough for the one Okafor there is.
   const those = exact.length > 0 ? exact : people.filter((person) => goesBy(person, words(name)));
   const [one, another] = those;
   if (another) throw new SaveProblem(409, `More than one person in your log goes by "${name}". Write their whole name, or pick one.`);
-  return one ? is(one, relationship) : { is: "new", name, relationship };
+  return one ? is(one, told) : { is: "new", name, ...told };
 }
 
 /** Puts somebody else, or nobody, in the place of the one the assistant had guessed: on the entries of the note, in what their tags say, and on lists. */
@@ -101,6 +101,16 @@ export async function addTo(tx: DbOrTx, person: Pick<KnownThing, "id" | "name" |
     .where(eq(things.id, person.id));
 }
 
+/** What else you said of somebody: other names they go by, and whatever goes with the notes on their page. */
+async function addMore(tx: DbOrTx, id: string, { also, more }: Told, mine: readonly KnownThing[]): Promise<void> {
+  for (const name of also) {
+    const [person] = await tx.select({ id: things.id, name: things.name, aliases: things.aliases }).from(things).where(eq(things.id, id));
+    if (person) await addTo(tx, person, name, null, mine);
+  }
+  const notes = sql`coalesce(${things.data} ->> 'notes', '')`;
+  if (more) await tx.update(things).set({ data: sql`${things.data} || jsonb_build_object('notes', ltrim(${notes} || E'\n' || ${more}::text, E'\n'))` }).where(and(eq(things.id, id), sql`position(${more}::text in ${notes}) = 0`));
+}
+
 /** Acts on what you say about a guess. What only the rest of the day says teaches nothing about anybody. */
 export async function verify(tx: DbOrTx, ownerId: string, question: AskedRow, answer: string): Promise<{ made: Made; about?: AskedAbout }> {
   const { link, fresh, nearly, fromDay } = question.about;
@@ -117,6 +127,7 @@ export async function verify(tx: DbOrTx, ownerId: string, question: AskedRow, an
   }
   if (meant.is === "guess" && guess) {
     if (!fromDay) await addTo(tx, guess, nearly ? link.name : null, meant.relationship, mine);
+    await addMore(tx, guess.id, meant, mine);
     return { made: as(guess.id) };
   }
   const relationship = meant.relationship;
@@ -125,7 +136,9 @@ export async function verify(tx: DbOrTx, ownerId: string, question: AskedRow, an
     if (isOne) await mergePeople(tx, ownerId, guess.id, meant.person.id);
     else if (guess) await inPlaceOf(tx, ownerId, question, guess, link.name, { id: meant.person.id });
     else await changeEntry(tx, ownerId, question.entryId, (save) => put(save, { role: link.role, thingId: meant.person.id, detail: link.detail }));
-    if (!fromDay) await addTo(tx, meant.person, link.name, meant.person.hint ? null : relationship, isOne ? mine.filter(({ id }) => id !== guess.id) : mine);
+    const others = isOne ? mine.filter(({ id }) => id !== guess.id) : mine;
+    if (!fromDay) await addTo(tx, meant.person, link.name, meant.person.hint ? null : relationship, others);
+    await addMore(tx, meant.person.id, meant, others);
     return { made: as(meant.person.id) };
   }
   const name = meant.is === "new" ? meant.name : link.name;
@@ -133,6 +146,7 @@ export async function verify(tx: DbOrTx, ownerId: string, question: AskedRow, an
     // They were only a first name until now.
     await tx.update(things).set({ name }).where(eq(things.id, guess.id));
     await addTo(tx, { ...guess, name }, link.name, relationship, mine);
+    await addMore(tx, guess.id, meant, mine);
     return { made: as(guess.id) };
   }
   const someone = freshThing(question.noteId, { kind: "person", name, data: { ...link.data, ...(relationship ? { relationship } : {}) }, placeId: null, sameNameOk: true });
@@ -143,6 +157,7 @@ export async function verify(tx: DbOrTx, ownerId: string, question: AskedRow, an
       put(save, { role: link.role, thingId: someone.id, detail: link.detail });
     });
   await addTo(tx, { id: someone.id, name, aliases: [] }, link.name, null, mine);
+  await addMore(tx, someone.id, meant, mine);
   return { made: as(someone.id) };
 }
 

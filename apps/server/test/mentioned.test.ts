@@ -118,9 +118,29 @@ describe("who somebody is to you", () => {
     ["not sure, maybe Dana from work", "Dana", "from work"],
     ["dunno, the guy from the gym", null, "guy from the gym"],
     ["Yes, my neighbor", null, "neighbor"],
+    // In a whole sentence.
+    ["Kit is Katharina Moll, our landlady", "Katharina Moll", "landlady"],
+    ["Kit's a friend from choir", "Kit", "friend from choir"],
+    ["Kit is short for Katharina Moll", "Katharina Moll", null],
+    ["Katharina Moll is our landlady.", "Katharina Moll", "landlady"],
+    ["Kit is a potter in that documentary.", "Kit", "potter in that documentary"],
+    ["Katharina Moll, our landlady, a potter and a very good cook", "Katharina Moll", "landlady, a potter and a very good cook"],
+    ["Mirela, Mirela Sands", "Mirela Sands", null],
+    ["J. Moll", "J. Moll", null],
   ])("reads the answer %s", (answer, name, relationship) => {
-    expect(whoSaid(answer)).toEqual({ name, relationship });
+    expect(whoSaid(answer)).toEqual({ name, relationship, also: [], more: null });
     expect(barely(answer)).toBe(null);
+  });
+
+  it.each<[string, Partial<ReturnType<typeof whoSaid>>]>([
+    ["Katharina Moll, our landlady. Whenever I write Kit I mean her.", { name: "Katharina Moll", relationship: "landlady" }],
+    ["Katharina Moll. Everybody calls her Kit or Kitty.", { name: "Katharina Moll", also: ["Kit", "Kitty"] }],
+    ["Katharina Moll aka Kit", { name: "Katharina Moll", also: ["Kit"] }],
+    ['She goes by "kit", but her name is Katharina Moll', { name: "Katharina Moll", also: ["kit"] }],
+    ["My landlady. Her name is Katharina Moll.", { name: "Katharina Moll", relationship: "landlady" }],
+    ["Katharina Moll. She is our landlady. She has two parrots, and Dr. Osei is her brother.", { name: "Katharina Moll", relationship: "landlady", more: "She has two parrots, and Dr. Osei is her brother." }],
+  ])("reads all of %s", (answer, says) => {
+    expect(whoSaid(answer)).toEqual({ name: null, relationship: null, also: [], more: null, ...says });
   });
 
   it.each(["no idea", "No idea!", "idk", "IDK who that is", "dunno", "not sure", "Not sure who that was", "I don't know", "i dont remember", "can’t remember", "no clue, sorry", "I forgot", "who knows", "??", "...", "never mind"])("knows that %s is no answer", (answer) => {
