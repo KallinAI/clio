@@ -1,0 +1,164 @@
+// Looking up books and shows, with covers, in a real browser against the stand-in catalogs.
+//   node lookup.mjs <base> <email> <stack log> <shots folder>
+import { randomUUID } from "node:crypto";
+import { open } from "./session.mjs";
+const [base, email, logFile, shots] = process.argv.slice(2);
+const { browser, context, page } = await open({ base, email, logFile });
+const errors = [];
+page.on("pageerror", (e) => errors.push(String(e)));
+page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+const shot = (name, opts = {}) => page.screenshot({ path: `${shots}/${name}.png`, fullPage: true, ...opts });
+let failed = 0;
+const say = (what, ok) => { if (!ok) failed++; console.log(`${ok ? "ok  " : "FAIL"} ${what}`); };
+const visible = (text, exact = true) => page.getByText(text, { exact }).filter({ visible: true });
+const has = async (text, exact = false) => (await visible(text, exact).count()) > 0;
+const button = (name, exact = true) => page.getByRole("button", { name, exact }).filter({ visible: true });
+const link = (name, exact = false) => page.getByRole("link", { name, exact }).filter({ visible: true });
+const api = (method, path, body) => page.evaluate(async ({ method, path, body }) => {
+  const res = await fetch(path, { method, credentials: "include", headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  return { status: res.status, json: await res.json().catch(() => null) };
+}, { method, path, body });
+/** Covers that have really been drawn, as [address, width on screen]. */
+const covers = () => page.evaluate(() => [...document.querySelectorAll("img")].filter((i) => (i.src.includes("/api/covers/") || i.src.startsWith("blob:")) && i.naturalWidth > 0 && i.offsetWidth > 0).map((i) => [i.src, i.offsetWidth]));
+const coversShown = async (n) => { for (let i = 0; i < 40 && (await covers()).length < n; i++) await page.waitForTimeout(100); return (await covers()).length; };
+const now = new Date();
+const two = (v) => String(v).padStart(2, "0");
+const today = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+const outside = [];
+page.on("request", (r) => { if (!r.url().startsWith(base) && !r.url().startsWith("data:") && !r.url().startsWith("blob:")) outside.push(r.url()); });
+
+await page.goto(`${base}/day/${today}`, { waitUntil: "networkidle" });
+await button("Write an entry by hand").click();
+await page.getByRole("textbox", { name: "Title" }).filter({ visible: true }).fill("An evening in");
+await button("Add: Read").click();
+const reading = page.getByRole("textbox", { name: "What did you read?" }).filter({ visible: true });
+await reading.fill("dune");
+await button('Look up "dune" as a book', false).waitFor();
+say("a book can be looked up", (await button('Look up "dune" as a book', false).count()) === 1);
+say("a show is not offered for reading", !(await has("as a TV show")));
+await shot("140-offer");
+await button('Look up "dune" as a book', false).click();
+await button("Pick Dune. Frank Herbert · 1965").waitFor();
+say("found, with who wrote it and the year", (await button("Pick Dune Messiah. Frank Herbert · 1969").count()) === 1);
+say("with their covers", (await coversShown(2)) === 2);
+await shot("141-found");
+await button("Pick Dune. Frank Herbert · 1965").click();
+await visible("read Dune", false).first().waitFor();
+say("the card shows which one it is", (await has("Frank Herbert, 1965", true)) && (await coversShown(1)) === 1);
+await button("Add: Watched").click();
+await page.getByRole("textbox", { name: "What did you watch?" }).filter({ visible: true }).fill("the office");
+say("for watching, films and shows can be looked up", (await has('Look up "the office" as a TV show')) && (await has('Look up "the office" as a movie')) && !(await has("as a book")));
+await button('Look up "the office" as a TV show', false).click();
+await button("Pick The Office. BBC Two · 2001").waitFor();
+say("two shows of one name are told apart by channel and year", (await button("Pick The Office. NBC · 2005").count()) === 1);
+await shot("142-shows");
+await button("Pick The Office. BBC Two · 2001").click();
+await visible("watched The Office", false).first().waitFor();
+await shot("143-card");
+await button("Save").click();
+await visible("An evening in").first().waitFor();
+const things = (await api("GET", "/api/things")).json;
+const dune = things.find((t) => t.name === "Dune");
+const office = things.find((t) => t.name === "The Office");
+say("saved with what the catalog says", dune?.data.creators?.[0] === "Frank Herbert" && dune?.data.cover === "openlibrary:11481354" && office?.data.year === 2001);
+
+await page.goto(`${base}/thing/${dune.id}`, { waitUntil: "networkidle" });
+say("the book's page has its cover", (await coversShown(1)) === 1 && (await covers())[0][1] === 104);
+say("and a link to where it is from", (await link("Dune on Open Library").count()) === 1);
+await shot("144-dune");
+
+// One that was only a name.
+await page.goto(base, { waitUntil: "networkidle" });
+const raw = things.find((t) => t.name === "Medium Raw");
+await page.goto(`${base}/thing/${raw.id}`, { waitUntil: "networkidle" });
+say("no cover yet", (await covers()).length === 0);
+await button("Look it up for its author, year and cover").click();
+await button("Pick Medium Raw. Anthony Bourdain · 2010").waitFor();
+await coversShown(1);
+await shot("145-look-up");
+await page.getByRole("textbox", { name: "Title to look up" }).filter({ visible: true }).fill("norwegian wood");
+await page.keyboard.press("Enter");
+await button("Pick Norwegian Wood. Haruki Murakami · 1987").waitFor();
+say("other words can be tried", true);
+await page.getByRole("textbox", { name: "Title to look up" }).filter({ visible: true }).fill("medium raw");
+await button("Look").click();
+await button("Pick Medium Raw. Anthony Bourdain · 2010").click();
+await link("Medium Raw on Open Library").waitFor();
+say("picking one puts the cover on the page", (await coversShown(1)) === 1 && (await has("Book, 2010", true)));
+await shot("146-medium-raw");
+await button("Not the right one?").click();
+await button("It is none of these. Take its author, year and cover off again.").click();
+await button("Look it up for its author, year and cover").waitFor();
+say("and it can be taken back", (await covers()).length === 0 && !(await has("Book, 2010", true)));
+await button("Look it up for its author, year and cover").click();
+await button("Pick Medium Raw. Anthony Bourdain · 2010").click();
+await link("Medium Raw on Open Library").waitFor();
+
+// The same book under another name.
+await page.goto(`${base}/day/${today}`, { waitUntil: "networkidle" });
+await button("Write an entry by hand").click();
+await page.getByRole("textbox", { name: "Title" }).filter({ visible: true }).fill("More reading");
+await button("Add: Mentioned").click();
+await page.getByRole("textbox", { name: "Who or what came up?" }).filter({ visible: true }).fill("dune messiah");
+await button("Book, film or show").click();
+say("something that came up can be either", (await has('Look up "dune messiah" as a book')) && (await has('Look up "dune messiah" as a TV show')));
+await button('Look up "dune messiah" as a TV show', false).click();
+await visible('TVmaze has nothing called "dune messiah".', false).waitFor();
+say("nothing found is said plainly", true);
+await shot("147-nothing");
+await page.getByRole("textbox", { name: "Who or what came up?" }).filter({ visible: true }).fill("dune");
+await button("Book, film or show").click();
+await button('Look up "dune" as a book', false).click();
+await visible("Already in your log", true).first().waitFor().catch(() => undefined);
+say("one that is in your log already says so", await has("Already in your log", true));
+await shot("148-in-log");
+await button("Pick Dune. Frank Herbert · 1965. Already in your log").click();
+await button("Save").click();
+await visible("More reading").first().waitFor();
+say("picking it does not make a second one", (await api("GET", "/api/things")).json.filter((t) => t.name === "Dune").length === 1);
+
+// A film, from another catalog, that has no covers.
+await page.goto(`${base}/day/${today}`, { waitUntil: "networkidle" });
+await button("Write an entry by hand").click();
+await page.getByRole("textbox", { name: "Title" }).filter({ visible: true }).fill("Film night");
+await button("Add: Watched").click();
+await page.getByRole("textbox", { name: "What did you watch?" }).filter({ visible: true }).fill("up");
+await button('Look up "up" as a movie', false).waitFor();
+say("it says what a film brings along", await has("Adds its director and year from Wikipedia."));
+await button('Look up "up" as a movie', false).click();
+await button("Pick Up. Pete Docter, Bob Peterson · 2009").waitFor();
+say("a film is found with who directed it and when", (await button("Pick Step Up Revolution. Scott Speer · 2012").count()) === 1 && (await has("From Wikipedia.", true)));
+await shot("151-films");
+await button("Pick Up. Pete Docter, Bob Peterson · 2009").click();
+await visible("watched Up", false).first().waitFor();
+say("the card says which one it is", await has("Pete Docter, Bob Peterson, 2009", true));
+await button("Save").click();
+await visible("Film night").first().waitFor();
+const up = (await api("GET", "/api/things")).json.find((t) => t.name === "Up");
+say("and it is kept", up?.data.year === 2009 && up?.data.creators.length === 2 && up?.data.cover === undefined);
+await page.goto(`${base}/thing/${up.id}`, { waitUntil: "networkidle" });
+say("its page has a link to the article", (await link("Up on Wikipedia").count()) === 1 && (await has("Movie, 2009", true)));
+await shot("152-up");
+await button("Not the right one?").click();
+await button("Pick Up. Pete Docter, Bob Peterson · 2009. Already in your log").waitFor();
+await shot("153-up-again");
+await button("It is none of these. Take its director and year off again.").click();
+await button("Look it up for its director and year").waitFor();
+say("and it can be taken back", !(await has("Movie, 2009", true)));
+
+// The list of books and films.
+await page.goto(`${base}/log?kind=work`, { waitUntil: "networkidle" });
+const n = await coversShown(3);
+say(`the list shows ${n} covers`, n >= 3);
+await shot("149-list");
+say("nothing was fetched from anywhere but the server", outside.length === 0);
+if (outside.length) console.log(outside);
+
+await page.setViewportSize({ width: 390, height: 844 });
+await page.goto(`${base}/thing/${dune.id}`, { waitUntil: "networkidle" });
+await coversShown(1);
+await shot("150-dune-phone");
+say("no page errors", errors.length === 0);
+if (errors.length) console.log(errors);
+await browser.close();
+console.log(failed ? `${failed} failed` : "all ok");

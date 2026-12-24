@@ -8,5 +8,8 @@
     "test": "pnpm -r test",
     "db:dev": "docker compose -f compose.dev.yaml up -d",
     "dev:server": "pnpm --filter @clio/server dev"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
   }
 }

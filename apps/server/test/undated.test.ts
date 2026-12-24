@@ -41,7 +41,7 @@ const ask = (question: string, some: Partial<AskedReading>) => {
   return send<AnswerDTO>("POST", "/api/log/ask", { question, today: TODAY });
 };
 
-const [runner, dune, emma, heat] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+const [frankenstein, dune, emma, heat] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
 const book = (id: string, name: string) => ({ id, kind: "work" as const, name, data: { medium: "book" } });
 const undatedId = randomUUID();
 
@@ -51,7 +51,7 @@ beforeAll(async () => {
   await createUser(ctx.db, { email: "other@example.com", name: "Other" });
   cookie = await ctx.login("me@example.com");
   await save({ date: "2026-12-05", title: "Read Dune", newThings: [book(dune, "Dune")], links: [{ thingId: dune, role: "read", detail: { progress: "finished", reaction: "loved" } }] });
-  await save({ date: "unknown", title: "Read Once a Runner", newThings: [book(runner, "Once a Runner")], links: [{ thingId: runner, role: "read", detail: { progress: "finished", reaction: "liked" } }] }, undatedId);
+  await save({ date: "unknown", title: "Read Frankenstein", newThings: [book(frankenstein, "Frankenstein")], links: [{ thingId: frankenstein, role: "read", detail: { progress: "finished", reaction: "liked" } }] }, undatedId);
   await save({ date: "2014", title: "Read Emma", newThings: [book(emma, "Emma")], links: [{ thingId: emma, role: "read", detail: { progress: "finished" } }] });
   await save({ date: "unknown", title: "Dune, back in school", links: [{ thingId: dune, role: "read", detail: { reaction: "fine" } }] });
   await save({ date: "2026-12-06", title: "Watched Heat", newThings: [{ id: heat, kind: "work", name: "Heat", data: { medium: "movie" } }], links: [{ thingId: heat, role: "watched" }] });
@@ -66,11 +66,11 @@ describe("an entry without a date", () => {
       ["Read Dune", "2026-12-05", "day"],
       ["Read Emma", "2014", "year"],
       ["Dune, back in school", "unknown", "unknown"],
-      ["Read Once a Runner", "unknown", "unknown"],
+      ["Read Frankenstein", "unknown", "unknown"],
     ]);
     expect(await get<EntryDTO>(`/api/entries/${undatedId}`)).toEqual(log[4]);
-    const found = await get<LogDTO>("/api/log?q=runner");
-    expect(found.entries.map(({ title }) => title)).toEqual(["Read Once a Runner"]);
+    const found = await get<LogDTO>("/api/log?q=frankenstein");
+    expect(found.entries.map(({ title }) => title)).toEqual(["Read Frankenstein"]);
   });
 
   it("is in no year and on no day", async () => {
@@ -86,11 +86,11 @@ describe("an entry without a date", () => {
       { name: "Heat", last: "2026-12-06", times: 1, reaction: null },
       { name: "Dune", last: "2026-12-05", times: 2, reaction: "loved" },
       { name: "Emma", last: "2014", times: 1, reaction: null },
-      { name: "Once a Runner", last: null, times: 1, reaction: "liked" },
+      { name: "Frankenstein", last: null, times: 1, reaction: "liked" },
     ]);
-    const page = await get<ThingPageDTO>(`/api/things/${runner}`);
+    const page = await get<ThingPageDTO>(`/api/things/${frankenstein}`);
     expect(page).toMatchObject({ last: null, times: 1 });
-    expect(page.entries.map(({ title }) => title)).toEqual(["Read Once a Runner"]);
+    expect(page.entries.map(({ title }) => title)).toEqual(["Read Frankenstein"]);
     expect(await get<ThingPageDTO>(`/api/things/${dune}`)).toMatchObject({ last: { date: "2026-12-05" }, times: 2 });
   });
 
@@ -100,10 +100,10 @@ describe("an entry without a date", () => {
     expect((await ask("How many books did I read in 2026?", { want: "count", show: "works", did: "read", from: "2026-01-01", to: "2026-12-31" })).inShort).toEqual({ type: "count", count: 1 });
     expect((await ask("How many books did I read before 2020?", { want: "count", show: "works", did: "read", from: null, to: "2019-12-31" })).inShort).toEqual({ type: "count", count: 1 });
 
-    const whether = await ask("Have I read Once a Runner?", { want: "last", did: "read", names: [work("Once a Runner")] });
+    const whether = await ask("Have I read Frankenstein?", { want: "last", did: "read", names: [work("Frankenstein")] });
     expect(whether.inShort).toEqual({ type: "found" });
-    expect(whether.entries.map(({ title, date }) => [title, date])).toEqual([["Read Once a Runner", "unknown"]]);
-    expect((await ask("How was Once a Runner?", { names: [work("Once a Runner")] })).inShort).toEqual({ type: "how", reaction: "liked" });
+    expect(whether.entries.map(({ title, date }) => [title, date])).toEqual([["Read Frankenstein", "unknown"]]);
+    expect((await ask("How was Frankenstein?", { names: [work("Frankenstein")] })).inShort).toEqual({ type: "how", reaction: "liked" });
   });
 
   it("is neither the first nor the last where something else has a date", async () => {
@@ -133,12 +133,12 @@ describe("an entry without a date", () => {
   });
 
   it("can get a date later, and lose it again", async () => {
-    const links = [{ thingId: runner, role: "read" as const, detail: { progress: "finished" as const, reaction: "liked" as const } }];
-    expect(await save({ date: "2012", title: "Read Once a Runner", links }, undatedId)).toMatchObject({ date: "2012", precision: "year" });
-    expect(await get<ThingPageDTO>(`/api/things/${runner}`)).toMatchObject({ last: { date: "2012", precision: "year" }, times: 1 });
-    expect(await save({ date: "unknown", title: "Read Once a Runner", links }, undatedId)).toMatchObject({ date: "unknown", precision: "unknown" });
-    await send("PUT", `/api/entries/${undatedId}`, { date: "", title: "Read Once a Runner", links }, 400);
-    await send("PUT", `/api/entries/${undatedId}`, { date: "sometime", title: "Read Once a Runner", links }, 400);
+    const links = [{ thingId: frankenstein, role: "read" as const, detail: { progress: "finished" as const, reaction: "liked" as const } }];
+    expect(await save({ date: "2012", title: "Read Frankenstein", links }, undatedId)).toMatchObject({ date: "2012", precision: "year" });
+    expect(await get<ThingPageDTO>(`/api/things/${frankenstein}`)).toMatchObject({ last: { date: "2012", precision: "year" }, times: 1 });
+    expect(await save({ date: "unknown", title: "Read Frankenstein", links }, undatedId)).toMatchObject({ date: "unknown", precision: "unknown" });
+    await send("PUT", `/api/entries/${undatedId}`, { date: "", title: "Read Frankenstein", links }, 400);
+    await send("PUT", `/api/entries/${undatedId}`, { date: "sometime", title: "Read Frankenstein", links }, 400);
   });
 
   it("says how far you got, and a book you did not finish is not one you have read", async () => {
@@ -215,7 +215,7 @@ describe("the books an earlier import put on a list", () => {
   const rows = async (query: ReturnType<typeof sql>) => (await old.db.execute<Record<string, unknown>>(query)).rows;
   /** The library as it was imported then, and the same file now. */
   const LIBRARY = goodreadsFile([
-    { id: 1, title: "Once a Runner", rating: 4, review: "Fast.", added: "2012/03/04" },
+    { id: 1, title: "Frankenstein", rating: 4, review: "Fast.", added: "2012/03/04" },
     { id: 2, title: "Emma", added: "2012/03/05" },
     { id: 3, title: "Dune", rating: 5, added: "2012/03/06" },
     { id: 4, title: "Persuasion", shelf: "to-read" },
@@ -234,7 +234,7 @@ describe("the books an earlier import put on a list", () => {
 
     const run = (statement: string) => old.db.execute(sql.raw(statement));
     const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-    const books = ["Once a Runner", "Emma", "Dune", "Persuasion", "Walden"];
+    const books = ["Frankenstein", "Emma", "Dune", "Persuasion", "Walden"];
     await run(`insert into "user" (id, name, email, email_verified) values ('me', 'Me', 'me@example.com', true)`);
     await run(`insert into import_batches (id, owner_id, source, filename, counts) values ('${id(900)}', 'me', 'goodreads', 'library.csv',
       '{"inserted":{"things":5,"entries":0,"lists":2,"items":5},"skipped":{"things":0,"entries":0,"lists":0,"items":0},"matched":{"things":0}}')`);
@@ -250,7 +250,7 @@ describe("the books an earlier import put on a list", () => {
       const shelf = title === "Persuasion" ? "to-read" : "read";
       // Walden was taken off the list since.
       if (title !== "Walden") {
-        const [note, reaction] = { "Once a Runner": ["'4 of 5 stars.\n\nFast.'", "'liked'"], Dune: ["'5 of 5 stars.'", "'loved'"] }[title] ?? ["null", "null"];
+        const [note, reaction] = { "Frankenstein": ["'4 of 5 stars.\n\nFast.'", "'liked'"], Dune: ["'5 of 5 stars.'", "'loved'"] }[title] ?? ["null", "null"];
         await run(`insert into list_items (id, list_id, thing_id, position, note, reaction) values ('${id(200 + n)}', '${id(shelf === "read" ? 101 : 102)}', '${id(n)}', ${n}, ${note}, ${reaction})`);
       }
       await run(`insert into import_records (batch_id, owner_id, source, type, source_id, record, target_id, made) values ('${id(900)}', 'me', 'goodreads', 'item', '["shelf:${shelf}","book:${n}"]', null, '${id(200 + n)}', true)`);
@@ -272,7 +272,7 @@ describe("the books an earlier import put on a list", () => {
       await rows(sql`select e.title, e.body, e.day, e.date_precision, e.status, e.source, e.source_id, l.role, l.detail, t.name from entries e join entry_links l on l.entry_id = e.id join things t on t.id = l.thing_id where e.source = 'goodreads' order by e.title`),
     ).toEqual([
       { title: "Read Emma", body: null, day: null, date_precision: "unknown", status: "confirmed", source: "goodreads", source_id: "read:2", role: "read", detail: { progress: "finished" }, name: "Emma" },
-      { title: "Read Once a Runner", body: "4 of 5 stars.\n\nFast.", day: null, date_precision: "unknown", status: "confirmed", source: "goodreads", source_id: "read:1", role: "read", detail: { progress: "finished", reaction: "liked" }, name: "Once a Runner" },
+      { title: "Read Frankenstein", body: "4 of 5 stars.\n\nFast.", day: null, date_precision: "unknown", status: "confirmed", source: "goodreads", source_id: "read:1", role: "read", detail: { progress: "finished", reaction: "liked" }, name: "Frankenstein" },
     ]);
     expect(await rows(sql`select l.name, count(i.id)::int as n from lists l join list_items i on i.list_id = l.id group by l.name order by l.name`)).toEqual([{ name: "Read", n: 3 }, { name: "To read", n: 1 }]);
     expect(await rows(sql`select counts #> '{inserted}' as inserted from import_batches`)).toEqual([{ inserted: { things: 5, entries: 2, lists: 2, items: 5 } }]);
