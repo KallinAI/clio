@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type EntryDTO, type ExtractedNote, type ImportReport, type ImportUndoneDTO, type KnownNotesDTO, noteKey, type NoteEntry, type OldNote, pastedFile, type ReadNote, splitDated, type TagPageDTO, type ThingDTO } from "@clio/schema";
+import { type EntryDTO, type ExtractedNote, type ImportReport, type ImportUndoneDTO, type KnownNotesDTO, noteKey, type NoteEntry, type OldNote, pastedFile, type ReadNote, splitDated, type TagPageDTO, type ThingDTO, type WhoItIs } from "@clio/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type LogNames, readOldNote } from "../src/assist/oldNote.ts";
 import { partSaid } from "../src/assist/oldNoteRules.ts";
@@ -15,8 +15,14 @@ type Tagged = Record<string, { words: string; tag: string; details?: Record<stri
 const form = (title: string, some: Partial<Form> = {}): Form => ({ title, people: [], how: null, place: null, ate: [], drank: [], works: [], ...some });
 const plain = (...names: string[]) => names.map((name) => ({ name, reaction: null }));
 
+/** Everybody a note names, by the first words of it, and who some of them are. Somebody they know, unless it is said. */
+interface Named {
+  names?: Record<string, string[]>;
+  who?: Record<string, WhoItIs>;
+}
+
 /** A stand-in model with an answer for each note, by the first words of it. */
-function standIn(answers: Record<string, Form[] | AssistantProblem>, tagged: Tagged = {}) {
+function standIn(answers: Record<string, Form[] | AssistantProblem>, tagged: Tagged = {}, { names = {}, who = {} }: Named = {}) {
   const asked: AssistantRequest[] = [];
   const assistant: Assistant = {
     provider: "test",
@@ -26,7 +32,11 @@ function standIn(answers: Record<string, Form[] | AssistantProblem>, tagged: Tag
       asked.push(request);
       const told = request.text.replace(/^[\s\S]*<note[^>]*>|<\/note>[\s\S]*$/g, "").trim();
       const its = Object.entries(tagged).find(([start]) => told.startsWith(start))?.[1] ?? [];
-      if (request.shape === "names") return { value: { names: [] }, model: "stand-in", usage: null };
+      if (request.shape === "names") return { value: { names: /every place/.test(request.instructions) ? [] : (Object.entries(names).find(([start]) => told.startsWith(start))?.[1] ?? []) }, model: "stand-in", usage: null };
+      if (request.shape === "who") {
+        const listed = [...(/<names>\n([\s\S]*?)\n<\/names>/.exec(request.text)?.[1] ?? "").matchAll(/^(\d+)\. (.*)$/gm)];
+        return { value: { people: listed.map(([, number, name = ""]) => ({ number: Number(number), words: "", is: who[name] ?? "someone they know" })) }, model: "stand-in", usage: null };
+      }
       if (request.shape === "tags") return { value: { tags: its.map(({ words, tag }) => ({ words, tag })) }, model: "stand-in", usage: null };
       if (request.shape === "details") {
         const details = its.find(({ tag }) => request.text.includes(`<note tag="${tag}">`))?.details ?? {};
@@ -65,7 +75,8 @@ describe("reading a part of an old note", () => {
     expect(said(entries)).toEqual(["with Dana Whitfield in_person"]);
     expect(entries[0]?.body).toBe("Lunch with Dana. Grandma's birthday is March 14.");
     expect((await readOldNote(assistant, { date: "05-12", text: "Grandma's birthday is March 14" }, LOG)).entries).toMatchObject([{ links: [], tags: [] }]);
-    expect(new Set(asked.map(({ text }) => text))).toEqual(new Set(["<note>\nLunch with Dana.\n</note>"]));
+    // What happened is asked about without it. Whom the note names is asked about all of it.
+    expect(asked.map(({ shape, text }) => [shape, text.includes("birthday")])).toEqual([["note", false], ["names", false], ["names", true], ["names", true]]);
   });
 
   it("fills in who, where and what, and calls whoever is in the log by their name there", async () => {
@@ -104,7 +115,7 @@ describe("reading a part of an old note", () => {
   it("does not ask about what was still to come, and keeps it as it was written", async () => {
     const { assistant, asked } = standIn({});
     const { entries } = await readOldNote(assistant, { date: "2019-05-12", text: "Need to try that new sushi place next week." }, LOG);
-    expect(asked).toEqual([]);
+    expect(asked.map(({ shape }) => shape)).toEqual(["names"]);
     expect(entries).toEqual([{ title: "Need to try that new sushi place next week", body: null, links: [], tags: [], details: [] }]);
   });
 
@@ -225,6 +236,40 @@ describe("reading a note of a whole paragraph", () => {
   });
 });
 
+describe("everybody an old note names", () => {
+  const readNaming = async (text: string, entries: Form[], named: Named, log: LogNames = LOG) => (await readOldNote(standIn({ "": entries }, {}, named).assistant, { date: "2019-05-12", text }, log)).entries;
+
+  it("is on its entry, by the name they have in the log", async () => {
+    const text = "Lunch with Dana. We looked at the photos that Grandma mailed to Priscilla.";
+    const entries = await readNaming(text, [form("Lunch with Dana", { people: ["Dana"], how: "in_person" })], { names: { Lunch: ["Dana", "Grandma", "Priscilla"] } });
+    expect(said(entries)).toEqual(["with Dana Whitfield in_person", "mentioned Grandma Jo", "mentioned Priscilla"]);
+  });
+
+  it("is not mentioned as well when they were there under another name", async () => {
+    const log = { ...LOG, people: [{ name: "Ellen Whitfield", aliases: ["Mom"] }] };
+    expect(said(await readNaming("Lunch with Mom", [form("Lunch with Mom", { people: ["Mom"], how: "in_person" })], { names: { Lunch: ["Mom"] } }, log))).toEqual(["with Ellen Whitfield in_person"]);
+  });
+
+  it("says who somebody is where the note does, and who is known to everybody", async () => {
+    const text = "My cousin Thaddeus lent me a book by Octavia Butler";
+    const [entry] = await readNaming(text, [form("A book from Thaddeus")], { names: { "My cousin": ["Thaddeus", "Octavia Butler"] }, who: { "Octavia Butler": "famous" } });
+    expect(entry?.links).toEqual([
+      { role: "mentioned", kind: "person", name: "Thaddeus", medium: null, detail: {}, relationship: "cousin" },
+      { role: "mentioned", kind: "person", name: "Octavia Butler", medium: null, detail: {}, isPublic: true },
+    ]);
+  });
+
+  it("never takes somebody everyone has heard of for a friend of that first name", async () => {
+    const log = { ...LOG, people: [{ name: "Octavia", aliases: [] }] };
+    const [entry] = await readNaming("Reading Octavia Butler again", [form("Reading Octavia Butler")], { names: { Reading: ["Octavia Butler"] }, who: { "Octavia Butler": "famous" } }, log);
+    expect(entry?.links).toMatchObject([{ role: "mentioned", name: "Octavia Butler", isPublic: true }]);
+  });
+
+  it("is there also when nothing else is made of the note", async () => {
+    expect(said(await readNaming("Grandma's birthday is March 14", [], { names: { "Grandma's": ["Grandma"] } }))).toEqual(["mentioned Grandma Jo"]);
+  });
+});
+
 describe("the tags of an old note", () => {
   const text = "Gave Grandma a scarf for her birthday. Dentist in the morning, no cavities.";
   const parts = [form("Grandma's birthday", { people: ["Grandma"], how: "in_person" }), form("Dentist")];
@@ -266,7 +311,8 @@ describe("the tags of an old note", () => {
 
   it("are only looked for when it is said which there are", async () => {
     const { entries, asked } = await readWith(LOG);
-    expect(asked).toEqual(["note", "names"]);
+    // Who was in it, as in any short note, and then everybody else it names.
+    expect(asked).toEqual(["note", "names", "names"]);
     expect(entries.flatMap(({ tags }) => tags)).toEqual([]);
   });
 
@@ -279,9 +325,9 @@ describe("the tags of an old note", () => {
   it("are there when somebody wrote them, spelled the way they are elsewhere", async () => {
     const { entries } = await readWith({ ...LOG, tags: ["Dentist"] }, "Gave Grandma a scarf #knitting. The usual checkup #dentist");
     expect(entries.map(({ tags }) => tags)).toEqual([["knitting"], ["Dentist"]]);
-    // Nothing of this one happened, and no model is asked about it.
+    // Nothing of this one happened, and a model is only asked whom it names.
     const later = await readWith({ ...LOG, inUse: [] }, "Need to buy new shoes next week #marathon");
-    expect(later).toMatchObject({ asked: [], entries: [{ tags: ["marathon"] }] });
+    expect(later).toMatchObject({ asked: ["names"], entries: [{ tags: ["marathon"] }] });
   });
 });
 
@@ -324,6 +370,8 @@ May 2019 - watched Chernobyl, wow`;
     "Mom gave me": [form("Presents with Mom")],
     "Second day in Lisbon": [form("Rain in Lisbon")],
     "Third day in Lisbon": [form("Rain in Lisbon")],
+    "My cousin": [form("A book from Thaddeus")],
+    "Another one": [form("Another one by Octavia Butler")],
   }, {
     "Gave Mom": [{ words: "Gave Mom a kettle for Christmas", tag: "gift", details: { "What it is": ["a kettle"], From: ["me"], To: ["Mom"], Occasion: ["Christmas"] } }],
     "Uncle Ray": [{ words: "Uncle Ray sent me a knife", tag: "gift", details: { "What it is": ["a knife"], From: ["Uncle Ray"], To: ["me"] } }],
@@ -333,6 +381,9 @@ May 2019 - watched Chernobyl, wow`;
       details: { "What it is": ["a teapot", "gloves"], From: ["Mom", "me"], To: ["me", "Mom"] },
       each: [["Mom gave me a teapot", { From: ["Mom"], To: ["me"] }], ["I had gloves for her", { From: ["me"], To: ["Mom"] }]],
     }],
+  }, {
+    names: { "Uncle Ray": ["Uncle Ray"], "My cousin": ["Thaddeus", "Octavia Butler"], "Another one": ["Octavia Butler"] },
+    who: { "Octavia Butler": "famous" },
   });
   let t: TestContext;
   let bare: TestContext;
@@ -427,16 +478,33 @@ May 2019 - watched Chernobyl, wow`;
     const text = await fileOf("12/25/17 - Gave Mom a kettle for Christmas\n1/3/18 - Uncle Ray sent me a knife");
     const batch = randomUUID();
     // Besides "gift" and the tag all of them have, Christmas is a holiday.
-    expect(await bring(batch, text)).toMatchObject({ ok: true, errors: [], inserted: { things: 1, entries: 2, tags: 3 } });
+    expect(await bring(batch, text)).toMatchObject({ ok: true, errors: [], inserted: { things: 2, entries: 2, tags: 3 } });
     const { items, details } = await json<TagPageDTO>(t.get("/api/tags/gift", auth()));
     expect(details.map(({ name }) => name)).toEqual(["What it is", "From", "To", "Occasion"]);
-    // Mom was there that day, so she is in the file. Nobody is made of a name that is only on a present.
+    // Mom was there that day, and Uncle Ray comes up, so both are in the file and the presents know them.
     expect(items.map(({ date, values }) => [date, ...values.map(({ name, thing, words }) => `${name}: ${thing ? `${thing.kind} ${thing.name}` : words}`)])).toEqual([
-      ["2018-01-03", "What it is: knife", "From: Uncle Ray", "To: me"],
+      ["2018-01-03", "What it is: knife", "From: person Uncle Ray", "To: me"],
       ["2017-12-25", "What it is: kettle", "From: me", "To: person Mom", "Occasion: Christmas"],
     ]);
     expect(await look(await fileOf("12/25/17 - Gave Mom a kettle for Christmas"))).toMatchObject({ conflicts: [], inserted: { entries: 0 } });
-    expect(await json<ImportUndoneDTO>(t.app.request(`/api/imports/${batch}`, { method: "DELETE", headers: auth() }))).toMatchObject({ removed: { things: 1, entries: 2, tags: 3 }, kept: [] });
+    expect(await json<ImportUndoneDTO>(t.app.request(`/api/imports/${batch}`, { method: "DELETE", headers: auth() }))).toMatchObject({ removed: { things: 2, entries: 2, tags: 3 }, kept: [] });
+  });
+
+  it("bring everybody they name, with who that is", async () => {
+    const [friends, batch] = [randomUUID(), randomUUID()];
+    // Somebody you know who only shares a first name with an author.
+    await bring(friends, '{"type":"header","format":1,"source":"friends"}\n{"type":"thing","id":"o","kind":"person","name":"Octavia"}');
+    const text = await fileOf("2/1/18 - My cousin Thaddeus lent me a book by Octavia Butler\n2/9/18 - Another one by Octavia Butler");
+    expect(await bring(batch, text)).toMatchObject({ ok: true, errors: [], candidates: [], inserted: { things: 2, entries: 2 } });
+    const people = await json<ThingDTO[]>(t.get("/api/things?kind=person", auth()));
+    expect(people.find(({ name }) => name === "Thaddeus")?.data).toEqual({ relationship: "cousin" });
+    expect(people.find(({ name }) => name === "Octavia Butler")?.data).toEqual({ public: true });
+    const log = await json<EntryDTO[]>(t.get("/api/entries?limit=100", auth()));
+    expect(log.find(({ date }) => date === "2018-02-01")?.links.map(({ role, thing }) => `${role} ${thing.name}`)).toEqual(["mentioned Thaddeus", "mentioned Octavia Butler"]);
+    // A friend's first name is no short form of hers either.
+    const plain = '{"type":"header","format":1,"source":"notes"}\n{"type":"thing","id":"person:octavia","kind":"person","name":"Octavia"}';
+    expect((await look(plain)).candidates.map(({ existing }) => existing.map(({ name, hint }) => [name, hint]))).toEqual([[["Octavia", null]]]);
+    for (const id of [batch, friends]) expect(await json<ImportUndoneDTO>(t.app.request(`/api/imports/${id}`, { method: "DELETE", headers: auth() }))).toMatchObject({ kept: [] });
   });
 
   it("bring several presents of one note, each with what goes with it", async () => {

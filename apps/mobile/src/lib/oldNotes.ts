@@ -156,8 +156,8 @@ export function renameAll(notes: readonly ReviewedNote[], name: FoundName, to: s
       const details = entry.details.flatMap((said) => (isNamed(said) ? (to === null ? [] : [{ ...said, words: to }]) : [said]));
       return {
         ...entry,
-        // Two names that are one now are in an entry once, and once in each detail.
-        links: links.filter((link, at) => links.findIndex((other) => other.role === link.role && isIt(other, link)) === at),
+        // Two names that are one now are in an entry once, and once in each detail. Whoever was there is not mentioned as well.
+        links: links.filter((link, at) => links.findIndex((other) => other.role === link.role && isIt(other, link)) === at && (link.role !== "mentioned" || !links.some((other) => other.role !== "mentioned" && isIt(other, link)))),
         details: details.filter((said, at) => details.findIndex((other) => other.tag === said.tag && setOf(other) === setOf(said) && other.detail === said.detail && norm(other.words) === norm(said.words)) === at),
       };
     }),

@@ -28,6 +28,9 @@
 // Given a part of an old note, it finds whoever is named after "with" or "called", Joe's with the
 // short rib, and a film after "watched". Anything else becomes an entry with nobody in it.
 //
+// Asked for everybody a note names, it also knows Mirela, whoever they may be, and Octavia Butler, who is
+// famous. Everybody else is somebody the writer knows.
+//
 // Of a longer note it is asked for everything named in it, and says the same names. The main things of such a
 // note are what its first sentence tells, and every other sentence that begins with "Then". You were together with
 // everybody in it, unless they are named next to "tickets" or "years ago", and it never says how you liked something.
@@ -146,11 +149,20 @@ function readNote(text) {
   return { entries: out.length > 0 ? out : [form(told.split(/\s+/).slice(0, 4).join(" "))] };
 }
 
-/** Who or where a longer note names, going by what it is asked for, as far as this knows any names. */
+/** People that only come up in a note. */
+const comeUp = ["Octavia Butler", "Mirela"];
+
+/** Who or where a note names, going by what it is asked for, as far as this knows any names. */
 function namesIn(text, asked) {
   const { entries } = readNote(text);
-  return { names: /every place/.test(asked) ? entries.flatMap(({ place }) => (place ? [place.name] : [])) : entries.flatMap(({ people }) => people) };
+  if (/every place/.test(asked)) return { names: entries.flatMap(({ place }) => (place ? [place.name] : [])) };
+  const people = entries.flatMap(({ people }) => people);
+  const isEverybody = /everyone famous/.test(asked);
+  return { names: [...new Set([...people, ...(isEverybody ? comeUp.filter((name) => isIn(section(text, "note"), name)) : [])])] };
 }
+
+/** Who somebody in a note is. */
+const whoTheyAre = (text) => ({ people: section(text, "names").split("\n").filter(Boolean).map((line, at) => ({ number: at + 1, words: line, is: /Octavia Butler/.test(line) ? "famous" : "someone they know" })) });
 
 /** Everything else that it names. */
 function namedIn(text) {
@@ -316,7 +328,7 @@ createServer((req, res) => {
     seen.push({ system, day, format: body.response_format?.type ?? null });
     const shape = body.response_format?.json_schema?.name;
     // What is said about a new list is sent just as it is.
-    const told = shape === "newList" ? day : section(day, { question: "question", tagQuestion: "question", lists: "lines", note: "note", names: "note", named: "note", company: "note", found: "note", things: "note", when: "note", tags: "note", fits: "note", about: "note" }[shape] ?? "narration");
+    const told = shape === "newList" ? day : section(day, { question: "question", tagQuestion: "question", lists: "lines", note: "note", names: "note", who: "note", named: "note", company: "note", found: "note", things: "note", when: "note", tags: "note", fits: "note", about: "note" }[shape] ?? "narration");
     if (status !== 200) {
       res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify({ error: "the stand-in model does not want to" }));
       return;
@@ -325,12 +337,12 @@ createServer((req, res) => {
       res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "stand-in model is down" }));
       return;
     }
-    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(shape === "question" ? readQuestion(day) : shape === "tagQuestion" ? askedOfTag(day) : shape === "lists" ? wanted(day) : shape === "newList" ? newList(day) : shape === "note" ? readNote(day) : shape === "names" ? namesIn(day, system) : shape === "named" ? namedIn(day) : shape === "company" ? company(day) : shape === "found" ? found(day) : shape === "things" ? mainThings(day) : shape === "when" ? whenWas(day) : shape === "together" ? together(day) : shape === "tags" ? tagged(day) : shape === "fits" ? fitting(day) : shape === "about" ? aboutWhat(day) : shape === "details" ? detailed(day) : shape === "each" ? ofEach(day) : read(day));
+    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(shape === "question" ? readQuestion(day) : shape === "tagQuestion" ? askedOfTag(day) : shape === "lists" ? wanted(day) : shape === "newList" ? newList(day) : shape === "note" ? readNote(day) : shape === "names" ? namesIn(day, system) : shape === "who" ? whoTheyAre(day) : shape === "named" ? namedIn(day) : shape === "company" ? company(day) : shape === "found" ? found(day) : shape === "things" ? mainThings(day) : shape === "when" ? whenWas(day) : shape === "together" ? together(day) : shape === "tags" ? tagged(day) : shape === "fits" ? fitting(day) : shape === "about" ? aboutWhat(day) : shape === "details" ? detailed(day) : shape === "each" ? ofEach(day) : read(day));
     const answer = () =>
       res
         .writeHead(200, { "content-type": "application/json" })
         .end(JSON.stringify({ model: "stand-in", usage: { prompt_tokens: 0, completion_tokens: 0 }, choices: [{ finish_reason: "stop", message: { role: "assistant", content } }] }));
     // A note has many parts, and a real model takes about a second for each.
-    setTimeout(answer, /MODEL SLOW/.test(told) ? 8000 : shape === "note" ? 400 : ["names", "named", "company", "found", "things", "when", "together", "tags", "fits", "about", "details", "each", "tagQuestion"].includes(shape) ? 100 : 1200);
+    setTimeout(answer, /MODEL SLOW/.test(told) ? 8000 : shape === "note" ? 400 : ["names", "who", "named", "company", "found", "things", "when", "together", "tags", "fits", "about", "details", "each", "tagQuestion"].includes(shape) ? 100 : 1200);
   });
 }).listen(port, "127.0.0.1", () => console.log(`fake model service on http://127.0.0.1:${port}`));

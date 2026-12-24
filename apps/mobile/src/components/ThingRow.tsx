@@ -1,7 +1,7 @@
 import type { ThingHit } from "@clio/schema";
 import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { formatDate, lastTime, listed, onceWithoutDate, plural, REACTION_WORDS } from "@/lib/format";
+import { formatDate, howMentioned, lastTime, listed, onceWithoutDate, plural, REACTION_WORDS } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { Cover } from "./Cover";
 import { Icon } from "./Icon";
@@ -23,7 +23,7 @@ export function describeHit(thing: ThingHit): string | null {
  * has. It never says that you have not read something, because it cannot know that.
  */
 function describe(thing: ThingHit): string {
-  const last = describeHit(thing);
+  const last = describeHit(thing) ?? howMentioned(thing.mentioned);
   const on = thing.lists.map(({ name, done }) => `“${name}”${done ? " (done)" : ""}`);
   if (on.length > 0) return last ? `${last} · on ${listed(on)}` : `On ${listed(on)}`;
   return last ?? (thing.kind === "person" ? "Nothing logged in person yet" : "Nothing logged yet");

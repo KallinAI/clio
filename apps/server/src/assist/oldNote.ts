@@ -5,6 +5,7 @@ import { besidesBirthdays } from "./birthdaysSaid.ts";
 import { BLANK, meant, type Named, namesOf } from "./fromPhotos.ts";
 import { askAbout, howFound, howTogether, isLong, leftOut, onItsShelf, onOnePlate, peopleIn, placesIn, withTitle } from "./longNote.ts";
 import { literally, norm, SMALL, words } from "./match.ts";
+import { mentionParts } from "./mentioned.ts";
 import { didWithMe, entriesOf, homeOf, howWith, isCrowd, isInIt, isOnShow, isSomewhere, isWhatSortOfPlace, mayBeOnScreen, type Medium, onlyPassed, overlookedIn, ratedIn, sentencesOf, wideAwake } from "./oldNoteRules.ts";
 import { arrange, headingOf, isSameHeading, joinPieces, type Piece, placesOf, whereSaid } from "./pieces.ts";
 import type { DayMaterial } from "./prompt.ts";
@@ -454,10 +455,23 @@ function detailOf(said: ReadDetail, log: LogNames): ReadDetail {
   return mine.length === 1 && mine[0] ? { ...said, words: mine[0].name } : said;
 }
 
-/** Reads one part of an old note. Once it is given the tags there are, it gets its own, with what it says for their details. Fails with an AssistantProblem. */
+/** So does whoever only comes up, and somebody who was there does not come up as well. An author goes by nobody's name in the log. */
+function mentionedAs(links: readonly ReadLink[], log: LogNames): ReadLink[] {
+  const named = links.map((link) => {
+    const mine = link.role === "mentioned" && link.kind === "person" && !link.isPublic ? meant(link.name, log.people) : [];
+    return mine.length === 1 && mine[0] ? { ...link, name: mine[0].name } : link;
+  });
+  return named.filter((link, at) => link.role !== "mentioned" || named.findIndex((other) => other.kind === link.kind && norm(other.name) === norm(link.name)) === at);
+}
+
+/** Reads one part of an old note, and finds everybody else it names. Once it is given the tags there are, it gets its own, with what it says for their details. Fails with an AssistantProblem. */
 export async function readOldNote(assistant: Assistant, note: OldNote, { inUse, ...log }: LogNames & { inUse?: readonly OwnTag[] }, transcript: StoredExchange[] = []): Promise<ReadNote> {
   const { told } = givenOf(note.text, note.date, log.people);
-  if (told === "") return { entries: [{ ...asWritten(note.text), tags: tagsIn(note.text, log.tags) }] };
+  if (told === "") {
+    const only = { ...asWritten(note.text), tags: tagsIn(note.text, log.tags) };
+    await mentionParts(assistant, note.text, [{ words: note.text, links: only.links }], log.people, transcript);
+    return { entries: [{ ...only, links: mentionedAs(only.links, log) }] };
+  }
   const { title, parts } = await readParts(assistant, note, log, { told, transcript });
   // "Long day at work": nothing to link, but a title says what the words are about.
   const plain = asWritten(note.text);
@@ -467,5 +481,6 @@ export async function readOldNote(assistant: Assistant, note: OldNote, { inUse, 
     await tagParts(assistant, told, tagged, inUse, transcript);
     await detailParts(assistant, told, tagged, inUse, transcript, log.people);
   }
-  return { entries: tagged.map(({ words: _, details, ...entry }) => ({ ...entry, details: details.map((said) => detailOf(said, log)) })) };
+  await mentionParts(assistant, note.text, tagged, log.people, transcript);
+  return { entries: tagged.map(({ words: _, details, links, ...entry }) => ({ ...entry, links: mentionedAs(links, log), details: details.map((said) => detailOf(said, log)) })) };
 }

@@ -9,6 +9,7 @@ import {
   firstChoices,
   type LoosePhoto,
   type MorePhotosDTO,
+  namesOn,
   type NoteDTO,
   type NoteUploadResult,
   type ShareChoices,
@@ -744,4 +745,31 @@ it("knows a photo on a note again among those of that day, and goes by when it w
   expect(found.onNotes).toEqual([{ photo: same.id, file: snapshot }]);
   // It was taken before they drove up, whenever the note was written.
   expect((await look()).entries.map(({ title, at }) => [title, at])).toEqual([["Campfire. Omar burned the marshmallows again", "2018-11-03T23:50:00.000Z"], ...[0, 2].map((at) => [before.entries[at]?.title, before.entries[at]?.at])]);
+});
+
+it("names whoever everyone has heard of by the whole name, and hides no place because of them", async () => {
+  const [butler, diner] = [randomUUID(), randomUUID()];
+  await me.entry({
+    date: "2015-05-05",
+    title: "Read in the sun",
+    body: "Octavia Butler all afternoon.",
+    newThings: [
+      { id: butler, kind: "person", name: "Octavia Butler", data: { public: true } },
+      { id: diner, kind: "place", name: "Octavia's Diner", data: { category: "restaurant", city: "Duluth" } },
+    ],
+    links: [{ thingId: diner, role: "at" }, { thingId: butler, role: "mentioned" }],
+    tags: [],
+    noteIds: [],
+    mediaIds: [],
+  });
+  const of = { from: "2015-05-05", to: "2015-05-05" };
+  const found = await look(of);
+  expect(found.entries).toMatchObject([{ where: "Octavia's Diner, Duluth", whereUnnamed: "Octavia's Diner, Duluth", who: [] }]);
+  expect(found.names).toContain("Octavia Butler");
+  expect(found.names).not.toContain("Octavia");
+  // Before it is shared, the page says that it names them when your words do, and never that they were there.
+  const choices = { ...firstChoices(found), who: true };
+  expect(namesOn(choices, found)).toEqual([]);
+  const written = { ...choices, entries: choices.entries.map((one) => ({ ...one, text: "Octavia Butler all afternoon." })) };
+  expect(namesOn(written, found)).toEqual(["Octavia Butler"]);
 });

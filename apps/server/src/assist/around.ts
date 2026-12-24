@@ -11,10 +11,11 @@ import type { Db, DbOrTx } from "../db/client.ts";
 import { asked, type AskedAbout, days, entries, entryEvents, entryPhotos, notes, photoGroups, things } from "../db/schema.ts";
 import { isUntouched } from "../placing.ts";
 import { hydrateEntries } from "../queries.ts";
-import { learnWhere, type NamedThing, sameNameThings } from "../things.ts";
+import { isNoStar, learnWhere, type NamedThing, sameNameThings } from "../things.ts";
 import { changeEntry, dishesTo, freshThing, type NewThing, type Save } from "./change.ts";
 import { saidNobody, settleByDay } from "./clarify.ts";
 import { askEvent, askFace, askPhotos, type Doubt } from "./doubts.ts";
+import { LEFT_OUT } from "./guess.ts";
 import { dropSettled, once, saidIn } from "./join.ts";
 import { type Found, type FoundLink, type Moment, type Plan, type Told, whatElse } from "./signals.ts";
 
@@ -346,7 +347,7 @@ async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, no
     const named: Place[] = await tx
       .select({ id: things.id, kind: things.kind, name: things.name, aliases: things.aliases, placeId: things.placeId, data: things.data })
       .from(things)
-      .where(and(eq(things.ownerId, ownerId), inArray(things.kind, ["person", "place"])))
+      .where(and(eq(things.ownerId, ownerId), inArray(things.kind, ["person", "place"]), isNoStar))
       .orderBy(asc(things.name), asc(things.id));
     const log = new Map(named.map((thing) => [thing.id, thing]));
     const places = named.filter(({ kind }) => kind === "place");
@@ -355,6 +356,9 @@ async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, no
     const questions = noteIds.length === 0 ? [] : await tx.select().from(asked).where(and(eq(asked.ownerId, ownerId), inArray(asked.noteId, noteIds))).orderBy(asc(asked.position), asc(asked.createdAt), asc(asked.id));
     const askedAbout = (entry: EntryDTO, kind: Question["kind"]) =>
       questions.filter((one) => one.kind === kind && (one.entryId === null ? entry.sources.notes.some(({ id }) => id === one.noteId) : one.entryId === entry.id));
+
+    /** Whoever is on an entry only because Clio took a name for theirs. That is nothing you said, and the photos may know better. */
+    const guessesOn = ({ sources }: EntryDTO) => questions.flatMap(({ kind, state, noteId, about: { guess, fresh } }) => (kind === "which" && state === "open" && guess && !fresh && sources.notes.some(({ id }) => id === noteId) ? [guess] : []));
 
     // What other entries have is theirs, and so is a plan that you said an entry is.
     const taken = await takenBy(tx, ownerId, all.flatMap(({ entry, isOpen }) => (isOpen ? [entry.id] : [])), stops.flatMap((stop) => stop.photos.map(({ id }) => id)), (events ?? []).map(({ id }) => id));
@@ -391,13 +395,14 @@ async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, no
         const notPlanned = askedAbout(one.entry, "event").filter(isNo).map(({ about }) => about.event?.id);
         return {
           notes: notesOf(one, day, free),
-          links: linksOf(one.entry).map(({ role, detail, thing }) => {
+          // Whoever only comes up in it was not there, and says nothing about its photos.
+          links: linksOf(one.entry).filter(({ role, thing }) => role !== "mentioned" && !(role === "with" && guessesOn(one.entry).includes(thing.id))).map(({ role, detail, thing }) => {
             const data = log.get(thing.id)?.data ?? {};
             return { role, id: thing.id, name: thing.name, medium: detail.medium, isTown: data.category === "city", spot: spotOf(data) };
           }),
-          open: askedAbout(one.entry, "which").flatMap(({ state, choices, about: { link, wish, item } }): Told["open"] => {
-            if (state !== "open" || !link || wish || item || (link.kind !== "person" && link.kind !== "place")) return [];
-            return [{ key: link.name, kind: link.kind, could: choices.map(({ value }) => value).filter((value) => value !== "new") }];
+          open: askedAbout(one.entry, "which").flatMap(({ state, choices, about: { link, wish, item, guess, fresh } }): Told["open"] => {
+            if (state !== "open" || !link || wish || item || fresh || (guess && link.role !== "with") || (link.kind !== "person" && link.kind !== "place")) return [];
+            return [{ key: link.name, kind: link.kind, could: choices.map(({ value }) => value).filter((value) => value !== "new" && value !== LEFT_OUT), medium: link.detail.medium ?? "unknown" }];
           }),
           its: aboutPhotos.filter(isYes).flatMap(photosAskedIn),
           notIts: aboutPhotos.filter(isNo).flatMap(photosAskedIn),

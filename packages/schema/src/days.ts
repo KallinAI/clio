@@ -4,7 +4,7 @@ import { eventRef, photoPersonNamed, photoRef } from "./connections.ts";
 import { type DatePrecision, entryDate } from "./dates.ts";
 import { linkDetail, linkDetailProblems, linkRole } from "./links.ts";
 import type { NamedOnListDTO, OnListDTO, RankOfferDTO, TickOfferDTO } from "./lists.ts";
-import type { ThingHit } from "./log.ts";
+import type { MentionsDTO, ThingHit } from "./log.ts";
 import { type CatalogRef, catalogRef } from "./lookup.ts";
 import type { NoteDTO } from "./notes.ts";
 import type { AskedDTO } from "./questions.ts";
@@ -184,6 +184,8 @@ export interface ThingPageDTO {
   last: { entryId: string; date: string; precision: DatePrecision; title: string | null } | null;
   /** How many confirmed entries count the same way. */
   times: number;
+  /** For a person who comes up in entries that say no more than that. */
+  mentioned?: MentionsDTO;
   /** For a place: the dishes that belong to it, with how you found them. The last one you had comes first. */
   dishes: ThingHit[];
   /** Confirmed entries linked to it in any way, newest first. */

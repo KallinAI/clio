@@ -122,6 +122,10 @@ export interface CheckedLink extends ExtractedLink {
   fromCalendar?: true;
   /** A place that is a whole town. */
   isTown?: true;
+  /** Somebody known to everybody, like the author of a book. */
+  isPublic?: true;
+  /** Who somebody is to you, where you said so. */
+  relationship?: string;
 }
 export interface CheckedEntry extends ExtractedEntry {
   /** The number of the calendar event it is about, if there is one. Missing in a reply from before calendars were read. */

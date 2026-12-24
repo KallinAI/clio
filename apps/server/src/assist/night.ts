@@ -78,7 +78,8 @@ async function entriesOfDay(db: DbOrTx, ownerId: string, day: string): Promise<D
       at: time,
       hour: time ? hour + minute / 60 : null,
       words: [entry.title, entry.body].filter(Boolean).join("\n"),
-      links: entry.links.map(({ role, thing, detail }) => ({ role, name: thing.name, medium: detail.medium, isTown: towns.has(thing.id) })),
+      // Whoever only comes up in both does not make them one.
+      links: entry.links.filter(({ role }) => role !== "mentioned").map(({ role, thing, detail }) => ({ role, name: thing.name, medium: detail.medium, isTown: towns.has(thing.id) })),
       noteIds: entry.sources.notes.map(({ id }) => id),
       untouched: rows[at]?.untouched ?? false,
       alone: entry.sources.notes.some(({ id }) => left.some((one) => one.id === id)),

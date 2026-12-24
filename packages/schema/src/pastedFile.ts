@@ -130,11 +130,18 @@ export function pastedFile(lists: readonly PastedList[], notes: readonly NoteEnt
     // A dish is its name together with its place, the same as when it is written by hand. A whole town is no such place.
     const where = links.find(({ role, isTown }) => role === "at" && !isTown)?.name;
     const place = where && put("place", where);
-    const its = links.map(({ role, kind, name, medium, detail, isTown }) => {
-      const about = kind === "work" ? { sort: { kind, medium: medium ?? "other" } } : kind === "dish" && where ? { at: where, data: { place } } : isTown ? { data: { category: "city" } } : {};
+    const all = links.map(({ role, kind, name, medium, detail, isTown, isPublic, relationship }) => {
+      const about =
+        kind === "work" ? { sort: { kind, medium: medium ?? "other" } }
+        : kind === "person" ? { data: { relationship, public: isPublic } }
+        : kind === "dish" && where ? { at: where, data: { place } }
+        : isTown ? { data: { category: "city" } }
+        : {};
       // How you were with someone always has to be said, if only that nobody knows.
-      return clean({ thing: put(kind, name, about), role, detail: role === "with" ? { ...detail, medium: detail.medium ?? "unknown" } : detail });
+      return { thing: put(kind, name, about), role, detail: role === "with" ? { ...detail, medium: detail.medium ?? "unknown" } : detail };
     });
+    // Whoever was there is not mentioned as well, when two names turned out to be one.
+    const its = all.filter(({ role, thing }) => role !== "mentioned" || !all.some((other) => other.role !== role && other.thing === thing)).map(clean);
     // Who a name in there is, the import finds out. Nobody new is made for it.
     const tagDetails = details.map(({ tag, detail, words, set }) => ({ tag, detail, words, ...(set ? { set } : {}) }));
     entries.set(id, clean({ type: "entry", id, date, title, body, tags, tagDetails, links: its }));

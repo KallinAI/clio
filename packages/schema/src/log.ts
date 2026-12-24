@@ -21,6 +21,13 @@ export const logQuery = z.object({
 });
 export type LogQuery = z.infer<typeof logQuery>;
 
+/** The entries that name somebody without your having had to do with them that day: how many, and the last one. */
+export interface MentionsDTO {
+  times: number;
+  /** At the precision it is known. Null when no entry says when it was. */
+  last: { entryId: string; date: string } | null;
+}
+
 /** Someone or something in the log, with the last time that counts: seen in person, been there, eaten, watched. */
 export interface ThingHit extends ThingSummary {
   /** For a dish: the place it belongs to. */
@@ -28,6 +35,8 @@ export interface ThingHit extends ThingSummary {
   /** At the precision it is known. Null when there was no such time. */
   last: { entryId: string; date: string } | null;
   times: number;
+  /** For a person who only comes up, like the author of a book. */
+  mentioned?: MentionsDTO;
   /** How you last found it, when you said. */
   reaction: Reaction | null;
   /** For a work: how far you got the last time, when you said. */

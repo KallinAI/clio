@@ -91,7 +91,7 @@ await shot("around-question");
 await button(`${its} No`).click();
 say("after a no it is not asked again", await gone(its, true));
 console.log(night());
-say("and nothing was added", said(await entry(dinner, "Dinner with Dana")) === "with Dana" && (await day(dinner)).asked.length === 0 && (await entry(dinner, "Dinner with Dana")).sources.photos.length === 0, said(await entry(dinner, "Dinner with Dana")));
+say("and nothing was added", said(await entry(dinner, "Dinner with Dana")) === "with Dana" && !(await day(dinner)).asked.some(({ kind }) => kind === "photos") && (await entry(dinner, "Dinner with Dana")).sources.photos.length === 0, said(await entry(dinner, "Dinner with Dana")));
 
 // ── The way back ───────────────────────────────────────────────────────────
 await page.goto(`${base}/day/${open1}`, { waitUntil: "networkidle" });

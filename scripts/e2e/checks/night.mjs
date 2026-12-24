@@ -90,7 +90,7 @@ const [today, zone] = [`${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(no
 await api("PUT", `/api/notes/${uuid()}`, { capturedAt: now.toISOString(), timezone: zone, text: "Coffee with Alex" });
 await read(today, 1);
 await page.goto(`${base}/day/${today}`, { waitUntil: "networkidle" });
-say("today's question stands on today", await seen("Which Alex do you mean?", true));
+say("today's question stands on today", await seen('Is "Alex" Alex Okafor?', true));
 await page.goto(base, { waitUntil: "networkidle" });
 await page.waitForTimeout(400);
 say("and nowhere else before the day is over", !(await has("question for you")) && !(await has("questions for you")) && (await api("GET", "/api/questions")).json.questions.length === 0);

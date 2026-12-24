@@ -313,11 +313,32 @@ describe("a name that could be several people", () => {
   it("is settled first, and then it is clear whose birthday it is", async () => {
     lined.notes.set("Coffee", [form("Coffee", { people: ["Sam"], how: "in_person" })]);
     await write("2026-12-17", "Coffee with Sam. Sam's birthday is June 3");
-    expect((await day("2026-12-17")).asked.map(({ text }) => text)).toEqual(["Which Sam do you mean?"]);
+    expect((await day("2026-12-17")).asked.map(({ text }) => text)).toEqual(['Is "Sam" Sam Okafor?']);
+    // A guess is no reason to write anybody's birthday down.
+    expect(await birthdays()).toEqual({});
     const [question] = (await day("2026-12-17")).asked;
     await answer(question, valueOf(question, "Sam Reyes"));
     expect(await birthdays()).toEqual({ "Sam Reyes": "06-03" });
     expect((await day("2026-12-17")).asked).toEqual([]);
+  });
+
+  it("moves along when Clio had taken the name for somebody else's", async () => {
+    lined.named.set("Reyes", { people: ["Reyes"] });
+    await write("2026-12-20", "Reyes's birthday is May 2, must not forget");
+    expect(await birthdays()).toEqual({ "Sam Reyes": "05-02" });
+    const question = (await day("2026-12-20")).asked.find(({ kind }) => kind === "which");
+    expect(question?.text).toBe('Is "Reyes" Sam Reyes?');
+    await answer(question, valueOf(question, "Someone new"));
+    expect(await birthdays()).toEqual({ Reyes: "05-02" });
+  });
+
+  it("is nobody's when the name is nobody's to keep", async () => {
+    lined.named.set("Okafor", { people: ["Okafor"] });
+    await write("2026-12-21", "Okafor's birthday is May 3");
+    expect(await birthdays()).toEqual({ "Sam Okafor": "05-03" });
+    const question = (await day("2026-12-21")).asked.find(({ kind }) => kind === "which");
+    await answer(question, valueOf(question, "Leave them out"));
+    expect(await birthdays()).toEqual({});
   });
 
   it("is asked about when nothing else in the note is about them", async () => {
@@ -395,12 +416,11 @@ describe("a name that could be several people", () => {
   });
 });
 
-it("leaves room for no more than three questions", async () => {
+it("is not asked about besides three other questions", async () => {
   lined.notes.set("Dinner", [form("Dinner", { people: ["Sam", "Ann", "Bob", "Cat"], how: null })]);
   await write("2026-12-22", "Dinner with Sam, Ann, Bob and Cat. Ann's birthday party was fun, Bob's birthday party too, and Cat's birthday party even more.");
   const { asked } = await day("2026-12-22");
-  expect(asked).toHaveLength(3);
-  expect(asked[0]?.text).toBe("Which Sam do you mean?");
+  expect(asked.map(({ text }) => text)).toEqual(['Is "Sam" Sam Okafor?', "Who is Ann?", "Who is Bob?", "Who is Cat?"]);
 });
 
 it("is looked for in notes from before", async () => {

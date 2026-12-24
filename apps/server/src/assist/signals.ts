@@ -24,8 +24,8 @@ export interface Told {
    */
   notes: { words: string; hour: number | null; spot: Point | null; photos?: readonly number[] }[];
   links: { role: LinkRole; id: string; name: string; medium?: ContactMedium | undefined; isTown?: boolean; spot?: Point | null }[];
-  /** Names that fit several people or places, and who or what they could be. */
-  open: { key: string; kind: "person" | "place"; could: string[] }[];
+  /** Names that fit several people or places, and who or what they could be. `medium` is how you were with them, as far as the note says. */
+  open: { key: string; kind: "person" | "place"; could: string[]; medium?: ContactMedium | undefined }[];
   /** What you said when you were asked: photos that are of it, photos that are not, and plans it was not. By their place in the list. */
   its?: readonly number[];
   notIts?: readonly number[];
@@ -908,9 +908,12 @@ export function whatElse(asTold: readonly Told[], moments: readonly Moment[], pl
 
   return told.map((entry, index): Found => {
     const found: Found = { moments: [], plans: [], links: [], named: [], faces: [], spots: [], ask: null };
+    /** Whose name was open and is not any more. Where the note does not say how you were with them, a photo still does. */
+    const isSettled = ({ id, from }: FoundLink) =>
+      found.named.some((one) => one.id === id && !(from === "photos" && entry.open.some(({ key, medium }) => key === one.key && medium === "unknown")));
     const isNew = (link: FoundLink) =>
       !entry.links.some(({ role, id, medium }) => role === link.role && id === link.id && (role === "at" || (medium ?? "unknown") !== "unknown" || link.from === "calendar")) &&
-      !found.named.some(({ id }) => id === link.id) &&
+      !isSettled(link) &&
       !found.links.some(({ role, id, name }) => role === link.role && id === link.id && name === link.name);
     const add = (links: readonly FoundLink[]) => {
       for (const link of links) if (isNew(link)) found.links.push(link);

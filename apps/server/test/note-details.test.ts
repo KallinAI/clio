@@ -56,9 +56,10 @@ describe("the details of a tag", () => {
     lined.tags.set("Gave Sam", ["gift"]);
     lined.details.set("Gave Sam", { "What it is": ["a scarf"], From: ["I"], To: ["Sam"] });
     const note = await write("2025-02-06", "Gave Sam a scarf");
-    expect(details(await only("2025-02-06"))).toEqual(["What it is: scarf", "From: me", "To: Sam"]);
+    // Until then it is whom Clio takes them for, as on the entry.
+    expect(details(await only("2025-02-06"))).toEqual(["What it is: scarf", "From: me", "To: [Sam Okafor]"]);
     const [question] = (await day("2025-02-06")).asked;
-    expect(labels(question)).toEqual(["Sam Okafor", "Sam Reyes", "Someone new"].map((name) => expect.stringContaining(name)));
+    expect(labels(question)).toEqual(["Yes, Sam Okafor", "Sam Reyes", "Someone new", "Leave them out"].map((name) => expect.stringContaining(name)));
     await answer(question, valueOf(question, "Sam Reyes"));
     const settled = ["What it is: scarf", "From: me", "To: [Sam Reyes]"];
     expect(details(await only("2025-02-06"))).toEqual(settled);

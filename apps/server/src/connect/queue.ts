@@ -4,6 +4,7 @@ import type { Db, DbOrTx } from "../db/client.ts";
 import { entries, photoGroups, things } from "../db/schema.ts";
 import { logSince } from "../days.ts";
 import { placeKey } from "../shown.ts";
+import { isNoStar } from "../things.ts";
 import { townName } from "./cities.ts";
 import { changeImmich, type Connect, knownFaces, openImmich } from "./connections.ts";
 import { groupsIn } from "./groups.ts";
@@ -171,7 +172,7 @@ async function groupsToWriteAbout(db: Db, ownerId: string, next: Next[], account
   const mine = await db
     .select({ id: things.id, kind: things.kind, name: things.name, aliases: things.aliases, placeId: things.placeId, data: things.data })
     .from(things)
-    .where(and(eq(things.ownerId, ownerId), inArray(things.kind, ["person", "place"])))
+    .where(and(eq(things.ownerId, ownerId), inArray(things.kind, ["person", "place"]), isNoStar))
     .orderBy(asc(things.name), asc(things.id));
   const persons = mine.filter(({ kind }) => kind === "person");
   const faces = await knownFaces(db, ownerId, [...new Set(rows.flatMap(({ people }) => people.map(({ id }) => id)))]);

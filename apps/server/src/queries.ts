@@ -9,6 +9,7 @@ import {
   formatEntryDate,
   formatPartialDate,
   type MediaDTO,
+  type MentionsDTO,
   type NamedOnListDTO,
   namedIn,
   type NoteDTO,
@@ -29,6 +30,7 @@ import type { Db, DbOrTx } from "./db/client.ts";
 import { entries, entryEvents, entryLinks, entryPhotos, entrySources, listItems, lists, media, notes, photoGroups, tagDetails, taggings, taggingValues, tags, things } from "./db/schema.ts";
 import { catalogOf } from "./lookup/works.ts";
 import { mediaForNotes, toMediaDTO, toNoteDTO } from "./notes.ts";
+import { isNoStar } from "./things.ts";
 
 /** Every query here is scoped to one owner. Nothing reads across accounts. */
 
@@ -444,10 +446,33 @@ async function namedOnLists(db: Db, ownerId: string, person: ThingDTO): Promise<
   ].slice(0, MOST_NAMED);
 }
 
+/** What names somebody and says no more, for each person: how often, and the last time. */
+const mentionsOf = (db: DbOrTx) => {
+  const latest = sql`order by ${sql.join(newestFirst, sql`, `)}`;
+  return db
+    .select({
+      thingId: sql<string>`${entryLinks.thingId}`.as("named_id"),
+      times: sql<number>`count(distinct ${entries.id})::int`.as("named_times"),
+      entryId: sql<string>`(array_agg(${entries.id} ${latest}))[1]`.as("named_entry"),
+      day: sql<string | null>`(array_agg(${entries.day}::text ${latest}))[1]`.as("named_day"),
+      precision: sql<EntryPrecision>`(array_agg(${entries.datePrecision} ${latest}))[1]`.as("named_precision"),
+    })
+    .from(entryLinks)
+    .innerJoin(entries, eq(entries.id, entryLinks.entryId))
+    .where(and(eq(entries.status, "confirmed"), eq(entryLinks.role, "mentioned"), eq(entryLinks.thingId, things.id), eq(things.kind, "person")))
+    .groupBy(entryLinks.thingId)
+    .as("mentions");
+};
+const asMentions = ({ times, entryId, day, precision }: { times: number; entryId: string; day: string | null; precision: EntryPrecision }): MentionsDTO => ({
+  times,
+  last: day ? { entryId, date: formatEntryDate(day, precision) } : null,
+});
+
 /**
  * Things with the last time that counts, how often there was one, and how you
  * last found them. The most recent first, after whatever `first` says goes before.
  * What you did without knowing when counts, but it is never the last time.
+ * Whoever everyone has heard of comes after the people you know.
  *
  * With `among`, only those entries are looked at, the links that match `how`
  * are the ones that count, and what has none is left out.
@@ -482,6 +507,7 @@ export async function thingHits(
     )
     .groupBy(entryLinks.thingId)
     .as("history");
+  const mentions = mentionsOf(db);
 
   const rows = await db
     .select({
@@ -499,15 +525,19 @@ export async function thingHits(
       precision: history.precision,
       reaction: history.reaction,
       progress: history.progress,
+      mentioned: { times: mentions.times, entryId: mentions.entryId, day: mentions.day, precision: mentions.precision },
     })
     .from(things)
     .leftJoin(dishPlace, eq(dishPlace.id, things.placeId))
     .leftJoinLateral(history, eq(history.thingId, things.id))
+    .leftJoinLateral(mentions, eq(mentions.thingId, things.id))
     .where(and(eq(things.ownerId, ownerId), which.where, among ? sql`${history.times} > 0` : undefined))
     .orderBy(
       ...(which.first ? [which.first] : []),
       ...(which.best ? [BEST_FIRST(history.reaction), desc(history.times)] : []),
       sql`${history.day} desc nulls last`,
+      sql`${isNoStar} desc`,
+      sql`${mentions.day} desc nulls last`,
       asc(things.name),
       asc(things.id),
     )
@@ -520,6 +550,7 @@ export async function thingHits(
     place: row.placeId && row.placeName ? { id: row.placeId, kind: "place", name: row.placeName } : null,
     last: row.entryId && row.day && row.precision ? { entryId: row.entryId, date: formatEntryDate(row.day, row.precision) } : null,
     times: row.times ?? 0,
+    ...(row.mentioned?.times ? { mentioned: asMentions(row.mentioned) } : {}),
     reaction: row.reaction,
     progress: row.progress,
     cover: row.cover,
@@ -547,6 +578,7 @@ export async function getThingPage(db: Db, ownerId: string, thingId: string): Pr
   const [total] = await db.select({ times: count() }).from(entries).where(counted);
 
   const dishes = thing.kind === "place" ? await thingHits(db, ownerId, { where: eq(things.placeId, thingId), limit: 200 }) : [];
+  const [person] = thing.kind === "person" ? await thingHits(db, ownerId, { where: eq(things.id, thingId), limit: 1 }) : [];
   return {
     thing,
     tags: thing.tags,
@@ -558,6 +590,7 @@ export async function getThingPage(db: Db, ownerId: string, thingId: string): Pr
         ? { entryId: last.id, date: formatPartialDate(last.day, last.precision), precision: last.precision, title: last.title }
         : null,
     times: total?.times ?? 0,
+    ...(person?.mentioned ? { mentioned: person.mentioned } : {}),
     dishes,
     entries: await listEntries(db, ownerId, { thingId, limit: 200 }),
   };

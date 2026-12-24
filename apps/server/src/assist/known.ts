@@ -39,14 +39,15 @@ export async function knownThings(db: DbOrTx, ownerId: string): Promise<KnownThi
     located: typeof row.data.latitude === "number" && typeof row.data.longitude === "number",
     medium: row.kind === "work" ? (text(row.data.medium) as WorkMedium | null) : null,
     ...(row.kind === "place" && row.data.category !== undefined ? { isTown: row.data.category === "city" } : {}),
+    ...(row.kind === "person" && row.data.public === true ? { isPublic: true } : {}),
     hint: hintOf(row, row.placeName),
   }));
 }
 
-/** The people, places and tags there are to know a name by. */
+/** The people, places and tags there are to know a name by. Whoever everyone has heard of is no one of yours, so a first name is never theirs. */
 export async function namesInLog(db: DbOrTx, ownerId: string): Promise<Pick<DayMaterial, "people" | "places" | "tags">> {
   const mine = await knownThings(db, ownerId);
-  const named = (kind: ThingKind) => mine.filter((thing) => thing.kind === kind).map(({ name, aliases, located }) => ({ name, aliases, located }));
+  const named = (kind: ThingKind) => mine.filter((thing) => thing.kind === kind && !thing.isPublic).map(({ name, aliases, located }) => ({ name, aliases, located }));
   // Tags of entries only. A shelf of books that was imported says nothing about a day.
   const inUse = await db
     .selectDistinct({ name: tags.name })

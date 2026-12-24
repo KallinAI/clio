@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AskedDTO, Company, DayDTO, EntryDTO, ExtractedList, ExtractedNote, ExtractedWish, ListDTO, NamedInNote, NewThing, NoteDTO, NoteUploadResult, ThingDTO } from "@clio/schema";
+import type { AskedDTO, Company, DayDTO, EntryDTO, ExtractedList, ExtractedNote, ExtractedWish, ListDTO, NamedInNote, NewThing, NoteDTO, NoteUploadResult, ThingDTO, WhoItIs } from "@clio/schema";
 import { afterAll, beforeAll, beforeEach, expect } from "vitest";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/assist/provider.ts";
 import { createUser, findUserByEmail } from "../src/users.ts";
@@ -34,8 +34,10 @@ export const lined = {
   together: new Map<string, string>(),
   /** Asked when something was, by a name in the statement. Null when it leaves that one out. */
   when: new Map<string, "never" | null>(),
-  /** Who, where and what a long note names, asked for bare lists, by how its text begins. Nothing, unless it is lined up. */
+  /** Who, where and what a note names, asked for bare lists, by how its text begins. Nothing, unless it is lined up. */
   named: new Map<string, Partial<Named> | AssistantProblem>(),
+  /** Who somebody is that a note names. Somebody they know, unless it is lined up. */
+  who: new Map<string, WhoItIs>(),
   /** How you were with somebody a long note names. Together, unless it is lined up, and null when it leaves them out. */
   company: new Map<string, Company | null>(),
   /** The main things of a long note, with the words each begins with, the same way. */
@@ -102,6 +104,10 @@ export const assistant: Assistant = {
       if (its instanceof AssistantProblem) throw its;
       const { people = [], places = [], ...rest } = its;
       return { value: shape === "named" ? { ...NOTHING_NAMED, ...rest } : { names: /every place/.test(instructions) ? places : people }, model: null, usage: null };
+    }
+    if (shape === "who") {
+      const listed = [...(/<names>\n([\s\S]*?)\n<\/names>/.exec(text)?.[1] ?? "").matchAll(/^(\d+)\. (.*)$/gm)];
+      return { value: { people: listed.map(([, number, name = ""]) => ({ number: Number(number), words: "", is: lined.who.get(name) ?? "someone they know" })) }, model: null, usage: null };
     }
     if (shape === "things") {
       const told = text.replace(/<\/?note>/g, "").trim();
@@ -202,6 +208,7 @@ beforeEach(() => {
   lined.together.clear();
   lined.when.clear();
   lined.named.clear();
+  lined.who.clear();
   lined.company.clear();
   lined.things.clear();
   elsewhen.clear();
@@ -234,6 +241,14 @@ export const answer = async (question: AskedDTO | undefined, said: string) => {
   await send("POST", `/api/questions/${question?.id}`, { answer: said });
   await ctx.settled();
 };
+/** Has it said once that a first name is whom Clio takes it for. From then on nobody is asked about it. */
+export async function sureOf(name: string, date = "2019-06-01") {
+  const text = `Met ${name}`;
+  lined.notes.set(text, [form(text, { people: [name], how: "in_person" })]);
+  await write(date, text);
+  const [question] = (await day(date)).asked;
+  await answer(question, valueOf(question, "Yes"));
+}
 export const said = (entry: EntryDTO | undefined) => entry?.links.map(({ role, thing, detail }) => [role, thing.name, ...Object.values(detail)].join(" ")) ?? [];
 export const names = async () => (await get<ThingDTO[]>("/api/things")).map(({ name }) => name);
 export const listsNow = () => get<ListDTO[]>("/api/lists");

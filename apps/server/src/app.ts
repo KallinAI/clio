@@ -52,7 +52,7 @@ import { createMiddleware } from "hono/factory";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import { answerAsked as answerFromLog } from "./answer.ts";
-import { answerAsked, openQuestions } from "./assist/clarify.ts";
+import { answerAsked, confirmGuesses, openQuestions } from "./assist/clarify.ts";
 import { heldUp, type ModelTrouble } from "./assist/fill.ts";
 import { namesInLog, tagsInUse } from "./assist/known.ts";
 import { readOldNote } from "./assist/oldNote.ts";
@@ -458,7 +458,14 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
     // "That's right": what Clio filled in is yours from here on.
     .post("/entries/:id/right", async (c) => {
       const id = anId.safeParse(c.req.param("id"));
-      const there = id.success && (await confirmEntry(db, c.get("user").id, id.data));
+      const ownerId = c.get("user").id;
+      const there =
+        id.success &&
+        (await db.transaction(async (tx) => {
+          if (!(await confirmEntry(tx, ownerId, id.data))) return false;
+          await confirmGuesses(tx, ownerId, id.data);
+          return true;
+        }));
       return there ? c.json({ ok: true }) : c.json({ error: "No such entry." }, 404);
     })
     // What Clio put together from several notes is one entry each again, and stays that way.

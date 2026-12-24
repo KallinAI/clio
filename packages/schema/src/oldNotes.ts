@@ -83,6 +83,12 @@ export const COMPANY = ["together", "call", "video", "message", "apart", "anothe
 export const saidCompany = z.object({ people: z.array(z.object({ number: z.number().int(), words: z.string(), did: z.string(), how: z.enum(COMPANY) })) });
 export type Company = (typeof COMPANY)[number];
 
+/** Who or what a name in a note is. "famous" is somebody the writer knows of and has never met: an author, an actor. */
+export const WHO_IT_IS = ["famous", "someone they know", "a character", "an animal", "no person"] as const;
+/** For each name in a note, by its number: the words that tell of them, and who or what that is. */
+export const saidWho = z.object({ people: z.array(z.object({ number: z.number().int(), words: z.string(), is: z.enum(WHO_IT_IS) })) });
+export type WhoItIs = (typeof WHO_IT_IS)[number];
+
 /** How the writer of a long note found something in it. */
 export const FOUND = [...REACTIONS, "not said"] as const;
 /** For each dish and title of a long note, by its number: the words that say how it was, and what they come to. */
@@ -105,6 +111,10 @@ export interface ReadLink {
   detail: LinkDetail;
   /** A place that is a whole town: "Flew to Denver". */
   isTown?: true;
+  /** Somebody known to everybody, like the author of a book, and not to the writer. */
+  isPublic?: true;
+  /** Who somebody is to the writer, where the note says so: "my cousin Thaddeus". */
+  relationship?: string;
 }
 
 /** What a note says for one detail of a tag: a few words, or a name. Who or what that is in the log is not known yet. */

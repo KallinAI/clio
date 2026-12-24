@@ -95,7 +95,7 @@ export const foundRequest = (told: string, names: readonly string[]): AssistantR
 });
 
 /** A list of things from a note, each asked about by its number. None, when nothing can be made of the answer. Fails with an AssistantProblem. */
-async function eachOf<T extends { number: number }>(names: readonly string[], ask: () => Promise<readonly T[]>): Promise<[name: string, said: T][]> {
+export async function eachOf<T extends { number: number }>(names: readonly string[], ask: () => Promise<readonly T[]>): Promise<[name: string, said: T][]> {
   if (names.length === 0) return [];
   const answers = await ask().catch((problem: AssistantProblem) => {
     if (!problem.invalid) throw problem;
@@ -149,7 +149,7 @@ export interface AskedAbout {
 }
 
 /** The answer to one of these, or null when nothing can be made of it. Fails with an AssistantProblem. */
-const answerTo = <T>(assistant: Assistant, request: AssistantRequest, form: ZodType<T>, transcript: StoredExchange[]): Promise<T | null> =>
+export const answerTo = <T>(assistant: Assistant, request: AssistantRequest, form: ZodType<T>, transcript: StoredExchange[]): Promise<T | null> =>
   asker(assistant, transcript)
     .ask(request, form)
     .then(({ reply }) => reply)

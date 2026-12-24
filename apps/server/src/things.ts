@@ -31,7 +31,7 @@ const norm = (text: string) => text.trim().toLowerCase();
 /** A few words that tell a thing apart from another of the same name. */
 export function hintOf({ kind, data }: { kind: ThingKind; data: Record<string, unknown> }, placeName: string | null): string | null {
   const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
-  if (kind === "person") return text(data.relationship);
+  if (kind === "person") return text(data.relationship) ?? (data.public === true ? "famous" : null);
   if (kind === "place") return text(data.city) ?? text(data.address) ?? text(data.region) ?? text(data.country);
   if (kind === "dish") return placeName && `at ${placeName}`;
   return [text(data.medium), typeof data.year === "number" ? String(data.year) : null].filter(Boolean).join(", ") || null;
@@ -43,6 +43,8 @@ export interface NamedThing {
   name: string;
   aliases: string[];
   placeId: string | null;
+  /** Somebody everyone has heard of, like the author of a book, and nobody you know. Said where the caller looks at that. */
+  isPublic?: boolean;
 }
 
 /**
@@ -62,6 +64,9 @@ export function sameNameThings<T extends NamedThing>(
       (names.has(norm(thing.name)) || thing.aliases.some((alias) => names.has(norm(alias)))),
   );
 }
+
+/** Whoever everyone has heard of, like the author of a book, is in none of your photos and plans. */
+export const isNoStar = sql`${things.data} -> 'public' is distinct from 'true'::jsonb`;
 
 /** Which of your places are whole towns. */
 export async function townIds(db: DbOrTx, ownerId: string): Promise<Set<string>> {
@@ -225,6 +230,9 @@ export async function changeThing(db: Db, ownerId: string, thingId: string, inpu
     }
 
     const data = { ...input.data };
+    // An app from before does not know who is known to everybody, and leaves it out.
+    if (thing.kind === "person" && (data.public ?? thing.data.public) === true) data.public = true;
+    else delete data.public;
     if (thing.kind === "work" && data.medium !== thing.data.medium) {
       // What was a book and is a film now is not the one that was looked up.
       delete data.cover;

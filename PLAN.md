@@ -168,7 +168,7 @@ Link roles:
 | `with` | person | medium, required: `in_person`, `call`, `video`, `message`, `unknown` |
 | `ate`, `drank` | dish | |
 | `watched`, `read`, `listened`, `played` | work | progress (started, continued, finished, abandoned), season and episode, format |
-| `mentioned` | any | Referenced but not present |
+| `mentioned` | any | Referenced but not present: somebody in a plan, whoever a present is for, the author of a book |
 
 Any link can carry a reaction: loved, liked, fine, disliked.
 
@@ -233,7 +233,7 @@ Built. See phase 2, step 4.
 
 What you delete or write anew meanwhile is not read any further. Clio looks before each request to a model whether the note is still there and still says the same.
 
-What Clio is not sure about after going over the whole day goes into the **review queue**. With two Sams in the log, the entry is there and says "Sam", and the queue asks which one. Nothing waits for an answer.
+What Clio is not sure about after going over the whole day goes into the **review queue**. With two Sams in the log, the entry has the one who fits best, and the queue asks whether that is right. Nothing waits for an answer.
 
 ### Going through a day yourself
 
@@ -617,7 +617,7 @@ The calendar feed, built 2026-12-22 and checked with a made-up calendar. What wa
 - Clio changes only what it filled in itself. What you wrote or changed stays.
 - What Clio filled in is marked until you change it or say it is right. An answer that rests on it says so.
 - One tap puts an entry back to your own words, and one takes apart what a night put together.
-- Someone or something new gets a page without asking. A name that could be one you have already goes into the review queue, and until you answer it counts for nobody.
+- Someone or something new gets a page without asking. A name that could be one you have already goes into the review queue. Since 2026-12-24 a person who may be meant is on the entry meanwhile, as Clio's best guess; a place counts for none until you answer.
 - What you ask for outright is done: "add Dune to my watch list" puts it on the list. Where something goes on a ranked list stays a question.
 - On a day without notes, nothing is made up. Its photos and calendar stay on the day page, one tap from an entry, as now.
 - Notes that are still waiting when this is switched on go the same way.
@@ -751,7 +751,19 @@ How good it is, on 80 short notes by two others who did not know the rules, with
 
 The last column is with the notes at hand, so new ones will come out a little worse. The notes are in the repository now (`model:try --who`). Still wrong: "hope won best speaker", where nothing but the sense says that Hope is somebody, and a bride on the other side of the planet.
 
-The review queue, asked for the same day, "to handle ambiguity and provide clarification after Clio goes over the whole day":
+**Everybody a note names**, asked for on 2026-12-24: "All people should be tagged in notes, even Authors", and "if I only list a first name the system should use its best judgement to guess, but then it should ask me to verify in the review of the day." Until then only whoever was there was on an entry, and an author was left out on purpose. What was settled:
+
+- Whoever was there is on the entry as before. Everybody else the note names is on it as "mentioned": somebody you write to about a plan, whoever a present is for, the author of a book, an actor. A mention never counts as seeing them, and their page says how often they came up beside when you last saw them.
+- An author or an actor is marked as famous. They come last in the list of people, a first name never means one of them, and nobody asks who they are. That can be put right on their page. Characters in a book, a film or a game, animals and businesses are nobody.
+- With only a first name, Clio makes its best guess: whoever has the most to do with the others on that entry, then whoever your log has the most of lately. They are on the entry at once, and the review of the day asks: "Is "Sam" Sam Okafor?" One tap says yes, somebody else, someone new, or to leave them out. Or you write who it is.
+- A first name nobody in the log goes by gets a page of its own, and the question "Who is Mirela?", once, however many notes name them. "Mirela Sands, my old roommate" gives them the whole name and says who they are to you, everywhere. When that is somebody you have already, the two become one.
+- "My cousin Theo" says who that is, so nobody asks. Neither does "Mom", nor a whole name.
+- As long as a guess is open, no shared page names them.
+- Notes from before are gone over once more for this alone. Only people are added, and questions about them, also on entries you changed yourself.
+
+How well it finds them, with the small model on the server: of 156 people in 54 notes that somebody else made up, 147 were on their entries at the first try. Half of those notes had some other mistake, mostly somebody from a show or a game who was taken for a friend, or a cockatiel. They were hard on purpose: no capitals, no full stops, two names for one person. On the 45 notes that the work was done with, it is 66 of 67. A note takes two seconds longer for it. "At tamikas recital" was read as somebody called Tamikas, which a rule puts right since then. The notes are in the repository (`model:try --named`).
+
+The review queue, asked for the same day as the run each night, "to handle ambiguity and provide clarification after Clio goes over the whole day":
 
 - One page, on the phone and on the computer, with everything Clio was not sure about, from all days. The start page says how many questions there are.
 - It is filled at the end of the nightly run, so the rest of the day gets to answer first. "Sam" is not asked about when another note that day says "Sam Okafor".
@@ -768,7 +780,7 @@ Check:
 
 1. Send "Coffee with Priya at Joe's" from the phone. It is in the log at once, and a minute later it is on Priya's page and on Joe's.
 2. Send three notes about one dinner and one note that names two things, and open nothing. The next day the dinner is one entry, and the other note became two.
-3. Name "Sam" with two Sams in the log. The entry is there, and the next morning the review queue asks which one and shows the note. One tap puts it right on the entry and on that Sam's page.
+3. Name "Sam" with two Sams in the log. The entry has the likelier one, and the next morning the review queue asks whether that is right and shows the note. One tap puts the other one on the entry and on that Sam's page.
 4. Change an entry by hand. The next night leaves it alone.
 5. Take apart what a night put together. Your own words are all still there.
 6. Open a day from last week and add "Lunch with Dana". It is in the log on that day, and on Dana's page with that date.

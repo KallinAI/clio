@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { type AboutPhotos, bySet, type DayDTO, type EntryDTO, type ImportReport, type NoteUploadResult, type PhotoGroupDTO, type PhotoHistoryDTO, type PhotoQueueDTO, type ThingDTO } from "@clio/schema";
+import { eq } from "drizzle-orm";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import type { Save } from "../src/assist/change.ts";
 import { goOver } from "../src/assist/night.ts";
 import { asOne } from "../src/assist/withPhotos.ts";
 import { createConnect } from "../src/connect/connections.ts";
 import { queuePhotos } from "../src/connect/queue.ts";
+import { notes } from "../src/db/schema.ts";
 import { type FakePhoto, READ_ONLY, startFakeImmich } from "./fake-immich.ts";
 import { answer, assistant, at, ctx, day, form, get, holdModel, known, lined, names, other, ownerId, plain, said, send, settings, valueOf, work } from "./note-bench.ts";
 
@@ -186,8 +188,15 @@ describe("old photos to write about", () => {
     expect(entry).toMatchObject({ title: null, body: text, filledIn: true });
     expect(entry.tags).toEqual(["travel"]);
     expect(said(entry)).toEqual(["with Sam Okafor in_person", "with Dana Whitfield in_person", "at Blue Fern", "at Chicago", "ate Pancakes", "watched Heat"]);
-    // You were there, so it does not ask how, or with whom, or how anything was.
-    expect((await day(group.date)).asked).toEqual([]);
+    // You were there, so it does not ask how, or with whom, or how anything was. Only who "Dana" is, once.
+    const { asked } = await day(group.date);
+    expect(asked.map(({ text }) => text)).toEqual(['Is "Dana" Dana Whitfield?']);
+    await answer(asked[0], known["Dana Whitfield"] ?? "");
+    // Seen to once more like a note from before that was asked, it is the same, and the photos still say who "Sam" is.
+    lined.named.set("Lunch with Sam", { people: ["Sam", "Dana"] });
+    await ctx.db.update(notes).set({ namedVersion: 0 }).where(eq(notes.day, group.date));
+    await ctx.settled();
+    expect(await day(group.date)).toMatchObject({ asked: [], entries: [{ links: entry.links }] });
     // The words name another place than the one that is near.
     expect(entry.links.map(({ thing }) => thing.name)).not.toContain("Joe's Diner");
     // And that place learned where it is.

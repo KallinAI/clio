@@ -61,10 +61,10 @@ say("saying it is right takes the mark off", await gone("Filled in by Clio.", tr
 
 // ── Questions ──────────────────────────────────────────────────────────────
 await add("Coffee with Alex this morning");
-say("a name that fits two is asked about", await seen("Which Alex do you mean?", true));
+say("of a name that fits two, one is on the entry, and it is asked about", await seen('Is "Alex" Alex Okafor?', true) && await has("with Alex Okafor · in person", true));
 await shot("notes-which");
-await button("Which Alex do you mean? Alex Reyes").click();
-say("the answer is on the entry", await seen("with Alex Reyes · in person", true) && await gone("Which Alex do you mean?"));
+await button('Is "Alex" Alex Okafor? Alex Reyes').click();
+say("the answer is on the entry", await seen("with Alex Reyes · in person", true) && await gone('Is "Alex" Alex Okafor?') && !(await has("with Alex Okafor · in person", true)));
 await add("We had dinner at Joe's again");
 say("who was there is asked when only we were", await seen("Who were you with at Joe's Diner?", true));
 await page.getByPlaceholder("Names, like Dana and Sam").fill("Dana and Priya");
@@ -108,7 +108,7 @@ await shot("notes-another-day");
 
 // ── The questions of all days ──────────────────────────────────────────────
 await add("Tea with Alex");
-await seen("Which Alex do you mean?", true);
+await seen('Is "Alex" Alex Reyes?', true);
 await add("We had dinner at Joe's");
 await seen("Who were you with at Joe's Diner?", true);
 await page.goto(base, { waitUntil: "networkidle" });
@@ -117,8 +117,8 @@ await shot("notes-start-questions");
 await link("Clio has 2 questions for you").click();
 say("they are all on one page, with the entry", await seen("Everything here is in your log already.") && await has("Tea with Alex", true) && await has("Dec 3, 2025", true));
 await shot("notes-queue");
-await button("Which Alex do you mean? Someone new").click();
-say("an answered one goes", await gone("Which Alex do you mean?"));
+await button('Is "Alex" Alex Reyes? Someone new').click();
+say("an answered one goes", await gone('Is "Alex" Alex Reyes?'));
 await button("Skip: Who were you with at Joe's Diner?").click();
 say("and so does a skipped one", await seen("No questions. When Clio is not sure about something in your notes, it asks here."));
 say("somebody new of the same name is made", (await api("GET", "/api/things")).json.some(({ name }) => name === "Alex"));

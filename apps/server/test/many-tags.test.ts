@@ -3,7 +3,7 @@ import type { DayDTO, EntryDTO, ImportUndoneDTO, NoteUploadResult, TagDTO, TagMa
 import { describe, expect, it } from "vitest";
 import { goOver } from "../src/assist/night.ts";
 import { importText } from "../src/import/load.ts";
-import { assistant, ctx, day, form, get, holdModel, lined, other, ownerId, read, said, send, write } from "./note-bench.ts";
+import { assistant, ctx, day, form, get, holdModel, lined, other, ownerId, read, said, send, sureOf, write } from "./note-bench.ts";
 
 /** One tag on many entries at once, which is how a trip is made, and what it leaves alone. */
 
@@ -180,6 +180,7 @@ describe("on what Clio filled in", () => {
 
   it("it does not keep notes from becoming one entry at night, nor from being taken apart", async () => {
     const date = "2025-02-13";
+    await sureOf("Dana");
     lined.notes.set("Sauna with Dana", [form("Sauna with Dana", { people: ["Dana"], how: "in_person" })]);
     lined.together.set("The sauna was", "Sauna with");
     await write(date, "Sauna with Dana");

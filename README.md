@@ -46,6 +46,7 @@ What the first real day asked for, in this order:
 - [x] Questions about them, like "What did I give Mom last year?" or "How much was the last oil change?"
 - [x] Tags and their details in imports and exports, so nothing about a gift is lost on the way out or back in
 - [x] Tags for old notes that you paste, with their details, so an old gift is a gift too
+- [x] Everybody a note names is on its entry, also people who only come up, and authors and actors. With only a first name Clio makes its best guess and asks in the review of the day whether that is right. Coming up in a note never counts as having seen somebody. Of 156 people in notes that somebody else made up, Clio found 147. Notes from before get this by themselves
 
 Phase 5, part by part:
 
@@ -107,6 +108,8 @@ During the day:
 - Every note is an entry in your log at once, in your own words. A moment later Clio has filled in who, where, what and how you liked it, and says that it did. One tap says it is right, another goes back to just your words
 - "Drove up to Duluth" knows the town you were in, and "Mom is still in Tucson" knows that you were not
 - Whoever a note only names in passing is found too, and it matters how: "got the bus home w kit" says that you saw Kit, "Dinner alone tonight, Kit is still in Denver" that you did not, and "texted Kit" is a message
+- Everybody else a note names is on its entry as "mentioned": the author of the book, somebody in a plan, whoever the present is for. Each has a page that says how often they came up, apart from when you last saw them
+- With only a first name, Clio puts whoever it most likely is on the entry and asks you later: "Is "Sam" Sam Okafor?" About somebody new it asks once who that is, and "Mirela Sands, my old roommate" is a good answer
 - A long note about a whole day becomes an entry for each main thing in it, with your own sentences shared out among them. It takes about fifteen seconds
 - Tags come from what a note says: "Got Mom a blanket" is a gift and "Oil change, $60" is about the car, with no # to type. The ones you use yourself come first, a plain dinner gets none, and one tap takes a wrong one off for good
 - A tag of your own, by saying what it is for: "dreams I had at night", or "presents I gave, not the ones I got". Clio goes by that from then on, and shows you the older entries it fits, to put it on all of them with one tap. A tag for things about space finds "Watched Gravity" as well. Any tag can also be left to you alone
@@ -120,7 +123,7 @@ At night, when the day is over:
 Any day, whenever you like:
 
 - A page per day with one box to write in, for today and for any earlier day. There is nothing to finish, and nothing counts the days you did not look at
-- Questions about what was not clear, like "Which Sam?" or "Who was at dinner?", on the day and together on a page of their own. The entry is in the log either way, and any question can be skipped
+- Questions about what was not clear, like whether "Sam" is Sam Okafor or who was at dinner, on the day and together on a page of their own. The entry is in the log either way, and any question can be skipped
 - The day's photos from your own [Immich](https://immich.app), grouped by where and when you took them, each group one tap from an entry. A place you saved is suggested the next time you are near it, and people Immich recognizes are matched to your log once
 - What was in your calendar that day, next to your entries. An event is only what was planned: it becomes part of the log when you make an entry of it
 - An evening reminder on the phone, if you want one
@@ -296,6 +299,7 @@ pnpm --filter @clio/server model:try --who --show MODEL_URL=... MODEL_NAME=...  
 | Days told in one go | | 140 of 141 facts | |
 | Parts of old notes | `--notes` | 145 of 150 | 68 of 70 |
 | Short notes, who was there | `--who` | 72 of 80 | |
+| Everybody a note names | `--named` | 43 of 45 | 28 of 54, with 147 of 156 people found |
 | Whole notes of a day | `--long` | 16 of 16 | 13 of 14 |
 | Notes with plans and memories in them | `--other-days` | 27 of 30 | 16 of 18 |
 | Long notes that drift | `--rambling` | 419 of 456 facts in the last 110 | |
@@ -323,6 +327,7 @@ pnpm --filter @clio/server model:try --who --show MODEL_URL=... MODEL_NAME=...  
 - Long notes that drift. In 40 that nobody had looked at, 163 of 181 things were found and 31 were made up, and 11 of the notes were right in every detail.
 - Names in small letters that are words as well ("hope won best speaker").
 - Somebody who was not there now and then counts as seen: "Kwame is in Rotterdam until Thursday", a cat that nothing in the note gives away, or a singer called by their first name.
+- Whoever a note only names. In notes by somebody else nearly everybody was found, but about half of the notes had one thing wrong: a character from a show or a game taken for somebody you know, a pet, or one person under two names. The question in the review of the day is there for that.
 - "Mags" and "Margaret", or "Kels" and "Kelsey", are two people until you say otherwise. "NYC" and "New York" are two places.
 - A present for "her" or from "them" stays without a name.
 - What a note says about a list it was put on earlier: "got the milk" ticks nothing off.

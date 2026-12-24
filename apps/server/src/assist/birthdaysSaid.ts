@@ -1,4 +1,5 @@
 import { addDays, calledBy, dateFirst, literally, namedIn, takeDate } from "@clio/schema";
+import { LEFT_OUT } from "./guess.ts";
 import { type KnownThing, nameKey, nearlyCalled, norm, resolveName, SMALL } from "./match.ts";
 import { sentencesOf, withCapitals } from "./oldNoteRules.ts";
 
@@ -410,7 +411,9 @@ function whoIsWho(mine: readonly KnownThing[], decided: Readonly<Record<string, 
     const theirs = (): Whose | null => (its.length > 1 ? { type: "unsure", name: isParent ? withCapitals(name) : null, candidates: its } : its[0] ? { type: "known", thing: its[0] } : null);
     if (kin && !isParent && name !== said) return theirs();
     const want = { kind: "person" as const, name, placeId: null };
-    const found = resolveName(people, want, decided[nameKey(want)]);
+    const answered = decided[nameKey(want)];
+    if (answered === LEFT_OUT) return null;
+    const found = resolveName(people, want, answered);
     if (found.type === "known") return found;
     if (found.type === "unsure") return { ...found, name: withCapitals(name) };
     if (its.length > 0) return theirs();

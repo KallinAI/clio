@@ -2,6 +2,7 @@ import { addDays, type DayPhotosDTO, formatEntryDate, type MorePhotosDTO, type S
 import { and, asc, eq, inArray, or } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { entries, entryPhotos, entrySources, things } from "../db/schema.ts";
+import { isNoStar } from "../things.ts";
 import { type Connect, knownFaces, openImmich } from "./connections.ts";
 import { goingBy, isYou, personOfFace } from "./faces.ts";
 import { type ImmichImage, type ImmichPhoto, ImmichProblem } from "./immich.ts";
@@ -38,7 +39,7 @@ export async function dayPhotos(db: Db, connect: Connect, ownerId: string, date:
   const mine = await db
     .select({ id: things.id, kind: things.kind, name: things.name, aliases: things.aliases, placeId: things.placeId, data: things.data })
     .from(things)
-    .where(and(eq(things.ownerId, ownerId), inArray(things.kind, ["person", "place"])))
+    .where(and(eq(things.ownerId, ownerId), inArray(things.kind, ["person", "place"]), isNoStar))
     .orderBy(asc(things.name), asc(things.id));
   const faces = await knownFaces(db, ownerId, [...new Set(photos.flatMap((photo) => photo.people.map((person) => person.id)))]);
   const used = await usesOf(db, ownerId, photos);

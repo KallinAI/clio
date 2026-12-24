@@ -173,7 +173,7 @@ describe("photos of a day", () => {
     const sam = face("Sam Reyes");
     await say(date, "20:40", "Dinner with Sam at Joe's", { people: ["Sam"], how: "in_person", place: at("Joe's") });
     await say(date, "12:50", "An hour with Dana", { people: ["Dana"] });
-    expect((await askedOn(date)).map(({ text }) => text)).toEqual(expect.arrayContaining(["Which Sam do you mean?", "How were you with Dana Whitfield?"]));
+    expect((await askedOn(date)).map(({ text }) => text)).toEqual(expect.arrayContaining(['Is "Sam" Sam Okafor?', 'Is "Dana" Dana Whitfield?', "How were you with Dana?"]));
     taken(date, "19:05", JOES, sam);
     taken(date, "12:20", PARK, DANA);
     expect(await look(date)).toMatchObject({ changed: 2 });
@@ -185,7 +185,7 @@ describe("photos of a day", () => {
     expect(await askedOn(date)).toEqual([]);
     // It was the photos that said so, and not you: another day it is asked again.
     await say("2026-02-07", "20:40", "Coffee with Sam", { people: ["Sam"], how: "in_person" });
-    expect((await askedOn("2026-02-07")).map(({ text }) => text)).toEqual(["Which Sam do you mean?"]);
+    expect((await askedOn("2026-02-07")).map(({ text }) => text)).toEqual([expect.stringMatching(/^Is "Sam" Sam (Okafor|Reyes)\?$/)]);
   });
 
   it("add nobody when you said that there was nobody to name", async () => {

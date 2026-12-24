@@ -64,13 +64,31 @@ export const SMALL = new Set([
 
 const within = (inner: string[], outer: string[]) => inner.length > 0 && inner.every((word) => outer.includes(word));
 
+/** What is looked for by its name. */
+export interface Wanted {
+  kind: ThingKind;
+  name: string;
+  placeId: string | null;
+  /** Whether the words around the name make them somebody everyone has heard of, or somebody the writer knows. Left out where nothing says. */
+  isPublic?: boolean | undefined;
+}
+
+/** Whoever comes into question for a name that is only near theirs. An author goes by the last name: "Octavia" is somebody you know, and "Butler" may be either. */
+function ofItsSort<T extends NamedThing>(near: T[], want: Wanted): T[] {
+  if (want.kind !== "person") return near;
+  const [famous, yours] = [near.filter(({ isPublic }) => isPublic), near.filter(({ isPublic }) => !isPublic)];
+  if (want.isPublic) return famous;
+  const wanted = words(want.name);
+  return yours.length > 0 ? yours : famous.filter(({ name, aliases }) => [name, ...aliases].some((other) => wanted.includes(words(other).at(-1) ?? "")));
+}
+
 /**
  * Things that might be meant by a name without going by exactly that name: a
  * first name for a full one, a short name for a longer one, or the other way round.
  */
-export function nearNames<T extends NamedThing>(mine: readonly T[], want: { kind: ThingKind; name: string; placeId: string | null }): T[] {
+export function nearNames<T extends NamedThing>(mine: readonly T[], want: Wanted): T[] {
   const wanted = words(want.name);
-  return mine.filter(
+  const near = mine.filter(
     (thing) =>
       thing.kind === want.kind &&
       (want.kind !== "dish" || thing.placeId === want.placeId) &&
@@ -79,6 +97,7 @@ export function nearNames<T extends NamedThing>(mine: readonly T[], want: { kind
         return within(wanted, theirs) || within(theirs, wanted);
       }),
   );
+  return ofItsSort(near, want);
 }
 
 /** One letter more, less or other, or two in a long word: "Pria" for "Priya", "Severence" for "Severance". "Ben" is not "Bea". */
@@ -105,10 +124,10 @@ export function isShortFor(short: string, full: string): boolean {
 }
 
 /** What a name that is not in the log may be a slip for. Someone may be called by the first name only. */
-export function nearlyCalled<T extends NamedThing>(mine: readonly T[], want: { kind: ThingKind; name: string; placeId: string | null }): T[] {
+export function nearlyCalled<T extends NamedThing>(mine: readonly T[], want: Wanted): T[] {
   const said = words(want.name);
   if (said.length === 0) return [];
-  return mine.filter(
+  const nearly = mine.filter(
     (thing) =>
       thing.kind === want.kind &&
       (want.kind !== "dish" || thing.placeId === want.placeId) &&
@@ -118,6 +137,8 @@ export function nearlyCalled<T extends NamedThing>(mine: readonly T[], want: { k
         return said.every((word, at) => word === theirs[at] || isSlip(word, theirs[at] ?? ""));
       }),
   );
+  // A slip in a first name is no author's either.
+  return want.kind !== "person" ? nearly : nearly.filter(({ isPublic = false }) => isPublic === (want.isPublic ?? false) || (isPublic && !want.isPublic && said.length > 1));
 }
 
 export type Resolution<T extends NamedThing = KnownThing> =
@@ -128,14 +149,14 @@ export type Resolution<T extends NamedThing = KnownThing> =
   | { type: "unsure"; candidates: T[] };
 
 /** The name a question about it is stored under. */
-export function nameKey(want: { kind: ThingKind; name: string; placeId: string | null }): string {
+export function nameKey(want: Pick<Wanted, "kind" | "name" | "placeId">): string {
   return `${want.kind}|${norm(want.name)}|${want.placeId ?? ""}`;
 }
 
 /** `decided` is what you answered when this name was asked about: a thing's id, or "new". */
 export function resolveName<T extends NamedThing>(
   mine: readonly T[],
-  want: { kind: ThingKind; name: string; placeId: string | null },
+  want: Wanted,
   decided: string | undefined,
 ): Resolution<T> {
   if (decided === "new") return { type: "new", sameNameOk: true };
@@ -143,9 +164,13 @@ export function resolveName<T extends NamedThing>(
     const picked = mine.find((thing) => thing.id === decided && thing.kind === want.kind);
     if (picked) return { type: "known", thing: picked };
   }
-  const exact = sameNameThings(mine, want);
-  if (exact.length === 1 && exact[0]) return { type: "known", thing: exact[0] };
-  if (exact.length > 1) return { type: "unsure", candidates: exact };
+  const called = sameNameThings(mine, want);
+  // "Adele" on the radio is not your aunt Adele, unless you say so.
+  const fitting = want.kind === "person" && want.isPublic !== undefined ? called.filter(({ isPublic = false }) => isPublic === want.isPublic) : called;
+  const isOther = called.length > 0 && fitting.length === 0 && words(want.name).length < 2;
+  const exact = fitting.length > 0 ? fitting : called;
+  if (exact.length === 1 && exact[0] && !isOther) return { type: "known", thing: exact[0] };
+  if (exact.length > 0) return { type: "unsure", candidates: exact };
   const near = nearNames(mine, want);
   if (near.length === 1 && near[0]) return { type: "known", thing: near[0] };
   if (near.length > 1) return { type: "unsure", candidates: near };
@@ -169,11 +194,19 @@ export interface BuiltLink {
   link: ProposalLinkDTO;
   /** Its position in the entry as the model wrote it. */
   position: number;
+  /** The name it was found by, and the key of a question about it. */
+  said: string;
   key: string;
   /** Set when the name fits several things in the log and no answer has settled it. */
   candidates: KnownThing[] | null;
   /** None of those has quite that name. */
   nearly?: true;
+  /** Somebody everyone has heard of. */
+  isPublic?: true;
+  /** Who they are to the writer, where the words say so: "my cousin". */
+  relationship?: string;
+  /** Who it is on the entry is Clio's best guess: who else it may be, whether the name was only nearly theirs, and whether they are somebody made for that name (guess.ts). */
+  guess?: { others: KnownThing[]; nearly?: true; fresh?: true };
   /** A whole town, and no place where a dinner was. */
   isTown?: true;
 }
@@ -223,11 +256,13 @@ export function buildLinks(
     if (!name) return;
     const kind = kindOf(link, name, mine);
     if (!kind) return;
-    const want = { kind, name, placeId: kind === "dish" ? placeId : null };
+    const isPerson = kind === "person";
+    const want: Wanted = { kind, name, placeId: kind === "dish" ? placeId : null, ...(isPerson && link.role === "mentioned" ? { isPublic: link.isPublic ?? false } : {}) };
     const key = nameKey(want);
     // Denver is not the Denver Biscuit Company, however near the names are.
     const resolution = resolveName(link.isTown ? sameNameThings(mine, want) : mine, want, decided[key]);
     const isTown = resolution.type === "known" ? (resolution.thing.isTown ?? link.isTown ?? false) : (link.isTown ?? false);
+    const aboutThem = { ...(link.relationship ? { relationship: link.relationship } : {}), ...(link.isPublic ? { public: true } : {}) };
     const thing: ProposalLinkDTO["thing"] =
       resolution.type === "known"
         ? { id: resolution.thing.id, kind, name: resolution.thing.name }
@@ -236,7 +271,7 @@ export function buildLinks(
             kind,
             name,
             fresh: {
-              data: kind === "work" ? { medium: link.workMedium ?? LIKELY_MEDIUM[link.role] ?? "other" } : isTown ? { category: "city" } : {},
+              data: kind === "work" ? { medium: link.workMedium ?? LIKELY_MEDIUM[link.role] ?? "other" } : isTown ? { category: "city" } : isPerson ? aboutThem : {},
               allowSameName: resolution.type === "new" && resolution.sameNameOk,
             },
           };
@@ -246,9 +281,12 @@ export function buildLinks(
     const result: BuiltLink = {
       link: { role: link.role, detail: detailOf(link, extras.get(position)), thing, ...(link.fromPhotos ? { fromPhotos: true as const } : {}), ...(link.fromCalendar ? { fromCalendar: true as const } : {}) },
       position,
+      said: name,
       key,
       candidates: resolution.type === "unsure" ? resolution.candidates : null,
       ...(isTown ? { isTown: true as const } : {}),
+      ...(isPerson && link.isPublic ? { isPublic: true as const } : {}),
+      ...(isPerson && link.relationship ? { relationship: link.relationship } : {}),
     };
     built.push(result);
   }

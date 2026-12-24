@@ -31,10 +31,10 @@ describe("a long note", () => {
     expect(entries.map(said)).toEqual([["with Marta unknown"], ["with Dana Whitfield in_person", "at Sakura House", "ate Eel liked"], ["read Circe finished"]]);
     expect(entries.map(({ title, body }) => body ?? `${title}.`).join(" ")).toBe(LONG);
     expect(written.find(({ id }) => id === note.id)?.text).toBe(LONG);
-    // The note does not say how it was with Marta, and nobody makes that up.
-    expect(asked.map(({ text }) => text)).toEqual(["How were you with Marta?", "How was Circe?"]);
-    expect(labels(asked[0])).toContain("Only talked about");
-    await answer(asked[0], valueOf(asked[0], "Only talked about"));
+    // Who they are comes first. The note does not say how it was with Marta, and nobody makes that up.
+    expect(asked.map(({ text }) => text)).toEqual(["Who is Marta?", "How were you with Marta?", 'Is "Dana" Dana Whitfield?']);
+    expect(labels(asked[1])).toContain("Only talked about");
+    await answer(asked[1], valueOf(asked[1], "Only talked about"));
     expect((await day("2026-02-03")).entries.map(said)[0]).toEqual(["mentioned Marta"]);
   });
 

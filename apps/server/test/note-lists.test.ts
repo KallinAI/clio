@@ -340,7 +340,7 @@ describe("plain words in a note", () => {
     await write(date, "Put sriracha on the shopping list");
     const [dinner, asking] = (await day(date)).entries;
     await ctx.db.transaction((tx) => joinEntries(tx, ownerId, [dinner?.id ?? "", asking?.id ?? ""]));
-    const [question] = (await day(date)).asked;
+    const question = (await day(date)).asked.find(({ choices }) => choices.some(({ label }) => label === "Groceries"));
     await answer(question, valueOf(question, "Groceries"));
     const { entries } = await day(date);
     expect(entries).toHaveLength(1);

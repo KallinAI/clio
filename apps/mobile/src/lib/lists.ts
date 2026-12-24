@@ -1,4 +1,4 @@
-import { type DayNoteDTO, type EntryDTO, likelyWith, type ListDTO, type ListItemDTO, type ListSuggests, type PlaceData, type ThingKind, type WorkData } from "@clio/schema";
+import { type DayNoteDTO, type EntryDTO, likelyWith, type ListDTO, type ListItemDTO, type ListSuggests, type PersonData, type PlaceData, type ThingKind, type WorkData } from "@clio/schema";
 import { norm } from "./draftThing";
 import { type Facet, groupFacets, hasAll, saysAll, type Trait } from "./facets";
 import { KIND_HEADINGS, KIND_WORDS, listed, PLACE_WORDS, plural, WORK_MEDIUM_WORDS, workWord } from "./format";
@@ -50,7 +50,8 @@ export function aboutItem({ line, thing, data }: ListItemDTO): string | null {
     return [category ? PLACE_WORDS[category] : null, city].filter(Boolean).join(" · ") || "Place";
   }
   if (thing.kind === "dish") return thing.place ? `at ${thing.place.name}` : "Dish";
-  return (data as { relationship?: string }).relationship ?? "Person";
+  const { relationship, public: isFamous } = data as PersonData;
+  return relationship ?? (isFamous ? "Someone famous" : "Person");
 }
 
 /** What a note did to one of your lists. */

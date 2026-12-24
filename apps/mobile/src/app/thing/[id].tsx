@@ -13,7 +13,7 @@ import { ThingRows } from "@/components/ThingRow";
 import { TextLink } from "@/components/ui";
 import { LOOKUPS, useLookupMedia, WorkLookup, workOf } from "@/components/WorkLookup";
 import { api } from "@/lib/api";
-import { formatBirthday, formatDate, inDays, lastTime, PLACE_WORDS, plural, today, WORK_MEDIUM_WORDS } from "@/lib/format";
+import { formatBirthday, formatDate, howMentioned, inDays, lastTime, PLACE_WORDS, plural, today, WORK_MEDIUM_WORDS } from "@/lib/format";
 import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useHasBack } from "@/lib/useHasBack";
@@ -99,8 +99,9 @@ export default function ThingScreen() {
 
 function Thing({ page, theme }: { page: ThingPageDTO; theme: Theme }) {
   const styles = makeStyles(theme);
-  const { thing, last, tags } = page;
+  const { thing, last, tags, mentioned } = page;
   const work = thing.kind === "work" ? (thing.data as WorkData) : null;
+  const isFamous = thing.kind === "person" && (thing.data as PersonData).public === true;
   const label = lastTime({ kind: thing.kind, medium: work?.medium ?? null });
   const cover = work?.cover;
   const [changing, setChanging] = useState(false);
@@ -111,7 +112,7 @@ function Thing({ page, theme }: { page: ThingPageDTO; theme: Theme }) {
       <View style={styles.head}>
         {cover ? <Cover cover={cover} width={104} label={`Cover of ${thing.name}`} /> : null}
         <View style={styles.top}>
-          <Text style={styles.kind}>{KIND_LABELS[thing.kind]}</Text>
+          <Text style={styles.kind}>{isFamous ? "Someone famous" : KIND_LABELS[thing.kind]}</Text>
           <Text style={styles.name}>{thing.name}</Text>
           {thing.place ? (
             <Link href={{ pathname: "/thing/[id]", params: { id: thing.place.id } }} asChild>
@@ -143,21 +144,27 @@ function Thing({ page, theme }: { page: ThingPageDTO; theme: Theme }) {
       <OnLists page={page} />
 
       <View style={styles.card}>
-        <Text style={styles.label}>{label}</Text>
-        {last ? (
+        {/* Nobody expects to have met an author. */}
+        {isFamous && page.times === 0 ? null : (
           <>
-            <Text style={styles.lastDate}>{formatDate(last.date)}</Text>
-            {last.title ? <Text style={styles.body}>{last.title}</Text> : null}
-            <Text style={styles.muted}>{TIMES[thing.kind](page.times)}</Text>
+            <Text style={styles.label}>{label}</Text>
+            {last ? (
+              <>
+                <Text style={styles.lastDate}>{formatDate(last.date)}</Text>
+                {last.title ? <Text style={styles.body}>{last.title}</Text> : null}
+                <Text style={styles.muted}>{TIMES[thing.kind](page.times)}</Text>
+              </>
+            ) : page.times > 0 ? (
+              <>
+                <Text style={styles.lastDate}>{formatDate(UNKNOWN_DATE)}</Text>
+                <Text style={styles.muted}>{TIMES[thing.kind](page.times)}. If you remember the year, put it in the entry below.</Text>
+              </>
+            ) : (
+              <Text style={styles.body}>Your log doesn't say when.</Text>
+            )}
           </>
-        ) : page.times > 0 ? (
-          <>
-            <Text style={styles.lastDate}>{formatDate(UNKNOWN_DATE)}</Text>
-            <Text style={styles.muted}>{TIMES[thing.kind](page.times)}. If you remember the year, put it in the entry below.</Text>
-          </>
-        ) : (
-          <Text style={styles.body}>Your log doesn't say when.</Text>
         )}
+        {mentioned && mentioned.times > 0 ? <Text style={styles.muted}>{howMentioned(mentioned)}</Text> : isFamous && page.times === 0 ? <Text style={styles.muted}>No entry mentions them.</Text> : null}
       </View>
 
       <NamedOnLists named={page.named} />

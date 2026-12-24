@@ -31,6 +31,8 @@ export const personData = z.strictObject({
     .regex(/^(\d{4}-)?\d{2}-\d{2}$/, "Expected MM-DD or YYYY-MM-DD")
     .optional(),
   notes: z.string().optional(),
+  /** Known to everybody, like the author of a book, and nobody they know themselves. */
+  public: z.boolean().optional(),
 });
 
 export const placeData = z.strictObject({

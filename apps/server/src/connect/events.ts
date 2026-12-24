@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db } from "../db/client.ts";
 import { connectorAccounts, entries, entryEvents, notes, things } from "../db/schema.ts";
+import { isNoStar } from "../things.ts";
 import { type Connect, ConnectionProblem, calendarAccounts, calendarContext, lookAgain } from "./connections.ts";
 import { FeedProblem } from "./feed.ts";
 import { type CalendarEvent, NotACalendar } from "./ical.ts";
@@ -100,7 +101,7 @@ export async function dayEvents(db: Db, connect: Connect, ownerId: string, date:
       : await db
           .select({ id: things.id, kind: things.kind, name: things.name, aliases: things.aliases, placeId: things.placeId, data: things.data })
           .from(things)
-          .where(and(eq(things.ownerId, ownerId), inArray(things.kind, ["person", "place"])))
+          .where(and(eq(things.ownerId, ownerId), inArray(things.kind, ["person", "place"]), isNoStar))
           .orderBy(asc(things.name), asc(things.id));
   const used =
     found.size === 0

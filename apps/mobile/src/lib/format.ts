@@ -1,4 +1,4 @@
-import { type ContactMedium, type EntryLinkDTO, isDay, type LinkRole, MONTH_NAMES, parsePartialDate, type PlaceCategory, type Progress, type Reaction, takeDate, type ThingDTO, UNKNOWN_DATE, WEEKDAY_NAMES, type WorkMedium } from "@clio/schema";
+import { type ContactMedium, type EntryLinkDTO, isDay, type LinkRole, type MentionsDTO, MONTH_NAMES, parsePartialDate, type PlaceCategory, type Progress, type Reaction, takeDate, type ThingDTO, UNKNOWN_DATE, WEEKDAY_NAMES, type WorkMedium } from "@clio/schema";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -280,6 +280,13 @@ export function onceWithoutDate({ kind, medium, progress }: { kind: ThingDTO["ki
   const partly = progress && NOT_ALL_OF_IT[progress];
   const did = partly || (kind === "person" ? "seen in person" : kind === "place" ? "been there" : kind === "dish" ? "had it" : (medium && DONE_WITH[medium]) || "done");
   return `${did.charAt(0).toUpperCase()}${did.slice(1)}, date unknown`;
+}
+
+/** How often somebody only came up, like the author of a book: "Mentioned Dec 22, 2026". Null when they never did. */
+export function howMentioned(mentioned: MentionsDTO | undefined): string | null {
+  if (!mentioned || mentioned.times === 0) return null;
+  const when = mentioned.last ? formatDate(mentioned.last.date) : "date unknown";
+  return mentioned.times === 1 ? `Mentioned${mentioned.last ? " " : ", "}${when}` : `Mentioned ${mentioned.times} times, ${mentioned.last ? "last " : ""}${when}`;
 }
 
 /** What you did when something came up, at the start of a sentence about it: "You were at", "You watched". */

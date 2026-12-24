@@ -238,7 +238,7 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, parsed: Pars
       .from(things)
       .where(eq(things.ownerId, ownerId))
       .orderBy(things.name, things.id)
-  ).map((thing) => ({ ...thing, hint: null }));
+  ).map((thing) => ({ ...thing, hint: null, isPublic: thing.data.public === true }));
   const byId = new Map(mine.map((thing) => [thing.id, thing]));
   for (const thing of mine) thing.hint = hintOf(thing, thing.placeId ? (byId.get(thing.placeId)?.name ?? null) : null);
 
@@ -575,7 +575,7 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     // What you call a place in your Timeline is written by hand too. A town goes by its whole name.
     const isPlaceByHand = record.kind === "place" && data.category !== "city" && (byHand || fromTimeline);
     const mayBeShort = (isPlaceByHand || ((byHand || fromPhotos) && record.kind === "person")) && !exact.some(({ name }) => norm(name) === norm(record.name));
-    const namesakes = mayBeShort ? [...exact, ...nearNames(log.things, { kind: record.kind, name: record.name, placeId }).filter((thing) => !exact.includes(thing) && !isItself(thing))] : exact;
+    const namesakes = mayBeShort ? [...exact, ...nearNames(log.things, { kind: record.kind, name: record.name, placeId, isPublic: data.public === true || undefined }).filter((thing) => !exact.includes(thing) && !isItself(thing))] : exact;
     let decided = options.decisions?.[record.id] ?? null;
     if (decided && decided !== "new" && log.byId.get(decided)?.kind !== record.kind) {
       errors.push({ line, message: `"${record.name}" was said to be something that is not a ${KIND_WORDS[record.kind]} in your log` });
@@ -903,8 +903,9 @@ function likelyOne(record: ImportThing, namesakes: readonly MyThing[]): string |
     for (const key of record.kind === "place" ? ["city", "region", "country"] : record.kind === "person" ? ["birthday"] : []) {
       if (both(key, mine.data) && text(data[key]) !== text(mine.data[key])) return [];
     }
-    // Known by the same first name only is not much to go on.
-    return [{ mine, sure: norm(mine.name) === norm(record.name) }];
+    // Known by the same first name only is not much to go on, and "Adele" may be your aunt or the singer.
+    const isOther = record.kind === "person" && !norm(record.name).includes(" ") && (data.public === true) !== (mine.isPublic ?? false);
+    return [{ mine, sure: norm(mine.name) === norm(record.name) && !isOther }];
   });
   if (fits.length === 0) return "new";
   const [one] = fits;

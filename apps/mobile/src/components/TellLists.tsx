@@ -137,6 +137,8 @@ function WhatCame({ said, onUndone }: { said: LocalNote; onUndone: () => void })
   // "Add a blanket for Mom to my gifts list" is a gift of today, and on that list because of its tag.
   const tagged = taggedBy(note, day.data?.entries ?? [], lists.data ?? []);
   const asked = (day.data?.asked ?? []).filter(({ noteId }) => noteId === note.id);
+  // Which list it goes on is still open, so there is nothing to say about that yet.
+  const isOpen = asked.some(({ kind }) => kind === "list");
   const isEntry = note.usedIn.some((use) => !use.list);
   const inLog = (
     <Link href={{ pathname: "/day/[date]", params: { date: said.day } }} style={styles.link}>
@@ -148,9 +150,7 @@ function WhatCame({ said, onUndone }: { said: LocalNote; onUndone: () => void })
       {[...changes, ...tagged].map((change) => (
         <OnList key={`${change.list.id} ${change.made}`} change={change} />
       ))}
-      {asked.length > 0 ? (
-        <Asked questions={asked} />
-      ) : tagged.length > 0 ? (
+      {isOpen ? null : tagged.length > 0 ? (
         <Text style={styles.body}>What you wrote is {inLog}, too.</Text>
       ) : changes.length === 0 ? (
         <Text style={styles.body}>
@@ -159,6 +159,7 @@ function WhatCame({ said, onUndone }: { said: LocalNote; onUndone: () => void })
       ) : isEntry ? (
         <Text style={styles.body}>What else you wrote is {inLog}.</Text>
       ) : null}
+      {asked.length > 0 ? <Asked questions={asked} /> : null}
       {(again.error ?? undo.error) ? <Text style={styles.problem}>{(again.error ?? undo.error)?.message}</Text> : null}
       <View style={styles.row}>
         {note.reading === "failed" ? <TextLink label="Try again" onPress={() => again.mutate(note)} disabled={busy} /> : null}

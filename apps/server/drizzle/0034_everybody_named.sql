@@ -1,0 +1,1 @@
+ALTER TABLE "notes" ADD COLUMN "named_version" integer DEFAULT 0 NOT NULL;

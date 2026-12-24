@@ -195,8 +195,8 @@ describe("What the tag says more about", () => {
     await send("PUT", "/api/tags/hike", { name: "Hikes", details: [{ ...details[0], name: "Where" }, details[1]] });
     await answer("hikes", offered.found.map(({ id }) => id));
     const { items } = await get<TagPageDTO>("/api/tags/hikes");
-    // On the first it is the Sam who was there. On the other it could be two, so it stays the word.
-    expect(items.map(({ id, values }) => [id === hers, values.map(({ name, thing, words }) => `${name}: ${thing?.name ?? words}`)])).toEqual([[true, ["With: Sam Reyes"]], [false, ["With: Sam"]]]);
+    // On the first it is the Sam who was there. On the other it could be two, and it is the one who is on the entry until you say.
+    expect(items.map(({ id, values }) => [id === hers, values.map(({ name, thing, words }) => `${name}: ${thing?.name ?? words}`)])).toEqual([[true, ["With: Sam Reyes"]], [false, ["With: Sam Okafor"]]]);
     expect((await entryOf(hers)).tags.sort()).toEqual(["Hikes", "fall"]);
   });
 

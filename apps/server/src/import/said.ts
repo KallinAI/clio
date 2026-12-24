@@ -55,7 +55,7 @@ export function saidIn(type: ImportConflict["type"], record: Record<string, unkn
   if (type === "thing") {
     const { name, aliases, data = {}, ids = {}, tags } = record as unknown as ImportThing;
     said.push(["Name", name], ["Also called", list(aliases)]);
-    for (const [key, value] of Object.entries(data)) said.push([spaced(key), key === "place" ? nameOf(String(value)) : plain(value)]);
+    for (const [key, value] of Object.entries(data)) said.push([key === "public" ? "Famous" : spaced(key), key === "place" ? nameOf(String(value)) : plain(value)]);
     for (const [key, value] of Object.entries(ids)) said.push([`Number in ${key}`, plain(value)]);
     said.push(["Tags", list(sorted(tags))]);
   } else if (type === "entry") {

@@ -1,18 +1,21 @@
 import { randomUUID } from "node:crypto";
 import type { ListDTO, ListPageDTO, QuestionQueueDTO, ThingDTO } from "@clio/schema";
 import { eq, sql } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { READING_VERSION, readBetter } from "../src/assist/fill.ts";
 import { daysToGoOver, goOver } from "../src/assist/night.ts";
 import { AssistantProblem } from "../src/assist/provider.ts";
 import { TRIAL_TOGETHER, UNSEEN_TOGETHER } from "../src/assist/togetherTrial.ts";
 import { entries, notes } from "../src/db/schema.ts";
-import { answer, asks, assistant, at, ctx, day, form, get, holdModel, known, labels, lined, names, other, ownerId, plain, read, said, send, valueOf, work, write } from "./note-bench.ts";
+import { answer, asks, assistant, at, ctx, day, form, get, holdModel, known, labels, lined, names, other, ownerId, plain, read, said, send, sureOf, valueOf, work, write } from "./note-bench.ts";
 
 /** Once a day is over, Clio goes over it as a whole: what is about one thing becomes one entry, and the day settles who was meant. */
 
 const night = (date: string) => goOver(ctx.db, assistant, ownerId, date);
 const due = async (now?: Date) => (await daysToGoOver(ctx.db, { quietMs: 0, ...(now ? { now } : {}) })).filter((one) => one.ownerId === ownerId).map((one) => one.day);
+
+// Who "Dana" is was asked and said long ago.
+beforeAll(() => sureOf("Dana"));
 
 /** Three notes about one dinner. */
 async function dinner(date: string) {
@@ -284,7 +287,7 @@ describe("the rest of the day", () => {
     lined.notes.set("Coffee with Sam", [form("", { people: ["Sam"], how: "in_person" })]);
     lined.notes.set("Lunch with Sam Okafor", [form("", { people: ["Sam Okafor"], how: "in_person" })]);
     await write(date, "Coffee with Sam");
-    expect((await day(date)).asked).toMatchObject([{ kind: "which", text: "Which Sam do you mean?" }]);
+    expect((await day(date)).asked).toMatchObject([{ kind: "which", text: 'Is "Sam" Sam Okafor?' }]);
     await write(date, "Lunch with Sam Okafor");
     // It does not have to wait for the night.
     const { entries: after, asked } = await day(date);
@@ -299,7 +302,7 @@ describe("the rest of the day", () => {
     }
     await write("2026-03-23", "Coffee with Sam");
     const [question] = (await day("2026-03-23")).asked;
-    expect(labels(question)).toEqual(expect.arrayContaining(["Sam Okafor", "Sam Reyes", "Someone new"]));
+    expect(labels(question)).toEqual(["Yes, Sam Okafor", "Sam Reyes", "Someone new", "Leave them out"]);
     await send("POST", `/api/questions/${question?.id}`, { skip: true });
   });
 
@@ -311,7 +314,7 @@ describe("the rest of the day", () => {
     await write(date, "Coffee with Sam");
     await night(date);
     const [question] = (await day(date)).asked;
-    expect(question).toMatchObject({ text: "Which Sam do you mean?" });
+    expect(question).toMatchObject({ text: 'Is "Sam" Sam Okafor?' });
     await answer(question, valueOf(question, "Sam Reyes"));
   });
 

@@ -576,6 +576,8 @@ export const notes = pgTable(
     readError: text("read_error"),
     /** Which version of the reading its entries are from, so that a better one can go over them again. 0 for one not read yet. */
     readVersion: integer("read_version").notNull().default(0),
+    /** Which version of finding everybody it names its entries are from. 0 for a note read before that was looked for (assist/nameEarlier.ts). */
+    namedVersion: integer("named_version").notNull().default(0),
     /** You took it out of an entry it was joined to, so it is not joined to any other on its own. */
     alone: boolean("alone").notNull().default(false),
     /** Tags you took off its entry. Clio does not put them there again. */
@@ -869,6 +871,10 @@ export interface AskedAbout {
   thingIds?: string[];
   /** The name is only nearly that of the one it may be, so a yes teaches the log that spelling. */
   nearly?: true;
+  /** Whom Clio took the name for. They are on the entries of the note until you say who it is. */
+  guess?: string;
+  /** Clio made them for that name, and knows nothing else of them. */
+  fresh?: true;
   /** You named them in an answer, and the note does not. */
   typed?: true;
   /** What was eaten or drunk at a place that is not settled yet: a dish belongs to its place. */

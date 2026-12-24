@@ -334,7 +334,8 @@ export function wrongInOldNote({ entries }: Pick<ReadNote, "entries">, trial: Tr
     else if (about) wrong.push(`${one.role} ${one.name}: ${about}`);
     else right++;
   }
-  for (const { role, name } of links) {
+  // Whoever only comes up is another trial (namedTrial.ts).
+  for (const { role, name } of links.filter((link) => link.role !== "mentioned")) {
     if (!wanted.some((one) => one.role === role && isNamed(name, one.name, role))) wrong.push(`made up: ${role} ${name}`);
   }
   const [least, most] = trial.entries;

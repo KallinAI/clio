@@ -1,4 +1,4 @@
-import type { ThingDTO, ThingKind, WorkMedium } from "@clio/schema";
+import type { PersonData, ThingDTO, ThingKind, WorkMedium } from "@clio/schema";
 import * as Crypto from "expo-crypto";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
@@ -72,9 +72,11 @@ export function ThingPicker(props: {
   const likelier = (thing: ThingDTO) => (fits(thing) ? 0 : 1);
   const here = (thing: ThingDTO) => (thing.kind === "dish" && place && thing.place?.id === place.id ? 0 : 1);
   const starts = (thing: ThingDTO) => (q !== "" && norm(thing.name).startsWith(q) ? 0 : 1);
+  // Whoever you know comes before an author you once read.
+  const isFamous = (thing: ThingDTO) => thing.kind === "person" && (thing.data as PersonData).public === true;
   const matches = candidates
     .filter((thing) => (q === "" ? fits(thing) : named(thing)))
-    .sort((a, b) => likelier(a) - likelier(b) || here(a) - here(b) || starts(a) - starts(b) || a.name.localeCompare(b.name));
+    .sort((a, b) => likelier(a) - likelier(b) || here(a) - here(b) || starts(a) - starts(b) || Number(isFamous(a)) - Number(isFamous(b)) || a.name.localeCompare(b.name));
   const shown = matches.slice(0, 8);
   const there = q === "" ? [] : all.filter((thing) => taken?.has(thing.id) && named(thing)).slice(0, 3);
 
@@ -138,7 +140,7 @@ export function ThingPicker(props: {
           <Text style={styles.resultName}>{thing.name}</Text>
           <Text style={styles.resultNote}>
             {[
-              kinds.length > 1 ? whatItIs(thing) : null,
+              kinds.length > 1 ? whatItIs(thing) : isFamous(thing) ? "famous" : null,
               thing.place ? `at ${thing.place.name}` : null,
               thing.aliases.length > 0 ? `also ${thing.aliases.join(", ")}` : null,
             ]

@@ -131,6 +131,7 @@ export async function saveEntry(
     }
 
     const before = await sourceNoteIds(tx, entryId);
+    if (!byClio) await dropGuesses(tx, entryId);
     await tx.delete(entrySources).where(eq(entrySources.entryId, entryId));
     const sources = [
       ...noteIds.map((noteId) => ({ entryId, noteId })),
@@ -201,6 +202,13 @@ export async function deleteEntry(db: Db, ownerId: string, entryId: string): Pro
     return true;
   });
 }
+
+/** You took off somebody that Clio had guessed, or put somebody else there. Then there is nothing left to ask. */
+const dropGuesses = (tx: DbOrTx, entryId: string) =>
+  tx.execute(sql`
+    delete from asked as a using entry_sources as its
+    where its.entry_id = ${entryId} and a.note_id = its.note_id and a.state = 'open' and a.about ? 'guess'
+      and not exists (select 1 from entry_links as l join entry_sources as s on s.entry_id = l.entry_id where s.note_id = a.note_id and l.thing_id::text = a.about ->> 'guess')`);
 
 async function sourceNoteIds(tx: DbOrTx, entryId: string): Promise<string[]> {
   const rows = await tx.select({ noteId: entrySources.noteId }).from(entrySources).where(eq(entrySources.entryId, entryId));

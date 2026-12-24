@@ -11,7 +11,7 @@ import type { NotePart } from "./readNote.ts";
  */
 
 /** A name means the one in the photos when that is the only one there who could go by it. What you answered for that day counts for more. */
-export function namedByPhotos({ links }: Shown, parts: readonly NotePart[], mine: readonly KnownThing[], decided: Record<string, string>): Record<string, string> {
+export function namedByPhotos({ links }: Shown, parts: readonly Pick<NotePart, "links">[], mine: readonly KnownThing[], decided: Record<string, string>): Record<string, string> {
   const there = mine.filter(({ id }) => links.some(({ thingId }) => thingId === id));
   const settled: Record<string, string> = {};
   for (const { role, kind: its, name } of parts.flatMap((part) => part.links)) {

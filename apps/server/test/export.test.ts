@@ -24,6 +24,7 @@ const withoutNotes = (text: string) =>
     }));
 
 const [joes, rib, okafor, otherSam, dune, emma, babel, chicago] = Array.from({ length: 8 }, () => randomUUID()) as [string, string, string, string, string, string, string, string];
+const butler = randomUUID();
 const [face, photo, snapped] = [randomUUID(), randomUUID(), randomUUID()];
 const [dinner, coffee, secondCoffee, readDune] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
 const [teapot, scarf, gifts] = [randomUUID(), randomUUID(), randomUUID()];
@@ -125,7 +126,13 @@ beforeAll(async () => {
   page = await me.change(page, page.items[0]?.id ?? "", { notBy: emmaAgain.id });
   page = await me.put(page, { thingId: babel, newThings: [book(babel, "Babel")], noteId: note.id });
   page = await me.put(page, { thingId: dune, done: { date: "2026-12-10" } });
-  const finished = await me.entry({ date: "2026-12-12", title: "Finished King Lear", links: [{ thingId: lear, role: "read", detail: { progress: "finished" } }] });
+  // Somebody everyone has heard of came up in that one.
+  const finished = await me.entry({
+    date: "2026-12-12",
+    title: "Finished King Lear",
+    newThings: [{ id: butler, kind: "person", name: "Octavia Butler", data: { public: true, relationship: "writer" } }],
+    links: [{ thingId: lear, role: "read", detail: { progress: "finished" } }, { thingId: butler, role: "mentioned" }],
+  });
   await me.put(page, { thingId: lear, done: { entryId: finished.id, date: "2026-12-12" } });
   await me.send("POST", `/api/lists/${favorites}/leave-out`, { thingId: babel });
   await me.list({ name: "Empty on purpose" });
@@ -188,6 +195,8 @@ describe("an export", () => {
     const one = (id: string) => all.find((record) => record.id === id);
 
     expect(one(okafor)).toEqual({ type: "thing", id: okafor, kind: "person", name: "Sam Okafor", aliases: ["Sam", "Sammy"], data: { birthday: "05-12" }, ids: { immich_person: face }, tags: ["friend"] });
+    expect(one(butler)).toEqual({ type: "thing", id: butler, kind: "person", name: "Octavia Butler", data: { public: true, relationship: "writer" } });
+    expect(all.find(({ title }) => title === "Finished King Lear")?.links).toContainEqual({ thing: butler, role: "mentioned" });
     expect(one(rib)).toEqual({ type: "thing", id: rib, kind: "dish", name: "Short rib", data: { place: joes } });
     expect(one(dune)).toMatchObject({ ids: { goodreads: "44767458", isbn13: ["9780340960196", "9780441013593"] } });
     expect(one(dinner)).toEqual({
@@ -300,7 +309,7 @@ describe("an export", () => {
     expect(await textInZip(zip, "log.jsonl")).toBe(text);
     expect(await textInZip(zip, "2026-12-20 19.04.11.jpg")).toBe(new TextDecoder().decode(picture));
     const about = (await textInZip(zip, "READ ME.txt")) ?? "";
-    for (const line of ["  12 entries", "  9 people, places, dishes and titles", "  6 tags", "  5 lists", "  4 days you told something about", "  2 quick notes", "  1 photo or recording from your quick notes", "1 file is not in here"]) expect(about).toContain(line);
+    for (const line of ["  12 entries", "  10 people, places, dishes and titles", "  6 tags", "  5 lists", "  4 days you told something about", "  2 quick notes", "  1 photo or recording from your quick notes", "1 file is not in here"]) expect(about).toContain(line);
   });
 
   it("needs a login", async () => {
@@ -322,7 +331,7 @@ describe("an export", () => {
 describe("an export that is imported", () => {
   it("adds nothing to the log it is from", async () => {
     const report = await me.look(text);
-    expect(report).toMatchObject({ ok: true, errors: [], candidates: [], conflicts: [], notes: 0, inserted: { things: 0, entries: 0, lists: 0, items: 0, days: 0, tags: 0 }, skipped: { things: 9, entries: 12, lists: 5, items: 9, days: 4, tags: 6 } });
+    expect(report).toMatchObject({ ok: true, errors: [], candidates: [], conflicts: [], notes: 0, inserted: { things: 0, entries: 0, lists: 0, items: 0, days: 0, tags: 0 }, skipped: { things: 10, entries: 12, lists: 5, items: 9, days: 4, tags: 6 } });
     const batch = randomUUID();
     await me.bring(text, batch);
     expect(await me.exported()).toBe(text);
@@ -334,7 +343,7 @@ describe("an export that is imported", () => {
     const again = await person(there, "me@example.com");
     const empty = await again.exported();
     const look = await again.look(text);
-    expect(look).toMatchObject({ ok: true, candidates: [], conflicts: [], notes: 2, inserted: { things: 9, entries: 12, lists: 5, items: 9, days: 4, tags: 6 } });
+    expect(look).toMatchObject({ ok: true, candidates: [], conflicts: [], notes: 2, inserted: { things: 10, entries: 12, lists: 5, items: 9, days: 4, tags: 6 } });
     const batch = randomUUID();
     const report = await again.bring(text, batch);
     expect(report).toMatchObject({ ok: true, inserted: look.inserted });
@@ -371,7 +380,7 @@ describe("an export that is imported", () => {
     await again.send("PUT", "/api/days/2026-12-19/journal", { text: "Two coffees, and cake" });
     await again.entry({ date: "2026-12-22", title: "Lunch at Joe's", links: [{ thingId: joes, role: "at" }] });
     const { removed, kept } = await again.undo(batch);
-    expect(removed).toMatchObject({ entries: 12, days: 3, things: 8, tags: 6 });
+    expect(removed).toMatchObject({ entries: 12, days: 3, things: 9, tags: 6 });
     expect(kept).toEqual([
       { type: "day", id: expect.any(String), name: "2026-12-19" },
       { type: "thing", id: joes, name: "Joe's" },
@@ -422,7 +431,7 @@ describe("an export that is imported", () => {
     const before = await me.exported();
     const batch = randomUUID();
     const report = await other.bring(text, batch);
-    expect(report).toMatchObject({ ok: true, notes: 2, inserted: { things: 9, entries: 12, lists: 5, items: 9, days: 4, tags: 6 } });
+    expect(report).toMatchObject({ ok: true, notes: 2, inserted: { things: 10, entries: 12, lists: 5, items: 9, days: 4, tags: 6 } });
     expect(await me.exported()).toBe(before);
     const its = await other.exported();
     expect(its).not.toContain(dune);

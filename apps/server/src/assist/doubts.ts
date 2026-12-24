@@ -61,6 +61,32 @@ export function askWhich(entryId: string | null, about: AskedAbout & Required<Pi
   };
 }
 
+export const LEAVE_OUT = { value: "nobody", label: "Leave them out" };
+/** Besides the guess. */
+const MOST_OTHERS = 5;
+
+/** Whether Clio took a name for the right person. Whoever it guessed is on the entry already. */
+export function askGuess(entryId: string, about: AskedAbout & Required<Pick<AskedAbout, "link" | "guess">>, person: Pick<KnownThing, "name" | "hint">, others: readonly KnownThing[]): Doubt {
+  const { name } = about.link;
+  const base = { kind: "which" as const, entryId, about };
+  if (about.fresh) return { ...base, text: `Who is ${name}?`, choices: [{ value: about.guess, label: `Just ${name}` }, LEAVE_OUT] };
+  // "Is Sam Sam?" says nothing.
+  const isSame = person.name.toLowerCase() === name.toLowerCase();
+  return {
+    ...base,
+    text: isSame ? `Which ${name} do you mean?` : `Is "${name}" ${labelOf(person)}?`,
+    choices: [{ value: about.guess, label: isSame ? labelOf(person) : `Yes, ${person.name}` }, ...others.slice(0, MOST_OTHERS).map((other) => ({ value: other.id, label: labelOf(other) })), { value: "new", label: NEW_WORDS.person }, LEAVE_OUT],
+  };
+}
+
+/** What there is to ask about somebody on an entry, as long as they are a guess. */
+export function guessIn(entryId: string, { link: { role, detail, thing }, said, key, guess }: BuiltLink, mine: readonly KnownThing[]): Doubt[] {
+  if (!guess) return [];
+  const link = { role, kind: thing.kind, name: said, key, placeId: null, data: thing.fresh?.data ?? {}, detail };
+  const about = { link, guess: thing.id, ...(guess.nearly ? { nearly: guess.nearly } : {}), ...(guess.fresh ? { fresh: guess.fresh } : {}) };
+  return [askGuess(entryId, about, { name: thing.name, hint: mine.find(({ id }) => id === thing.id)?.hint ?? null }, guess.others)];
+}
+
 export const askMedium = (entryId: string, people: readonly { id: string; name: string }[]): Doubt => ({
   kind: "medium",
   entryId,
@@ -79,7 +105,7 @@ const COMPANY =
 function askWho({ entryId, part, links }: Filled, often: readonly KnownThing[]): Doubt[] {
   const roles = links.map(({ link }) => link.role);
   const isOuting = roles.some((role) => role === "at" || role === "ate" || role === "drank") || MEAL.test(part.words);
-  if (!isOuting || roles.includes("with") || roles.includes("mentioned") || !WE.test(part.words) || COMPANY.test(part.words)) return [];
+  if (!isOuting || roles.includes("with") || !WE.test(part.words) || COMPANY.test(part.words)) return [];
   const place = placeIn(links)?.link.thing.name;
   const town = links.find(({ link }) => link.role === "at")?.link.thing.name;
   const meal = MEAL.exec(part.words)?.[1]?.toLowerCase();
@@ -188,15 +214,26 @@ export function askFace(entryId: string, face: NonNullable<AskedAbout["face"]>, 
     kind: "face",
     entryId,
     text: isOne ? `Is "${face.name}" in your photos ${only.name}?` : `Who is "${face.name}" in your photos?`,
-    choices: [...candidates.map(({ id, name }) => ({ value: id, label: isOne ? `Yes, ${name}` : name })), { value: "new", label: NEW_WORDS.person }, { value: NOBODY.value, label: "Leave them out" }],
+    choices: [...candidates.map(({ id, name }) => ({ value: id, label: isOne ? `Yes, ${name}` : name })), { value: "new", label: NEW_WORDS.person }, LEAVE_OUT],
     about: { face, photos: photos.slice(0, 100) },
   };
+}
+
+/** Every name that is a guess wants a yes, up to this many in a note. */
+const MOST_NAMES = 6;
+
+/** As many as anyone wants to be asked about one entry, the first ones first. */
+export function fewEnough<T extends Pick<Doubt, "about">>(doubts: readonly T[]): T[] {
+  const isGuess = ({ about }: T) => about.guess !== undefined;
+  const kept: T[] = [];
+  for (const one of doubts) if (isGuess(one) ? kept.filter(isGuess).length < MOST_NAMES : kept.length < MOST_QUESTIONS) kept.push(one);
+  return kept;
 }
 
 /** Keeps what to ask about a note, after so many others. What was asked about it before is not asked again. */
 export async function keepDoubts(tx: DbOrTx, ownerId: string, noteId: string, doubts: readonly Doubt[], after = 0): Promise<void> {
   const before = await tx.select({ text: asked.text }).from(asked).where(eq(asked.noteId, noteId));
   const known = new Set(before.map(({ text }) => text));
-  const fresh = doubts.filter(({ text }, index) => !known.has(text) && doubts.findIndex((other) => other.text === text) === index).slice(0, MOST_QUESTIONS);
+  const fresh = fewEnough(doubts.filter(({ text }, index) => !known.has(text) && doubts.findIndex((other) => other.text === text) === index));
   if (fresh.length > 0) await tx.insert(asked).values(fresh.map((doubt, at) => ({ ...doubt, ownerId, noteId, position: after + at })));
 }

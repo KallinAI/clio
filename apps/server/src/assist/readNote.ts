@@ -5,6 +5,7 @@ import { inOwnWords } from "../placing.ts";
 import { readDetails, withDetails } from "./details.ts";
 import { type FilledList, forTheLog, withoutLogged } from "./filled.ts";
 import { asksForList, checkList, listOfTagged, listRequest, withoutList } from "./newLists.ts";
+import { mentionParts } from "./mentioned.ts";
 import { givenOf, type LogNames, readParts } from "./oldNote.ts";
 import type { DayMaterial } from "./prompt.ts";
 import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
@@ -15,8 +16,9 @@ import { checkWishes, type KnownList, linesThatAsk, oneListEach, wishRequest, wi
 
 /**
  * Has a model read a note of yours: first what it wants on your lists, by itself,
- * and then what happened, in the small form that old notes are read with. No
- * database. The words of an entry are always your own, and none of them get lost.
+ * then what happened, in the small form that old notes are read with, and at the
+ * end whom else it names. No database. The words of an entry are always your own,
+ * and none of them get lost.
  */
 
 /** One entry a note comes to. */
@@ -104,7 +106,12 @@ export async function readNote(
     }
     return its;
   };
-  if (rest === "" && (list || wishes.length > 0 || things.length > 0)) return { parts: await inLog(), wishes, list, onlyList };
+  /** All its entries, each with whoever else its words name. */
+  const withEverybody = async (all: NotePart[]): Promise<NotePart[]> => {
+    await mentionParts(assistant, text, all, log.people, transcript);
+    return all;
+  };
+  if (rest === "" && (list || wishes.length > 0 || things.length > 0)) return { parts: await withEverybody(await inLog()), wishes, list, onlyList };
 
   const { told, about } = givenOf(rest, date, log.people, aboutPhotos);
   const { title, parts: found } = told === "" ? { title: null, parts: [] } : await readParts(assistant, { date, text: own }, log, { told, transcript, aboutPhotos });
@@ -121,5 +128,5 @@ export async function readNote(
     if (part) putTag(part, tag);
   }
   await detailParts(assistant, rest, parts, log.inUse, transcript, log.people);
-  return { parts: [...parts, ...(await inLog())], wishes, list, onlyList };
+  return { parts: await withEverybody([...parts, ...(await inLog())]), wishes, list, onlyList };
 }

@@ -1,7 +1,8 @@
 import { calledBy, daysInWords, type EntryDTO, localDay, MOST_SHARED_ENTRIES, namedIn, type PlaceData, type ShareableEntry, type ShareLookDTO, type ShareOf, type SharePhoto, spanInWords } from "@clio/schema";
 import { and, desc, eq, exists, or, type SQL, sql } from "drizzle-orm";
+import { isGuessed } from "../assist/guess.ts";
 import type { Db } from "../db/client.ts";
-import { entries, taggings, tags, things } from "../db/schema.ts";
+import { entries, entryLinks, taggings, tags, things } from "../db/schema.ts";
 import { hydrateEntries, isOneOf, isWithin } from "../queries.ts";
 
 /**
@@ -54,13 +55,18 @@ export async function lookAt(db: Db, ownerId: string, of: ShareOf, also: readonl
     db.select({ id: things.id, kind: things.kind, name: things.name, aliases: things.aliases, data: things.data }).from(things).where(eq(things.ownerId, ownerId)),
     "tag" in of ? db.select({ name: tags.name }).from(tags).where(and(eq(tags.ownerId, ownerId), sql`lower(${tags.name}) = lower(${of.tag})`)) : [],
   ]);
-  const names = [...new Set(mine.filter(({ kind }) => kind === "person").flatMap(({ name, aliases }) => [name, ...aliases].flatMap(calledBy)))].sort();
+  // An author goes by the whole name only. "Joe's Diner" is not called after any of them.
+  const called = ({ name, aliases, data }: (typeof mine)[number]) => (data.public === true ? [name, ...aliases].filter((its) => /\s/.test(its.trim())) : [name, ...aliases].flatMap(calledBy));
+  const names = [...new Set(mine.filter(({ kind }) => kind === "person").flatMap(called))].sort();
   const places = new Map(mine.filter(({ kind }) => kind === "place").map(({ id, name, data }) => [id, { name, data: data as PlaceData }]));
   const all = await hydrateEntries(db, ownerId, rows.slice(0, MOST_SHARED_ENTRIES).reverse());
+  // As long as Clio only guesses who a name means, a page says nothing of them.
+  const guessed = await db.select({ entryId: entryLinks.entryId, thingId: entryLinks.thingId }).from(entryLinks).where(and(isOneOf(entryLinks.entryId, all.map(({ id }) => id)), isGuessed(entryLinks)));
+  const isSure = (entry: EntryDTO) => ({ ...entry, links: entry.links.filter(({ thing }) => !guessed.some(({ entryId, thingId }) => entryId === entry.id && thingId === thing.id)) });
   return {
     of,
     title: titleOf("tag" in of ? (tag?.name ?? of.tag) : "from" in of ? daysInWords(of) : (spanInWords(all.map(({ date }) => date)) ?? "")),
-    entries: all.map((entry) => shareable(entry, places, names)),
+    entries: all.map((entry) => shareable(isSure(entry), places, names)),
     more: rows.length > MOST_SHARED_ENTRIES,
     names,
   };

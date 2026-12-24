@@ -32,7 +32,10 @@ describe("a note", () => {
     expect(entry).toMatchObject({ id: before.entries[0]?.id, title: "Dinner with Dana at Joe's, short rib was amazing #family", body: null, tags: ["family"], filledIn: true });
     expect(said(entry)).toEqual(["with Dana Whitfield in_person", "at Joe's Diner", "ate Short rib loved"]);
     expect(after.notes).toMatchObject([{ reading: "done", usedIn: [{ id: entry?.id }] }]);
-    expect(after.asked).toEqual([]);
+    // Of a first name it makes its best guess, and asks once whether that is right.
+    expect(after.asked).toMatchObject([{ kind: "which", text: 'Is "Dana" Dana Whitfield?', entryId: entry?.id }]);
+    await answer(after.asked[0], valueOf(after.asked[0], "Yes"));
+    expect((await day(date)).asked).toEqual([]);
     // It counts like any other: search and "last time" go by it.
     expect((await get<{ last: { date: string } }>(`/api/things/${known["Dana Whitfield"]}`)).last.date).toBe(date);
   });
@@ -439,34 +442,39 @@ describe("a question", () => {
     await write(date, "Lunch with Sam");
     await write(date, "Sam came along to the park too");
     const { entries: its, asked } = await day(date);
-    expect(its.map(said)).toEqual([[], []]);
-    expect(asked).toMatchObject([{ kind: "which", text: "Which Sam do you mean?", typed: false, date, entryId: its[0]?.id, words: "Lunch with Sam" }, { text: "Which Sam do you mean?" }]);
-    expect(labels(asked[0])).toEqual(["Sam Okafor", "Sam Reyes", "Someone new"]);
-    // Both are in the queue, the newest day first, with the entries they are about.
+    // The best guess is on both until you say who it was, and that is asked once.
+    expect(its.map(said)).toEqual([["with Sam Okafor in_person"], ["with Sam Okafor in_person"]]);
+    expect(asked).toMatchObject([{ kind: "which", text: 'Is "Sam" Sam Okafor?', typed: true, date, entryId: its[0]?.id, words: "Lunch with Sam" }]);
+    expect(labels(asked[0])).toEqual(["Yes, Sam Okafor", "Sam Reyes", "Someone new", "Leave them out"]);
+    // It is in the queue, the newest day first, with the entry it is about.
     const queue = await get<QuestionQueueDTO>("/api/questions");
-    expect(queue.questions.slice(0, 2)).toEqual(asked);
-    expect(queue.entries.map(({ id }) => id)).toEqual(expect.arrayContaining(its.map(({ id }) => id)));
+    expect(queue.questions[0]).toEqual(asked[0]);
+    expect(queue.entries.map(({ id }) => id)).toContain(its[0]?.id);
     expect((await send<QuestionQueueDTO>("GET", "/api/questions", undefined, 200, other)).questions).toEqual([]);
 
     await send("POST", `/api/questions/${asked[0]?.id}`, { answer: known["Sam Okafor"] }, 404, other);
-    await send("POST", `/api/questions/${asked[0]?.id}`, { answer: "somebody" }, 400);
-    await answer(asked[0], known["Sam Okafor"] ?? "");
+    await answer(asked[0], known["Sam Reyes"] ?? "");
     const after = await day(date);
     // The same name in another note of that day is the same Sam.
-    expect(after.entries.map(said)).toEqual([["with Sam Okafor in_person"], ["with Sam Okafor in_person"]]);
+    expect(after.entries.map(said)).toEqual([["with Sam Reyes in_person"], ["with Sam Reyes in_person"]]);
     expect(after.asked).toEqual([]);
     // It is still Clio's, so it can still be put right.
     expect(after.entries[0]?.filledIn).toBe(true);
     // Sent once more, because the answer to it got lost.
-    await answer(asked[0], known["Sam Okafor"] ?? "");
-    expect((await day(date)).entries.map(said)).toEqual([["with Sam Okafor in_person"], ["with Sam Okafor in_person"]]);
+    await answer(asked[0], known["Sam Reyes"] ?? "");
+    expect((await day(date)).entries.map(said)).toEqual([["with Sam Reyes in_person"], ["with Sam Reyes in_person"]]);
 
-    // Later that day it is not asked again, and nor is it after two answers that were the same.
+    // Later that day it is not asked again, and nor is it after two days with the same answer.
     await write(date, "Sam came along for dinner as well");
     expect((await day(date)).asked).toEqual([]);
     await write("2026-03-02", "Lunch with Sam");
-    expect((await day("2026-03-02")).asked).toEqual([]);
-    expect(said((await day("2026-03-02")).entries[0])).toEqual(["with Sam Okafor in_person"]);
+    const [next] = (await day("2026-03-02")).asked;
+    expect(next).toMatchObject({ text: expect.stringMatching(/^Is "Sam" Sam (Okafor|Reyes)\?$/) });
+    await answer(next, known["Sam Reyes"] ?? "");
+    await write("2026-03-02", "Lunch with Sam, again");
+    await write("2026-02-28", "Lunch with Sam");
+    expect([...(await day("2026-03-02")).asked, ...(await day("2026-02-28")).asked]).toEqual([]);
+    expect(said((await day("2026-02-28")).entries[0])).toEqual(["with Sam Reyes in_person"]);
   });
 
   it("can be about somebody new of the same name, who is the one from then on that day", async () => {
@@ -489,7 +497,7 @@ describe("a question", () => {
     await write(date, "Lunch with Danna");
     const [question] = (await day(date)).asked;
     expect(question).toMatchObject({ text: 'Is "Danna" Dana Whitfield?' });
-    expect(labels(question)).toEqual(["Yes, Dana Whitfield", "Someone new"]);
+    expect(labels(question)).toEqual(["Yes, Dana Whitfield", "Someone new", "Leave them out"]);
     expect(await names()).not.toContain("Danna");
     await answer(question, known["Dana Whitfield"] ?? "");
     expect(said((await day(date)).entries[0])).toEqual(["with Dana Whitfield in_person"]);
@@ -553,9 +561,9 @@ describe("a question", () => {
 
   it("forgets somebody new whom an answer made, once the note does not name them any more", async () => {
     const date = "2026-03-22";
-    lined.notes.set("Dinner with Sam", [form("Dinner with Sam", { people: ["Sam"], how: "in_person" })]);
-    const note = await write(date, "Dinner with Sam");
-    const count = async () => (await names()).filter((name) => name === "Sam").length;
+    lined.notes.set("Dinner with Priya", [form("Dinner with Priya", { people: ["Priya"], how: "in_person" })]);
+    const note = await write(date, "Dinner with Priya");
+    const count = async () => (await names()).filter((name) => name === "Priya").length;
     const before = await count();
     await answer((await day(date)).asked[0], "new");
     expect(await count()).toBe(before + 1);

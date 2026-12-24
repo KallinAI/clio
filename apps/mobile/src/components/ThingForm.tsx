@@ -79,7 +79,11 @@ export function ThingForm({ page: { thing, tags }, onSaved, onCancel }: { page: 
       name,
       aliases: several(aliases),
       tags: several(tagged).map((tag) => tag.replace(/^#/, "")).filter(Boolean),
-      data: filledIn({ ...facts, birthday: born ?? undefined, year: year ? Number(year) : undefined, creators: several(String(facts.creators)) }),
+      data: {
+        ...filledIn({ ...facts, birthday: born ?? undefined, year: year ? Number(year) : undefined, creators: several(String(facts.creators)) }),
+        // Said outright, since what is left out stays as it was.
+        ...(thing.kind === "person" ? { public: facts.public === true } : {}),
+      },
       ...(allowSameName ? { allowSameName: true } : {}),
     });
   }
@@ -106,10 +110,19 @@ export function ThingForm({ page: { thing, tags }, onSaved, onCancel }: { page: 
 /** The facts that are kept for each kind. */
 function KindFacts({ kind, facts, put, styles }: { kind: ThingDTO["kind"]; facts: Facts; put: (more: Facts) => void; styles: ReturnType<typeof makeStyles> }) {
   if (kind === "person") {
-    const { relationship = "", birthday = "", notes = "" } = facts as PersonData;
+    const { relationship = "", birthday = "", notes = "", public: isFamous = false } = facts as PersonData;
     return (
       <>
-        <Field label="Who they are to you" value={relationship} onChangeText={(text) => put({ relationship: text })} placeholder="Friend, sister, neighbor" maxLength={200} />
+        <Field
+          label={isFamous ? "What they are known for" : "Who they are to you"}
+          value={relationship}
+          onChangeText={(text) => put({ relationship: text })}
+          placeholder={isFamous ? "Author, singer, player" : "Friend, sister, neighbor"}
+          maxLength={200}
+        />
+        <View style={styles.chips}>
+          <Chip label="Famous, and not someone you know" selected={isFamous} onPress={() => put({ public: !isFamous })} />
+        </View>
         <Field label="Birthday" value={birthday} onChangeText={(text) => put({ birthday: text })} placeholder="March 14, or March 14, 1950" maxLength={40} />
         <Field label="Notes" value={notes} onChangeText={(text) => put({ notes: text })} grow minHeight={72} maxLength={10_000} />
       </>

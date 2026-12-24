@@ -1,5 +1,5 @@
 import { addDays, type AskedAnswer, type AskedDTO, type AskedKind, dayIsOver, type EntryDTO, type LinkDetail } from "@clio/schema";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { leaveOutFace, lookAgain, setFace } from "../connect/connections.ts";
 import { personOfFace } from "../connect/faces.ts";
 import type { Db, DbOrTx } from "../db/client.ts";
@@ -11,12 +11,14 @@ import { tieWords } from "../tags.ts";
 import { addThings, learnWhere, sameNameThings, SaveProblem } from "../things.ts";
 import { changeEntry, dishesTo, freshThing, put, putDishes, type Save } from "./change.ts";
 import { askWhich, type Doubt, NOBODY } from "./doubts.ts";
+import { isGuessed, LEFT_OUT } from "./guess.ts";
 import { dropSettled, joinEntries, once } from "./join.ts";
 import { knownThings, listsOf } from "./known.ts";
 import { type KnownThing, nameKey, nearlyCalled, resolveName } from "./match.ts";
 import { isSomewhere } from "./oldNoteRules.ts";
 import { MAKE, makeList, NO_LIST, putAll, putOnList } from "./onLists.ts";
 import { answerBirthday, seeToBirthdays } from "./seeToBirthdays.ts";
+import { verify } from "./verify.ts";
 
 /**
  * What becomes of your answers to what Clio was not sure about (doubts.ts). The
@@ -52,7 +54,8 @@ export async function decisions(db: DbOrTx, ownerId: string, day: string, { gues
       .map((row) => ({ day: row.day, byYou: !row.about.fromDay, thing: row.made[0]?.thingId ?? row.answer }))
       .filter(({ byYou }) => byYou || guesses)
       .sort((a, b) => Number(b.byYou) - Number(a.byYou));
-    const [last, before] = answers.filter(({ byYou }) => byYou);
+    // One answer is for all of a day, and still only one.
+    const [last, before] = answers.filter(({ byYou, day: its }, at) => byYou && answers.findIndex((one) => one.byYou && one.day === its) === at);
     const pick = answers.find((one) => one.day === day)?.thing ?? (last && last.thing === before?.thing ? last.thing : null);
     if (key && pick && pick !== "new") decided[key] = pick;
   }
@@ -80,9 +83,16 @@ async function alsoCalled(tx: DbOrTx, thing: KnownThing, name: string, mine: rea
   await tx.update(things).set({ aliases: sql`array_append(${things.aliases}, ${name})` }).where(eq(things.id, thing.id));
 }
 
+/** First of all with some, or they would go with the other questions about the same person. */
+const markAnswered = (tx: DbOrTx, id: string) => tx.update(asked).set({ state: "answered" }).where(eq(asked.id, id));
+
 const which: Handler = async (tx, ownerId, question, answer) => {
   const { link, dishes = [], item, wish, nearly, fromDay } = question.about;
   if (!link) return { made: [] };
+  if (question.about.guess !== undefined) {
+    await markAnswered(tx, question.id);
+    return verify(tx, ownerId, question, answer);
+  }
   const mine = await knownThings(tx, ownerId);
   const picked = mine.find(({ id }) => id === answer);
   if (!picked && answer !== "new") throw new SaveProblem(409, "That one is not in your log any more. Pick another.");
@@ -240,9 +250,6 @@ const event = ofIt((save, { sources }, about) => {
   save.events = [...sources.events.filter(({ id }) => id !== about.event?.id), ...(about.event ? [about.event] : [])];
 });
 
-/** First of all with some, or they would go with the other questions about the same person. */
-const markAnswered = (tx: DbOrTx, id: string) => tx.update(asked).set({ state: "answered" }).where(eq(asked.id, id));
-
 const face: Handler = async (tx, ownerId, question, answer) => {
   const its = question.about.face;
   if (!its) return { made: [] };
@@ -270,7 +277,7 @@ const birthday: Handler = async (tx, ownerId, question, answer) => {
 
 const HOW: Record<AskedKind, Handler> = { which, medium, reaction, who, where, list, same, photos, event, face, birthday };
 /** Answered in your own words too. */
-const isTyped = ({ kind, about }: Pick<AskedRow, "kind" | "about">) => kind === "who" || kind === "where" || about.birthday?.ask === "when";
+const isTyped = ({ kind, about }: Pick<AskedRow, "kind" | "about">) => kind === "who" || kind === "where" || about.guess !== undefined || about.birthday?.ask === "when";
 
 /** Acts on an answer, keeps it, and keeps what it leaves to ask. */
 async function settle(tx: DbOrTx, ownerId: string, question: AskedRow, answer: string): Promise<Made> {
@@ -294,6 +301,36 @@ async function settle(tx: DbOrTx, ownerId: string, question: AskedRow, answer: s
   return made;
 }
 
+/** Whether nobody else in the log could be meant by a name that Clio made its guess about. */
+const isAlone = ({ about: { guess }, choices }: Pick<AskedRow, "about" | "choices">) => guess !== undefined && choices.every(({ value }) => value === guess || value === "new" || value === LEFT_OUT);
+
+/** Other questions that the answer to this one settles too: the same name in another note of that day, and on any other day where nobody else can be meant. */
+async function settledWith(tx: DbOrTx, ownerId: string, question: AskedRow, day: string): Promise<string[]> {
+  const key = question.about.link?.key;
+  if (question.kind !== "which" || !key) return [];
+  const same = await tx
+    .select({ question: asked, day: notes.day })
+    .from(asked)
+    .innerJoin(notes, eq(notes.id, asked.noteId))
+    .where(and(eq(asked.ownerId, ownerId), eq(asked.kind, "which"), eq(asked.state, "open"), ne(asked.id, question.id), sql`${asked.about} -> 'link' ->> 'key' = ${key}`))
+    .orderBy(asc(notes.capturedAt), asc(asked.id));
+  return same.filter((other) => other.day === day || (isAlone(question) && isAlone(other.question) && other.question.about.guess === question.about.guess)).map((other) => other.question.id);
+}
+
+/** Acts on an answer, for the question it is to and for every other one that it settles. */
+async function settleWith(tx: DbOrTx, ownerId: string, question: AskedRow, answer: string, others: readonly string[]): Promise<void> {
+  const [made] = await settle(tx, ownerId, question, answer);
+  const meant = made?.thingId ?? (answer === LEFT_OUT ? LEFT_OUT : null);
+  for (const other of meant ? others : []) {
+    // The answer may have changed it, or done away with it.
+    const [its] = await tx.select().from(asked).where(and(eq(asked.id, other), eq(asked.state, "open")));
+    if (!its || !meant) continue;
+    // Nobody at all is no answer to who recommended something.
+    if (meant === LEFT_OUT && its.about.guess === undefined) await tx.update(asked).set({ state: "skipped" }).where(eq(asked.id, its.id));
+    else await settle(tx, ownerId, its, meant);
+  }
+}
+
 /** Records an answer or a skip. The same answer sent again changes nothing. */
 export async function answerAsked(db: Db, ownerId: string, id: string, input: AskedAnswer): Promise<void> {
   await db.transaction(async (tx) => {
@@ -303,23 +340,30 @@ export async function answerAsked(db: Db, ownerId: string, id: string, input: As
     const [note] = await tx.select({ day: notes.day }).from(notes).where(eq(notes.id, found.noteId)).for("update");
     const [question] = await tx.select().from(asked).where(and(eq(asked.id, id), eq(asked.state, "open"))).for("update");
     if (!note || !question) return;
+    const others = await settledWith(tx, ownerId, question, note.day);
     if ("skip" in input) {
-      await tx.update(asked).set({ state: "skipped" }).where(eq(asked.id, id));
+      await tx.update(asked).set({ state: "skipped" }).where(inArray(asked.id, [id, ...others]));
       return;
     }
     if (!isTyped(question) && !question.choices.some(({ value }) => value === input.answer)) throw new SaveProblem(400, "Pick one of the answers.");
-    const [made] = await settle(tx, ownerId, question, input.answer);
-
-    // The same name in another note of that day is the same one.
-    const key = question.about.link?.key;
-    if (question.kind !== "which" || !made || !key) return;
-    const same = await tx
-      .select({ question: asked })
-      .from(asked)
-      .innerJoin(notes, eq(notes.id, asked.noteId))
-      .where(and(eq(asked.ownerId, ownerId), eq(asked.kind, "which"), eq(asked.state, "open"), eq(notes.day, note.day), sql`${asked.about} -> 'link' ->> 'key' = ${key}`));
-    for (const other of same) await settle(tx, ownerId, other.question, made.thingId);
+    await settleWith(tx, ownerId, question, input.answer, others);
   });
+}
+
+/** "That's right" about an entry: whoever Clio had guessed is who was meant. */
+export async function confirmGuesses(tx: DbOrTx, ownerId: string, entryId: string): Promise<void> {
+  const open = await tx
+    .select({ question: asked, day: notes.day })
+    .from(asked)
+    .innerJoin(notes, eq(notes.id, asked.noteId))
+    .where(and(eq(asked.ownerId, ownerId), eq(asked.kind, "which"), eq(asked.state, "open"), sql`${asked.about} ? 'guess'`, sql`exists (select 1 from entry_sources as s where s.entry_id = ${entryId} and s.note_id = ${asked.noteId})`))
+    .orderBy(asc(asked.position), asc(asked.id));
+  for (const { question, day } of open) {
+    const guess = question.about.guess ?? "";
+    const [there] = await tx.select({ id: entryLinks.id }).from(entryLinks).where(and(eq(entryLinks.entryId, entryId), eq(entryLinks.thingId, guess))).limit(1);
+    const [isOpen] = await tx.select({ id: asked.id }).from(asked).where(and(eq(asked.id, question.id), eq(asked.state, "open")));
+    if (there && isOpen) await settleWith(tx, ownerId, question, guess, await settledWith(tx, ownerId, question, day));
+  }
 }
 
 /** Answers which one a name means, going by the rest of the day. It holds for that day only, and is not taken for an answer of yours. */
@@ -345,7 +389,7 @@ export async function answerFromDay(tx: DbOrTx, ownerId: string, day: string): P
     .selectDistinct({ id: entryLinks.thingId })
     .from(entryLinks)
     .innerJoin(entries, eq(entries.id, entryLinks.entryId))
-    .where(and(eq(entries.ownerId, ownerId), eq(entries.day, day), eq(entries.datePrecision, "day"), eq(entries.status, "confirmed")));
+    .where(and(eq(entries.ownerId, ownerId), eq(entries.day, day), eq(entries.datePrecision, "day"), eq(entries.status, "confirmed"), sql`not ${isGuessed(entryLinks)}`));
   let answered = 0;
   for (const { question } of open) {
     const [only, another] = question.choices.map(({ value }) => value).filter((value) => there.some(({ id }) => id === value));
@@ -388,6 +432,19 @@ const MOST_SHOWN = 12;
 /** Some of many, spread over all of them. */
 const someOf = <T>(all: readonly T[]): T[] => all.filter((_, at) => at % Math.ceil(all.length / MOST_SHOWN) === 0);
 
+/** What one answer settles is asked once: a name in several notes of a day, and one on other days where nobody else can be meant. */
+function onceEach<T extends { question: AskedRow; day: string }>(rows: readonly T[]): T[] {
+  const seen = new Set<string>();
+  return rows.filter(({ question, day }) => {
+    const key = question.kind === "which" ? question.about.link?.key : undefined;
+    if (!key) return true;
+    const its = [`${key} ${day}`, ...(isAlone(question) ? [`${key} ${question.about.guess}`] : [])];
+    const isShown = its.some((one) => seen.has(one));
+    for (const one of its) seen.add(one);
+    return !isShown;
+  });
+}
+
 /**
  * The open questions, of one day or of all that are over, the newest day first
  * and in the order the notes were written. While a day still goes on they stand
@@ -401,7 +458,7 @@ export async function openQuestions(db: DbOrTx, ownerId: string, day?: string, n
     .where(and(eq(asked.ownerId, ownerId), eq(asked.state, "open"), day ? eq(notes.day, day) : undefined))
     .orderBy(desc(notes.day), asc(notes.capturedAt), asc(notes.id), asc(asked.position), asc(asked.createdAt), asc(asked.id))
     .limit(MOST_OPEN);
-  const rows = day ? all : all.filter((row) => dayIsOver(row.day, row.timezone, now));
+  const rows = onceEach(day ? all : all.filter((row) => dayIsOver(row.day, row.timezone, now)));
   const files = await mediaForNotes(db, ownerId, [...new Set(rows.map(({ question }) => question.noteId))]);
   return rows.map(({ question, day: date, text }) => ({
     id: question.id,

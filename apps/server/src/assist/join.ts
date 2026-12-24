@@ -6,7 +6,8 @@ import { saveEntry } from "../entries.ts";
 import { dropEntries, dropUnused, isUntouched, thingsIn } from "../placing.ts";
 import { hydrateEntries } from "../queries.ts";
 import { townIds } from "../things.ts";
-import { asSave, bothDetails, MOST_QUESTIONS, moveDishes, type Save } from "./change.ts";
+import { asSave, bothDetails, moveDishes, type Save } from "./change.ts";
+import { fewEnough } from "./doubts.ts";
 import { fullest } from "./held.ts";
 import { knownThings } from "./known.ts";
 import { norm } from "./match.ts";
@@ -85,7 +86,8 @@ export async function dropSettled(tx: DbOrTx, ownerId: string, entryId: string, 
   const links = await tx.select({ role: entryLinks.role, thingId: entryLinks.thingId, detail: entryLinks.detail }).from(entryLinks).where(eq(entryLinks.entryId, entryId));
   const towns = await townIds(tx, ownerId);
   const left = open.filter((one, at) => !isSaid(one, links, joined, towns) && open.findIndex(({ text }) => text === one.text) === at);
-  const needless = open.filter((one) => !left.slice(0, MOST_QUESTIONS).includes(one)).map(({ id }) => id);
+  const asks = fewEnough(left);
+  const needless = open.filter((one) => !asks.includes(one)).map(({ id }) => id);
   if (needless.length > 0) await tx.delete(asked).where(inArray(asked.id, needless));
 }
 

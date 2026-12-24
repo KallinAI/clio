@@ -10,11 +10,13 @@ import { SaveProblem } from "../things.ts";
 import type { Save } from "./change.ts";
 import { answerFromDay, applyAnswers, decisions } from "./clarify.ts";
 import { tieDetails } from "./details.ts";
-import { askGaps, askMedium, askWhich, type Doubt, keepDoubts, oftenWith, placesAround } from "./doubts.ts";
+import { askGaps, askMedium, askWhich, type Doubt, guessIn, keepDoubts, oftenWith, placesAround } from "./doubts.ts";
 import { BLANK } from "./fromPhotos.ts";
+import { asSaid, isLeftOut, learnWho, namesBefore, withGuesses } from "./guess.ts";
 import { filledOf, knownThings, listsOf, namesInLog, tagsInUse } from "./known.ts";
 import { READ_WELL } from "./longNote.ts";
 import { type BuiltLink, buildLinks, freshId, type KnownThing, nearlyCalled, norm, placeIn, resolveName } from "./match.ts";
+import { nameNext, NAMING_VERSION } from "./nameEarlier.ts";
 import { seeToLists } from "./onLists.ts";
 import { askingWhile, type Assistant, AssistantProblem, NoLongerThere, type Trouble } from "./provider.ts";
 import { type NotePart, type NoteReading, readNote } from "./readNote.ts";
@@ -52,7 +54,7 @@ export const MOST_TRIES = 3;
 const CLAIM_MS = 8 * 60_000;
 
 /** A link the way the names in it are matched to the log. */
-const asChecked = ({ role, kind, name, medium, detail, isTown }: ReadLink): CheckedEntry["links"][number] => ({
+const asChecked = ({ role, kind, name, medium, detail, isTown, isPublic, relationship }: ReadLink): CheckedEntry["links"][number] => ({
   ...BLANK,
   role,
   kind,
@@ -64,6 +66,8 @@ const asChecked = ({ role, kind, name, medium, detail, isTown }: ReadLink): Chec
   season: detail.season ?? null,
   episodes: detail.episodes ?? null,
   ...(isTown ? { isTown } : {}),
+  ...(isPublic ? { isPublic } : {}),
+  ...(relationship ? { relationship } : {}),
 });
 
 /** Whoever you name about old photos was there with you, unless your words say otherwise. */
@@ -72,6 +76,8 @@ const wasThere = (part: NotePart): NotePart => ({
   links: part.links.map((link) => (link.role === "with" && (!link.detail.medium || link.detail.medium === "unknown") ? { ...link, detail: { ...link.detail, medium: "in_person" } } : link)),
 });
 
+const isPerson = ({ role, kind }: Pick<ReadLink, "role" | "kind">) => role === "with" || (role === "mentioned" && kind === "person");
+
 /** One part of a note as an entry to save, and what it leaves to ask about names. */
 function drafted(note: NoteRow, entryId: string, { title, body, tags, details }: NotePart, built: readonly BuiltLink[], mine: readonly KnownThing[], decided: Record<string, string>) {
   const doubts: Doubt[] = [];
@@ -79,9 +85,11 @@ function drafted(note: NoteRow, entryId: string, { title, body, tags, details }:
   const placeId = at?.link.thing.id ?? null;
   const isHeld = Boolean(at?.candidates);
   const sure = built.filter(({ link, candidates }) => !candidates && !(isHeld && link.thing.kind === "dish"));
-  for (const { link, key, candidates, nearly } of built) {
-    if (!candidates) continue;
+  for (const one of built) {
+    const { link, key, candidates, nearly } = one;
     const { id, kind, name, fresh } = link.thing;
+    doubts.push(...guessIn(entryId, one, mine));
+    if (!candidates) continue;
     // What was eaten there waits for the place, since a dish belongs to one.
     const dishes = id === placeId ? built.filter((one) => one.link.thing.kind === "dish").map((one) => ({ role: one.link.role, name: one.link.thing.name, detail: one.link.detail })) : [];
     if (isHeld && kind === "dish") continue;
@@ -90,7 +98,7 @@ function drafted(note: NoteRow, entryId: string, { title, body, tags, details }:
     doubts.push(askWhich(entryId, { ...about, ...(nearly ? { nearly } : {}), ...(dishes.length > 0 ? { dishes } : {}) }, candidates));
   }
   const unsaid = sure.filter(({ link }) => link.role === "with" && !link.detail.medium);
-  if (unsaid.length > 0) doubts.push(askMedium(entryId, unsaid.map(({ link }) => link.thing)));
+  if (unsaid.length > 0) doubts.push(askMedium(entryId, unsaid.map(({ link: { thing }, said, guess }) => ({ id: thing.id, name: guess ? said : thing.name }))));
 
   const newThings = new Map(
     sure.flatMap(({ link: { thing } }) =>
@@ -115,35 +123,39 @@ async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteRead
   const { ownerId, id: noteId } = note;
   // About old photos it is one entry with them, however much it tells.
   const shown = await shownIn(tx, ownerId, noteId);
-  const parts = shown ? reading.parts.map(wasThere) : reading.parts;
+  const read = shown ? reading.parts.map(wasThere) : reading.parts;
   const its = await entriesOfNote(tx, noteId);
   // You were quicker, or it is part of an entry with other notes: that stays as it is.
   if (its.length === 0 || its.some((entry) => !entry.untouched || entry.noteIds.length > 1)) return;
   const answered = await decisions(tx, ownerId, note.day);
   const keep = await namedInAnswers(tx, [noteId]);
-  const before = [...(await thingsIn(tx, its.map(({ id }) => id))), ...keep];
+  const had = [...(await thingsIn(tx, its.map(({ id }) => id))), ...keep];
   // What it asked for on a list was seen to the first time. You may have taken it off again since.
   const isAgain = note.readVersion > 0;
   await tx.delete(asked).where(and(eq(asked.noteId, noteId), eq(asked.state, "open"), isAgain ? sql`not ${asked.about} ?| array['wish', 'wishes', 'make', 'item']` : undefined));
-  if (isAgain && parts.length === 0) return;
+  if (isAgain && read.length === 0) return;
 
   const doubts: Doubt[] = [];
-  const asking = { ownerId, noteId, entryId: its[0]?.id ?? null, onlyList: !shown && (parts.length === 0 || reading.onlyList) };
+  const asking = { ownerId, noteId, entryId: its[0]?.id ?? null, onlyList: !shown && (read.length === 0 || reading.onlyList) };
   const seen = isAgain ? null : await seeToLists(tx, asking, reading, answered);
   doubts.push(...(seen?.doubts ?? []));
-  if (parts.length === 0) {
+  if (read.length === 0) {
     // Nothing in it but what is on a list now. As long as something is not, or there are photos, it stays an entry.
     if (seen?.done && !shown) {
       await dropEntries(tx, its.map(({ id }) => id));
-      await dropUnused(tx, ownerId, before);
+      await dropUnused(tx, ownerId, had);
     }
     await keepDoubts(tx, ownerId, noteId, doubts);
     return;
   }
 
   const mine = await knownThings(tx, ownerId);
-  const decided = shown ? namedByPhotos(shown, parts, mine, answered) : answered;
-  const near = { often: await oftenWith(tx, ownerId, mine), places: await placesAround(tx, ownerId, note, mine) };
+  const before = await namesBefore(tx, ownerId);
+  // By the names the note has for them, since that is what there is to ask about.
+  const named = read.map((part) => ({ ...part, links: part.links.map((link) => (isPerson(link) ? { ...link, name: asSaid(link.name, mine, part.words || words) } : link)) }));
+  const decided = shown ? namedByPhotos(shown, named, mine, answered) : answered;
+  const parts = named.map((part) => ({ ...part, links: part.links.filter((link) => !isPerson(link) || !isLeftOut(link.name, mine, decided, before)) }));
+  const around = { often: await oftenWith(tx, ownerId, mine), places: await placesAround(tx, ownerId, note, mine) };
   const gaps: Doubt[] = [];
   const kept: string[] = [];
   const saves: Save[] = [];
@@ -152,14 +164,16 @@ async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteRead
     const entry: CheckedEntry = { title: part.title ?? "", body: part.body, tags: [], notes: [], photos: [], links: part.links.map(asChecked) };
     const links = buildLinks(noteId, entry, mine, decided);
     const placeId = placeIn(links)?.link.thing.id ?? null;
-    const built = links.map((one): BuiltLink => {
+    const near = links.map((one): BuiltLink => {
       const { fresh, kind, name } = one.link.thing;
-      if (!fresh || fresh.allowSameName || one.candidates || one.isTown) return one;
+      if (!fresh || fresh.allowSameName || one.candidates || one.isTown || kind === "person") return one;
       const nearly = nearlyCalled(mine, { kind, name, placeId: kind === "dish" ? placeId : null });
       return nearly.length > 0 ? { ...one, candidates: nearly, nearly: true } : one;
     });
+    const built = await withGuesses(tx, ownerId, near, mine, decided, before, note.day);
     const { save, doubts: names } = drafted(note, entryId, part, built, mine, decided);
     doubts.push(...names);
+    await learnWho(tx, built);
     if (shown) {
       // The photos say who was there and where, so there is no more to ask.
       saves.push(save);
@@ -167,12 +181,13 @@ async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteRead
     }
     await saveEntry(tx, ownerId, entryId, save, { sourceId: partOf(noteId, at), keep });
     kept.push(entryId);
-    // Whoever comes up in it as if from another day is the first guess at who "we" are.
+    // Whoever comes up in it is the first guess at who "we" are.
+    const comesUp = built.flatMap(({ link }) => (link.role === "mentioned" ? (mine.find(({ id, kind, isPublic }) => id === link.thing.id && kind === "person" && !isPublic) ?? []) : []));
     const setAside = part.setAside.flatMap((name) => {
       const found = resolveName(mine, { kind: "person", name, placeId: null }, undefined);
       return found.type === "known" ? [found.thing] : found.type === "unsure" ? found.candidates : [];
     });
-    gaps.push(...askGaps({ entryId, part, links: built }, { ...near, often: [...new Set([...setAside, ...near.often])].slice(0, 4) }));
+    gaps.push(...askGaps({ entryId, part, links: built }, { ...around, often: [...new Set([...comesUp, ...setAside, ...around.often])].slice(0, 4) }));
   }
   const [first, ...others] = saves;
   if (shown && first && its[0]) {
@@ -181,7 +196,7 @@ async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteRead
   }
   await dropEntries(tx, its.map(({ id }) => id).filter((id) => !kept.includes(id)));
   await applyAnswers(tx, ownerId, noteId, kept);
-  await dropUnused(tx, ownerId, before);
+  await dropUnused(tx, ownerId, had);
   await keepDoubts(tx, ownerId, noteId, [...doubts, ...gaps.slice(0, 1)]);
   await answerFromDay(tx, ownerId, note.day);
 }
@@ -256,7 +271,7 @@ export async function readNext(db: Db, assistant: Assistant, now: Date = new Dat
   const waiting = and(eq(notes.id, id), eq(notes.readState, "waiting"), ne(notes.status, "dismissed"));
   // Reading it takes several requests. What you delete or write anew meanwhile goes no further.
   const asking = askingWhile(assistant, async () => (await db.select({ text: notes.text }).from(notes).where(waiting))[0]?.text === note.text);
-  const finish = { readState: "done" as const, readVersion: READING_VERSION, readAttempts: 0, readNextAt: null, readError: null };
+  const finish = { readState: "done" as const, readVersion: READING_VERSION, namedVersion: NAMING_VERSION, readAttempts: 0, readNextAt: null, readError: null };
 
   try {
     const words = await wordsOfNote(db, note);
@@ -332,7 +347,8 @@ export interface NoteReader {
 /**
  * Works through waiting notes one at a time (the graphics card is shared),
  * checking again every so often for ones that became due. While none is waiting,
- * it looks through what was logged before for entries that a new tag fits.
+ * it sees to notes from before everybody in them was looked for, and then to
+ * entries from before a tag was there that fits them.
  */
 export function startNoteReader(options: { db: Db; assistant: Assistant; everyMs?: number; log?: (line: string) => void }): NoteReader {
   const { db, assistant, everyMs = 30_000, log = console.log } = options;
@@ -365,7 +381,8 @@ export function startNoteReader(options: { db: Db; assistant: Assistant; everyMs
   async function drain() {
     while (!stopped) {
       const read = await readNext(db, asking);
-      const outcome = read === "nothing" ? await lookNext(db, asking) : read;
+      const named = read === "nothing" ? await nameNext(db, asking) : read;
+      const outcome = named === "nothing" ? await lookNext(db, asking) : named;
       if (outcome === "nothing" || outcome === "away") return;
     }
   }
