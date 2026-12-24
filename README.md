@@ -47,7 +47,7 @@ What the first real day asked for, in this order:
 - [x] Tags and their details in imports and exports, so nothing about a gift is lost on the way out or back in
 - [x] Tags for old notes that you paste, with their details, so an old gift is a gift too
 - [x] Everybody a note names is on its entry, also people who only come up, and authors and actors. With only a first name the app makes its best guess and asks in the review of the day whether that is right. Coming up in a note never counts as having seen somebody. Of 156 people in notes that somebody else made up, 147 were found. Notes from before get this by themselves
-- [x] Screenshots find their note. When you write that Omar is lending you his tent, the chat where he offered it is on that entry the next morning. It goes by the text that Immich has read in the picture, asks when it is not sure, and keeps none of that text. On days that others made up it finds or asks about two of three, and the rest you put there with a tap
+- [x] Screenshots find their note. When you write that Omar is lending you his tent, the chat where he offered it is on that entry the next morning. It goes by the text that Immich has read in the picture, asks when it is not sure, and keeps none of that text. On days that others made up it finds or asks about six of ten. Now and then it puts one where it does not belong, and you take it off again
 - [x] A new name, Forget Me Not, with the flower as its logo: in the browser, on Android, in its mails, and in its address. The old addresses still work
 
 Phase 5, part by part:
@@ -336,7 +336,7 @@ pnpm --filter @forget-me-not/server model:try --who --show MODEL_URL=... MODEL_N
 - A nickname that is not short for the name, or one the app has never heard of, is somebody new until you say who that is.
 - A present for "her" or from "them" stays without a name.
 - What a note says about a list it was put on earlier: "got the milk" ticks nothing off.
-- Screenshots. Of 135 made-up ones that belong to an entry, 60 get there by themselves and 27 after a question. The rules cannot tell that "shes dead" is about the coffee machine at work. They were made with those days at hand, so new ones come out worse. One with no text in it, like a picture somebody sent you, is only asked about when it was taken right before you wrote.
+- Screenshots. On 40 made-up days that nobody had looked at, 20 of the 62 that belong to an entry got there by themselves and 18 after a question. Of the 27 that were put on an entry, 6 did not belong there. The rules cannot tell that "shes dead" is about the coffee machine at work. One with no text in it, like a picture somebody sent you, is only asked about when it was taken right before you wrote.
 
 **Never tried for real**
 

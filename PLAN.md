@@ -777,7 +777,9 @@ How well it finds them, with the small model on the server: of 156 people in 54 
 
 How good the rules are: two others who did not know them made up eighty days, each with notes and the screenshots of that day, and wrote down what is right for each of the 411. At the first try 226 came out that way, and of the 62 that were put on an entry 20 had nothing to do with it, which is far worse than leaving them out. So the rules were made anew with the first author's days at hand. On the second author's, which nobody had looked at by then, 119 of 204 were right, and 8 of the 38 that were put on an entry had nothing to do with it.
 
-Since then the second author's days were used too. Now, of the 135 screenshots that belong to an entry, 60 get there by themselves, 27 after a question, and the others have to be put there by hand. One was put on the wrong entry, and of the 213 that belong to none, none was put on one and 12 are asked about. What is still missed mostly takes somebody who understands what a chat is about: in one it says "shes dead", and that is the coffee machine at work. Days that the rules were not made with will come out worse.
+Since then the second author's days were used too. Now, of the 135 screenshots that belong to an entry, 60 get there by themselves, 27 after a question, and the others have to be put there by hand. One was put on the wrong entry, and of the 213 that belong to none, none was put on one and 12 are asked about. What is still missed mostly takes somebody who understands what a chat is about: in one it says "shes dead", and that is the coffee machine at work.
+
+The number to believe is that of a third author's 40 days, which nobody had looked at before they were scored: 109 of 189 came out right. Of the 62 that belong to an entry, 20 got there by themselves and 18 after a question. Of the 27 that were put on an entry, 6 did not belong there, which is still too many.
 
 The review queue, asked for the same day as the run each night, "to handle ambiguity and provide clarification after Clio goes over the whole day":
 
