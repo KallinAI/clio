@@ -1,4 +1,4 @@
-import { catalogPage, type LookupHit, type PersonData, type PlaceData, type ThingDTO, type ThingKind, type ThingPageDTO, UNKNOWN_DATE, type WorkData } from "@clio/schema";
+import { catalogPage, type LookupHit, nextBirthday, type PersonData, type PlaceData, type ThingDTO, type ThingKind, type ThingPageDTO, UNKNOWN_DATE, type WorkData } from "@clio/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -6,13 +6,14 @@ import { useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Cover } from "@/components/Cover";
 import { EntryCard } from "@/components/EntryCard";
+import { NamedOnLists } from "@/components/NamedOnLists";
 import { OnLists } from "@/components/OnLists";
 import { ThingForm } from "@/components/ThingForm";
 import { ThingRows } from "@/components/ThingRow";
 import { TextLink } from "@/components/ui";
 import { LOOKUPS, useLookupMedia, WorkLookup, workOf } from "@/components/WorkLookup";
 import { api } from "@/lib/api";
-import { formatBirthday, formatDate, lastTime, PLACE_WORDS, plural, WORK_MEDIUM_WORDS } from "@/lib/format";
+import { formatBirthday, formatDate, inDays, lastTime, PLACE_WORDS, plural, today, WORK_MEDIUM_WORDS } from "@/lib/format";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useHasBack } from "@/lib/useHasBack";
@@ -27,13 +28,23 @@ const TIMES: Record<ThingKind, (count: number) => string> = {
   work: (count) => plural(count, "time", "times"),
 };
 
+/** So many days ahead a birthday is said to be coming. */
+const SOON = 30;
+
+/** "Birthday Mar 14, 1937 · turns 90 in 6 days". */
+function birthdayFact(birthday: string): string {
+  const next = nextBirthday(birthday, today());
+  const soon = next && next.away <= SOON ? ` · ${next.turns === null ? "" : `turns ${next.turns} `}${inDays(next.away)}` : "";
+  return `Birthday ${formatBirthday(birthday)}${soon}`;
+}
+
 /** The few facts kept about a thing, as short lines. */
 function facts(thing: ThingDTO): string[] {
   const lines: (string | null | undefined)[] = [];
   if (thing.aliases.length > 0) lines.push(`Also called ${thing.aliases.join(", ")}`);
   if (thing.kind === "person") {
     const data = thing.data as PersonData;
-    lines.push(data.relationship, data.birthday ? `Birthday ${formatBirthday(data.birthday)}` : null, data.notes);
+    lines.push(data.relationship, data.birthday ? birthdayFact(data.birthday) : null, data.notes);
   } else if (thing.kind === "place") {
     const data = thing.data as PlaceData;
     lines.push(data.category ? PLACE_WORDS[data.category] : null, [data.city, data.region, data.country].filter(Boolean).join(", "), data.address);
@@ -148,6 +159,8 @@ function Thing({ page, theme }: { page: ThingPageDTO; theme: Theme }) {
           <Text style={styles.body}>Your log doesn't say when.</Text>
         )}
       </View>
+
+      <NamedOnLists named={page.named} />
 
       {page.dishes.length > 0 ? (
         <View style={styles.section}>

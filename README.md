@@ -11,7 +11,7 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Progress
 
-Last updated 2026-12-23. Phases 0 to 6 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. The run each night also takes who was there and where from the day's photos and the calendar, once those are connected. A photo you add to a note helps with that too: Clio finds it again in Immich and shows it once. A tag you say the purpose of finds the older entries it fits as well, for one yes. Clio finds trips by itself, from photos, a Timeline or just your words, and puts a tag on all of one with a tap. What has a tag can be shared as a page with a link, with more photos of those days when you want them. That part is switched off until the owner says yes to a public address for it.
+Last updated 2026-12-23. Phases 0 to 6 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. The run each night also takes who was there and where from the day's photos and the calendar, once those are connected. A photo you add to a note helps with that too: Clio finds it again in Immich and shows it once. A tag you say the purpose of finds the older entries it fits as well, for one yes. Clio finds trips by itself, from photos, a Timeline or just your words, and puts a tag on all of one with a tap. What has a tag can be shared as a page with a link, with more photos of those days when you want them. That part is switched off until the owner says yes to a public address for it. The extras have begun: birthdays that are coming up are on the start page, and the phone can say so a week ahead.
 
 | Phase | Status | Still open |
 |---|---|---|
@@ -22,7 +22,7 @@ Last updated 2026-12-23. Phases 0 to 6 are built and running on the server, and 
 | 4. Lists and rankings | Built | |
 | 5. Bringing in old records | Built | The owner's own old notes, photos and Timeline |
 | 6. Sharing trips and albums | Built | Switched off until there is a public address for shared pages |
-| 7. Extras: iPhone, Jellyfin, Audiobookshelf and others | Not started | Optional, one at a time |
+| 7. Extras: birthdays, iPhone, Jellyfin, Audiobookshelf and others | Started with birthdays | Optional, one at a time |
 
 What the first real day asked for, in this order:
 
@@ -60,6 +60,12 @@ Phase 6, part by part:
 - [x] Trips that Clio finds by itself, from the days away from home, each offered with a name. For that a note now also says which town you were in: "Flew to Denver" is Denver
 - [x] More photos of those days from Immich, besides the ones the entries have, to pick from while you make a page
 
+Phase 7, one extra at a time:
+
+- [x] Birthdays coming up: on the start page, on the phone a week ahead and on the day, and on the person's page with what your lists say about them
+- [ ] Birthdays picked up from your notes: "Mom's birthday is March 14"
+- [ ] Holidays, with what you did on the last one
+
 Waiting on the owner:
 
 - A yes to the public address for shared pages, or another name for it
@@ -96,6 +102,7 @@ Any day, whenever you like:
 - The day's photos from your own [Immich](https://immich.app), grouped by where and when you took them, each group one tap from an entry. A place you saved is suggested the next time you are near it, and people Immich recognizes are matched to your log once
 - What was in your calendar that day, next to your entries. An event is only what was planned: it becomes part of the log when you make an entry of it
 - An evening reminder on the phone, if you want one
+- Birthdays of the next two weeks on the start page. The phone reminds you a week ahead and on the day, if you want it to, and a tap opens that person's page: how old they turn, what is on your lists for them, and what you gave them before
 
 Looking back:
 

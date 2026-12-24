@@ -1,5 +1,6 @@
 export * from "./api.ts";
 export * from "./ask.ts";
+export * from "./birthdays.ts";
 export * from "./clean.ts";
 export * from "./connections.ts";
 export * from "./datedNotes.ts";
@@ -11,6 +12,7 @@ export * from "./links.ts";
 export * from "./lists.ts";
 export * from "./log.ts";
 export * from "./lookup.ts";
+export * from "./names.ts";
 export * from "./notes.ts";
 export * from "./oldNotes.ts";
 export * from "./pasted.ts";

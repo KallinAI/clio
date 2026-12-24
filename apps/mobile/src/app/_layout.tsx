@@ -8,8 +8,9 @@ import { useSyncTriggers } from "@/capture/hooks";
 import { queue } from "@/capture/queue";
 import { authClient } from "@/lib/auth";
 import { refreshLog } from "@/lib/refresh";
-import { refreshEvening, useEveningTaps } from "@/notify/evening";
-import { restoreQuickAdd, useQuickAddTaps } from "@/notify/quickAdd";
+import { refreshEvening } from "@/notify/evening";
+import { restoreQuickAdd } from "@/notify/quickAdd";
+import { useNotificationTaps } from "@/notify/taps";
 import { useTheme } from "@/lib/theme";
 
 SplashScreen.preventAutoHideAsync();
@@ -35,8 +36,7 @@ export default function RootLayout() {
   }, [isPending]);
 
   useSyncTriggers(loggedIn);
-  useQuickAddTaps();
-  useEveningTaps();
+  useNotificationTaps();
 
   useEffect(() => {
     void restoreQuickAdd();

@@ -87,7 +87,7 @@ import { hasCover, identifyWork, lookUp } from "./lookup/works.ts";
 import { changeNote, listNotes, openMedia, saveJournal, saveNote, storeMedia, tellDay, UploadProblem } from "./notes.ts";
 import { answerOlder, lookAgain, lookFor, olderOffers } from "./older.ts";
 import { justOwnWords, readAgain, takeApart } from "./placing.ts";
-import { entriesById, getEntry, getThingPage, listEntries, listThings } from "./queries.ts";
+import { entriesById, getEntry, getThingPage, listBirthdays, listEntries, listThings } from "./queries.ts";
 import { allThatFit, logFilters, onThisDay, searchLog } from "./search.ts";
 import type { Shares } from "./share/shares.ts";
 import { changeTag, deleteTag, getTag, listTags, tagEntries } from "./tags.ts";
@@ -187,6 +187,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       if (!query.success) return c.json({ error: "Unknown kind" }, 400);
       return c.json(await listThings(db, c.get("user").id, query.data));
     })
+    .get("/birthdays", async (c) => c.json(await listBirthdays(db, c.get("user").id)))
     // One person, place, dish or work, with its history.
     .get("/things/:id", async (c) => {
       const id = z.uuid().safeParse(c.req.param("id"));

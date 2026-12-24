@@ -1,4 +1,4 @@
-import { daysInWords, type EntryDTO, localDay, MOST_SHARED_ENTRIES, namedIn, type PlaceData, type ShareableEntry, type ShareLookDTO, type ShareOf, type SharePhoto, spanInWords } from "@clio/schema";
+import { calledBy, daysInWords, type EntryDTO, localDay, MOST_SHARED_ENTRIES, namedIn, type PlaceData, type ShareableEntry, type ShareLookDTO, type ShareOf, type SharePhoto, spanInWords } from "@clio/schema";
 import { and, desc, eq, exists, or, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { entries, taggings, tags, things } from "../db/schema.ts";
@@ -67,15 +67,6 @@ export async function lookAt(db: Db, ownerId: string, of: ShareOf, also: readonl
 }
 
 const titleOf = (name: string) => `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
-
-/** Not what anybody is called by alone. */
-const TITLES = new Set("aunt uncle auntie grandma grandpa granny cousin mr mrs ms miss dr the old big little".split(" "));
-
-/** A name and the first name in it: "Sam Rivera" and "Sam", but not "Aunt". */
-function calledBy(name: string): string[] {
-  const [first = ""] = name.trim().split(/\s+/);
-  return first.length < 2 || TITLES.has(first.toLowerCase().replace(".", "")) ? [name.trim()] : [name.trim(), first];
-}
 
 interface Place {
   name: string;

@@ -3,7 +3,7 @@ import { ENTRY_STATUSES, type EntryDTO, type ThingDTO, type ThingSummary } from 
 import { eventRef, photoPersonNamed, photoRef } from "./connections.ts";
 import { type DatePrecision, entryDate } from "./dates.ts";
 import { linkDetail, linkDetailProblems, linkRole } from "./links.ts";
-import type { OnListDTO, RankOfferDTO, TickOfferDTO } from "./lists.ts";
+import type { NamedOnListDTO, OnListDTO, RankOfferDTO, TickOfferDTO } from "./lists.ts";
 import type { ThingHit } from "./log.ts";
 import { type CatalogRef, catalogRef } from "./lookup.ts";
 import type { NoteDTO } from "./notes.ts";
@@ -172,6 +172,8 @@ export interface ThingPageDTO {
   catalog: CatalogRef | null;
   /** The lists it is on. */
   lists: OnListDTO[];
+  /** For a person: what your lists say about them in plain words. */
+  named: NamedOnListDTO[];
   /**
    * The last time that counts. For a person: the last confirmed entry with them
    * in person. For a place: the last confirmed entry at it. For a dish: the last

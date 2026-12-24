@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { literally } from "./clean.ts";
 import { addDays, fullDate, monthName, spanInWords, UNKNOWN_DATE, weekdayOf } from "./dates.ts";
+import { namedIn } from "./names.ts";
 
 /**
  * Pages to share: a finished copy of some entries and their photos, with a link
@@ -289,18 +289,4 @@ export function namesOn(choices: ShareChoices, { entries, names }: Pick<ShareLoo
   // "Dana" is Dana Lee, who is on it already.
   const others = written.filter((name) => ![...there, ...written].some((one) => one.length > name.length && ` ${one.toLowerCase()} `.includes(` ${name.toLowerCase()} `)));
   return [...there, ...others].filter((name, at, all) => all.findIndex((one) => one.toLowerCase() === name.toLowerCase()) === at);
-}
-
-/** Names that are also words. In small letters they are most likely the word. */
-const ALSO_WORDS = new Set(
-  "amber april art august bill chance chase daisy dawn dean drew eve faith frank gene ginger grace grant hope hunter ivy jack jay joy june lily mark may miles olive pat pearl penny ray rob robin rose ruby sue summer sunny violet will".split(" "),
-);
-
-/** Whom some words name, as it is written there. */
-export function namedIn(text: string, names: readonly string[]): string[] {
-  if (names.length === 0 || text.trim() === "") return [];
-  // The longest first, so that "Sam Rivera" is not taken for Sam.
-  const any = [...names].sort((a, b) => b.length - a.length).map(literally).join("|");
-  const found = [...text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])(?:${any})(?![\\p{L}\\p{N}])`, "giu"))].map(([name]) => name).filter((name) => !ALSO_WORDS.has(name));
-  return [...new Map(found.map((name) => [name.toLowerCase(), name])).values()];
 }

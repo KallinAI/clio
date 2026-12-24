@@ -1,20 +1,14 @@
+import { DEFAULT_EVENING_HOUR, type EveningSetting } from "./eveningText";
+
 /** The evening reminder exists only on phones. In the browser these do nothing. */
-export { DEFAULT_EVENING_HOUR, EVENING_HOURS, hourLabel } from "./eveningText";
+export { EVENING_HOURS, type EveningSetting, hourLabel } from "./eveningText";
 
 export const eveningAvailable = false;
 
-export async function eveningSetting(): Promise<{ on: boolean; hour: number }> {
-  return { on: false, hour: 21 };
-}
+export const eveningSetting = async (): Promise<EveningSetting> => ({ on: false, hour: DEFAULT_EVENING_HOUR });
 
-export async function turnEveningOn(_hour: number): Promise<{ ok: true } | { ok: false; reason: string }> {
-  return { ok: false, reason: "This is only available in the phone app." };
-}
-
-export async function turnEveningOff(): Promise<void> {}
+export const setEvening = async (_setting: EveningSetting): Promise<string | null> => "This is only available in the phone app.";
 
 export async function pauseEvening(): Promise<void> {}
 
 export async function refreshEvening(_questions?: number): Promise<void> {}
-
-export function useEveningTaps(): void {}

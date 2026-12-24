@@ -1,4 +1,6 @@
 import {
+  type BirthdayDTO,
+  calledBy,
   type EntryDTO,
   type EntryLinkDTO,
   type EntryPrecision,
@@ -7,6 +9,8 @@ import {
   formatEntryDate,
   formatPartialDate,
   type MediaDTO,
+  type NamedOnListDTO,
+  namedIn,
   type NoteDTO,
   type OnListDTO,
   type PhotoRef,
@@ -19,7 +23,7 @@ import {
   type ThingPageDTO,
   type WorkMedium,
 } from "@clio/schema";
-import { and, asc, count, desc, eq, exists, gte, inArray, isNotNull, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, gte, inArray, isNotNull, ne, or, type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { Db, DbOrTx } from "./db/client.ts";
 import { entries, entryEvents, entryLinks, entryPhotos, entrySources, listItems, lists, media, notes, photoGroups, tagDetails, taggings, taggingValues, tags, things } from "./db/schema.ts";
@@ -74,6 +78,14 @@ export async function listThings(
     place: r.placeId && r.placeName ? { id: r.placeId, kind: "place", name: r.placeName } : null,
   }));
 }
+
+/** Everyone whose birthday is known. */
+export const listBirthdays = (db: Db, ownerId: string): Promise<BirthdayDTO[]> =>
+  db
+    .select({ id: things.id, name: things.name, birthday: sql<string>`${things.data} ->> 'birthday'` })
+    .from(things)
+    .where(and(eq(things.ownerId, ownerId), eq(things.kind, "person"), sql`${things.data} ? 'birthday'`))
+    .orderBy(asc(things.name), asc(things.id));
 
 /**
  * Newest first. A month or year sits at the start of its period, after any
@@ -399,6 +411,38 @@ async function listsWith(db: Db, ownerId: string, thingId: string): Promise<OnLi
   }));
 }
 
+/** So many lines about someone are shown at most. */
+const MOST_NAMED = 50;
+
+/**
+ * What the lists say about someone in plain words: "Blanket for Mom", or a list
+ * called "Gift ideas for Mom", which speaks for all that is on it. A first name
+ * alone is them too, as long as nobody else goes by it. What is ticked off comes last.
+ */
+async function namedOnLists(db: Db, ownerId: string, person: ThingDTO): Promise<NamedOnListDTO[]> {
+  const others = await db
+    .select({ name: things.name, aliases: things.aliases })
+    .from(things)
+    .where(and(eq(things.ownerId, ownerId), eq(things.kind, "person"), ne(things.id, person.id)));
+  const theirs = new Set(others.flatMap(({ name, aliases }) => [name, ...aliases].flatMap(calledBy)).map((name) => name.toLowerCase()));
+  const own = [person.name, ...person.aliases];
+  const names = [...new Set([...own, ...own.flatMap(calledBy).filter((name) => !theirs.has(name.toLowerCase()))])];
+  const isNamed = (text: string) => namedIn(text, names).length > 0;
+
+  const rows = await db
+    .select({ list: { id: lists.id, name: lists.name }, line: listItems.line, ticksOff: lists.ticksOff, doneOn: listItems.doneOn, donePrecision: listItems.donePrecision })
+    .from(lists)
+    .leftJoin(listItems, and(eq(listItems.listId, lists.id), isNotNull(listItems.line)))
+    .where(eq(lists.ownerId, ownerId))
+    .orderBy(sql`${listItems.doneOn} desc nulls first`, desc(listItems.createdAt), desc(listItems.id));
+  const called = new Map(rows.filter(({ list }) => isNamed(list.name)).map(({ list }) => [list.id, list]));
+  const lines = rows.filter(({ list, line }) => !called.has(list.id) && line !== null && isNamed(line));
+  return [
+    ...[...called.values()].map((list) => ({ list, line: null, done: null })),
+    ...lines.map(({ list, line, ticksOff, doneOn, donePrecision }) => ({ list, line, done: ticksOff && doneOn && donePrecision ? formatPartialDate(doneOn, donePrecision) : null })),
+  ].slice(0, MOST_NAMED);
+}
+
 /**
  * Things with the last time that counts, how often there was one, and how you
  * last found them. The most recent first, after whatever `first` says goes before.
@@ -507,6 +551,7 @@ export async function getThingPage(db: Db, ownerId: string, thingId: string): Pr
     tags: thing.tags,
     catalog: thing.kind === "work" ? await catalogOf(db, thingId) : null,
     lists: await listsWith(db, ownerId, thingId),
+    named: thing.kind === "person" ? await namedOnLists(db, ownerId, thing) : [],
     last:
       last?.day && last.precision !== "unknown"
         ? { entryId: last.id, date: formatPartialDate(last.day, last.precision), precision: last.precision, title: last.title }

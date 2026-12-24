@@ -4,6 +4,11 @@ import { addDays } from "@clio/schema";
 export const EVENING_HOURS = [19, 20, 21, 22] as const;
 export const DEFAULT_EVENING_HOUR = 21;
 
+export interface EveningSetting {
+  on: boolean;
+  hour: number;
+}
+
 /** "9 PM" for 21. */
 export function hourLabel(hour: number): string {
   const twelve = hour % 12 === 0 ? 12 : hour % 12;

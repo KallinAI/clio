@@ -1,16 +1,17 @@
 import type { EntryDTO } from "@clio/schema";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useIsFocused } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { queue } from "@/capture/queue";
+import { ComingUp } from "@/components/ComingUp";
 import { Days } from "@/components/Days";
 import { EntryCard } from "@/components/EntryCard";
 import { ListRows } from "@/components/ListRows";
 import { OldPhotos } from "@/components/OldPhotos";
+import { PhoneSettings } from "@/components/PhoneSettings";
 import { ShareLink } from "@/components/ShareLink";
 import { RecentTrip } from "@/components/TripsFound";
-import { Chip } from "@/components/ui";
 import { Unsent } from "@/components/Unsent";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
@@ -24,17 +25,8 @@ import { refreshLog } from "@/lib/refresh";
 import { SHARES } from "@/lib/shares";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
-import {
-  EVENING_HOURS,
-  eveningAvailable,
-  eveningSetting,
-  hourLabel,
-  pauseEvening,
-  refreshEvening,
-  turnEveningOff,
-  turnEveningOn,
-} from "@/notify/evening";
-import { isQuickAddOn, quickAddAvailable, turnQuickAddOff, turnQuickAddOn } from "@/notify/quickAdd";
+import { pauseBirthdays } from "@/notify/birthdays";
+import { pauseEvening, refreshEvening } from "@/notify/evening";
 
 /** How many lists to show here before "All your lists". */
 const FIRST_LISTS = 5;
@@ -86,6 +78,7 @@ export default function HomeScreen() {
           onPress={() => {
             clearDrafts();
             void pauseEvening();
+            void pauseBirthdays();
             void authClient.signOut();
           }}
           hitSlop={8}
@@ -114,6 +107,8 @@ export default function HomeScreen() {
       <Unsent />
 
       <Questions theme={theme} />
+
+      <ComingUp />
 
       <Days />
 
@@ -217,8 +212,7 @@ export default function HomeScreen() {
           </Link>
         </Section>
       ) : null}
-      {eveningAvailable ? <EveningSetting theme={theme} /> : null}
-      {quickAddAvailable ? <QuickAddSetting theme={theme} /> : null}
+      <PhoneSettings />
     </ScrollView>
   );
 }
@@ -280,125 +274,6 @@ function Connections({ theme }: { theme: Theme }) {
   );
 }
 
-/** Turns the evening reminder on or off, and picks its hour. */
-function EveningSetting({ theme }: { theme: Theme }) {
-  const styles = makeStyles(theme);
-  const [setting, setSetting] = useState<{ on: boolean; hour: number } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-
-  useEffect(() => {
-    void eveningSetting().then(setSetting);
-  }, []);
-
-  async function change(on: boolean, hour: number) {
-    setBusy(true);
-    setProblem(null);
-    try {
-      if (on) {
-        const result = await turnEveningOn(hour);
-        if (result.ok) setSetting({ on: true, hour });
-        else setProblem(result.reason);
-      } else {
-        await turnEveningOff();
-        setSetting({ on: false, hour });
-      }
-    } catch {
-      setProblem("That did not work. Please try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Section title="Evening reminder" theme={theme}>
-      <View style={styles.card}>
-        <View style={styles.row}>
-          <Text style={[styles.body, styles.grow]}>
-            Remind me in the evening to add to the day, and say when Clio has questions.
-          </Text>
-          <Pressable
-            onPress={() => setting && void change(!setting.on, setting.hour)}
-            disabled={busy || setting === null}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={setting?.on ? "Turn off the evening reminder" : "Turn on the evening reminder"}
-          >
-            <Text style={styles.link}>{setting?.on ? "Turn off" : "Turn on"}</Text>
-          </Pressable>
-        </View>
-        {setting?.on ? (
-          <View style={styles.hours}>
-            {EVENING_HOURS.map((hour) => (
-              <Chip
-                key={hour}
-                label={hourLabel(hour)}
-                selected={setting.hour === hour}
-                onPress={() => {
-                  if (!busy && setting.hour !== hour) void change(true, hour);
-                }}
-                accessibilityLabel={`Remind me at ${hourLabel(hour)}`}
-              />
-            ))}
-          </View>
-        ) : null}
-        {problem ? <Text style={styles.problem}>{problem}</Text> : null}
-      </View>
-    </Section>
-  );
-}
-
-/** Turns the notification with Note, Photo and Voice buttons on or off. */
-function QuickAddSetting({ theme }: { theme: Theme }) {
-  const styles = makeStyles(theme);
-  const [on, setOn] = useState<boolean | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-
-  useEffect(() => {
-    void isQuickAddOn().then(setOn);
-  }, []);
-
-  async function toggle() {
-    setBusy(true);
-    setProblem(null);
-    try {
-      if (on) {
-        await turnQuickAddOff();
-        setOn(false);
-      } else {
-        const result = await turnQuickAddOn();
-        if (result.ok) setOn(true);
-        else setProblem(result.reason);
-      }
-    } catch {
-      setProblem("That did not work. Please try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Section title="Quick add" theme={theme}>
-      <View style={styles.card}>
-        <View style={styles.row}>
-          <Text style={[styles.body, styles.grow]}>Keep Note, Photo and Voice buttons in your notifications.</Text>
-          <Pressable
-            onPress={() => void toggle()}
-            disabled={busy || on === null}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={on ? "Turn off the quick-add notification" : "Turn on the quick-add notification"}
-          >
-            <Text style={styles.link}>{on ? "Turn off" : "Turn on"}</Text>
-          </Pressable>
-        </View>
-        {problem ? <Text style={styles.problem}>{problem}</Text> : null}
-      </View>
-    </Section>
-  );
-}
-
 function Section(props: { title: string; theme: Theme; children: React.ReactNode }) {
   const styles = makeStyles(props.theme);
   return (
@@ -416,7 +291,6 @@ function makeStyles(theme: Theme) {
     row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.md },
     muted: { color: theme.muted, fontSize: 14, flexShrink: 1 },
     link: { color: theme.accent, fontSize: 15, fontWeight: "600" },
-    grow: { flex: 1 },
     captureRow: { flexDirection: "row", gap: space.sm },
     captureButton: {
       flex: 1,
@@ -459,7 +333,6 @@ function makeStyles(theme: Theme) {
       gap: space.xs,
     },
     body: { color: theme.text, fontSize: 15, lineHeight: 22 },
-    hours: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.sm },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
     kindRow: { flexDirection: "row", justifyContent: "space-between", gap: space.md, paddingVertical: space.sm },
     kindRowDivided: {

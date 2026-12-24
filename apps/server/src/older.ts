@@ -1,4 +1,4 @@
-import { formatEntryDate, type LinkRole, type olderAnswer, type OlderEntryDTO, type TagLookDTO, type TagManyDTO, type TagValueDTO, tagValueSave, type ThingKind } from "@clio/schema";
+import { formatEntryDate, type LinkRole, listed, type olderAnswer, type OlderEntryDTO, type TagLookDTO, type TagManyDTO, type TagValueDTO, tagValueSave, type ThingKind } from "@clio/schema";
 import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { decisions } from "./assist/clarify.ts";
@@ -50,8 +50,6 @@ interface TellingLink {
 }
 
 type TellingValue = Pick<TagValueDTO, "tag" | "name" | "words" | "thing">;
-
-const listed = (names: readonly string[]) => [names.slice(0, -1).join(", "), names.at(-1)].filter(Boolean).join(" and ");
 
 /**
  * What an entry tells, for a tag to be held against: its words, and where they

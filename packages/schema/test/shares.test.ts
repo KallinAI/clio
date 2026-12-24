@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysAround, firstChoices, MOST_SHARED_PHOTOS, namedIn, namesOn, pageOf, type ShareableEntry, shareChoices, type ShareChoices, type ShareLookDTO, type ShareOf, wordsOf } from "../src/shares.ts";
+import { daysAround, firstChoices, MOST_SHARED_PHOTOS, namesOn, pageOf, type ShareableEntry, shareChoices, type ShareChoices, type ShareLookDTO, type ShareOf, wordsOf } from "../src/shares.ts";
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -231,18 +231,6 @@ describe("dates on a page", () => {
 });
 
 describe("names in your words", () => {
-  const names = ["Dana", "Sam Rivera", "Sam", "Grandma Jo", "Grandma", "Will", "Mia O'Brien", "J.R."];
-
-  it("finds whoever is named, by the longest name that fits", () => {
-    expect(namedIn("Sam Rivera drove, dana slept, and we stopped at Grandma's", names)).toEqual(["Sam Rivera", "dana", "Grandma"]);
-    expect(namedIn("With Mia O'Brien and J.R. at the lake", names)).toEqual(["Mia O'Brien", "J.R."]);
-  });
-
-  it("does not take a part of a word, or a word that is also a name, for one", () => {
-    expect(namedIn("The same Danae and a sample. We will see.", names)).toEqual([]);
-    expect(namedIn("Will came too. Dana and Dana's sister", names)).toEqual(["Will", "Dana"]);
-    expect(namedIn("Anything", [])).toEqual([]);
-  });
 
   it("says whom a page names, in your words or as having been there", () => {
     const look = { ...lookAt([...TRIP.slice(0, 2), entry(5, { date: "2018-11-06", title: "Pie", who: ["Mia"] })]), names: ["Dana", "Dana Lee", "Omar", "Sam", "Joe"] };

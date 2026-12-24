@@ -1202,9 +1202,20 @@ Each is separate and has its own check.
 | Phone gallery as a photo source | The day draft shows the day's photos with Immich disconnected |
 | Continuous location from a tracker app | A day with no photos or notes still shows its stops |
 | iPhone | The phase 1 capture test passes on an iPhone |
-| A reminder ahead of a birthday or a holiday | A week before someone's birthday the phone says so, and leads to their page and to the lists they are on |
+| A reminder ahead of a birthday or a holiday. In work: birthdays are built, picking them up from notes and holidays come next | A week before someone's birthday the phone says so, and leads to their page and to the lists they are on |
 | Public access and sign-up | A security review is done first; an invited person logs in and sees only their own records |
 | Gmail | A reservation email becomes a signal on the right day |
+
+Birthdays coming up, built 2026-12-23. What was settled while building it:
+
+- The start page shows the birthdays of the next two weeks, with how old they turn when the year is known. Without any there is nothing to see.
+- The phone says so a week before and again on the day, at nine in the morning. It is off until you switch it on, which the start page offers next to the first birthday that is coming up.
+- The reminders are scheduled on the phone itself, 90 days ahead, and worked out again whenever the start page opens. So they come without a connection and without the server.
+- It is one reminder a day at most, about everyone. Android puts two from one app into a bundle, and a tap on that opens nobody's page. A tap on a reminder about one person opens their page, on one about several the start page with all of them.
+- Their page says when it is and has what your lists say about them: "Blanket for Mom" on any list, or a whole list called "Gift ideas for Mom". A first name is enough as long as nobody else goes by it. What you gave them before is there too, because gifts are entries with a tag.
+- Android may take up to an hour to show a reminder that is not marked as urgent, and marking it needs a permission of its own. For a birthday that does not matter.
+- Tried on an emulated phone by moving its clock: both kinds came with the app closed, and every tap led to the right page. The evening reminder and quick add now share the code and were tried again.
+- Broken on purpose in 45 places, one at a time. The tests missed two at first and notice each now.
 
 ## 11. Check first
 

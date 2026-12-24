@@ -136,6 +136,9 @@ export function readBirthday(text: string): string | null {
   return read?.rest === "" && /^(\d{4}-)?\d{2}-\d{2}$/.test(read.date) ? read.date : null;
 }
 
+/** How far off a day is: "today", "tomorrow", "in 6 days". */
+export const inDays = (away: number): string => (away === 0 ? "today" : away === 1 ? "tomorrow" : `in ${away} days`);
+
 /** "1 day", "1,222 days". */
 export function plural(count: number, one: string, many: string): string {
   return `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;

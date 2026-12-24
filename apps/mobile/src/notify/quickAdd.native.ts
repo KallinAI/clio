@@ -1,15 +1,13 @@
 import * as Notifications from "expo-notifications";
-import { useRouter } from "expo-router";
 import Storage from "expo-sqlite/kv-store";
-import { useEffect } from "react";
-import { Platform } from "react-native";
-import { CAPTURE_KINDS, captureLabel, parseCaptureKind } from "@/lib/capture";
+import { CAPTURE_KINDS, captureLabel } from "@/lib/capture";
+import { askToNotify, isAndroid, mayNotify } from "./phone.native";
 
 /**
  * A notification that stays in the shade with Note, Photo and Voice buttons,
  * for capturing without finding the app or the widget first.
  */
-export const quickAddAvailable = Platform.OS === "android";
+export const quickAddAvailable = isAndroid;
 
 const CHANNEL = "quick-add";
 // No ":" or "-" in a category name: the notifications library asks for that.
@@ -27,13 +25,9 @@ Notifications.setNotificationHandler({
   }),
 });
 
-export async function isQuickAddOn(): Promise<boolean> {
-  return (await Storage.getItem(SETTING)) === "on";
-}
-
-async function show(): Promise<void> {
-  // A quiet channel: it sits in the shade without sound, vibration or a badge.
-  await Notifications.setNotificationChannelAsync(CHANNEL, {
+/** A quiet channel: it sits in the shade without sound, vibration or a badge. */
+const setChannel = () =>
+  Notifications.setNotificationChannelAsync(CHANNEL, {
     name: "Quick add",
     description: "Keeps Note, Photo and Voice buttons in your notifications.",
     importance: Notifications.AndroidImportance.LOW,
@@ -42,6 +36,11 @@ async function show(): Promise<void> {
     sound: null,
     lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
   });
+
+export const quickAddSetting = async (): Promise<boolean> => (await Storage.getItem(SETTING)) === "on";
+
+async function show(): Promise<void> {
+  await setChannel();
   await Notifications.setNotificationCategoryAsync(
     CATEGORY,
     CAPTURE_KINDS.map((kind) => ({
@@ -64,29 +63,16 @@ async function show(): Promise<void> {
   });
 }
 
-export async function turnQuickAddOn(): Promise<{ ok: true } | { ok: false; reason: string }> {
-  if (!quickAddAvailable) return { ok: false, reason: "This is only available on Android for now." };
-  // Android only asks about notifications once the app has a channel.
-  await Notifications.setNotificationChannelAsync(CHANNEL, {
-    name: "Quick add",
-    importance: Notifications.AndroidImportance.LOW,
-  });
-  let permission = await Notifications.getPermissionsAsync();
-  if (!permission.granted && permission.canAskAgain) permission = await Notifications.requestPermissionsAsync();
-  if (!permission.granted) {
-    return {
-      ok: false,
-      reason: "Notifications are turned off for Clio. Turn them on in the phone's settings, under Notifications.",
-    };
+/** Says why it could not be switched on, or nothing. */
+export async function setQuickAdd(on: boolean): Promise<string | null> {
+  if (on) {
+    await setChannel();
+    const problem = await askToNotify();
+    if (problem) return problem;
   }
-  await Storage.setItem(SETTING, "on");
-  await show();
-  return { ok: true };
-}
-
-export async function turnQuickAddOff(): Promise<void> {
-  await Storage.setItem(SETTING, "off");
-  await Notifications.dismissNotificationAsync(ID).catch(() => undefined);
+  await Storage.setItem(SETTING, on ? "on" : "off");
+  await (on ? show() : Notifications.dismissNotificationAsync(ID).catch(() => undefined));
+  return null;
 }
 
 /**
@@ -96,40 +82,11 @@ export async function turnQuickAddOff(): Promise<void> {
 export async function restoreQuickAdd(): Promise<void> {
   if (!quickAddAvailable) return;
   try {
-    if (!(await isQuickAddOn())) return;
-    if (!(await Notifications.getPermissionsAsync()).granted) return;
+    if (!(await quickAddSetting()) || !(await mayNotify())) return;
     const showing = await Notifications.getPresentedNotificationsAsync();
     if (showing.some((notification) => notification.request.identifier === ID)) return;
     await show();
   } catch {
     // Not worth interrupting anything for. It is tried again the next time the app opens.
   }
-}
-
-let lastTap = 0;
-
-/** Opens the capture screen when the notification or one of its buttons is tapped. */
-export function useQuickAddTaps(): void {
-  const router = useRouter();
-  useEffect(() => {
-    if (!quickAddAvailable) return;
-    const handle = (response: Notifications.NotificationResponse) => {
-      if (response.notification.request.content.data?.quickAdd !== true) return;
-      // The same tap can be reported twice when it also started the app.
-      const now = Date.now();
-      if (now - lastTap < 1500) return;
-      lastTap = now;
-      const kind =
-        response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER
-          ? "note"
-          : parseCaptureKind(response.actionIdentifier);
-      Notifications.clearLastNotificationResponse();
-      router.push({ pathname: "/capture", params: { kind } });
-      void restoreQuickAdd();
-    };
-    const waiting = Notifications.getLastNotificationResponse();
-    if (waiting) handle(waiting);
-    const listener = Notifications.addNotificationResponseReceivedListener(handle);
-    return () => listener.remove();
-  }, [router]);
 }

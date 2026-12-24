@@ -2,6 +2,7 @@ import type {
   AnswerDTO,
   AskedAnswer,
   AskRequest,
+  BirthdayDTO,
   ConnectionsDTO,
   DayDTO,
   DayEventsDTO,
@@ -204,6 +205,8 @@ export const api = {
   logFilters: () => request<LogFiltersDTO>("GET", "/api/log/filters"),
   /** Asks the log something in plain language. */
   ask: (question: AskRequest) => request<AnswerDTO>("POST", "/api/log/ask", question, { within: QUESTION_WITHIN_MS }),
+  /** Everyone whose birthday is known. */
+  birthdays: () => request<BirthdayDTO[]>("GET", "/api/birthdays"),
   /** What happened on this date in earlier years. */
   onThisDay: (date: string) => request<EntryDTO[]>("GET", `/api/log/on-this-day?date=${date}`),
   /** Safe to repeat: the app makes up the ids, so the same save never makes anything twice. */

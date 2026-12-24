@@ -245,6 +245,15 @@ export interface OnListDTO {
   provisional: boolean;
 }
 
+/** A line of plain words that names someone, such as "Blanket for Mom", or a whole list that is called after them. */
+export interface NamedOnListDTO {
+  list: { id: string; name: string };
+  /** Null when it is the list's own name that says it. */
+  line: string | null;
+  /** When it was ticked off, on a list that does that. */
+  done: string | null;
+}
+
 /** Something on a list that an entry may have finished. */
 export interface TickOfferDTO {
   list: { id: string; name: string };
