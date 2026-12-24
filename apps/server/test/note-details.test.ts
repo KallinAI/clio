@@ -59,7 +59,7 @@ describe("the details of a tag", () => {
     // Until then it is whom the assistant takes them for, as on the entry.
     expect(details(await only("2025-02-06"))).toEqual(["What it is: scarf", "From: me", "To: [Sam Okafor]"]);
     const [question] = (await day("2025-02-06")).asked;
-    expect(labels(question)).toEqual(["Yes, Sam Okafor", "Sam Reyes", "Someone new", "Leave them out"].map((name) => expect.stringContaining(name)));
+    expect(labels(question)).toEqual(["Yes, Sam Okafor", "Sam Reyes", "Someone new", 'Leave out "Sam" from now on'].map((name) => expect.stringContaining(name)));
     await answer(question, valueOf(question, "Sam Reyes"));
     const settled = ["What it is: scarf", "From: me", "To: [Sam Reyes]"];
     expect(details(await only("2025-02-06"))).toEqual(settled);

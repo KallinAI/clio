@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One browser check on a throwaway server of its own: own ports, own database, own stand-ins.
 # check.py runs these, up to eight side by side. By hand:
-#   scripts/e2e/check-one.sh <name> [slot 0-7] [folder that browser-checks goes in]
+#   scripts/e2e/check-one.sh <name> [slot, 0 to 7 by check.py itself] [folder that browser-checks goes in]
 # Its ports are 8801 plus ten times the slot, and from there: 0 what the browser asks, 1 server, 3 speech,
 # 4 model, 5 Immich, 6 calendar, 7 catalogs, 8 shared pages. The check gets the address, the email to log in
 # with, the server's log, a folder for pictures, and one with files to pick when it needs some.

@@ -2,7 +2,7 @@ import type { EntryDTO, LogAllDTO } from "@forget-me-not/schema";
 import { useIsFocused } from "expo-router";
 import { useEffect, useEffectEvent } from "react";
 import { BackHandler, Platform } from "react-native";
-import { countPhotos, formatDate } from "./format";
+import { countOf, formatDate } from "./format";
 
 /** Entries under the month they are from. One known only by its year stands under the year. */
 export function byMonth<Its extends { date: string }>(entries: readonly Its[]): { month: string; entries: Its[] }[] {
@@ -26,10 +26,9 @@ export function wholeMonths({ entries, more }: LogAllDTO): Map<string, string[]>
 export function lineOf({ title, body, date, links, tags, sources }: EntryDTO): { name: string; rest: string[] } {
   const names = [...new Set(links.filter(({ role }) => role !== "mentioned").map(({ thing }) => thing.name))].join(", ");
   const files = [...sources.photos, ...sources.media, ...sources.notes.flatMap(({ media }) => media)];
-  const count = (kind: string) => files.filter((file) => file.kind === kind).length;
   return {
     name: title ?? body ?? (names || "An entry without words"),
-    rest: [formatDate(date), names, countPhotos({ photos: count("photo"), videos: count("video") }), tags.map((tag) => `#${tag}`).join(" ")].filter(Boolean),
+    rest: [formatDate(date), names, countOf(files), tags.map((tag) => `#${tag}`).join(" ")].filter(Boolean),
   };
 }
 

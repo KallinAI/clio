@@ -1,11 +1,12 @@
-import type { PhotoRef } from "@forget-me-not/schema";
+import type { PhotoKind, PhotoRef } from "@forget-me-not/schema";
 import { Image } from "expo-image";
 import { useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
 import { plural } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { fromServer, useSessionHeaders } from "@/lib/useSessionHeaders";
+import { PictureViewer } from "./PictureViewer";
 
 /** Where a picture in Immich is loaded from. `headers` are those of useSessionHeaders. */
 export const photoSource = (id: string, size: "small" | "large", headers: Record<string, string> | null) => fromServer(api.photoUrl(id, size), headers);
@@ -80,35 +81,29 @@ export function Photos({
 
 /** One photo as large as the screen, the one in Immich with this id unless the page has another `source` for it. Tap it to close. */
 export function PhotoViewer({ id, source = photoSource, onClose }: { id: string | null; source?: typeof photoSource; onClose: () => void }) {
-  const styles = makeStyles(useTheme());
   const headers = useSessionHeaders();
-  return (
-    <Modal visible={id !== null} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.viewer} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close photo">
-        {id && headers ? (
-          <Image
-            source={source(id, "large", headers)}
-            placeholder={source(id, "small", headers)}
-            placeholderContentFit="contain"
-            style={styles.full}
-            contentFit="contain"
-            cachePolicy="disk"
-          />
-        ) : null}
-      </Pressable>
-    </Modal>
-  );
+  const at = (size: "small" | "large") => (id && headers ? source(id, size, headers) : null);
+  return <PictureViewer source={at("large")} small={at("small") ?? undefined} onClose={onClose} />;
 }
+
+/** An app from before may be sent a kind it does not know yet. To that one it is a photo. */
+const wordsFor = (kind: PhotoKind) => WORDS[kind] ?? WORDS.photo;
+const WORDS: Record<PhotoKind, { is: string; opens: string }> = {
+  photo: { is: "Photo", opens: "Tap to see it larger." },
+  video: { is: "Video", opens: "Tap to see a larger picture of it." },
+  screenshot: { is: "Screenshot", opens: "Tap to see it larger." },
+};
 
 function Thumb(props: { photo: PhotoRef; source: { uri: string; headers?: Record<string, string> }; isOpen: boolean; onOpen: () => void; theme: Theme }) {
   const styles = makeStyles(props.theme);
   // Deleted in Immich since, or Immich is not answering. The entry still knows when and where it was.
   const [missing, setMissing] = useState(false);
-  const what = props.photo.kind === "video" ? "Video" : "Photo";
+  const { is, opens } = wordsFor(props.photo.kind);
+  const isScreenshot = props.photo.kind === "screenshot";
   if (missing) {
     return (
       <View style={[styles.thumb, styles.center]}>
-        <Text style={styles.missing}>{what} not available</Text>
+        <Text style={styles.missing}>{is} not available</Text>
       </View>
     );
   }
@@ -116,12 +111,14 @@ function Thumb(props: { photo: PhotoRef; source: { uri: string; headers?: Record
     <Pressable
       onPress={props.onOpen}
       accessibilityRole="imagebutton"
-      accessibilityLabel={props.photo.kind === "video" ? "Video. Tap to see a larger picture of it." : "Photo. Tap to see it larger."}
+      accessibilityLabel={`${is}. ${opens}`}
     >
       <Image
         source={props.source}
-        style={props.isOpen ? styles.thumbOpen : styles.thumb}
+        // A chat is as light as the page, so it needs an edge. At the top it says whom it is with.
+        style={props.isOpen ? styles.thumbOpen : isScreenshot ? styles.thumbEdged : styles.thumb}
         contentFit="cover"
+        contentPosition={isScreenshot ? "top" : "center"}
         cachePolicy="disk"
         recyclingKey={props.photo.id}
         transition={120}
@@ -136,6 +133,7 @@ function makeStyles(theme: Theme) {
   return StyleSheet.create({
     strip: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.xs },
     thumb: { width: 84, height: 84, borderRadius: 12, backgroundColor: theme.chip },
+    thumbEdged: { width: 84, height: 84, borderRadius: 12, backgroundColor: theme.chip, borderWidth: 1, borderColor: theme.border },
     thumbOpen: { width: 84, height: 84, borderRadius: 12, backgroundColor: theme.chip, borderWidth: 3, borderColor: theme.accent },
     center: { alignItems: "center", justifyContent: "center", padding: space.xs },
     more: { color: theme.accent, fontSize: 17, fontWeight: "700" },
@@ -165,7 +163,5 @@ function makeStyles(theme: Theme) {
       backgroundColor: "rgba(0,0,0,0.6)",
     },
     removeText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
-    viewer: { flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center" },
-    full: { width: "100%", height: "100%" },
   });
 }

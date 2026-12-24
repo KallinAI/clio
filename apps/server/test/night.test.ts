@@ -308,7 +308,7 @@ describe("the rest of the day", () => {
     }
     await write("2026-03-23", "Coffee with Sam");
     const [question] = (await day("2026-03-23")).asked;
-    expect(labels(question)).toEqual(["Yes, Sam Okafor", "Sam Reyes", "Someone new", "Leave them out"]);
+    expect(labels(question)).toEqual(["Yes, Sam Okafor", "Sam Reyes", "Someone new", 'Leave out "Sam" from now on']);
     await send("POST", `/api/questions/${question?.id}`, { skip: true });
   });
 

@@ -1,7 +1,7 @@
 import type { StopDTO, ThingSummary } from "@forget-me-not/schema";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { clockSpan, countPhotos, formatClock, listed } from "@/lib/format";
+import { clockSpan, countOf, formatClock, listed } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { Photos } from "./Photos";
 import { Chip, TextLink } from "./ui";
@@ -16,7 +16,8 @@ export interface StopAnswers {
 
 /**
  * A stop: photos taken at one place around one time, with what the log already
- * knows about it. It is only a suggestion until you make an entry of it.
+ * knows about it, or what you took screenshots of around one time. It is only a
+ * suggestion until you make an entry of it.
  */
 export function StopCard(props: {
   stop: StopDTO;
@@ -40,14 +41,14 @@ export function StopCard(props: {
   const asking = askPlace ? null : (unknown[0] ?? null);
   const names = [...stop.people.flatMap((other) => (other.person ? [other.person.name] : [])), ...fresh.map((other) => `${other.name} (new)`)];
 
-  const videos = stop.photos.filter((photo) => photo.kind === "video").length;
+  const what = stop.photos.every((photo) => photo.kind === "screenshot") ? "screenshots" : "photos";
   const where = place ? `Near ${place.name}` : stop.area ? `In ${stop.area}` : null;
 
   return (
     <View style={[styles.card, inDraft && styles.cardPicked]}>
       <View style={styles.row}>
         <Text style={styles.time}>{clockSpan(stop.from, stop.to)}</Text>
-        <Text style={styles.time}>{countPhotos({ photos: stop.photos.length - videos, videos })}</Text>
+        <Text style={styles.time}>{countOf(stop.photos)}</Text>
       </View>
       {where ? <Text style={styles.where}>{where}</Text> : null}
       {names.length > 0 ? <Text style={styles.text}>With {listed(names)}</Text> : null}
@@ -78,7 +79,7 @@ export function StopCard(props: {
           <TextLink
             label={stop.usedIn.length > 0 ? "Make another entry" : "Make an entry"}
             onPress={() => props.onMake({ place, newPeople: fresh.map(({ immichId, name }) => ({ immichId, name })) })}
-            accessibilityLabel={`Make an entry from the photos of ${formatClock(stop.from)}`}
+            accessibilityLabel={`Make an entry from the ${what} of ${formatClock(stop.from)}`}
           />
         ) : (
           <TextLink label={inDraft ? "Take out of the entry" : "Add to the entry"} onPress={props.onToggle} />

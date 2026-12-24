@@ -190,6 +190,27 @@ describe("a phone that more than one person uses", () => {
   });
 });
 
+describe("a picture of a screen", () => {
+  it("is sent as one, going by its name, which stays on the phone", async () => {
+    await phone.logIn(ANA);
+    const file = (name: string | null, kind: "photo" | "video" = "photo") => ({ uri: phone.file(`cache-${name}`), kind, mimeType: kind === "photo" ? "image/jpeg" : "video/mp4", name });
+    await save("Look at this", { files: [file("Screenshot_20261221_180411_Maps.jpg"), file("PXL_20261221_1804.jpg"), file(null), file("Screenshot of my game.mp4", "video")] });
+    const [note] = await logOf(ANA);
+    expect(note?.media.map(({ kind, screenshot }) => [kind, screenshot])).toEqual([["photo", true], ["photo", undefined], ["photo", undefined], ["video", undefined]]);
+    const { rows } = await ctx.pool.query<{ held: string }>("select it::text as held from media as it");
+    expect(rows.filter(({ held }) => /maps|PXL/i.test(held))).toEqual([]);
+  });
+
+  it("can be kept by a phone that had the app before", async () => {
+    phone.storage.exec(`
+      create table attachments (client_id text primary key, note_client_id text not null, kind text not null, mime_type text not null, file_name text not null, source_uri text,
+        byte_size integer not null default 0, sha256 text, duration_ms integer, position integer not null, state text not null);`);
+    await phone.logIn(ANA);
+    await save("The way there", { files: [{ uri: phone.file("map.jpg"), kind: "photo", mimeType: "image/jpeg", name: "Screenshot_20261221_180411_Maps.jpg" }] });
+    expect((await logOf(ANA)).flatMap(({ media }) => media.map(({ stored, screenshot }) => [stored, screenshot]))).toEqual([[true, true]]);
+  });
+});
+
 describe("more than one note can hold", () => {
   const words = (count: number) => Array.from({ length: count }, (_, at) => `word${at}${at % 90 === 89 ? ".\n\n" : ""}`).join(" ");
   const photos = (count: number) => Array.from({ length: count }, (_, at) => ({ uri: phone.file(`photo ${at}.jpg`), kind: "photo" as const, mimeType: "image/jpeg" }));

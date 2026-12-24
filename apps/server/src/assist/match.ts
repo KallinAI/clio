@@ -10,7 +10,9 @@ import {
   type ThingKind,
   type WorkMedium,
 } from "@forget-me-not/schema";
+import { isSameTown } from "../connect/towns.ts";
 import { type NamedThing, sameNameThings } from "../things.ts";
+import { isShortName } from "./shortNames.ts";
 
 /**
  * Matching the names a model wrote to the people, places, dishes and works in
@@ -123,7 +125,7 @@ export function isShortFor(short: string, full: string): boolean {
   return initial?.length === 1 && more === undefined && theirs.length > 1 && theirs[0] === first && theirs.at(-1)?.startsWith(initial) === true;
 }
 
-/** What a name that is not in the log may be a slip for. Someone may be called by the first name only. */
+/** What a name that is not in the log may be a slip for, or short for. Someone may be called by the first name only. */
 export function nearlyCalled<T extends NamedThing>(mine: readonly T[], want: Wanted): T[] {
   const said = words(want.name);
   if (said.length === 0) return [];
@@ -134,7 +136,7 @@ export function nearlyCalled<T extends NamedThing>(mine: readonly T[], want: Wan
       [thing.name, ...thing.aliases].some((name) => {
         const theirs = words(name);
         if (want.kind === "person" ? said.length > theirs.length : said.length !== theirs.length) return false;
-        return said.every((word, at) => word === theirs[at] || isSlip(word, theirs[at] ?? ""));
+        return said.every((word, at) => word === theirs[at] || isSlip(word, theirs[at] ?? "") || (want.kind === "person" && at === 0 && isShortName(word, theirs[0] ?? "")));
       }),
   );
   // A slip in a first name is no author's either.
@@ -260,7 +262,10 @@ export function buildLinks(
     const want: Wanted = { kind, name, placeId: kind === "dish" ? placeId : null, ...(isPerson && link.role === "mentioned" ? { isPublic: link.isPublic ?? false } : {}) };
     const key = nameKey(want);
     // Denver is not the Denver Biscuit Company, however near the names are.
-    const resolution = resolveName(link.isTown ? sameNameThings(mine, want) : mine, want, decided[key]);
+    const called = resolveName(link.isTown ? sameNameThings(mine, want) : mine, want, decided[key]);
+    // "Back in New York" is the NYC there is already.
+    const town = link.isTown && called.type === "new" && !called.sameNameOk ? mine.find((thing) => thing.isTown && isSameTown(thing.name, name)) : undefined;
+    const resolution: Resolution = town ? { type: "known", thing: town } : called;
     const isTown = resolution.type === "known" ? (resolution.thing.isTown ?? link.isTown ?? false) : (link.isTown ?? false);
     const aboutThem = { ...(link.relationship ? { relationship: link.relationship } : {}), ...(link.isPublic ? { public: true } : {}) };
     const thing: ProposalLinkDTO["thing"] =

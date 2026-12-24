@@ -23,6 +23,7 @@ import {
 } from "@forget-me-not/schema";
 import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { lookAround } from "../src/assist/around.ts";
 import { whereOf } from "../src/share/entries.ts";
 import { rowsOf } from "../src/share/page.ts";
 import { createShares } from "../src/share/shares.ts";
@@ -41,6 +42,8 @@ const [dana, omar, cabin, grill, home] = [randomUUID(), randomUUID(), randomUUID
 const lake = immich.add("2018-11-03T18:00:00", { spot: [46.7867, -92.1005] });
 const clip = immich.add("2018-11-03T18:05:00", { type: "VIDEO" });
 const gone = immich.add("2018-11-05T12:00:00");
+/** What was on the phone that morning, hours before they left. */
+const chat = immich.add("2018-11-03T09:00:00", { name: "Screenshot_20181103_090000_Messages.jpg", camera: null });
 let snapshot: string;
 let drive: EntryDTO;
 let fry: EntryDTO;
@@ -103,6 +106,7 @@ beforeAll(async () => {
       photos: [
         { id: lake.id, kind: "photo", takenAt: "2018-11-04T00:00:00.000Z", latitude: 46.7867, longitude: -92.1005 },
         { id: clip.id, kind: "video", takenAt: "2018-11-04T00:05:00.000Z", latitude: null, longitude: null },
+        { id: chat.id, kind: "screenshot", takenAt: "2018-11-03T15:00:00.000Z", latitude: null, longitude: null },
       ],
     }),
   );
@@ -154,6 +158,37 @@ describe("what there is to put on a page", () => {
       { date: "2018-11-05", title: "Fish fry", where: "Lakeside Grill, Duluth", whereUnnamed: "Lakeside Grill, Duluth", who: [], photos: [{ id: gone.id, from: "immich" }] },
     ]);
     expect(found.names).toEqual(["Dana", "Dana Lee", "Omar"]);
+  });
+
+  it("is never a screenshot, not even when it is asked for", async () => {
+    // The entry has it, and nothing about it is offered: neither the picture nor when it was taken.
+    expect((await me.get<{ entries: EntryDTO[] }>("/api/days/2018-11-03")).entries.find(({ id }) => id === drive.id)?.sources.photos.map(({ id }) => id)).toEqual([chat.id, lake.id, clip.id]);
+    const its = await look();
+    expect(JSON.stringify(its)).not.toMatch(new RegExp(`${chat.id}|2018-11-03T15`));
+    const { entries } = firstChoices(its);
+    const share = await publish({ entries: entries.map((entry) => (entry.id === drive.id ? { ...entry, photos: [chat.id, lake.id] } : entry)) });
+    expect(share).toMatchObject({ entries: 3, photos: 3, leftOut: 0, problem: null });
+    expect((await readdir(join(pages(), tokenOf(share)))).filter((name) => /^\d+\.jpg$/.test(name))).toHaveLength(3);
+    expect(immich.seen.some(({ path }) => path.includes(chat.id))).toBe(false);
+  });
+
+  it("is never one on a note either, whether the phone said so or Immich, nor is it from when that was", async () => {
+    const bytes = await sharp({ create: { width: 540, height: 1200, channels: 3, background: "#884422" } }).jpeg().toBuffer();
+    const write = async (date: string, time: string, text: string, files: { screenshot?: boolean }[]) => {
+      const attachments = files.map((file) => ({ clientId: randomUUID(), kind: "photo", mimeType: "image/jpeg", byteSize: bytes.length, ...file }));
+      const { note } = await me.send<NoteUploadResult>("PUT", `/api/notes/${randomUUID()}`, { capturedAt: `${date}T${time}:00.000-05:00`, timezone: "America/Chicago", text, attachments });
+      for (const { clientId } of attachments) await me.send("PUT", `/api/media/${clientId}`, bytes);
+      return note;
+    };
+    await write("2017-08-05", "09:30", "Pancakes", []);
+    const { media } = await write("2017-08-05", "21:00", "Flew the kite until dark", [{ screenshot: true }, {}]);
+    const titles = async () => (await look({ from: "2017-08-05", to: "2017-08-05" })).entries.map(({ title, at, photos }) => [title, at, photos.map(({ id }) => id)]);
+    expect(await titles()).toEqual([["Pancakes", "2017-08-05T14:30:00.000Z", []], ["Flew the kite until dark", "2017-08-06T02:00:00.000Z", [media[1]?.id]]]);
+
+    // The other one is a chat from that morning too, as Immich knows.
+    immich.add("2017-08-05T07:10:00", { name: "Screenshot_20170805_071000_Messages.jpg", camera: null, offset: -5, size: bytes.length, text: ["Theo", "The kite is ready"] });
+    await lookAround(ctx.db, ctx.connect, me.id, "2017-08-05");
+    expect(await titles()).toEqual([["Pancakes", "2017-08-05T14:30:00.000Z", []], ["Flew the kite until dark", "2017-08-06T02:00:00.000Z", []]]);
   });
 
   it("can be some days, or entries you picked", async () => {

@@ -307,14 +307,16 @@ export async function dismissNote(tx: DbOrTx, ownerId: string, noteId: string): 
   await settleNotes(tx, ownerId, [noteId], "dismiss");
 }
 
-/** Has the assistant go over a note again, after "just my words" or when it could not be read. False when there is nothing it may change. */
-export async function readAgain(tx: DbOrTx, ownerId: string, noteId: string): Promise<boolean> {
+/** Has the assistant go over a note again, after "just my words" or when it could not be read. Says why not when it may change nothing: you changed the entry, or another one that came of the same note. */
+export async function readAgain(tx: DbOrTx, ownerId: string, noteId: string): Promise<null | "gone" | "changed" | "other changed" | "joined"> {
   const note = await lockNote(tx, ownerId, noteId);
-  if (!note || note.status === "dismissed") return false;
+  if (!note || note.status === "dismissed") return "gone";
   const its = await entriesOfNote(tx, note.id);
-  if (its.length === 0 || its.some((entry) => !entry.untouched || entry.noteIds.length > 1)) return false;
+  if (its.length === 0) return "gone";
+  if (its.some((entry) => !entry.untouched)) return its.length > 1 ? "other changed" : "changed";
+  if (its.some((entry) => entry.noteIds.length > 1)) return "joined";
   await tx.update(notes).set({ readState: "waiting", readVersion: 0, readAttempts: 0, readNextAt: null, readError: null }).where(eq(notes.id, note.id));
-  return true;
+  return null;
 }
 
 /** Nothing of these notes goes to the model any more. One you put back is read from the start. */

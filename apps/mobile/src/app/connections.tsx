@@ -1,7 +1,8 @@
 import { type ConnectionsDTO, IMMICH_EXTRAS, IMMICH_PERMISSIONS } from "@forget-me-not/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Stack } from "expo-router";
-import { useState } from "react";
+import { useHeaderHeight } from "expo-router/react-navigation";
+import { type ComponentRef, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { Field, TextLink } from "@/components/ui";
@@ -9,17 +10,22 @@ import { api } from "@/lib/api";
 import { listed, thisTimezone } from "@/lib/format";
 import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
+import { useBoxInSight } from "@/lib/useBringUp";
 
 /** Outside services that can add to a day. Each one is optional and can be taken away again. */
 export default function ConnectionsScreen() {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const end = useEndOfPage();
+  const headerHeight = useHeaderHeight();
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const typing = useBoxInSight(scroller);
   const connections = useQuery({ queryKey: ["connections"], queryFn: api.connections });
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior="padding">
-      <ScrollView style={styles.screen} contentContainerStyle={[styles.content, end]} keyboardShouldPersistTaps="handled">
+    // On a phone the keyboard would otherwise cover the box being typed in.
+    <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
+      <ScrollView ref={scroller} {...typing} style={styles.screen} contentContainerStyle={[styles.content, end]} keyboardShouldPersistTaps="handled">
         <Stack.Screen options={{ title: "Connections" }} />
         <Text style={styles.muted}>
           Services Forget Me Not can look at to help you remember a day. What they know is shown next to your entries. When a day is over, it also takes from
@@ -87,7 +93,7 @@ function Immich({ immich, theme }: { immich: ConnectionsDTO["immich"]; theme: Th
       <Text style={styles.heading}>Photos from Immich</Text>
       <Text style={styles.text}>
         Shows a day's photos next to your notes, grouped by where and when you took them. Each night, the ones of something you wrote about go on that entry,
-        with who is in them and where it was. The photos stay in Immich.
+        with who is in them and where it was. A screenshot goes on the entry that says the same as what is written in it. All of them stay in Immich.
       </Text>
 
       {immich.connected ? (

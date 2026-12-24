@@ -11,6 +11,8 @@ const mine = [
   thing("sam-o", "person", "Sam Okafor"),
   thing("sam-r", "person", "Sam Reyes"),
   thing("grandma", "person", "Josephine Marsh", ["Grandma"]),
+  thing("margaret", "person", "Margaret Sands"),
+  thing("mike", "person", "Mike Torres"),
   thing("joes", "place", "Joe's Diner"),
   thing("rib", "dish", "Short rib", [], "joes"),
 ];
@@ -44,6 +46,11 @@ describe("a name that is nearly one in the log", () => {
     [person("Sam Okafer"), ["sam-o"]],
     // Or Dan is somebody else. It is asked once, and known from then on.
     [person("Dan"), ["dana"]],
+    [person("Mags"), ["margaret"]],
+    [person("Maggie Sands"), ["margaret"]],
+    [person("Mags Torres"), []],
+    // You call your friends what you call them: whoever is Mike to you is no Michael the next day.
+    [person("Michael"), []],
     [{ kind: "place" as const, name: "Joes Dinner", placeId: null }, ["joes"]],
     [{ kind: "dish" as const, name: "Short ribs", placeId: "joes" }, ["rib"]],
     // Somebody else altogether, or something of another place.

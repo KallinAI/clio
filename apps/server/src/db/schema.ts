@@ -610,6 +610,8 @@ export const media = pgTable(
     /** Uploads are never deleted with their note; the link is just dropped. */
     noteId: uuid("note_id").references(() => notes.id, { onDelete: "set null" }),
     kind: text("kind", { enum: MEDIA_KINDS }).notNull(),
+    /** A picture of a screen: the phone said so, going by its name, or Immich has it as one. */
+    isScreenshot: boolean("is_screenshot").notNull().default(false),
     mimeType: text("mime_type").notNull(),
     /** Size the phone declared. A file of any other size is refused. */
     byteSize: bigint("byte_size", { mode: "number" }).notNull(),
@@ -622,7 +624,7 @@ export const media = pgTable(
     sha256: text("sha256"),
     path: text("path"),
     storedAt: timestamp("stored_at", { withTimezone: true }),
-    /** The same photo in Immich, once it is found there, with when and where it was taken. A phone does not say where. The upload is kept either way. */
+    /** The same photo in Immich, once it is found there, with when and where it was taken. A phone does not say where. The upload is kept either way. When a screenshot was taken says nothing, so that is left out. */
     immichAssetId: text("immich_asset_id"),
     takenAt: timestamp("taken_at", { withTimezone: true }),
     lat: doublePrecision("lat"),

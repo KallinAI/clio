@@ -58,6 +58,8 @@ export const attachmentDeclaration = z.strictObject({
     .regex(/^[0-9a-f]{64}$/)
     .optional(),
   durationMs: z.number().int().nonnegative().optional(),
+  /** A picture of a screen, going by the file's name on the phone (`isScreenshotName`). The name itself stays there. */
+  screenshot: z.boolean().optional(),
 });
 export type AttachmentDeclaration = z.infer<typeof attachmentDeclaration>;
 
@@ -104,6 +106,8 @@ export interface MediaDTO {
   transcript: string | null;
   /** When it was taken, for a photo or video that is in Immich too. Null for all others: only when it was added is known. */
   takenAt: string | null;
+  /** A picture of a screen, as far as anything tells. Like all of those it says nothing about when it was, and is on no shared page. */
+  screenshot?: true;
 }
 
 export interface NoteDTO {
@@ -120,6 +124,8 @@ export interface NoteDTO {
   status: NoteStatus;
   reading: ReadState;
   media: MediaDTO[];
+  /** With an entry: how many others came of the same note. Left out when there are none. */
+  otherEntries?: number;
 }
 
 /** What has not been filled in yet, and what is in the way when that is for more than a moment. */

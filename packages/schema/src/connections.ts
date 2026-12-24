@@ -29,8 +29,12 @@ export const calendarConnect = z.strictObject({ address: z.string().trim().min(1
 export const photoPersonChange = z.union([z.strictObject({ personId: id }), z.strictObject({ leaveOut: z.literal(true) })]);
 export type PhotoPersonChange = z.infer<typeof photoPersonChange>;
 
-export const PHOTO_KINDS = ["photo", "video"] as const;
+/** A screenshot is what you had on your phone, like a chat or a map. It says nothing about where you were or with whom, and is on no shared page. */
+export const PHOTO_KINDS = ["photo", "video", "screenshot"] as const;
 export type PhotoKind = (typeof PHOTO_KINDS)[number];
+
+/** Phones and computers name them so: "Screenshot_20261221_180411_Maps.jpg", "Screen Shot 2026-12-21 at 18.04.11.png". */
+export const isScreenshotName = (fileName: string) => /^screen[ _-]?shot/i.test(fileName);
 
 /**
  * A photo in Immich that an entry was built from. Only pointed at, never
@@ -81,7 +85,7 @@ export interface StopPersonDTO {
   candidates: ThingSummary[];
 }
 
-/** Photos taken at one place around one time. */
+/** Photos taken at one place around one time, or screenshots taken around one time. */
 export interface StopDTO {
   /** The id of its first photo. */
   id: string;

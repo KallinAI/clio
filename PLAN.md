@@ -150,7 +150,7 @@ A place's name and coordinates come from you: the name from your words, the coor
 | `entries` | Things that happened | `day` (empty when nobody knows), `date_precision`, start and end time, timezone, title, body, `status` (proposed or confirmed) |
 | `entry_links` | Entry to thing | `role`, `detail` |
 | `entry_sources` | Which notes, media and signals an entry was built from | entry, source record |
-| `entry_photos` | Which photos in Immich an entry was built from | entry, the photo's id in Immich, when and where it was taken |
+| `entry_photos` | Which photos and screenshots in Immich belong to an entry | entry, its id in Immich, kind (photo, video, screenshot), when and where it was taken |
 | `entry_events` | Which calendar events an entry was built from | entry, the event's id, its title and start |
 | `photo_groups` | Old photos to write about, a group each | day, album or town, the photos and who is in them, `state` (waiting, done, skipped), the note that was written about them |
 | `days` | One row per date | `status` (open, reviewed, skipped, reopened), raw journal text, one-line summary, whether you gave an answer about a trip on it |
@@ -581,7 +581,7 @@ Immich, built 2026-12-22 and checked against a throwaway Immich of the same vers
 - The server is told where Immich is (`IMMICH_URL`). Each person connects their own account on the Connections page with a key made in Immich that has four permissions and no more: `asset.read`, `asset.view`, `person.read`, `user.read`. A key that could change anything is turned away. It is stored encrypted and never shown again.
 - A day's photos are read from Immich each time the day is opened, and nothing is copied or kept. So there is no `signals` table yet: a face named later or a photo that was still on its way is simply there the next time. A day looks and works as before when Immich is away.
 - A stop is photos within 250 metres of each other with no gap over three hours. A photo without a location joins the ones taken within 45 minutes of it.
-- Left out: what is not on your Immich timeline (archived, hidden, trashed), screenshots, and photos a partner shares with you, which say nothing about where you were.
+- Left out: what is not on your Immich timeline (archived, hidden, trashed), and photos a partner shares with you, which say nothing about where you were. Neither do screenshots. They were left out too at first, and are a stop of their own since 2026-12-24 (step 4).
 - The day a photo belongs to is the date on the clock where it was taken.
 - A place learns where it is from the photos of the first entry at it that has any. After that, a stop within 150 metres suggests it. Several places that close make a question. Notes teach a place nothing: they are often written later, somewhere else.
 - Who Immich's people are is asked once each, on the day they turn up: someone in the log, someone new, or leave them out. Someone new joins the log with the entry that names them. You yourself are not asked about when the name matches the Immich account's. Answers can be taken back on the Connections page.
@@ -762,6 +762,22 @@ The last column is with the notes at hand, so new ones will come out a little wo
 - Notes from before are gone over once more for this alone. Only people are added, and questions about them, also on entries you changed yourself.
 
 How well it finds them, with the small model on the server: of 156 people in 54 notes that somebody else made up, 147 were on their entries at the first try. Half of those notes had some other mistake, mostly somebody from a show or a game who was taken for a friend, or a cockatiel. They were hard on purpose: no capitals, no full stops, two names for one person. On the 45 notes that the work was done with, it is 66 of 67. A note takes two seconds longer for it. "At tamikas recital" was read as somebody called Tamikas, which a rule puts right since then. The notes are in the repository (`model:try --named`).
+
+**Screenshots with notes**, asked for on 2026-12-24, when one of a chat did not turn up with the note about it. Until then every screenshot was left out, since it says nothing about where you were. What was settled:
+
+- In the run each night, a screenshot goes on the entry that is about the same thing: the chat where Omar offers his tent, on the evening you write that he is lending it to you. A booking, a recipe or a map works the same way.
+- It goes by what is written in it. Immich reads the text in pictures by itself, and the key that is connected already may ask for it, so there is nothing to set up. Only the phone has to back its screenshots up to Immich.
+- Fixed rules decide, and no model, because a chat has the words of other people in it. They are held against your notes while the day is gone over, and are kept nowhere: not in the database, not in a log.
+- It is the same thing when the two have somebody in common and what it is about, the very place or title, a sum, a time that was agreed on, or several words that are not in every chat. A name alone is not enough, since you write to your best friend every day. Of a chat in several pictures all go along, and none is on two entries.
+- What sort of page it is matters. An article happens to have words in common with a note and says nothing about it, and so does a post that is there for everyone. A recipe is about a dinner you made and not about one you ordered. What names another day than the one you wrote about, like tickets for next month, is at most asked about.
+- When it could be and need not be, and it was taken around the time you wrote, you are asked: "Is your screenshot from 5:10 PM about this?", with the picture next to the question. That comes after the question about photos, never both at once, and there are three such questions a day at most.
+- Whoever you were writing with was not there. So a screenshot adds nobody and no place to the entry, and says nothing about when it was. It is on no shared page. One that you delete in Immich comes off its entry.
+- On the page of a day, screenshots are a group of their own, and any of them can be put on an entry by hand. A long one, like a whole chat in one picture, is as wide as the page when it is opened, and scrolls.
+- Not built: making an entry of a chat nobody wrote about, and saying what is on a picture without words.
+
+How good the rules are: two others who did not know them made up eighty days, each with notes and the screenshots of that day, and wrote down what is right for each of the 411. At the first try 226 came out that way, and of the 62 that were put on an entry 20 had nothing to do with it, which is far worse than leaving them out. So the rules were made anew with the first author's days at hand. On the second author's, which nobody had looked at by then, 119 of 204 were right, and 8 of the 38 that were put on an entry had nothing to do with it.
+
+Since then the second author's days were used too. Now, of the 135 screenshots that belong to an entry, 60 get there by themselves, 27 after a question, and the others have to be put there by hand. One was put on the wrong entry, and of the 213 that belong to none, none was put on one and 12 are asked about. What is still missed mostly takes somebody who understands what a chat is about: in one it says "shes dead", and that is the coffee machine at work. Days that the rules were not made with will come out worse.
 
 The review queue, asked for the same day as the run each night, "to handle ambiguity and provide clarification after Clio goes over the whole day":
 

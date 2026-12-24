@@ -61,7 +61,9 @@ export function askWhich(entryId: string | null, about: AskedAbout & Required<Pi
   };
 }
 
-export const LEAVE_OUT = { value: "nobody", label: "Leave them out" };
+const LEAVE_OUT = { value: "nobody", label: "Leave them out" };
+/** A name that is left out is on no entry after this one either, so the button says so. */
+const leaveOut = (name: string) => ({ value: LEAVE_OUT.value, label: `Leave out "${name}" from now on` });
 /** Besides the guess. */
 const MOST_OTHERS = 5;
 
@@ -69,13 +71,13 @@ const MOST_OTHERS = 5;
 export function askGuess(entryId: string, about: AskedAbout & Required<Pick<AskedAbout, "link" | "guess">>, person: Pick<KnownThing, "name" | "hint">, others: readonly KnownThing[]): Doubt {
   const { name } = about.link;
   const base = { kind: "which" as const, entryId, about };
-  if (about.fresh) return { ...base, text: `Who is ${name}?`, choices: [{ value: about.guess, label: `Just ${name}` }, LEAVE_OUT] };
+  if (about.fresh) return { ...base, text: `Who is ${name}?`, choices: [{ value: about.guess, label: `Just ${name}` }, leaveOut(name)] };
   // "Is Sam Sam?" says nothing.
   const isSame = person.name.toLowerCase() === name.toLowerCase();
   return {
     ...base,
     text: isSame ? `Which ${name} do you mean?` : `Is "${name}" ${labelOf(person)}?`,
-    choices: [{ value: about.guess, label: isSame ? labelOf(person) : `Yes, ${person.name}` }, ...others.slice(0, MOST_OTHERS).map((other) => ({ value: other.id, label: labelOf(other) })), { value: "new", label: NEW_WORDS.person }, LEAVE_OUT],
+    choices: [{ value: about.guess, label: isSame ? labelOf(person) : `Yes, ${person.name}` }, ...others.slice(0, MOST_OTHERS).map((other) => ({ value: other.id, label: labelOf(other) })), { value: "new", label: NEW_WORDS.person }, leaveOut(name)],
   };
 }
 
@@ -196,6 +198,15 @@ export function askPhotos(entryId: string, photos: PhotoRef[], { from, to, who, 
   const text = `${isOne ? "Is your photo" : "Are your photos"} from ${clockSpan(from, to)} from this? ${isOne ? "It shows" : "They show"} ${names}${where ? ` at ${where}` : ""}.`;
   return { kind: "photos", entryId, text, choices: YES_OR_NO, about: { photos, ...about } };
 }
+
+/** Whether what was on your screen is about what an entry tells. */
+export const askScreenshots = (entryId: string, photos: PhotoRef[], { from, to }: { from: number; to: number }): Doubt => ({
+  kind: "photos",
+  entryId,
+  text: `${photos.length === 1 ? "Is your screenshot" : "Are your screenshots"} from ${clockSpan(from, to)} about this?`,
+  choices: YES_OR_NO,
+  about: { photos },
+});
 
 /** Whether something in the calendar is what an entry tells of. */
 export const askEvent = (entryId: string, event: EventRef, where: string | null, adds: AskedAbout["adds"]): Doubt => ({

@@ -1,5 +1,5 @@
 import { asWritten, type Company, extractedNote, type ExtractedEntry, type ExtractedLink, type ExtractedNote, type LinkRole, type OldNote, type ReadDetail, type ReadLink, type ReadNote, type ThingKind } from "@forget-me-not/schema";
-import { plainTown } from "../connect/towns.ts";
+import { isSameTown } from "../connect/towns.ts";
 import type { StoredExchange } from "../db/schema.ts";
 import { besidesBirthdays } from "./birthdaysSaid.ts";
 import { BLANK, meant, type Named, namesOf } from "./fromPhotos.ts";
@@ -196,12 +196,12 @@ export interface ReadPart {
 async function townsOf(told: string, log: LogNames, links: readonly ExtractedLink[], named: readonly string[] = []) {
   const people = [...log.people.flatMap(namesOf), ...named, ...links.filter(({ role }) => role === "with").map(({ name }) => name)];
   const said = (await townsSaid(told, people)).filter(({ name }) => !isWhereTheyAre(name, told, people));
-  const isTown = ({ role, name }: ExtractedLink) => role === "at" && said.some((town) => plainTown(town.name) === plainTown(name));
+  const isTown = ({ role, name }: ExtractedLink) => role === "at" && said.some((town) => isSameTown(town.name, name));
   // "Went to Lakes 10" has the cinema already, "st andrews" is Saint Andrews, and nobody was in Moscow because of "A Gentleman in Moscow".
   const others = links.filter(({ role }) => role !== "with");
   const without = others.reduce((left, { name }) => left.replace(new RegExp(literally(name), "giu"), " "), told);
   const towns = said
-    .filter(({ name }) => !others.some((other) => (other.role === "at" && plainTown(other.name) === plainTown(name)) || (words(name).every((word) => words(other.name).includes(word)) && placesOf(without, name).length === 0)))
+    .filter(({ name }) => !others.some((other) => (other.role === "at" && isSameTown(other.name, name)) || (words(name).every((word) => words(other.name).includes(word)) && placesOf(without, name).length === 0)))
     .map(({ name, ...its }) => ({ ...its, link: { ...BLANK, role: "at" as const, name } }));
   return { towns, isTown };
 }

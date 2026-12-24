@@ -11,7 +11,7 @@ It is named after the small blue flower, which says what it is for. Until 2026-1
 
 ## Progress
 
-Last updated 2026-12-24. Phases 0 to 6 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and the rest is worked out for you, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. Long notes that drift from one thing to the next are read much better since 2026-12-24, and short ones no longer overlook whoever they only name in passing. The run each night also takes who was there and where from the day's photos and the calendar, once those are connected. A photo you add to a note helps with that too: it is found again in Immich and shown once. A tag you say the purpose of finds the older entries it fits as well, for one yes. Trips are found by themselves, from photos, a Timeline or just your words, and a tap puts a tag on all of one. What has a tag can be shared as a page with a link, with more photos of those days when you want them. The pages have a public address of their own since the evening of 2026-12-23. The extras have begun: birthdays and holidays that are coming up are on the start page, a holiday with what you did on the last one, and the phone can say so a week ahead. Birthdays are picked up from your notes.
+Last updated 2026-12-24. Phases 0 to 6 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and the rest is worked out for you, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. Long notes that drift from one thing to the next are read much better since 2026-12-24, and short ones no longer overlook whoever they only name in passing. The run each night also takes who was there and where from the day's photos and the calendar, once those are connected. A photo you add to a note helps with that too: it is found again in Immich and shown once. A screenshot of a chat or a booking goes on the note that is about the same thing. A tag you say the purpose of finds the older entries it fits as well, for one yes. Trips are found by themselves, from photos, a Timeline or just your words, and a tap puts a tag on all of one. What has a tag can be shared as a page with a link, with more photos of those days when you want them. The pages have a public address of their own since the evening of 2026-12-23. The extras have begun: birthdays and holidays that are coming up are on the start page, a holiday with what you did on the last one, and the phone can say so a week ahead. Birthdays are picked up from your notes.
 
 Since 2026-12-24 it has a new name, the flower as its logo, and a new look in the browser and on Android: a journal page to write on, with search, lists and tags one tap away, and a light and a dark side. The nine mistakes that another model found in a review went out with it, corrected, and are [listed below](#progress-review). Whoever takes over, a person or a model, starts with [Picking this up](#picking-this-up).
 
@@ -47,6 +47,7 @@ What the first real day asked for, in this order:
 - [x] Tags and their details in imports and exports, so nothing about a gift is lost on the way out or back in
 - [x] Tags for old notes that you paste, with their details, so an old gift is a gift too
 - [x] Everybody a note names is on its entry, also people who only come up, and authors and actors. With only a first name the app makes its best guess and asks in the review of the day whether that is right. Coming up in a note never counts as having seen somebody. Of 156 people in notes that somebody else made up, 147 were found. Notes from before get this by themselves
+- [x] Screenshots find their note. When you write that Omar is lending you his tent, the chat where he offered it is on that entry the next morning. It goes by the text that Immich has read in the picture, asks when it is not sure, and keeps none of that text. On days that others made up it finds or asks about two of three, and the rest you put there with a tap
 - [x] A new name, Forget Me Not, with the flower as its logo: in the browser, on Android, in its mails, and in its address. The old addresses still work
 
 Phase 5, part by part:
@@ -120,12 +121,13 @@ At night, when the day is over:
 - Notes about the same thing become one entry: "At Joe's with Dana", "short rib is unreal" and "Dana paid" are one dinner. Every word is kept, and one tap takes it apart again
 - What the rest of the day makes clear is not asked about
 - "Dinner was so good" gets its photos, whoever is in them and the restaurant they were taken at. One photo on the note is enough to find the others from that dinner. "The concert was loud" gets the place from your calendar. The entry says where it has that from, one tap takes it off again, and where that is not clear you are asked, with the photos next to the question
+- A screenshot goes on the entry that is about the same thing: a chat, a booking, a recipe. Whoever you were writing with does not count as seen because of it
 
 Any day, whenever you like:
 
 - A page per day with one box to write in, for today and for any earlier day. There is nothing to finish, and nothing counts the days you did not look at
 - Questions about what was not clear, like whether "Sam" is Sam Okafor or who was at dinner, on the day and together on a page of their own. The entry is in the log either way, and any question can be skipped
-- The day's photos from your own [Immich](https://immich.app), grouped by where and when you took them, each group one tap from an entry. A place you saved is suggested the next time you are near it, and people Immich recognizes are matched to your log once
+- The day's photos from your own [Immich](https://immich.app), grouped by where and when you took them, each group one tap from an entry. A place you saved is suggested the next time you are near it, and people Immich recognizes are matched to your log once. The day's screenshots are in a group of their own
 - What was in your calendar that day, next to your entries. An event is only what was planned: it becomes part of the log when you make an entry of it
 - An evening reminder on the phone, if you want one
 - Birthdays from what you write. "Mom's birthday is March 14" or "Dana turned 40 today" goes on their page, and one tap takes it off again. After "Dana's birthday dinner" you are asked when it is
@@ -207,6 +209,8 @@ A question about the log works the other way round from a chatbot. The model nev
 The local model runs entirely on the graphics card or not at all: when the card is full it waits its turn instead of falling back to the processor. The default, Google's Gemma 4 E4B, takes a bit over 5 GB of the card while in use. It reads a short note in about four seconds, tags included, a long one in about fifteen, and a question in about one, and it lets go of the card after five idle minutes.
 
 Photos stay in Immich. The server reads a day's photos when you open the day, with a key that can only look, and an entry keeps a pointer to the ones it was made from. The key is stored encrypted with a secret that is not in the database.
+
+A chat on a screenshot has the words of other people in it. So what is written there is only held against your notes, by fixed rules on your own server, while a day is gone over. It is kept nowhere and sent to no model, and a screenshot is never on a page you share.
 
 A calendar is connected with its secret address (Google Calendar gives you one), which is stored the same way. The server reads the calendar when you open a day and keeps a copy in memory for ten minutes. It follows such an address only to the public internet, never into the network it runs on.
 
@@ -298,13 +302,13 @@ pnpm --filter @forget-me-not/server model:try --who --show MODEL_URL=... MODEL_N
 | Made-up set | `model:try` | Right | With `--unseen` |
 |---|---|---|---|
 | Days told in one go | | 140 of 141 facts | |
-| Parts of old notes | `--notes` | 145 of 150 | 68 of 70 |
+| Parts of old notes | `--notes` | 144 of 150 | 68 of 70 |
 | Short notes, who was there | `--who` | 72 of 80 | |
 | Everybody a note names | `--named` | 43 of 45 | 28 of 54, with 147 of 156 people found |
 | Whole notes of a day | `--long` | 16 of 16 | 13 of 14 |
 | Notes with plans and memories in them | `--other-days` | 27 of 30 | 16 of 18 |
 | Long notes that drift | `--rambling` | 419 of 456 facts in the last 110 | |
-| Words about old photos | `--old-photos` | 24 of 24 | |
+| Words about old photos | `--old-photos` | 23 of 24 | |
 | Towns | `--towns` | 53 of 53 | 25 of 26 |
 | Notes about one thing, joined | `--together` | 51 of 52 pairs, none wrongly | |
 | Tags | `--tags` | 199 of 214 | 55 of 56 |
@@ -316,7 +320,7 @@ pnpm --filter @forget-me-not/server model:try --who --show MODEL_URL=... MODEL_N
 | Lists that fill themselves | `--filled` | 31 of 31 | 18 of 18 |
 | Something for a list | `--lists` | 27 of 27 | 24 of 24 |
 | A day and a list in one breath | `--both` | 28 of 28 | 25 of 26 |
-| A new list | `--new-lists` | 40 of 41 | 28 of 28 |
+| A new list | `--new-lists` | 39 of 41 | 28 of 28 |
 | Questions | `--questions` | 63 of 63 | 177 of 178 |
 | Questions with 480 books in the log | `--questions --library` | 107 of 109 | |
 | Questions about tags and their details | `--tag-questions` | 71 of 72 | 28 of 30 |
@@ -329,16 +333,17 @@ pnpm --filter @forget-me-not/server model:try --who --show MODEL_URL=... MODEL_N
 - Names in small letters that are words as well ("hope won best speaker").
 - Somebody who was not there now and then counts as seen: "Kwame is in Rotterdam until Thursday", a cat that nothing in the note gives away, or a singer called by their first name.
 - Whoever a note only names. In notes by somebody else nearly everybody was found, but about half of the notes had one thing wrong: a character from a show or a game taken for somebody you know, a pet, or one person under two names. The question in the review of the day is there for that.
-- "Mags" and "Margaret", or "Kels" and "Kelsey", are two people until you say otherwise. "NYC" and "New York" are two places.
+- A nickname that is not short for the name, or one the app has never heard of, is somebody new until you say who that is.
 - A present for "her" or from "them" stays without a name.
 - What a note says about a list it was put on earlier: "got the milk" ticks nothing off.
+- Screenshots. Of 135 made-up ones that belong to an entry, 60 get there by themselves and 27 after a question. The rules cannot tell that "shes dead" is about the coffee machine at work. They were made with those days at hand, so new ones come out worse. One with no text in it, like a picture somebody sent you, is only asked about when it was taken right before you wrote.
 
 **Never tried for real**
 
 - Claude. The part that talks to Anthropic follows their documentation and has only met a stand-in.
 - A Google Timeline exported from a real phone, and calendars from iCloud or Outlook.
 - The app, its widget and its notifications on a real phone. All of it was tried on an emulated one.
-- The owner's calendar in the run each night. Their photos are part of it since 2026-12-24, and that is too short to say how well it does.
+- The owner's calendar in the run each night. Their photos and screenshots are part of it since 2026-12-24, and that is too short to say how well it does.
 
 **What to do next**, in this order
 

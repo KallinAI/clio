@@ -1,5 +1,5 @@
 import { type ComponentRef, type RefObject, useEffect, useEffectEvent, useRef } from "react";
-import { Keyboard, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView, useWindowDimensions, type View } from "react-native";
+import { Keyboard, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Platform, type ScrollView, TextInput, useWindowDimensions, type View } from "react-native";
 import { space } from "./theme";
 
 /**
@@ -104,5 +104,43 @@ export function useButtonInSight(scroller: RefObject<ComponentRef<typeof ScrollV
       typing.current = false;
       scroller.current?.scrollTo({ y: 0, animated: false });
     },
+  };
+}
+
+/** A button under a box, with the space around the two. */
+const A_BUTTON = 84;
+
+/**
+ * For any other page with boxes to type in. What it gives goes on the page:
+ * whichever box is typed in stays in sight above the keyboard, with room for the
+ * button under it. A browser sees to that by itself.
+ */
+export function useBoxInSight(scroller: RefObject<ComponentRef<typeof ScrollView> | null>) {
+  const height = useRef(0);
+  const top = useRef(0);
+  function show() {
+    // Nor does a browser know which box that is.
+    if (Platform.OS === "web") return;
+    const box = TextInput.State.currentlyFocusedInput();
+    const page = scroller.current?.getInnerViewRef();
+    if (!box || !page) return;
+    box.measureLayout(page, (_x, y, _width, its) => {
+      // Of a box that is higher than what is left of the screen, its beginning.
+      const missing = Math.min(y + its + A_BUTTON - height.current, y - space.md);
+      if (missing > top.current) scroller.current?.scrollTo({ y: missing, animated: true });
+    });
+  }
+  return {
+    // From one box to the next the keyboard stays, so nothing else would say so.
+    onFocus: show,
+    // The keyboard takes its place by making the page smaller.
+    onLayout: ({ nativeEvent }: LayoutChangeEvent) => {
+      height.current = nativeEvent.layout.height;
+      show();
+    },
+    onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+      top.current = nativeEvent.contentOffset.y;
+    },
+    scrollEventThrottle: 16,
   };
 }

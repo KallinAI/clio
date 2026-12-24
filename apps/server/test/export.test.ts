@@ -25,7 +25,7 @@ const withoutNotes = (text: string) =>
 
 const [joes, rib, okafor, otherSam, dune, emma, babel, chicago] = Array.from({ length: 8 }, () => randomUUID()) as [string, string, string, string, string, string, string, string];
 const butler = randomUUID();
-const [face, photo, snapped] = [randomUUID(), randomUUID(), randomUUID()];
+const [face, photo, snapped, booking] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
 const [dinner, coffee, secondCoffee, readDune] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
 const [teapot, scarf, gifts] = [randomUUID(), randomUUID(), randomUUID()];
 const picture = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8, 0xff, 0xd9]);
@@ -82,7 +82,10 @@ beforeAll(async () => {
         { thingId: okafor, role: "with", detail: { medium: "in_person" } },
       ],
       noteIds: [note.id],
-      photos: [{ id: photo, kind: "photo", takenAt: "2026-12-20T19:10:00.000Z", latitude: 41.88, longitude: -87.63 }],
+      photos: [
+        { id: photo, kind: "photo", takenAt: "2026-12-20T19:10:00.000Z", latitude: 41.88, longitude: -87.63 },
+        { id: booking, kind: "screenshot", takenAt: "2026-12-20T17:05:00.000Z", latitude: null, longitude: null },
+      ],
       events: [{ id: "a".repeat(32), title: "Dinner with Sam", startsAt: "2026-12-21T01:00:00.000Z" }],
       photoPeople: [{ immichId: face, personId: okafor }],
     },
@@ -214,6 +217,7 @@ describe("an export", () => {
       written: expect.any(String),
       // One that is only on its note comes along with the note, and that is not brought in anywhere.
       photos: [
+        { id: booking, kind: "screenshot", takenAt: "2026-12-20T17:05:00.000Z", latitude: null, longitude: null },
         { id: snapped, kind: "photo", takenAt: "2026-12-20T18:55:00.000Z", latitude: 41.88, longitude: -87.63 },
         { id: photo, kind: "photo", takenAt: "2026-12-20T19:10:00.000Z", latitude: 41.88, longitude: -87.63 },
       ],

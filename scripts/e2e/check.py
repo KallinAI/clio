@@ -8,7 +8,8 @@ It looks at the browser build, so make that first: pnpm --filter @forget-me-not/
 Needs the local Postgres (pnpm db:dev), Docker, and Google Chrome. Made for a Mac: one check zips
 files with ditto. Nothing here talks to the real server, a real model or anything on the internet.
 What each check said, its pictures and the log of its server are in a folder this prints at the end.
-CHECKS_AT_ONCE=4 is for a slower computer, CHECKS_OUT=folder puts them somewhere else.
+CHECKS_AT_ONCE=4 is for a slower computer, CHECKS_OUT=folder puts them somewhere else. Two of these
+at once, from two checkouts, need ports of their own: CHECKS_FROM=20 for the second (the slots are in check-one.sh).
 """
 import os
 import pathlib
@@ -52,7 +53,8 @@ def lane(slot: int) -> None:
 
 
 begin = time.time()
-lanes = [threading.Thread(target=lane, args=(slot,)) for slot in range(min(8, len(names), int(os.environ.get("CHECKS_AT_ONCE", "8"))))]
+first = int(os.environ.get("CHECKS_FROM", "0"))
+lanes = [threading.Thread(target=lane, args=(first + slot,)) for slot in range(min(8, len(names), int(os.environ.get("CHECKS_AT_ONCE", "8"))))]
 for each in lanes:
     each.start()
 for each in lanes:

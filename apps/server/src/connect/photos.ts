@@ -18,9 +18,10 @@ const MAX_PLACES = 4;
 export const RECONNECT = "The Immich key can no longer be read. Connect Immich again.";
 
 /**
- * A day's photos, fresh from Immich and grouped into stops. Nothing is kept:
- * what Immich knows can change (a face named later, a photo that was still on
- * its way), so it is read each time the day is looked at.
+ * A day's photos, fresh from Immich and grouped into stops, and its screenshots
+ * by when they were taken. Nothing is kept: what Immich knows can change (a face
+ * named later, a photo that was still on its way), so it is read each time the
+ * day is looked at.
  */
 export async function dayPhotos(db: Db, connect: Connect, ownerId: string, date: string): Promise<DayPhotosDTO> {
   const account = await openImmich(db, connect, ownerId);
@@ -28,12 +29,14 @@ export async function dayPhotos(db: Db, connect: Connect, ownerId: string, date:
   if (!account.key) return { state: "problem", problem: RECONNECT, stops: [] };
   let photos: ImmichPhoto[];
   try {
-    photos = await account.immich.photosOn(account.key, account.userId, date);
+    photos = await account.immich.photosOn(account.key, account.userId, date, date, { screenshots: true });
   } catch (error) {
     if (error instanceof ImmichProblem) return { state: "problem", problem: error.message, stops: [] };
     throw error;
   }
-  const stops = groupStops(photos);
+  const isScreenshot = ({ kind }: ImmichPhoto) => kind === "screenshot";
+  const startOf = (stop: Stop) => Date.parse(stop.photos[0]?.takenAt ?? "");
+  const stops = [...groupStops(photos.filter((photo) => !isScreenshot(photo))), ...groupStops(photos.filter(isScreenshot))].sort((one, other) => startOf(one) - startOf(other));
   if (stops.length === 0) return { state: "ready", problem: null, stops: [] };
 
   const mine = await db

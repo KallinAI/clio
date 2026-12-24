@@ -1,7 +1,7 @@
 import type { ContactMedium, LinkRole, LinkSource } from "@forget-me-not/schema";
 import { WITH } from "../connect/named.ts";
 import { distance, type Point, SAME_SPOT_M } from "../connect/stops.ts";
-import { plainTown } from "../connect/towns.ts";
+import { isSameTown } from "../connect/towns.ts";
 import { literally, SMALL, words } from "./match.ts";
 import { sentencesOf } from "./oldNoteRules.ts";
 
@@ -383,7 +383,7 @@ const showsAnother = (part: Part, { people }: Moment) => people.some(({ id, coul
 /** Whether photos were taken in a town: by its place on the map, or by its name. Null when that cannot be told. */
 function isInTown({ spot, town }: Moment, its: Told["links"][number]): boolean | null {
   if (spot && its.spot) return distance(spot, its.spot) <= TOWN_M;
-  return town === null ? null : plainTown(town) === plainTown(its.name);
+  return town === null ? null : isSameTown(town, its.name);
 }
 
 /** "The zoo" is Lincoln Park Zoo when that is where the photos are from. */
@@ -648,7 +648,7 @@ const [GAMES, FILMS] = [new Set(["gam", "board", "card", "video"]), new Set(["mo
 const VENUE = /\b(?:theat(?:er|re)|cinema|arena|stadium|ballpark|field|hall|palace|auditorium|club|cellar|lounge|bar|park|gardens?|museum|church|school)\b/i;
 
 /** "swimming", "swims" and "swim" count as one word, and so do "hiking" and "hike". */
-function stem(word: string): string {
+export function stem(word: string): string {
   const cut = word.replace(/(ing|ed|es|s|e)$/, "");
   return (cut.length >= 3 ? cut : word).replace(/([^aeiou])\1$/, "$1").replace(/i$/, "y");
 }

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { AskedDTO, EntryDTO, LogDTO, QuestionQueueDTO, ShareLookDTO, ThingDTO, ThingPageDTO } from "@forget-me-not/schema";
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
@@ -41,7 +42,7 @@ describe("a first name that fits one person", () => {
     const [question, ...more] = await askedOn("2026-03-02");
     expect(more).toEqual([]);
     expect(question).toMatchObject({ kind: "which", text: `Is "Dana" Dana Whitfield?`, typed: true });
-    expect(labels(question)).toEqual(["Yes, Dana Whitfield", "Someone new", "Leave them out"]);
+    expect(labels(question)).toEqual(["Yes, Dana Whitfield", "Someone new", 'Leave out "Dana" from now on']);
     await answer(question, valueOf(question, "Yes"));
     expect(await askedOn("2026-03-02")).toEqual([]);
     expect(said(await entryOf("2026-03-02", "Mailed Dana the photos"))).toEqual(["mentioned Dana Whitfield"]);
@@ -51,6 +52,21 @@ describe("a first name that fits one person", () => {
     await withSome("2026-03-03", "Breakfast with Dana before work", "Dana");
     expect(said(await entryOf("2026-03-03", "Breakfast with Dana before work"))).toEqual(["with Dana Whitfield in_person"]);
     expect(await askedOn("2026-03-03")).toEqual([]);
+  });
+
+  it("may be short for the one they have in the log", async () => {
+    await withSome("2026-03-06", "Margaret Sands showed us around", "Margaret Sands");
+    await withSome("2026-03-07", "Tea with Mags", "Mags");
+    expect(said(await entryOf("2026-03-07", "Tea with Mags"))).toEqual(["with Margaret Sands in_person"]);
+    const [question, ...more] = await askedOn("2026-03-07");
+    expect(more).toEqual([]);
+    expect(question?.text).toBe(`Is "Mags" Margaret Sands?`);
+    await answer(question, valueOf(question, "Someone new"));
+    expect(said(await entryOf("2026-03-07", "Tea with Mags"))).toEqual(["with Mags in_person"]);
+    // Next to somebody who is there by the whole name, it is somebody else's.
+    await withSome("2026-03-08", "Margaret Sands and Maggie came over", "Margaret Sands", "Maggie");
+    expect(said(await entryOf("2026-03-08", "Margaret Sands and Maggie came over"))).toEqual(["with Margaret Sands in_person", "with Maggie in_person"]);
+    expect((await askedOn("2026-03-08")).map(({ text }) => text)).toEqual(["Who is Maggie?"]);
   });
 
   it("is not asked about by the whole name", async () => {
@@ -63,9 +79,46 @@ describe("a first name that fits one person", () => {
     await naming("2026-03-05", "Watered the plants for Okafor", "Okafor");
     const [question] = await askedOn("2026-03-05");
     expect(question?.text).toBe(`Is "Okafor" Sam Okafor?`);
-    await answer(question, valueOf(question, "Leave them out"));
+    await answer(question, valueOf(question, "Leave out"));
     expect(said(await entryOf("2026-03-05", "Watered the plants for Okafor"))).toEqual([]);
     expect(await people()).toContain("Sam Okafor");
+  });
+});
+
+describe("an answer that is no name", () => {
+  const ask = async (date: string, name: string) => {
+    await withSome(date, `Tea with ${name}`, name);
+    return (await askedOn(date))[0];
+  };
+  const refused = (question: AskedDTO | undefined, said: string) => send<{ error: string }>("POST", `/api/questions/${question?.id}`, { answer: said }, 400);
+
+  it("does not become somebody's name", async () => {
+    await answer(await ask("2025-09-02", "Quill"), "no idea");
+    expect(said(await entryOf("2025-09-02", "Tea with Quill"))).toEqual(["with Quill in_person"]);
+    expect(await askedOn("2025-09-02")).toEqual([]);
+    await answer(await ask("2025-09-03", "Nadia"), "Someone from work");
+    expect(said(await entryOf("2025-09-03", "Tea with Nadia"))).toEqual(["with Nadia in_person"]);
+    expect((await person("Nadia"))?.data.relationship).toBe("from work");
+  });
+
+  it("does not make one of two people", async () => {
+    await answer(await ask("2025-09-04", "Gustav"), "idk");
+    await answer(await ask("2025-09-05", "Fiona"), "idk");
+    expect(await people()).toEqual(expect.arrayContaining(["Fiona", "Gustav"]));
+    expect(await people()).not.toContain("idk");
+  });
+
+  it("is turned down when it says nothing, and the question stays", async () => {
+    const question = await ask("2025-09-06", "Bertil");
+    for (const answer of ["her", "yes", "Someone"]) expect((await refused(question, answer)).error).toContain("does not say who that is");
+    expect((await askedOn("2025-09-06")).map(({ id }) => id)).toEqual([question?.id]);
+    expect(await people()).toContain("Bertil");
+  });
+
+  it("goes by somebody the log has under just that", async () => {
+    await withSome("2025-09-07", "Call with Mom", "Mom");
+    await answer(await ask("2025-09-08", "Josefa"), "mom");
+    expect(said(await entryOf("2025-09-08", "Tea with Josefa"))).toEqual(["with Mom in_person"]);
   });
 });
 
@@ -76,7 +129,7 @@ describe("a first name that fits several", () => {
     expect(said(await entryOf("2026-03-11", "Coffee with Sam"))).toEqual(["with Sam Reyes in_person"]);
     const [question] = await askedOn("2026-03-11");
     expect(question?.text).toBe(`Is "Sam" Sam Reyes?`);
-    expect(labels(question)).toEqual(["Yes, Sam Reyes", "Sam Okafor", "Someone new", "Leave them out"]);
+    expect(labels(question)).toEqual(["Yes, Sam Reyes", "Sam Okafor", "Someone new", 'Leave out "Sam" from now on']);
     await answer(question, pick(question, "Sam Okafor"));
     expect(said(await entryOf("2026-03-11", "Coffee with Sam"))).toEqual(["with Sam Okafor in_person"]);
   });
@@ -127,7 +180,7 @@ describe("a name nobody has yet", () => {
     expect(said(await entryOf("2026-04-01", "Lent Mirela the tent"))).toEqual(["mentioned Mirela"]);
     const [question] = await askedOn("2026-04-01");
     expect(question).toMatchObject({ text: "Who is Mirela?", typed: true });
-    expect(labels(question)).toEqual(["Just Mirela", "Leave them out"]);
+    expect(labels(question)).toEqual(["Just Mirela", 'Leave out "Mirela" from now on']);
   });
 
   it("is asked about once, however many notes name them", async () => {
@@ -178,7 +231,7 @@ describe("a name nobody has yet", () => {
   it("is left out for good when you say so", async () => {
     await naming("2026-04-11", "Watched Pinky run from the vet", "Pinky");
     const [question] = await askedOn("2026-04-11");
-    await answer(question, valueOf(question, "Leave them out"));
+    await answer(question, valueOf(question, "Leave out"));
     expect(await people()).not.toContain("Pinky");
     await naming("2026-04-12", "Pinky is back", "Pinky");
     expect(said(await entryOf("2026-04-12", "Pinky is back"))).toEqual([]);
@@ -315,10 +368,47 @@ describe("a guess that is still one", () => {
     lined.details.set("Gave Nell", { What: ["a bowl"], From: ["me"], To: ["Nell"] });
     await withSome("2026-06-06", "Gave Nell a bowl", "Nell");
     const [question] = await askedOn("2026-06-06");
-    await answer(question, valueOf(question, "Leave them out"));
+    await answer(question, valueOf(question, "Leave out"));
     const entry = await entryOf("2026-06-06", "Gave Nell a bowl");
     expect(said(entry)).toEqual([]);
     expect(entry?.tagValues.find(({ name }) => name === "To")).toMatchObject({ thing: null, words: "Nell" });
+  });
+});
+
+describe("a person, put right by hand", () => {
+  it("can be made one with somebody else", async () => {
+    await withSome("2025-10-02", "Lunch with Ysa", "Ysa");
+    await withSome("2025-10-03", "Tea with Ysolde Brandt", "Ysolde Brandt");
+    const [from, to] = [(await person("Ysa"))?.id, (await person("Ysolde Brandt"))?.id];
+    expect((await askedOn("2025-10-02")).map(({ text }) => text)).toEqual(["Who is Ysa?"]);
+    const page = await send<ThingPageDTO>("POST", `/api/things/${from}/same-as`, { id: to });
+    expect(page).toMatchObject({ thing: { id: to, name: "Ysolde Brandt", aliases: ["Ysa"] }, times: 2 });
+    expect(said(await entryOf("2025-10-02", "Lunch with Ysa"))).toEqual(["with Ysolde Brandt in_person"]);
+    expect(await person("Ysa")).toBeUndefined();
+    // What was asked about them is settled with that, and stays settled.
+    expect(await askedOn("2025-10-02")).toEqual([]);
+    await withSome("2025-10-04", "Swam with Ysa", "Ysa");
+    expect(said(await entryOf("2025-10-04", "Swam with Ysa"))).toEqual(["with Ysolde Brandt in_person"]);
+    expect(await askedOn("2025-10-04")).toEqual([]);
+    // Nobody is somebody else than themselves, and no place is a person.
+    await send("POST", `/api/things/${to}/same-as`, { id: to }, 400);
+    await send("POST", `/api/things/${known["Joe's Diner"]}/same-as`, { id: to }, 400);
+    await send("POST", `/api/things/${from}/same-as`, { id: to }, 404);
+  });
+
+  it("can be deleted once nothing is about them", async () => {
+    const [id, entryId] = [randomUUID(), randomUUID()];
+    const entry = { date: "2025-10-05", title: "Swam in the lake", newThings: [{ id, kind: "person", name: "Odalys" }], links: [{ thingId: id, role: "with", detail: { medium: "in_person" } }] };
+    await send("PUT", `/api/entries/${entryId}`, entry, 201);
+    const { error } = await send<{ error: string }>("DELETE", `/api/things/${id}`, undefined, 409);
+    expect(error).toBe("Odalys is in 1 entry. Take them off that first.");
+    await send("PUT", `/api/entries/${entryId}`, { ...entry, newThings: [], links: [] });
+    expect((await person("Odalys"))?.id).toBe(id);
+    await send("DELETE", `/api/things/${id}`);
+    expect(await person("Odalys")).toBeUndefined();
+    await send("DELETE", `/api/things/${id}`, undefined, 404);
+    // A place goes by the dishes that belong to it, too.
+    expect((await send<{ error: string }>("DELETE", `/api/things/${known["Joe's Diner"]}`, undefined, 409)).error).toContain("Joe's Diner is in ");
   });
 });
 

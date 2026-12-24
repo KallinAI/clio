@@ -144,7 +144,10 @@ const SORT_OF_PLACE = new Set([
 const all = (name: string, set: ReadonlySet<string>) => words(name).every((word) => set.has(word) || SMALL.has(word));
 /** "Santa brought Josie a bike": nobody to look up either. */
 const NOBODY_REAL = /^(?:(?:the )?santa(?: claus)?|claus|father christmas|(?:st|saint)\.? nick(?:olas)?|(?:the )?(?:(?:easter )?bunny|(?:tooth )?fairy|elf on the shelf|grinch))$/iu;
-export const isCrowd = (name: string) => all(name, CROWD) || NOBODY_REAL.test(name.trim());
+/** "Two brothers from Omaha" are as little somebody as "my brothers". */
+const HOW_MANY = /^(?:\d+|two|three|four|five|six|seven|eight|nine|ten|dozen|dozens|both|several|some|few|couple|bunch|pair|lots|many|his|her|their|of)$/;
+const uncounted = (name: string) => words(name).filter((word) => !HOW_MANY.test(word)).join(" ") || name;
+export const isCrowd = (name: string) => all(uncounted(name), CROWD) || NOBODY_REAL.test(name.trim());
 /** "Taco Town" in capitals is a name. "Thai place" is not, nor is "Local Park" or "Italian Place down the street". */
 export function isSomewhere(name: string, told: string): boolean {
   if (!all(name, hasCapitals(told) ? SOMEWHERE : SORT_OF_PLACE)) return false;

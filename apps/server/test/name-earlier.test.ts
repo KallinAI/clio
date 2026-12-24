@@ -86,7 +86,7 @@ describe("a note from before", () => {
     const now = await day("2026-01-06");
     expect(now.entries.map(said)).toEqual([["with Sam Okafor in_person"]]);
     expect(texts(now)).toEqual(['Is "Okafor" Sam Okafor?']);
-    expect(labels(now.asked[0])).toEqual(["Yes, Sam Okafor", "Someone new", "Leave them out"]);
+    expect(labels(now.asked[0])).toEqual(["Yes, Sam Okafor", "Someone new", 'Leave out "Okafor" from now on']);
     await answer(now.asked[0], valueOf(now.asked[0], "Yes"));
 
     const again = await readBefore("2026-01-07", "Tea with Okafor in the garden", ["", { people: ["Okafor"], how: "in_person" }]);
@@ -104,7 +104,7 @@ describe("a note from before", () => {
     const { entries: its, asked: open } = await day("2026-01-08");
     // The one who is there stays there until you say something else.
     expect(its.map(said)).toEqual([["with Imre Lund in_person"]]);
-    expect(open.map(labels)).toEqual([["Yes, Imre Lund", "Imre Falk", "Someone new", "Leave them out"]]);
+    expect(open.map(labels)).toEqual([["Yes, Imre Lund", "Imre Falk", "Someone new", 'Leave out "Imre" from now on']]);
   });
 
   it("knows an author from a friend", async () => {

@@ -11,7 +11,7 @@ import { once } from "./join.ts";
 import { knownThings } from "./known.ts";
 import { type KnownThing, norm, words } from "./match.ts";
 import { isNamedIn } from "./mentioned.ts";
-import { whoSaid } from "./relations.ts";
+import { barely, whoSaid } from "./relations.ts";
 
 /**
  * What becomes of your answer to whom a name means. The assistant had made a
@@ -41,6 +41,12 @@ function meantBy(answer: string, { about, choices }: AskedRow, said: string, peo
   const picked = people.find(({ id }) => id === answer);
   if (picked) return is(picked, null);
   if (choices.some(({ value }) => value === answer)) throw new SaveProblem(409, "That one is not in your log any more. Pick another.");
+  const nobody = barely(answer);
+  if (nobody === "nobody") return { is: "nobody" };
+  if (nobody !== null) throw new SaveProblem(400, `"${answer}" does not say who that is. Write a name or who they are to you, or skip this one.`);
+  // "Mom" is whoever goes by that, before it says what somebody is to you.
+  const [mine, more] = sameNameThings(people, { kind: "person", name: answer, placeId: null });
+  if (mine && !more) return is(mine, null);
   const { name, relationship } = whoSaid(answer);
   if (!name || norm(name) === norm(said)) return { is: "guess", relationship };
   const exact = sameNameThings(people, { kind: "person", name, placeId: null });
@@ -83,7 +89,7 @@ async function inPlaceOf(tx: DbOrTx, ownerId: string, question: AskedRow, guess:
 }
 
 /** Says of somebody what they go by too, and who they are to you. A name that is in theirs already adds nothing, and one of somebody else's is theirs. */
-async function addTo(tx: DbOrTx, person: Pick<KnownThing, "id" | "name" | "aliases">, said: string | null, relationship: string | null, mine: readonly KnownThing[]): Promise<void> {
+export async function addTo(tx: DbOrTx, person: Pick<KnownThing, "id" | "name" | "aliases">, said: string | null, relationship: string | null, mine: readonly KnownThing[]): Promise<void> {
   const isTold = said === null || goesBy({ ...person } as KnownThing, words(said)) || sameNameThings(mine.filter(({ id }) => id !== person.id), { kind: "person", name: said, placeId: null }).length > 0;
   if (isTold && relationship === null) return;
   await tx
@@ -138,4 +144,20 @@ export async function verify(tx: DbOrTx, ownerId: string, question: AskedRow, an
     });
   await addTo(tx, { id: someone.id, name, aliases: [] }, link.name, null, mine);
   return { made: as(someone.id) };
+}
+
+/** You say of two people in the log that they are one. Whatever is about the first is about the second from then on, who goes by both names. */
+export async function areSame(tx: DbOrTx, ownerId: string, from: string, to: string): Promise<void> {
+  const mine = await knownThings(tx, ownerId);
+  const [gone, stays] = [from, to].map((id) => mine.find((thing) => thing.id === id));
+  if (!gone || !stays) throw new SaveProblem(404, "Nothing here.");
+  if (gone === stays || gone.kind !== "person" || stays.kind !== "person") throw new SaveProblem(400, "Pick somebody else.");
+  // Who that is, is answered with this.
+  await tx.update(asked).set({ state: "skipped" }).where(and(eq(asked.ownerId, ownerId), eq(asked.state, "open"), eq(asked.kind, "which"), sql`${asked.about} ->> 'guess' = ${from}`));
+  await mergePeople(tx, ownerId, from, to);
+  let known = stays;
+  for (const name of [gone.name, ...gone.aliases]) {
+    await addTo(tx, known, name, null, mine.filter(({ id }) => id !== from));
+    known = { ...known, aliases: [...known.aliases, name] };
+  }
 }

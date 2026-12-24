@@ -23,6 +23,7 @@ const photo = (clock: string, some: Partial<ImmichPhoto> = {}, day = DAY): Immic
   isFromCamera: true,
   people: [],
   byteSize: 2048,
+  app: null,
   ...some,
 });
 /** One on a note, called by when that was written. What is in it is its own, unless it says otherwise. */
@@ -58,6 +59,10 @@ describe("a file on a note", () => {
     expect(whichAre([file("09:00", { capturedAt: new Date(moment("09:00", after(DAY, 7))) })], [photo("22:00")])).toEqual({ "note 09:00": ["22:00"] });
     // A camera of which the clock is wrong.
     expect(whichAre([file("09:00")], [photo("15:00")])).toEqual({ "note 09:00": ["15:00"] });
+  });
+
+  it("can be a screenshot, for which a note has no other word", () => {
+    expect(whichAre([file("21:00")], [photo("10:00", { kind: "screenshot", isFromCamera: false, latitude: null, longitude: null }), photo("11:00", { kind: "video" })])).toEqual({ "note 21:00": ["10:00"] });
   });
 
   it("is none of another length or kind, or of two days before", () => {

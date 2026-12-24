@@ -145,6 +145,20 @@ export const plainTown = (called: string) =>
     .replace(/^the /, "")
     .replace(/^st /, "saint ");
 
+/** One name for all that a town goes by. "Washington" by itself may be the state. */
+function meantBy(called: string): string {
+  const plain = plainTown(called);
+  if (plain === "dc" || plain === "washington dc") return "washington dc";
+  return Object.hasOwn(SAID_FOR, plain) ? plainTown(SAID_FOR[plain] ?? "") : plain;
+}
+
+/** Whether two names are of one town: NYC is New York. */
+export const isSameTown = (one: string, other: string): boolean => meantBy(one) === meantBy(other);
+
+/** What else a town goes by. "LA" is left out: in "La Palma" it is only a word. */
+export const alsoCalled = (town: string): string[] =>
+  [...new Set(Object.entries(SAID_FOR).flat())].filter((name) => name !== "la" && isSameTown(name, town) && plainTown(name) !== plainTown(town));
+
 const meanings = new Map<string, TownCalled[]>();
 
 /**

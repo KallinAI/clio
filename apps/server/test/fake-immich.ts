@@ -16,6 +16,8 @@ export interface FakePhoto {
   name: string;
   /** The clock there: "2026-12-20T18:05:00". */
   local: string;
+  /** The clock as Immich has it, for a file that does not say which timezone it is from. Null when that is the same. */
+  clock: string | null;
   /** Hours ahead of London. */
   offset: number;
   spot: [number, number] | null;
@@ -29,6 +31,8 @@ export interface FakePhoto {
   isTrashed: boolean;
   /** How many bytes the file has. */
   size: number;
+  /** What the real one reads in a picture, a line at a time. */
+  text: string[];
 }
 
 export interface FakeAlbum {
@@ -36,6 +40,9 @@ export interface FakeAlbum {
   name: string;
   photoIds: string[];
 }
+
+/** What Immich may answer in place of the words in a picture: a fault, too busy, no, half of it, something else, or nothing read (any more). */
+export type NoWords = 500 | 429 | 400 | 403 | "half" | "else" | "nothing";
 
 const moment = z.iso.datetime({ offset: true });
 const search = z.strictObject({
@@ -62,7 +69,15 @@ export async function startFakeImmich(port = 0) {
   const albums: FakeAlbum[] = [];
   /** Paths asked for, with the key each came with. */
   const seen: { path: string; key: string | null }[] = [];
-  const state = { down: false, garbled: false, version: { major: 3, minor: 4, patch: 2 }, userName: "Pat Tester" };
+  const state = {
+    down: false,
+    garbled: false,
+    /** What it says when it is asked for the words in a picture, or in this one only. */
+    noWords: null as NoWords | null,
+    noWordsIn: null as string | null,
+    version: { major: 3, minor: 4, patch: 2 },
+    userName: "Pat Tester",
+  };
 
   const taken = (photo: FakePhoto) => new Date(Date.parse(`${photo.local}Z`) - photo.offset * 3_600_000).toISOString();
   const written = (photo: FakePhoto) => ({
@@ -71,7 +86,7 @@ export async function startFakeImmich(port = 0) {
     type: photo.type,
     originalFileName: photo.name,
     fileCreatedAt: taken(photo),
-    localDateTime: `${photo.local}.000Z`,
+    localDateTime: `${photo.clock ?? photo.local}.000Z`,
     isTrashed: photo.isTrashed,
     visibility: photo.visibility,
     duration: photo.type === "VIDEO" ? 2000 : null,
@@ -136,12 +151,26 @@ export async function startFakeImmich(port = 0) {
         const about = { description: "", albumThumbnailAssetId: null, createdAt: "2026-12-23T11:20:35.702Z", updatedAt: "2026-12-23T11:20:35.702Z", albumUsers: [owner], shared: false, hasSharedLink: false, isActivityEnabled: true, order: "desc" };
         return send(200, albums.map(({ id, name, photoIds }) => ({ ...about, id, albumName: name, assetCount: photoIds.length })));
       }
+      const reading = /^\/api\/assets\/([0-9a-f-]{36})\/ocr$/.exec(url.pathname);
+      if (req.method === "GET" && reading) {
+        const photo = photos.find((other) => other.id === reading[1]);
+        if (!photo || !may("asset.read")) return send(400, { message: "Not found or no asset.read access" });
+        const box = { x1: 0.1, y1: 0.1, x2: 0.9, y2: 0.1, x3: 0.9, y3: 0.2, x4: 0.1, y4: 0.2, boxScore: 0.9, textScore: 0.98, isVisible: true, updateId: randomUUID(), updatedAt: "2026-12-23T11:20:35.702Z" };
+        const words = photo.text.map((text) => ({ ...box, id: randomUUID(), assetId: photo.id, text }));
+        const { noWords } = state;
+        if (noWords === null || (state.noWordsIn !== null && state.noWordsIn !== photo.id)) return send(200, words);
+        if (typeof noWords === "number") return send(noWords, { message: "No" });
+        if (noWords !== "half") return send(200, noWords === "nothing" ? [] : { surprise: true });
+        const whole = JSON.stringify(words);
+        res.writeHead(200, { "content-type": "application/json", "content-length": Buffer.byteLength(whole) }).write(whole.slice(0, whole.length / 2), () => res.destroy());
+        return;
+      }
       const image = /^\/api\/assets\/([0-9a-f-]{36})\/thumbnail$/.exec(url.pathname);
       if (image) {
         const photo = photos.find((other) => other.id === image[1]);
         if (!photo || !may("asset.view")) return send(400, { message: "Not found or no asset.view access" });
         const side = url.searchParams.get("size") === "preview" ? 720 : 240;
-        res.writeHead(200, { "content-type": "image/png" }).end(picture(photo.id, side));
+        res.writeHead(200, { "content-type": "image/png" }).end(photo.text.length > 0 ? chat(photo.id, side, photo.text) : picture(photo.id, side));
         return;
       }
       send(404, { message: "Cannot find that" });
@@ -161,6 +190,7 @@ export async function startFakeImmich(port = 0) {
         id: randomUUID(),
         name: "PXL_1.jpg",
         local,
+        clock: null,
         offset: -6,
         spot: null,
         town: null,
@@ -172,6 +202,7 @@ export async function startFakeImmich(port = 0) {
         isTrashed: false,
         // No two are the same size, as with real ones.
         size: 2_000_000 + photos.length,
+        text: [],
         ...extra,
       };
       photos.push(photo);
@@ -188,10 +219,37 @@ export async function startFakeImmich(port = 0) {
 
 export type FakeImmich = Awaited<ReturnType<typeof startFakeImmich>>;
 
-/** A plain square in a colour of the photo's own, so two photos can be told apart on screen. */
-function picture(id: string, side: number): Buffer {
+type Color = readonly [number, number, number];
+const colorOf = (id: string): Color => {
   const [r = 0, g = 0, b = 0] = createHash("sha256").update(id).digest();
-  const row = Buffer.concat([Buffer.from([0]), Buffer.concat(Array.from({ length: side }, () => Buffer.from([r, g, b])))]);
+  return [r, g, b];
+};
+const WHITE: Color = [250, 250, 250];
+const GRAY: Color = [205, 205, 210];
+
+/** A plain square in a colour of the photo's own, so two photos can be told apart on screen. */
+const picture = (id: string, side: number) => png(side, Array<Color[]>(side).fill(Array<Color>(side).fill(colorOf(id))));
+
+/** A screenshot of a chat, with something said on the left or the right for each line. One with a lot of them is much longer than any screen. */
+function chat(id: string, width: number, lines: readonly string[]): Buffer {
+  const [tall, gap] = [Math.round(width / 6), Math.round(width / 24)];
+  const empty = Array<Color>(width).fill(WHITE);
+  const said = (at: number): Color[] => {
+    const [from, to] = at % 2 === 0 ? [gap, width * 0.7] : [width * 0.3, width - gap];
+    return empty.map((color, x) => (x >= from && x < to ? (at % 2 === 0 ? GRAY : colorOf(id)) : color));
+  };
+  const rows = lines.flatMap((_, at) => [...Array<Color[]>(gap).fill(empty), ...Array<Color[]>(tall).fill(said(at))]);
+  return png(width, [...rows, ...Array<Color[]>(Math.max(gap, width * 2 - rows.length)).fill(empty)]);
+}
+
+function png(width: number, rows: readonly (readonly Color[])[]): Buffer {
+  // Most rows are the same one over and over.
+  const written = new Map<readonly Color[], Buffer>();
+  const writtenAs = (row: readonly Color[]) => {
+    const bytes = written.get(row) ?? Buffer.from([0, ...row.flat()]);
+    written.set(row, bytes);
+    return bytes;
+  };
   const chunk = (type: string, data: Buffer) => {
     const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
     const size = Buffer.alloc(4);
@@ -201,13 +259,13 @@ function picture(id: string, side: number): Buffer {
     return Buffer.concat([size, body, sum]);
   };
   const head = Buffer.alloc(13);
-  head.writeUInt32BE(side, 0);
-  head.writeUInt32BE(side, 4);
+  head.writeUInt32BE(width, 0);
+  head.writeUInt32BE(rows.length, 4);
   head.set([8, 2, 0, 0, 0], 8);
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", head),
-    chunk("IDAT", deflateSync(Buffer.concat(Array.from({ length: side }, () => row)))),
+    chunk("IDAT", deflateSync(Buffer.concat(rows.map(writtenAs)))),
     chunk("IEND", Buffer.alloc(0)),
   ]);
 }
@@ -247,6 +305,10 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
     // The first trip has an album, without its last evening.
     if (length === 4) immich.addAlbum("Chicago with Grandma", taken.slice(0, -1));
   }
+  // A long chat about a tent and a short one, on a day without photos.
+  const messages = { ...here, camera: null };
+  immich.add(`${daysAgo(12)}T17:10:00`, { ...messages, name: "Screenshot_171000_Messages.jpg", text: ["5:10", "Dana", "Are we still going camping?", "Yes!!", "We can use my tent", "The orange one?", "That one. It is huge", "Perfect", "I will bring the stove", "And I the coffee", "Deal", "See you there", "Can't wait", "Me neither", "Bring socks", "Always", "Night!", "Night"] });
+  immich.add(`${daysAgo(12)}T20:20:00`, { ...messages, name: "Screenshot_202000_Messages.jpg", text: ["8:20", "Theo", "haha"] });
   // A picture somebody sent, and an old one that was scanned.
   immich.add(`${daysAgo(300)}T12:00:00`, { ...here, people: [sam], camera: null });
   immich.add("1962-07-01T12:00:00", { people: [grandma], camera: ["EPSON", "Perfection V600"] });

@@ -118,6 +118,19 @@ describe("in the log", () => {
     expect(await placesNow()).toHaveLength(1);
   });
 
+  it("is one place, whichever of its names a note has", async () => {
+    await write("2026-04-01", "A week in NYC for work");
+    await write("2026-04-08", "Took the train to New York for the show");
+    await write("2026-04-15", "Back in New York City, it never stops raining");
+    for (const date of ["2026-04-01", "2026-04-08", "2026-04-15"]) expect(said((await day(date)).entries[0]), date).toEqual(["at NYC"]);
+    expect((await placesNow()).filter(({ name }) => /new york|nyc/i.test(name))).toHaveLength(1);
+    // That may be the state.
+    await write("2026-04-20", "Drove down to DC");
+    await write("2026-04-27", "Flew to Washington for the hike");
+    expect(said((await day("2026-04-20")).entries[0])).toEqual(["at DC"]);
+    expect(said((await day("2026-04-27")).entries[0])).toEqual(["at Washington"]);
+  });
+
   it("is not the restaurant that is called after it, nor asked about because of that", async () => {
     const biscuits: NewThing = { id: randomUUID(), kind: "place", name: "Boulder Biscuit Company", data: { category: "restaurant" } };
     await send("PUT", `/api/entries/${randomUUID()}`, { date: "2020-01-01", title: "Biscuits", newThings: [biscuits], links: [{ thingId: biscuits.id, role: "at" }] }, 201);

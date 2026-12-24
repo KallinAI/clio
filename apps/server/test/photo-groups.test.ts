@@ -33,6 +33,7 @@ const photo = (moment: string, where: Place | null, people: People = [], extra: 
   town: where?.town ?? null,
   isFromCamera: true,
   byteSize: null,
+  app: null,
   people,
   ...extra,
 });

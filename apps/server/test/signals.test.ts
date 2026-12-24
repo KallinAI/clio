@@ -26,6 +26,7 @@ const SPOTS: Record<string, Point> = {
   church: spot(-3000, 1500),
   milw1: { latitude: 43.04, longitude: -87.9 },
   milw2: { latitude: 43.06, longitude: -87.88 },
+  york: { latitude: 40.75, longitude: -73.98 },
 };
 const MILWAUKEE = { latitude: 43.038, longitude: -87.907 };
 const CHICAGO = { latitude: 41.85, longitude: -87.651 };
@@ -45,6 +46,8 @@ const LOG: Named[] = [
   place("Museum of Science"),
   place("Milwaukee", MILWAUKEE, { category: "city" }),
   place("Chicago", CHICAGO, { category: "city" }),
+  // Nobody has said where that is on the map.
+  place("NYC", undefined, { category: "city" }),
 ];
 /** By a name or the beginning of one. */
 const find = (name: string, kind: "person" | "place"): Named => {
@@ -113,7 +116,7 @@ function momentOf(line: string): Moment {
     from: hourOf(from),
     to: hourOf(to),
     spot: at,
-    town: where.startsWith("milw") ? "Milwaukee" : at ? "Chicago" : null,
+    town: where.startsWith("milw") ? "Milwaukee" : where === "york" ? "New York" : at ? "Chicago" : null,
     places: isRoutine ? [] : near.map(({ id, name }) => ({ id, name })),
     isRoutine,
     isHome: near.some(({ name }) => name === "Home"),
@@ -196,6 +199,7 @@ const FROM_PHOTOS: Record<string, Day> = {
   "cake at work": { told: ["16:20 Birthday cake at work for Omar | at Work, mentioned Omar"], photos: ["15:40-16:00 work Omar, Priya"], right: ["with Omar Haddad (photos); with Priya Nair (photos); photos 15:40"] },
   "someone on the phone and someone at the door": { told: ["23:20 Good talk with Dad on the phone, then Omar stopped by | with Dad call, with Omar"], photos: ["21:30-22:40 home Omar, Lena"], right: ["with Lena Fischer (photos); photos 21:30"] },
   "a day in another town": { told: ["21:00 Spent the day in Milwaukee | at Milwaukee"], photos: ["10:00-10:30 milw1 Dana", "13:00-14:00 milw2 Dana", "19:30-19:50 home Lena"], right: ["with Dana Whitfield (photos); photos 10:00 13:00"] },
+  "a day in a town by its short name": { told: ["21:00 Spent the day in NYC | at NYC"], photos: ["13:00-14:00 york Dana", "19:30-19:50 home Lena"], right: ["with Dana Whitfield (photos); photos 13:00"] },
   "a lunch in another town": { told: ["21:00 Lunch in Milwaukee was great | at Milwaukee"], photos: ["10:00-10:30 milw1 Lena", "13:00-14:00 milw2 Dana", "19:30-19:50 home Lena"], right: ["with Dana Whitfield (photos); photos 13:00"] },
   "how you were with someone, when that was not said": { told: ["19:40 Dinner with Dana | with Dana unknown"], photos: ["19:05-20:10 lake Dana"], right: ["with Dana Whitfield (photos); photos 19:05"] },
   "somebody with a name that fits two": { told: ["22:00 Dinner was great"], photos: ["19:05-20:10 lake Sam?"], right: ["photos 19:05; who is Sam"] },

@@ -15,8 +15,9 @@ import { isGuessed, LEFT_OUT } from "./guess.ts";
 import { dropSettled, joinEntries, once } from "./join.ts";
 import { knownThings, listsOf } from "./known.ts";
 import { type KnownThing, nameKey, nearlyCalled, resolveName } from "./match.ts";
-import { isSomewhere } from "./oldNoteRules.ts";
+import { isCrowd, isSomewhere } from "./oldNoteRules.ts";
 import { MAKE, makeList, NO_LIST, putAll, putOnList } from "./onLists.ts";
+import { barely, isFamily, whoSaid, withoutRelation } from "./relations.ts";
 import { answerBirthday, seeToBirthdays } from "./seeToBirthdays.ts";
 import { verify } from "./verify.ts";
 
@@ -153,24 +154,44 @@ const NOBODY_SAID = /^(?:just )?(?:me|myself|nobody|no one|no-one|none|alone|by 
 /** You were asked who it was with, and there was nobody to name. */
 export const saidNobody = (answer: string | null) => answer !== null && (answer === NOBODY.value || NOBODY_SAID.test(answer));
 
+/** The one that was picked, or undefined when the answer is in your own words. */
+function pickedFrom({ choices }: AskedRow, mine: readonly KnownThing[], answer: string): KnownThing | undefined {
+  const picked = mine.find(({ id }) => id === answer);
+  if (!picked && choices.some(({ value }) => value === answer)) throw new SaveProblem(409, "That one is not in your log any more. Pick another.");
+  return picked;
+}
+
+/** Whom you name in an answer. "My brother" and "some friends" were there too, and are nobody to look up later. */
+function namesIn(answer: string): { name: string; relationship: string | null }[] {
+  const pieces = answer.replace(/^with\s+/i, "").split(/\s*(?:[,;&+]|\band\b)\s*/i).map((piece) => piece.replace(/[.!?]+$/, "").trim()).filter((piece) => piece !== "" && !NOBODY_SAID.test(piece));
+  const named = pieces.filter((piece) => barely(piece) === null);
+  if (pieces.length > 0 && named.length === 0) throw new SaveProblem(400, `"${answer}" does not say who that was. Write a name, or skip this one.`);
+  return named.slice(0, 12).flatMap((piece) => {
+    const said = whoSaid(piece);
+    const bare = withoutRelation(piece);
+    const name = said.name ?? (/^\p{Lu}/u.test(bare) || isFamily(bare) ? bare : null);
+    return name === null || isCrowd(name) ? [] : [{ name: name.slice(0, 200), relationship: said.name ? said.relationship : null }];
+  });
+}
+
 const who: Handler = async (tx, ownerId, question, answer) => {
   if (saidNobody(answer)) return { made: [] };
   const mine = await knownThings(tx, ownerId);
-  const chosen = question.choices.some(({ value }) => value === answer) ? mine.find(({ id }) => id === answer) : undefined;
-  const names = chosen ? [] : answer.replace(/^with\s+/i, "").split(/\s*(?:[,;&+]|\band\b)\s*/i).map((name) => name.replace(/[.!]+$/, "").trim()).filter((name) => name !== "" && !NOBODY_SAID.test(name)).slice(0, 12);
+  const chosen = pickedFrom(question, mine, answer);
+  const names = chosen ? [] : namesIn(answer);
   const made: Made = [];
   const more: Doubt[] = [];
   const detail: LinkDetail = { medium: "in_person" };
   await changeEntry(tx, ownerId, question.entryId, (save) => {
     if (chosen) made.push({ role: "with", thingId: chosen.id, detail });
-    for (const name of names) {
-      const want = { kind: "person" as const, name: name.slice(0, 200), placeId: null };
+    for (const { name, relationship } of names) {
+      const want = { kind: "person" as const, name, placeId: null };
       const found = resolveName(mine, want, undefined);
       if (found.type === "known") made.push({ role: "with", thingId: found.thing.id, detail });
       else if (found.type === "unsure") more.push(askWhich(question.entryId, { typed: true, link: { role: "with", ...want, key: nameKey(want), data: {}, detail } }, found.candidates));
       else {
         const nearly = nearlyCalled(mine, want);
-        const fresh = freshThing(question.noteId, want);
+        const fresh = freshThing(question.noteId, { ...want, data: relationship ? { relationship } : {} });
         if (nearly.length > 0) more.push(askWhich(question.entryId, { typed: true, nearly: true, link: { role: "with", ...want, key: nameKey(want), data: {}, detail } }, nearly));
         else {
           if (!save.newThings.some(({ id }) => id === fresh.id)) save.newThings.push(fresh);
@@ -186,7 +207,7 @@ const who: Handler = async (tx, ownerId, question, answer) => {
 const where: Handler = async (tx, ownerId, question, answer) => {
   const name = answer.replace(/^(?:it was |we were )?(?:at|in)\s+(?=\S)/i, "").replace(/[.!]+$/, "").trim().slice(0, 200);
   const mine = await knownThings(tx, ownerId);
-  const chosen = question.choices.some(({ value }) => value === answer) ? mine.find(({ id }) => id === answer) : undefined;
+  const chosen = pickedFrom(question, mine, answer);
   const want = { kind: "place" as const, name, placeId: null };
   const found = chosen ? { type: "known" as const, thing: chosen } : resolveName(mine, want, undefined);
   // "At home" is an answer, and no place to look up later.
@@ -342,7 +363,9 @@ export async function answerAsked(db: Db, ownerId: string, id: string, input: As
     const [question] = await tx.select().from(asked).where(and(eq(asked.id, id), eq(asked.state, "open"))).for("update");
     if (!note || !question) return;
     const others = await settledWith(tx, ownerId, question, note.day);
-    if ("skip" in input) {
+    // "No idea" is no name: you do not know either, so there is no more to ask.
+    const isTold = !("skip" in input) && question.choices.some(({ value }) => value === input.answer);
+    if ("skip" in input || (!isTold && isTyped(question) && barely(input.answer) === "unknown")) {
       await tx.update(asked).set({ state: "skipped" }).where(inArray(asked.id, [id, ...others]));
       return;
     }
@@ -427,6 +450,9 @@ export async function applyAnswers(tx: DbOrTx, ownerId: string, noteId: string, 
 // ---------------------------------------------------------------------------
 
 const MOST_OPEN = 200;
+/** Questions whose choices are people and places of the log, by their ids. */
+const OF_THINGS: ReadonlySet<AskedKind> = new Set(["which", "who", "where", "face"]);
+const IS_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 /** So many photos of a question are enough to see what they are of. */
 const MOST_SHOWN = 12;
 
@@ -461,11 +487,15 @@ export async function openQuestions(db: DbOrTx, ownerId: string, day?: string, n
     .limit(MOST_OPEN);
   const rows = onceEach(day ? all : all.filter((row) => dayIsOver(row.day, row.timezone, now)));
   const files = await mediaForNotes(db, ownerId, [...new Set(rows.map(({ question }) => question.noteId))]);
+  // Whoever was offered and is not in the log any more is no answer.
+  const offered = rows.flatMap(({ question }) => (OF_THINGS.has(question.kind) ? question.choices.map(({ value }) => value).filter((value) => IS_ID.test(value)) : []));
+  const there = offered.length === 0 ? [] : await db.select({ id: things.id }).from(things).where(and(eq(things.ownerId, ownerId), inArray(things.id, [...new Set(offered)])));
+  const isGone = ({ kind }: AskedRow, value: string) => OF_THINGS.has(kind) && IS_ID.test(value) && !there.some(({ id }) => id === value);
   return rows.map(({ question, day: date, text }) => ({
     id: question.id,
     kind: question.kind,
     text: question.text,
-    choices: question.choices,
+    choices: question.choices.filter(({ value }) => !isGone(question, value)),
     typed: isTyped(question),
     date,
     entryId: question.entryId,

@@ -149,7 +149,10 @@ export async function mentionParts(assistant: Assistant, text: string, parts: re
   const its = (part: (typeof parts)[number]) => part.links.filter(({ kind }) => kind === "person");
   // Entries that share a sentence do not say which of them it names somebody for.
   const isShared = parts.length > 1 && parts.some((part) => part.words === "");
-  const named = await whoIsNamed(assistant, text, people, transcript);
+  // "Madison to Minneapolis": you were there, and there is nobody called that unless the note says it once more.
+  const towns = parts.flatMap(({ links }) => links.filter(({ isTown }) => isTown));
+  const isTown = (name: string) => towns.some((town) => norm(town.name) === norm(name)) && (text.match(new RegExp(literally(name), "giu"))?.length ?? 0) < 2;
+  const named = (await whoIsNamed(assistant, text, people, transcript)).filter(({ name }) => !isTown(name));
   for (const link of parts.flatMap(its)) {
     link.name = withItsS(withoutTheirS(link.name, text, people), named, text);
     const relationship = relationSaid(link.name, text) ?? named.find(({ name }) => isSameName(name, link.name))?.relationship;

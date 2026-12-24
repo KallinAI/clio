@@ -6,6 +6,8 @@ export interface CapturedFile {
   kind: MediaKind;
   mimeType: string;
   durationMs?: number;
+  /** What it is called where it comes from, if that is known. It says whether it is a picture of a screen, and goes nowhere. */
+  name?: string | null;
 }
 
 export interface CaptureInput {

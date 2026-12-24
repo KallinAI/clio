@@ -5,7 +5,7 @@ import type { NamedThing } from "../src/things.ts";
 /** Who somebody is that Immich recognizes, going by the name they have there. */
 
 const person = (name: string, ...aliases: string[]): NamedThing => ({ id: name, kind: "person", name, aliases, placeId: null });
-const LOG = [person("Dana Whitfield", "Dee"), person("Sam Okafor"), person("Sam Reyes"), person("Grandma Jo", "Grandma"), person("Lena"), person("Lena Fischer"), person("Priya Nair")];
+const LOG = [person("Dana Whitfield", "Dee"), person("Sam Okafor"), person("Sam Reyes"), person("Grandma Jo", "Grandma"), person("Lena"), person("Lena Fischer"), person("Priya Nair"), person("Margaret Sands"), person("Mike"), person("Liz Abara")];
 const faceOf = (name: string, more: Partial<Parameters<typeof whoIs>[2]> = {}) => {
   const face = whoIs("me", { id: `face of ${name}`, name }, { tied: new Map(), nobody: new Set(), account: "Pat Tester", persons: LOG, ...more });
   return face === null ? "nobody" : face.is === "open" ? `one of ${face.candidates.map((one) => one.name).sort().join(", ")}` : `${face.is}: ${face.person.name}`;
@@ -24,6 +24,11 @@ describe("somebody in photos", () => {
     ["Sam O.", "one of Sam Okafor"],
     ["Dana Witfield", "one of Dana Whitfield"],
     ["Priya Nair Shah", "one of Priya Nair"],
+    // Your Mike may be Michael Torres there, and Mags your Margaret.
+    ["Michael Torres", "one of Mike"],
+    ["Mags", "one of Margaret Sands"],
+    ["Elizabeth Abara", "one of Liz Abara"],
+    ["Elizabeth Moll", "new: Elizabeth Moll"],
     // One is called just that, and it may be the other one all the same.
     ["Lena", "one of Lena, Lena Fischer"],
     ["Lena Fischer", "known: Lena Fischer"],

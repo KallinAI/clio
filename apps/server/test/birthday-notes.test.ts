@@ -337,7 +337,7 @@ describe("a name that could be several people", () => {
     await write("2026-12-21", "Okafor's birthday is May 3");
     expect(await birthdays()).toEqual({ "Sam Okafor": "05-03" });
     const question = (await day("2026-12-21")).asked.find(({ kind }) => kind === "which");
-    await answer(question, valueOf(question, "Leave them out"));
+    await answer(question, valueOf(question, "Leave out"));
     expect(await birthdays()).toEqual({});
   });
 

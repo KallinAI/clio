@@ -3,6 +3,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { settleBirthday } from "./birthdays.ts";
 import { distance, middle, pointOf, SAME_SPOT_M } from "./connect/stops.ts";
+import { isSameTown } from "./connect/towns.ts";
 import type { Db, DbOrTx } from "./db/client.ts";
 import { tagDetails, taggings, tags, thingIds, things } from "./db/schema.ts";
 import { refKey, worksKnownAs } from "./lookup/works.ts";
@@ -74,12 +75,12 @@ export async function townIds(db: DbOrTx, ownerId: string): Promise<Set<string>>
   return new Set(mine.map(({ id }) => id));
 }
 
-/** Which of your places a town is: the one of that name, unless something says that it is another one, or no town. */
+/** Which of your places a town is: the one of that name, or of another name it has, unless something says that it is another one, or no town. */
 export function townAmong<T extends NamedThing & { data: Record<string, unknown> }>(mine: readonly T[], town: { name: string; region: string | null; country: string | null }): T | undefined {
   const said = (value: unknown) => (typeof value === "string" ? norm(value) : "");
   const isIt = ({ data }: T) =>
     (data.category === undefined || data.category === "city") && (["region", "country"] as const).every((key) => !said(data[key]) || !said(town[key]) || said(data[key]) === said(town[key]));
-  return sameNameThings(mine, { kind: "place", name: town.name, placeId: null }).find(isIt);
+  return sameNameThings(mine, { kind: "place", name: town.name, placeId: null }).find(isIt) ?? mine.find((thing) => thing.kind === "place" && thing.data.category === "city" && isSameTown(thing.name, town.name) && isIt(thing));
 }
 
 /**
@@ -242,6 +243,27 @@ export async function changeThing(db: Db, ownerId: string, thingId: string, inpu
     if (data.birthday && data.birthday !== thing.data.birthday) await settleBirthday(tx, ownerId, thingId);
     await tx.delete(taggings).where(and(eq(taggings.targetType, "thing"), eq(taggings.targetId, thingId)));
     await tagTarget(tx, ownerId, "thing", thingId, input.tags);
+  });
+}
+
+/** Deletes somebody or something that nothing in the log is about any more. */
+export async function deleteThing(db: Db, ownerId: string, thingId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [thing] = await tx.select({ id: things.id, kind: things.kind, name: things.name }).from(things).where(and(eq(things.id, thingId), eq(things.ownerId, ownerId))).for("update");
+    if (!thing) throw new SaveProblem(404, "Nothing here.");
+    const { rows } = await tx.execute<{ entries: number; lists: number; dishes: number }>(sql`
+      select
+        (select count(*) from (select entry_id from entry_links where thing_id = ${thingId} union select target_id from tagging_values where thing_id = ${thingId} and target_type = 'entry') as its)::int as entries,
+        (select count(distinct list_id) from list_items where thing_id = ${thingId} or suggested_by = ${thingId})::int as lists,
+        (select count(*) from things where place_id = ${thingId})::int as dishes`);
+    const { entries = 0, lists = 0, dishes = 0 } = rows[0] ?? {};
+    const its = (count: number, one: string, many: string) => (count > 0 ? [`${count} ${count === 1 ? one : many}`] : []);
+    const where = [...its(entries, "entry", "entries"), ...its(lists, "list", "lists")];
+    const them = thing.kind === "person" ? "them" : "it";
+    if (where.length > 0) throw new SaveProblem(409, `${thing.name} is in ${where.join(" and ")}. Take ${them} off ${entries + lists === 1 ? "that" : "those"} first.`);
+    if (dishes > 0) throw new SaveProblem(409, `${its(dishes, "dish belongs", "dishes belong").join("")} to ${thing.name}. Delete ${dishes === 1 ? "that" : "those"} first.`);
+    await tx.delete(taggings).where(and(eq(taggings.targetType, "thing"), eq(taggings.targetId, thingId)));
+    await tx.delete(things).where(eq(things.id, thingId));
   });
 }
 

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { useState } from "react";
+import { type ComponentRef, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Asked } from "@/components/Asked";
 import { FilledEntry } from "@/components/FilledEntry";
@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 import { formatDay } from "@/lib/format";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
+import { useBoxInSight } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 
 /**
@@ -25,6 +26,8 @@ export default function QuestionsScreen() {
   const router = useRouter();
   const hasBack = useHasBack();
   const headerHeight = useHeaderHeight();
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const typing = useBoxInSight(scroller);
   // Another device may have answered some since.
   const queue = useQuery({ queryKey: ["questions"], queryFn: api.questions, refetchOnMount: "always" });
   const { questions = [], entries = [], older = [] } = queue.data ?? {};
@@ -39,6 +42,8 @@ export default function QuestionsScreen() {
     // On a phone the keyboard would otherwise cover the box being typed in.
     <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
       <ScrollView
+        ref={scroller}
+        {...typing}
         style={styles.screen}
         contentContainerStyle={[styles.content, end]}
         keyboardShouldPersistTaps="handled"

@@ -1,8 +1,9 @@
 import { LIST_STARTERS } from "@forget-me-not/schema";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import * as Crypto from "expo-crypto";
-import { useState } from "react";
+import { type ComponentRef, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { ListForm } from "@/components/ListForm";
@@ -14,6 +15,7 @@ import { authClient } from "@/lib/auth";
 import { norm } from "@/lib/draftThing";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
+import { useBoxInSight } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 
 /** All your lists, and making a new one. */
@@ -24,6 +26,9 @@ export default function ListsScreen() {
   const router = useRouter();
   const hasBack = useHasBack();
   const client = useQueryClient();
+  const headerHeight = useHeaderHeight();
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const typing = useBoxInSight(scroller);
   const lists = useQuery({ queryKey: ["log", "lists"], queryFn: api.lists });
   // Without a model nobody reads what is said, so then lists are made by hand.
   const isRead = useQuery({ queryKey: ["log", "filters"], queryFn: api.logFilters }).data?.asks ?? false;
@@ -51,8 +56,11 @@ export default function ListsScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior="padding">
+    // On a phone the keyboard would otherwise cover the box being typed in.
+    <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
       <ScrollView
+        ref={scroller}
+        {...typing}
         style={styles.screen}
         contentContainerStyle={[styles.content, end]}
         keyboardShouldPersistTaps="handled"

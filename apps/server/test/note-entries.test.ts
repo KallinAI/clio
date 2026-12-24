@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { heldUp, MOST_TRIES, readBetter, readNext, startNoteReader } from "../src/assist/fill.ts";
 import { AssistantProblem, type Trouble } from "../src/assist/provider.ts";
-import { days, entries, notes } from "../src/db/schema.ts";
+import { asked as askedTable, days, entries, notes } from "../src/db/schema.ts";
 import { placeTold } from "../src/notes.ts";
 import { placeWaiting } from "../src/placing.ts";
 import { transcribeNext } from "../src/transcribe.ts";
@@ -445,7 +445,7 @@ describe("a question", () => {
     // The best guess is on both until you say who it was, and that is asked once.
     expect(its.map(said)).toEqual([["with Sam Okafor in_person"], ["with Sam Okafor in_person"]]);
     expect(asked).toMatchObject([{ kind: "which", text: 'Is "Sam" Sam Okafor?', typed: true, date, entryId: its[0]?.id, words: "Lunch with Sam" }]);
-    expect(labels(asked[0])).toEqual(["Yes, Sam Okafor", "Sam Reyes", "Someone new", "Leave them out"]);
+    expect(labels(asked[0])).toEqual(["Yes, Sam Okafor", "Sam Reyes", "Someone new", 'Leave out "Sam" from now on']);
     // It is in the queue, the newest day first, with the entry it is about.
     const queue = await get<QuestionQueueDTO>("/api/questions");
     expect(queue.questions[0]).toEqual(asked[0]);
@@ -497,7 +497,7 @@ describe("a question", () => {
     await write(date, "Lunch with Danna");
     const [question] = (await day(date)).asked;
     expect(question).toMatchObject({ text: 'Is "Danna" Dana Whitfield?' });
-    expect(labels(question)).toEqual(["Yes, Dana Whitfield", "Someone new", "Leave them out"]);
+    expect(labels(question)).toEqual(["Yes, Dana Whitfield", "Someone new", 'Leave out "Danna" from now on']);
     expect(await names()).not.toContain("Danna");
     await answer(question, known["Dana Whitfield"] ?? "");
     expect(said((await day(date)).entries[0])).toEqual(["with Dana Whitfield in_person"]);
@@ -538,6 +538,59 @@ describe("a question", () => {
     expect(said(same).sort()).toEqual(said(entry).sort());
     expect(same?.links.map(({ thing }) => thing.id).sort()).toEqual(entry?.links.map(({ thing }) => thing.id).sort());
     expect(left).toEqual([]);
+  });
+
+  it("takes no answer for a name that is none", async () => {
+    const date = "2026-03-23";
+    lined.notes.set("We had dinner", [form("Dinner at Joe's", { place: at("Joe's") })]);
+    const ask = async (nth: number) => {
+      await write(date, `We had dinner at Joe's, ${nth}`);
+      return (await day(date)).asked[0];
+    };
+    const before = await names();
+    // Not known, and people without a name: nobody to look up later, and nothing more to ask.
+    for (const [nth, said] of ["no idea", "my brother", "Some friends from work", "family"].entries()) {
+      const question = await ask(nth);
+      expect(question).toMatchObject({ kind: "who", typed: true });
+      await answer(question, said);
+      expect((await day(date)).asked).toEqual([]);
+    }
+    expect(await names()).toEqual(before);
+    const question = await ask(9);
+    await send("POST", `/api/questions/${question?.id}`, { answer: "her" }, 400);
+    await answer(question, "my cousin Ottavia and her friends");
+    expect(said((await day(date)).entries.find(({ body, title }) => `${title} ${body}`.includes("9")))).toEqual(["at Joe's Diner", "with Ottavia in_person"]);
+  });
+
+  it("does not make somebody of a choice that is gone", async () => {
+    const date = "2026-03-24";
+    lined.notes.set("Walk with Ingmar", [form("Walk with Ingmar", { people: ["Ingmar"], how: "in_person" })]);
+    await write(date, "Walk with Ingmar");
+    lined.notes.set("We had dinner", [form("Dinner at Joe's", { place: at("Joe's") })]);
+    await write(date, "We had dinner at Joe's");
+    const { asked, entries: its } = await day(date);
+    const question = asked.find(({ kind }) => kind === "who");
+    const gone = its.flatMap(({ links }) => links).find(({ thing }) => thing.name === "Ingmar")?.thing.id ?? "";
+    await ctx.db.update(askedTable).set({ choices: [{ value: gone, label: "Ingmar" }, { value: "nobody", label: "Nobody to name" }] }).where(eq(askedTable.id, question?.id ?? ""));
+    // They came with that note, and go with its entry.
+    await send("DELETE", `/api/entries/${its.find(({ links }) => links.some(({ thing }) => thing.id === gone))?.id}`);
+    expect(labels((await day(date)).asked.find(({ kind }) => kind === "who"))).toEqual(["Nobody to name"]);
+    await send("POST", `/api/questions/${question?.id}`, { answer: gone }, 409);
+    expect(await names()).not.toContain(gone);
+  });
+
+  it("says of its note whether other entries came of that", async () => {
+    const date = "2026-03-25";
+    lined.notes.set("Two things", [form("Lunch at Joe's", { place: at("Joe's") }), form("Called Dana", { people: ["Dana"], how: "call" })]);
+    await write(date, "Two things today. Lunch at Joe's. Then I called Dana.");
+    const { entries: both } = await day(date);
+    expect(both.map(({ sources }) => sources.notes[0]?.otherEntries)).toEqual([1, 1]);
+    // One of them is yours by now, and what you ask for on the other cannot be done without it.
+    await send("POST", `/api/entries/${both[1]?.id}/right`);
+    expect(await send("POST", `/api/notes/${both[0]?.sources.notes[0]?.id}/read`, undefined, 409)).toEqual({ error: "You changed or confirmed another entry that came of this note, so the note is left alone." });
+    await send("DELETE", `/api/entries/${both[1]?.id}`);
+    expect((await day(date)).entries.map(({ sources }) => sources.notes[0]?.otherEntries)).toEqual([undefined]);
+    expect(await send("POST", "/api/notes/00000000-0000-4000-8000-000000000000/read", undefined, 404)).toEqual({ error: "This note is not in your log any more." });
   });
 
   it("keeps whom you named in an answer as long as there is something to put them on", async () => {

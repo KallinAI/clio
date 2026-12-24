@@ -41,7 +41,7 @@ await write(first, "Reading Kindred by Octavia Butler. Mirela lent me her copy")
 await page.goto(`${base}/day/${first}`, { waitUntil: "networkidle" });
 say("everybody a note names is on its entry", await seen("mentioned Octavia Butler") && await has("mentioned Mirela"), said((await day(first)).entries[0]));
 const who = "Who is Mirela?";
-say("a first name by itself is asked about on the day, and an author is not", await seen(who, true) && !(await has("Who is Octavia")) && await button(`${who} Just Mirela`).count() === 1 && await button(`${who} Leave them out`).count() === 1);
+say("a first name by itself is asked about on the day, and an author is not", await seen(who, true) && !(await has("Who is Octavia")) && await button(`${who} Just Mirela`).count() === 1 && await button(`${who} Leave out "Mirela" from now on`).count() === 1);
 await shot("people-who");
 const answer = page.getByPlaceholder("Their whole name, or who they are").filter({ visible: true });
 await answer.fill("Mirela Sands, my old roommate");

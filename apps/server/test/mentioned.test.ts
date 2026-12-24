@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { everybodyOn, mentionParts } from "../src/assist/mentioned.ts";
 import { TRIAL_NAMED, wrongInNamed } from "../src/assist/namedTrial.ts";
 import type { Assistant, AssistantRequest } from "../src/assist/provider.ts";
-import { relationSaid, whoSaid, withoutRelation } from "../src/assist/relations.ts";
+import { barely, relationSaid, whoSaid, withoutRelation } from "../src/assist/relations.ts";
 
 const person = (name: string, ...aliases: string[]) => ({ name, aliases });
 
@@ -38,6 +38,7 @@ describe("the names on a list of everybody in a note", () => {
     expect(all("My brother and the kids came, Mom too. Santa is next.", ["my brother", "the kids", "Mom", "Santa"])).toEqual(["Mom"]);
     expect(all("She told me that everyone left, and then n came", ["She", "me", "everyone", "n"])).toEqual([]);
     expect(all("mom called", ["mom"])).toEqual(["Mom"]);
+    expect(all("Played cards with two brothers from Omaha, a couple of their cousins and 3 students.", ["two brothers", "a couple of their cousins", "3 students"])).toEqual([]);
   });
 
   it("has everybody once, by the longest name", () => {
@@ -92,8 +93,46 @@ describe("who somebody is to you", () => {
     ["Omar from work", "Omar", "from work"],
     ["Omar Haddad (Dana's brother)", "Omar Haddad", "Dana's brother"],
     ["he's my dentist", null, "dentist"],
+    // The way a phone writes it, with a capital in front.
+    ["Coworker", null, "coworker"],
+    ["Friend from college", null, "friend from college"],
+    ["Someone from work", null, "from work"],
+    ["somebody I know from the gym", null, "from the gym"],
+    ["work", null, "from work"],
+    ["Church", null, "from church"],
+    ["next door", null, "next door"],
+    ["The guy from the gym", null, "guy from the gym"],
+    ["Met them at a wedding", null, "met them at a wedding"],
+    ["we used to live together", null, "we used to live together"],
+    ["omar from work", "omar", "from work"],
+    ["my cousin theo", "theo", "cousin"],
+    ["Theo who lives next door", "Theo", "who lives next door"],
+    ["An Nguyen", "An Nguyen", null],
+    ["Will Moss", "Will Moss", null],
+    ["Dr. Osei", "Dr. Osei", null],
+    ["Mary Anne O'Dell", "Mary Anne O'Dell", null],
+    // What comes before a name and is none.
+    ["Maybe Dana", "Dana", null],
+    ["I think it's Dana Whitfield", "Dana Whitfield", null],
+    ["Dana?", "Dana", null],
+    ["not sure, maybe Dana from work", "Dana", "from work"],
+    ["dunno, the guy from the gym", null, "guy from the gym"],
+    ["Yes, my neighbor", null, "neighbor"],
   ])("reads the answer %s", (answer, name, relationship) => {
     expect(whoSaid(answer)).toEqual({ name, relationship });
+    expect(barely(answer)).toBe(null);
+  });
+
+  it.each(["no idea", "No idea!", "idk", "IDK who that is", "dunno", "not sure", "Not sure who that was", "I don't know", "i dont remember", "can’t remember", "no clue, sorry", "I forgot", "who knows", "??", "...", "never mind"])("knows that %s is no answer", (answer) => {
+    expect(barely(answer)).toBe("unknown");
+  });
+
+  it.each(["yes", "Yep", "no", "nope", "her", "Him.", "them", "someone", "Somebody I know", "that one", "someone else", "a person"])("does not take %s for somebody", (answer) => {
+    expect(barely(answer)).toBe("nothing");
+  });
+
+  it.each(["me", "That's me", "nobody", "No one"])("knows that %s is nobody to keep", (answer) => {
+    expect(barely(answer)).toBe("nobody");
   });
 });
 
@@ -127,6 +166,17 @@ describe("everybody a note names", () => {
     const part = { words: text, links: [] as ReadLink[] };
     await mentionParts(perfect({ Claire: "a character", Pepper: "an animal", "Sal's": "no person" }), text, [part], []);
     expect(part.links).toEqual([]);
+  });
+
+  it("does not take a town you were in for somebody", async () => {
+    const all = async (text: string, ...towns: string[]) => {
+      const part = { words: text, links: towns.map((name): ReadLink => ({ role: "at", kind: "place", name, medium: null, detail: {}, isTown: true })) };
+      await mentionParts(perfect({ Madison: "someone they know" }), text, [part], []);
+      return part.links.flatMap(({ role, name }) => (role === "mentioned" ? [name] : []));
+    };
+    expect(await all("Madison to Minneapolis, rain the whole time", "Madison", "Minneapolis")).toEqual([]);
+    expect(await all("Madison drove me all the way to Madison", "Madison")).toEqual(["Madison"]);
+    expect(await all("Told Madison about Minneapolis", "Minneapolis")).toEqual(["Madison"]);
   });
 
   it("puts each on the entry whose words name them, and nobody twice", async () => {

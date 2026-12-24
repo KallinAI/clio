@@ -1,7 +1,8 @@
 import { TAG_STARTERS, type TagDTO } from "@forget-me-not/schema";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "expo-router";
-import { useState } from "react";
+import { useHeaderHeight } from "expo-router/react-navigation";
+import { type ComponentRef, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { TagForm } from "@/components/TagForm";
@@ -13,6 +14,7 @@ import { plural } from "@/lib/format";
 import { isInUse, whatFor } from "@/lib/tags";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
+import { useBoxInSight } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 
 /** All your tags, each with what it is for, and making a new one. */
@@ -22,6 +24,9 @@ export default function TagsScreen() {
   const end = useEndOfPage();
   const router = useRouter();
   const hasBack = useHasBack();
+  const headerHeight = useHeaderHeight();
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const typing = useBoxInSight(scroller);
   const tags = useQuery({ queryKey: ["log", "tags"], queryFn: api.tags });
   // Without a model tags are put on by hand.
   const isRead = useQuery({ queryKey: ["log", "filters"], queryFn: api.logFilters }).data?.asks ?? false;
@@ -32,8 +37,11 @@ export default function TagsScreen() {
   const others = TAG_STARTERS.filter((starter) => !tags.data?.some((tag) => norm(tag.name) === norm(starter.name)));
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior="padding">
+    // On a phone the keyboard would otherwise cover the box being typed in.
+    <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
       <ScrollView
+        ref={scroller}
+        {...typing}
         style={styles.screen}
         contentContainerStyle={[styles.content, end]}
         keyboardShouldPersistTaps="handled"

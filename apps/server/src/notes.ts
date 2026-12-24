@@ -50,6 +50,7 @@ export function toMediaDTO(row: MediaRow): MediaDTO {
     transcriptState: row.transcriptState,
     transcript: row.transcript,
     takenAt: row.takenAt?.toISOString() ?? null,
+    ...(row.isScreenshot ? { screenshot: true } : {}),
   };
 }
 
@@ -147,6 +148,7 @@ export async function saveNote(
             clientId: a.clientId,
             noteId: note.id,
             kind: a.kind,
+            isScreenshot: a.kind === "photo" && a.screenshot === true,
             mimeType: a.mimeType.toLowerCase(),
             byteSize: a.byteSize,
             declaredSha256: a.sha256 ?? null,

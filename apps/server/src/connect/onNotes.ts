@@ -34,6 +34,7 @@ export interface NoteFile {
   byteSize: number;
   sha256: string | null;
   immichId: string | null;
+  /** Null as well for a screenshot, whichever photo that is. */
   takenAt: Date | null;
   lat: number | null;
   lng: number | null;
@@ -86,9 +87,11 @@ function shotsOf(photos: readonly ImmichPhoto[]): Shot[] {
 /** What some files that are all the same one were taken for before: one of these photos, or one that is not among them. */
 function knownAs(files: readonly NoteFile[], shots: readonly Shot[]): Shot | null {
   const known = files.flatMap(({ immichId, takenAt, timezone }) => {
-    if (immichId === null || takenAt === null) return [];
+    if (immichId === null) return [];
+    const same = shots.find(({ photos }) => photos.some((photo) => photo.id === immichId));
+    if (same || takenAt === null) return same ? [same] : [];
     const at = takenAt.toISOString();
-    const its = shots.find(({ photos }) => photos.some((photo) => photo.id === immichId)) ?? shots.find(({ photos }) => photos.some((photo) => toTheSecond(photo.takenAt) === toTheSecond(at)));
+    const its = shots.find(({ photos }) => photos.some((photo) => toTheSecond(photo.takenAt) === toTheSecond(at)));
     return [its ?? { photos: [], takenAt: at, day: localDay(takenAt, timezone) }];
   });
   return known.find(({ photos }) => photos.length > 0) ?? known[0] ?? null;
@@ -153,7 +156,8 @@ function pair(pictures: readonly Picture[], shots: readonly Shot[]): Map<Picture
  */
 export function sortOut(files: readonly NoteFile[], photos: readonly ImmichPhoto[]): Map<string, ImmichPhoto[] | null> {
   const which = new Map<string, ImmichPhoto[] | null>();
-  const lengthOf = ({ kind, byteSize }: { kind: string; byteSize: number | null }) => `${kind} ${byteSize}`;
+  // A screenshot on a note is a photo like any other.
+  const lengthOf = ({ kind, byteSize }: { kind: string; byteSize: number | null }) => `${kind === "screenshot" ? "photo" : kind} ${byteSize}`;
   const inImmich = Map.groupBy(photos, lengthOf);
   for (const [length, its] of Map.groupBy(files, lengthOf)) {
     const shots = shotsOf(inImmich.get(length) ?? []);
@@ -182,7 +186,7 @@ export async function onNotes(db: DbOrTx, ownerId: string, photos: readonly Immi
   if (first === undefined || last === undefined) return [];
 
   const files = await db
-    .select({ id: media.id, noteId: notes.id, day: notes.day, capturedAt: notes.capturedAt, timezone: notes.timezone, kind: media.kind, byteSize: media.byteSize, sha256: media.sha256, immichId: media.immichAssetId, takenAt: media.takenAt, lat: media.lat, lng: media.lng })
+    .select({ id: media.id, isScreenshot: media.isScreenshot, noteId: notes.id, day: notes.day, capturedAt: notes.capturedAt, timezone: notes.timezone, kind: media.kind, byteSize: media.byteSize, sha256: media.sha256, immichId: media.immichAssetId, takenAt: media.takenAt, lat: media.lat, lng: media.lng })
     .from(media)
     .innerJoin(notes, eq(notes.id, media.noteId))
     .where(
@@ -203,8 +207,16 @@ export async function onNotes(db: DbOrTx, ownerId: string, photos: readonly Immi
     if (its === undefined) continue;
     for (const photo of its ?? []) found.push({ photoId: photo.id, mediaId: file.id, noteId: file.noteId });
     const [photo] = its ?? [];
-    const now = { immichAssetId: photo?.id ?? null, takenAt: photo ? new Date(photo.takenAt) : null, lat: photo?.latitude ?? null, lng: photo?.longitude ?? null };
-    if (file.immichId === now.immichAssetId && file.takenAt?.getTime() === now.takenAt?.getTime() && file.lat === now.lat && file.lng === now.lng) continue;
+    const isOfAScreen = photo?.kind === "screenshot";
+    const now = {
+      immichAssetId: photo?.id ?? null,
+      // A chat from the morning says nothing about when the evening was that you told of.
+      takenAt: photo && !isOfAScreen ? new Date(photo.takenAt) : null,
+      lat: photo?.latitude ?? null,
+      lng: photo?.longitude ?? null,
+      isScreenshot: file.isScreenshot || isOfAScreen,
+    };
+    if (file.immichId === now.immichAssetId && file.takenAt?.getTime() === now.takenAt?.getTime() && file.lat === now.lat && file.lng === now.lng && file.isScreenshot === now.isScreenshot) continue;
     await db
       .update(media)
       .set(now)

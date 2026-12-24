@@ -2,7 +2,7 @@ import { catalogPage, type LookupHit, nextBirthday, type PersonData, type PlaceD
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { useState } from "react";
+import { type ComponentRef, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Cover } from "@/components/Cover";
 import { EntryCard } from "@/components/EntryCard";
@@ -16,6 +16,7 @@ import { api } from "@/lib/api";
 import { formatBirthday, formatDate, howMentioned, inDays, lastTime, PLACE_WORDS, plural, today, WORK_MEDIUM_WORDS } from "@/lib/format";
 import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
+import { useBoxInSight } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 
 const KIND_LABELS: Record<ThingKind, string> = { person: "Person", place: "Place", dish: "Dish", work: "Book, film or show" };
@@ -67,12 +68,16 @@ export default function ThingScreen() {
   const router = useRouter();
   const hasBack = useHasBack();
   const headerHeight = useHeaderHeight();
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const typing = useBoxInSight(scroller);
   const page = useQuery({ queryKey: ["thing", id], queryFn: () => api.thing(id), enabled: id !== "" });
 
   return (
     // On a phone the keyboard would otherwise cover the box being typed in.
     <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
       <ScrollView
+        ref={scroller}
+        {...typing}
         style={styles.screen}
         contentContainerStyle={[styles.content, end]}
         keyboardShouldPersistTaps="handled"

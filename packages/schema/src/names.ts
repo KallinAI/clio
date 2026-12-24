@@ -5,8 +5,10 @@ export const listed = (names: readonly string[]): string => [names.slice(0, -1).
 
 /** Names that are also words. In small letters they are most likely the word. */
 const ALSO_WORDS = new Set(
-  "amber april art august bill chance chase daisy dawn dean drew eve faith frank gene ginger grace grant hope hunter ivy jack jay joy june lily mark may miles olive pat pearl penny ray rob robin rose ruby sue summer sunny violet will".split(" "),
+  "amber april art august autumn bill chance chase daisy dawn dean drew eve faith frank gene ginger grace grant hope hunter ivy jack jay joy june lily mark may miles olive pat pearl penny ray rob robin rose ruby sue summer sunny violet will".split(" "),
 );
+
+export const isAlsoAWord = (name: string): boolean => ALSO_WORDS.has(name.toLowerCase());
 
 /** Whom some words name, as it is written there. */
 export function namedIn(text: string, names: readonly string[]): string[] {

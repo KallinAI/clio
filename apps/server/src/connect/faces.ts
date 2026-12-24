@@ -1,5 +1,6 @@
 import type { ThingSummary } from "@forget-me-not/schema";
 import { freshId, isShortFor, nearlyCalled, norm, words } from "../assist/match.ts";
+import { isShortName } from "../assist/shortNames.ts";
 import type { NamedThing } from "../things.ts";
 
 /**
@@ -28,7 +29,13 @@ export function whoIs(ownerId: string, { id, name }: { id: string; name: string 
   if (person) return { is: "known", person: { id: person.id, kind: "person", name: person.name } };
   if (nobody.has(id) || isYou(name, account)) return null;
   const [same, another] = persons.filter((other) => [other.name, ...other.aliases].some((theirs) => norm(theirs) === norm(name)));
-  const near = [...nearlyCalled(persons, { kind: "person", name, placeId: null }), ...persons.filter((other) => isShortFor(name, other.name) || isShortFor(other.name, name))];
+  const [first = "", ...last] = words(name);
+  /** Your Mike is Michael Torres there. */
+  const goesByShort = (other: string) => {
+    const [short = "", ...more] = words(other);
+    return isShortName(short, first) && (more.length === 0 || last.length === 0 || more.at(-1) === last.at(-1));
+  };
+  const near = [...nearlyCalled(persons, { kind: "person", name, placeId: null }), ...persons.filter((other) => isShortFor(name, other.name) || isShortFor(other.name, name) || [other.name, ...other.aliases].some(goesByShort))];
   const candidates = [...new Map([...goingBy(name, persons), ...near].map((other) => [other.id, { id: other.id, kind: "person" as const, name: other.name }])).values()];
   // "Sam" could still be any of them, "Sam Okafor" is Sam Okafor.
   if (same && !another && (candidates.length <= 1 || words(name).length > 1)) return { is: "known", person: { id: same.id, kind: "person", name: same.name } };

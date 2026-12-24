@@ -2,7 +2,7 @@ import { MAX_UPLOAD_BYTES } from "@forget-me-not/schema";
 import { Image } from "expo-image";
 import { Stack, useRouter } from "expo-router";
 import { type ResolvedSharePayload, useIncomingShare } from "expo-sharing";
-import { useEffect, useState } from "react";
+import { type ComponentRef, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { fileSize } from "@/capture/fileSize";
@@ -11,6 +11,7 @@ import type { CapturedFile } from "@/capture/types";
 import { BigButton, errorMessage, Problem, SeveralNotes } from "@/capture/ui";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
+import { useBoxInSight } from "@/lib/useBringUp";
 
 /** What was shared, sorted into words and files the log can keep. */
 interface Shared {
@@ -63,6 +64,7 @@ function sortOut(payloads: ResolvedSharePayload[]): Shared {
       uri,
       kind,
       mimeType: /^(image|audio|video)\/[a-z0-9.+-]+$/.test(mime) ? mime : FALLBACK_MIME[kind],
+      name: "originalName" in payload ? payload.originalName : null,
     });
   }
   return { text: words.join("\n\n"), files, skipped, unreadable, tooLarge };
@@ -85,6 +87,8 @@ export default function ShareScreen() {
   const styles = makeStyles(theme);
   const end = useEndOfPage(space.xl);
   const headerHeight = useHeaderHeight();
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const typing = useBoxInSight(scroller);
   const incoming = useIncomingShare();
   const [shared, setShared] = useState<Shared | null>(null);
   const [words, setWords] = useState("");
@@ -155,7 +159,7 @@ export default function ShareScreen() {
           )}
         </View>
       ) : (
-        <ScrollView contentContainerStyle={[styles.content, end]} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={scroller} {...typing} contentContainerStyle={[styles.content, end]} keyboardShouldPersistTaps="handled">
           {shared.files.length > 0 ? (
             <>
               <Text style={styles.muted}>{describe(shared.files)}</Text>

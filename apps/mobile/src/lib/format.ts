@@ -145,8 +145,18 @@ export function plural(count: number, one: string, many: string): string {
 }
 
 /** "34 photos, 2 videos". */
-export function countPhotos({ photos, videos }: { photos: number; videos: number }): string {
-  return [photos > 0 ? plural(photos, "photo", "photos") : null, videos > 0 ? plural(videos, "video", "videos") : null].filter((part) => part !== null).join(", ");
+export function countPhotos({ photos, videos, screenshots = 0 }: { photos: number; videos: number; screenshots?: number }): string {
+  return [
+    photos > 0 ? plural(photos, "photo", "photos") : null,
+    videos > 0 ? plural(videos, "video", "videos") : null,
+    screenshots > 0 ? plural(screenshots, "screenshot", "screenshots") : null,
+  ].filter((part) => part !== null).join(", ");
+}
+
+/** The same for the ones themselves. Recordings do not count. */
+export function countOf(files: readonly { kind: string }[]): string {
+  const count = (kind: string) => files.filter((file) => file.kind === kind).length;
+  return countPhotos({ photos: count("photo"), videos: count("video"), screenshots: count("screenshot") });
 }
 
 /** "9:12 AM to 6:40 PM", from two times on a clock. Just one when they are the same. */

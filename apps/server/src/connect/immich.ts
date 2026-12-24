@@ -1,4 +1,4 @@
-import { IMMICH_EXTRAS, IMMICH_PERMISSIONS, type PhotoRef } from "@forget-me-not/schema";
+import { IMMICH_EXTRAS, IMMICH_PERMISSIONS, isScreenshotName, type PhotoRef } from "@forget-me-not/schema";
 import { z } from "zod";
 import { townAt, townName } from "./cities.ts";
 
@@ -37,6 +37,8 @@ export interface ImmichPhoto extends PhotoRef {
   people: { id: string; name: string }[];
   /** How large the file is, to know a photo again that is on a note too. */
   byteSize: number | null;
+  /** What a screenshot was taken of, where the phone put that into its name: "Messages". */
+  app: string | null;
 }
 
 export interface ImmichAlbum {
@@ -54,8 +56,13 @@ export interface ImmichImage {
 export interface Immich {
   /** Checks a key before it is kept. Throws an ImmichProblem that says what is wrong with it. */
   check(key: string): Promise<{ userId: string; name: string }>;
-  /** Your own photos and videos from one date or some in a row, as the date was where they were taken, oldest first. */
-  photosOn(key: string, userId: string, from: string, to?: string): Promise<ImmichPhoto[]>;
+  /**
+   * Your own photos and videos from one date or some in a row, as the date was where they were taken, oldest first.
+   * Screenshots are among them only when asked for: they are what you looked at, not what happened.
+   */
+  photosOn(key: string, userId: string, from: string, to?: string, more?: { screenshots: boolean }): Promise<ImmichPhoto[]>;
+  /** What is written in a picture, a line at a time. Empty when nothing is, or Immich has not read it (yet). Anything but a whole answer is a problem, and says nothing about the picture. */
+  wordsIn(key: string, photoId: string): Promise<string[]>;
   /**
    * All your photos and videos from before a moment that a camera took.
    * Takes minutes for a large library, so `onRead` is told now and then how many were looked at.
@@ -108,10 +115,37 @@ const asset = z.object({
 });
 type Asset = z.infer<typeof asset>;
 const found = z.object({ assets: z.object({ items: z.array(asset), nextCursor: z.string().nullish() }) });
+const readInIt = z.array(z.object({ text: z.string(), isVisible: z.boolean().nullish() }));
 const albumList = z.array(z.object({ id: z.uuid(), albumName: z.string(), assetCount: z.number() }));
 
 /** A key that can only look. Immich names what a key may do "thing.action". */
 const onlyLooks = (permission: string) => /\.(read|view|statistics)$/.test(permission);
+
+const isScreenshot = ({ type, originalFileName }: Asset) => type !== "VIDEO" && isScreenshotName(originalFileName);
+
+/** "Screenshot_20261221_180411_Maps.jpg", "Screenshot 2026-12-21 at 6.04.11 PM.png". */
+const CLOCK_IN_NAME = /(20\d\d)[-.]?([01]\d)[-.]?([0-3]\d)(?:[ _-]|\sat\s|-at-){1,2}(\d{1,2})[-.:]?([0-5]\d)[-.:]?([0-5]\d)(?:\s?([ap])\.?m\b)?/iu;
+const [MINUTE, QUARTER] = [60_000, 15 * 60_000];
+
+/**
+ * When a screenshot was taken, by the clock of the phone. Few of them say in the
+ * file which timezone that was, and then Immich may be some hours off. The phone
+ * wrote it into the name, too. A name that says something else altogether is of
+ * a copy, or of a picture that came from another phone.
+ */
+function clockOf({ originalFileName, localDateTime }: Asset): string {
+  const clock = localDateTime.slice(0, 19);
+  const [, year, month, day, hour, minute, second, half] = CLOCK_IN_NAME.exec(originalFileName) ?? [];
+  if (!year) return clock;
+  const hours = half ? (Number(hour) % 12) + (half.toLowerCase() === "p" ? 12 : 0) : Number(hour);
+  const written = Date.parse(`${year}-${month}-${day}T${String(hours).padStart(2, "0")}:${minute}:${second}Z`);
+  const apart = Math.abs(written - Date.parse(`${clock}Z`));
+  const isTimezone = apart <= 14 * HOUR && Math.min(apart % QUARTER, QUARTER - (apart % QUARTER)) <= MINUTE;
+  return isTimezone ? new Date(written).toISOString().slice(0, 19) : clock;
+}
+
+/** "Screenshot_20261221_180411_Messages.jpg", and with other phones "…_com.whatsapp.jpg". */
+const APP_IN_NAME = /\d_(?:[a-z\d]+\.)*(\p{L}[^_.]*)\.\w+$/u;
 
 /** Where there is no town around it, it is somewhere in this. */
 const largerOf = (exif: Asset["exifInfo"]) => (exif?.state ?? exif?.country)?.trim() || null;
@@ -129,7 +163,7 @@ function toPhoto(item: Asset): ImmichPhoto {
   const called = townOf(item.exifInfo);
   const town = located ? townAt({ latitude, longitude }, called) : null;
   const near = town ?? called;
-  return {
+  const photo: ImmichPhoto = {
     id: item.id.toLowerCase(),
     kind: item.type === "VIDEO" ? "video" : "photo",
     takenAt: new Date(item.fileCreatedAt).toISOString(),
@@ -143,7 +177,11 @@ function toPhoto(item: Asset): ImmichPhoto {
       .filter((person) => !person.isHidden && person.name.trim() !== "")
       .map((person) => ({ id: person.id.toLowerCase(), name: person.name.trim() })),
     byteSize: item.exifInfo?.fileSizeInByte ?? null,
+    app: null,
   };
+  // Whoever is in one was not there with you, and where the phone was says nothing about what is on it.
+  if (!isScreenshot(item)) return photo;
+  return { ...photo, kind: "screenshot", takenLocal: clockOf(item), latitude: null, longitude: null, area: null, town: null, people: [], app: APP_IN_NAME.exec(item.originalFileName)?.[1] ?? null };
 }
 
 /** What Immich says, or this when it says something nobody expected. That it cannot be reached is a problem all the same. */
@@ -208,8 +246,7 @@ export function createImmich(address: string): Immich {
       yield {
         count: assets.items.length,
         // A partner's shared photos come along in a search, and say nothing about where you were.
-        // A screenshot is something you looked at on the phone, not something that happened.
-        items: assets.items.filter((item) => item.ownerId === userId && !item.isTrashed && !/^screenshot/i.test(item.originalFileName)),
+        items: assets.items.filter((item) => item.ownerId === userId && !item.isTrashed),
       };
       cursor = assets.nextCursor;
       if (!cursor) return;
@@ -239,7 +276,7 @@ export function createImmich(address: string): Immich {
       return { userId: id, name };
     },
 
-    async photosOn(key, userId, from, to = from) {
+    async photosOn(key, userId, from, to = from, { screenshots } = { screenshots: false }) {
       // Immich searches by the moment a photo was taken. Somewhere on earth a date begins 14 hours
       // before it does in London, and somewhere it ends 12 hours after. The rest is sorted out below.
       const [first, last] = [Date.parse(`${from}T00:00:00Z`), Date.parse(`${to}T00:00:00Z`)];
@@ -247,9 +284,20 @@ export function createImmich(address: string): Immich {
       const most = MAX_PAGES * ((last - first) / (24 * HOUR) + 1);
       const photos: ImmichPhoto[] = [];
       for await (const { items } of timeline(key, userId, { takenAt }, { most, within: ANSWER_WITHIN_MS })) {
-        photos.push(...items.map(toPhoto).filter(({ takenLocal }) => takenLocal.slice(0, 10) >= from && takenLocal.slice(0, 10) <= to));
+        const its = items.filter((item) => screenshots || !isScreenshot(item)).map(toPhoto);
+        photos.push(...its.filter(({ takenLocal }) => takenLocal.slice(0, 10) >= from && takenLocal.slice(0, 10) <= to));
       }
       return photos;
+    },
+
+    async wordsIn(key, photoId) {
+      const answer = await ask(key, "GET", `/assets/${photoId}/ocr`);
+      // This Immich cannot read pictures at all.
+      if (answer.status === 404) {
+        await answer.body?.cancel();
+        return [];
+      }
+      return (await read(readInIt, answer)).filter(({ isVisible }) => isVisible !== false).map(({ text }) => text);
     },
 
     async history(key, userId, before, onRead) {
@@ -259,7 +307,7 @@ export function createImmich(address: string): Immich {
       for await (const page of timeline(key, userId, { takenAt: { lt: before.toISOString() } }, { most: MAX_HISTORY_PAGES, within: HISTORY_ANSWER_WITHIN_MS })) {
         for (const item of page.items) {
           const photo = toPhoto(item);
-          if (photo.isFromCamera) photos.set(photo.id, photo);
+          if (photo.isFromCamera && photo.kind !== "screenshot") photos.set(photo.id, photo);
         }
         count += page.count;
         onRead(count);
@@ -275,7 +323,7 @@ export function createImmich(address: string): Immich {
       }
       const photosIn = async (id: string) => {
         const photoIds: string[] = [];
-        for await (const { items } of timeline(key, userId, { albumIds: { any: [id] } }, { most: MAX_HISTORY_PAGES, within: HISTORY_ANSWER_WITHIN_MS })) photoIds.push(...items.map((item) => item.id.toLowerCase()));
+        for await (const { items } of timeline(key, userId, { albumIds: { any: [id] } }, { most: MAX_HISTORY_PAGES, within: HISTORY_ANSWER_WITHIN_MS })) photoIds.push(...items.filter((item) => !isScreenshot(item)).map((item) => item.id.toLowerCase()));
         return photoIds;
       };
       const albums: ImmichAlbum[] = [];

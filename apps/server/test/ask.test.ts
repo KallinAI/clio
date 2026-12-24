@@ -189,8 +189,8 @@ describe("answers from the log", () => {
   };
 
   const ids = Object.fromEntries(
-    ["jo", "rose", "sam", "dana", "diner", "pizzeria", "park", "rib", "margherita", "lager", "arrival", "raw"].map((name) => [name, randomUUID()]),
-  ) as Record<"jo" | "rose" | "sam" | "dana" | "diner" | "pizzeria" | "park" | "rib" | "margherita" | "lager" | "arrival" | "raw", string>;
+    ["jo", "rose", "sam", "dana", "diner", "pizzeria", "park", "rib", "margherita", "lager", "arrival", "raw", "nyc"].map((name) => [name, randomUUID()]),
+  ) as Record<"jo" | "rose" | "sam" | "dana" | "diner" | "pizzeria" | "park" | "rib" | "margherita" | "lager" | "arrival" | "raw" | "nyc", string>;
 
   async function save(entry: EntrySave, as = cookie) {
     const res = await ctx.app.request(`/api/entries/${randomUUID()}`, {
@@ -233,6 +233,7 @@ describe("answers from the log", () => {
         { thingId: ids.rib, role: "ate", detail: { reaction: "loved" } },
       ],
     });
+    await save({ date: "2020-04", title: "Four days of museums", newThings: [{ id: ids.nyc, kind: "place", name: "NYC", data: { category: "city" } }], links: [{ thingId: ids.nyc, role: "at" }] });
     await save({ date: "2026-12-01", title: "Called Grandma", links: [{ thingId: ids.jo, role: "with", detail: { medium: "call" } }] });
     await save({
       date: "2026-10-03", title: "Picnic",
@@ -320,6 +321,14 @@ describe("answers from the log", () => {
     expect(chicago.inShort).toEqual({ type: "when", date: "2026-12-10" });
     const boston = await ask("Where did I eat in Boston?", { show: "places", did: "ate", names: [place("Boston")] });
     expect(names(boston)).toEqual(["Joe's Pizza"]);
+  });
+
+  it("knows a town by its other names", async () => {
+    for (const name of ["New York", "New York City", "nyc"]) {
+      const answer = await ask(`When was I last in ${name}?`, { want: "last", did: "went", names: [place(name)] });
+      expect(answer.inShort, name).toEqual({ type: "when", date: "2020-04" });
+      expect(answer.asked.names, name).toMatchObject([{ things: [{ name: "NYC" }] }]);
+    }
   });
 
   it("counts people, and leaves out the one the question names", async () => {

@@ -6,6 +6,7 @@ import { readAskedTag, saysAll } from "./assist/askedTags.ts";
 import { words } from "./assist/match.ts";
 import type { Assistant } from "./assist/provider.ts";
 import { type Asked, type NamedInLog, readQuestion, within } from "./assist/question.ts";
+import { alsoCalled } from "./connect/towns.ts";
 import type { Db } from "./db/client.ts";
 import { entries, entryLinks, things } from "./db/schema.ts";
 import { listLists } from "./lists.ts";
@@ -70,6 +71,7 @@ async function namesInLog(db: Db, ownerId: string): Promise<LogName[]> {
     .orderBy(asc(things.name), asc(things.id));
   return rows.map(({ data, ...thing }) => {
     const where = thing.kind === "place" ? [data.city, data.region, data.country].filter((part) => typeof part === "string") : [];
+    if (data.category === "city") where.push(...alsoCalled(thing.name));
     const work = thing.kind === "work" ? { medium: data.medium as WorkMedium | undefined, by: Array.isArray(data.creators) ? data.creators.map(String) : [] } : {};
     return { ...thing, ...work, called: [thing.name, ...thing.aliases], aliases: [...thing.aliases, ...where] };
   });

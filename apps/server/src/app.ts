@@ -58,6 +58,7 @@ import { namesInLog, tagsInUse } from "./assist/known.ts";
 import { readOldNote } from "./assist/oldNote.ts";
 import { type Assistant, AssistantProblem } from "./assist/provider.ts";
 import { takeOffBirthday } from "./assist/seeToBirthdays.ts";
+import { areSame } from "./assist/verify.ts";
 import type { Auth } from "./auth.ts";
 import {
   answerFace,
@@ -94,7 +95,7 @@ import { entriesById, getEntry, getThingPage, listBirthdays, listEntries, listTh
 import { allThatFit, logFilters, onThisDay, searchLog } from "./search.ts";
 import type { Shares } from "./share/shares.ts";
 import { changeTag, deleteTag, getTag, listTags, tagEntries } from "./tags.ts";
-import { changeThing, SaveProblem } from "./things.ts";
+import { changeThing, deleteThing, SaveProblem } from "./things.ts";
 import { retryTranscript } from "./transcribe.ts";
 import { answerTrips, findTrips } from "./trips/trips.ts";
 
@@ -227,6 +228,28 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
         return refused(c, error);
       }
       return c.json(await getThingPage(db, c.get("user").id, id.data));
+    })
+    // Two people who are one: whatever is about the first is about the second from then on.
+    .post("/things/:id/same-as", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      const body = z.object({ id: anId }).safeParse(await c.req.json().catch(() => null));
+      if (!id.success || !body.success) return c.json({ error: "Bad id" }, 400);
+      try {
+        await db.transaction((tx) => areSame(tx, c.get("user").id, id.data, body.data.id));
+      } catch (error) {
+        return refused(c, error);
+      }
+      return c.json(await getThingPage(db, c.get("user").id, body.data.id));
+    })
+    .delete("/things/:id", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      if (!id.success) return c.json({ error: "Bad id" }, 400);
+      try {
+        await deleteThing(db, c.get("user").id, id.data);
+      } catch (error) {
+        return refused(c, error);
+      }
+      return c.json({ ok: true });
     })
     // Which one a work is in its catalog, with its cover and who made it. DELETE takes that back.
     .on(["PUT", "DELETE"], "/things/:id/catalog", async (c) => {
@@ -643,8 +666,8 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
     .post("/notes/:id/read", async (c) => {
       const id = anId.safeParse(c.req.param("id"));
       if (!assistant) return c.json({ error: "No model is set up on this server, so notes stay the way you write them." }, 409);
-      const may = id.success && (await db.transaction((tx) => readAgain(tx, c.get("user").id, id.data)));
-      if (!may) return c.json({ error: "You changed this one yourself, so it is left alone." }, 409);
+      const why = id.success ? await db.transaction((tx) => readAgain(tx, c.get("user").id, id.data)) : "gone";
+      if (why) return c.json({ error: NOT_READ_AGAIN[why] }, why === "gone" ? 404 : 409);
       onNoteWaiting?.();
       return c.json({ ok: true });
     })
@@ -935,6 +958,14 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
 
   return app;
 }
+
+/** Why a note is not gone over again, as somebody reads it who asked for that. */
+const NOT_READ_AGAIN = {
+  gone: "This note is not in your log any more.",
+  changed: "You changed this one yourself, so it is left alone.",
+  "other changed": "You changed or confirmed another entry that came of this note, so the note is left alone.",
+  joined: "This is one entry with other notes. Take it apart first.",
+};
 
 const OF_ANOTHER = "This was saved in another account, so it was not added to this one.";
 /** The phone says with each note whose it is. A mix-up there must not put it into the log of whoever is logged in. An app from before says nothing. */

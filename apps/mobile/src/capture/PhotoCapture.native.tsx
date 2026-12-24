@@ -76,7 +76,7 @@ export function PhotoCapture({ day, onDone }: { day?: string | undefined; onDone
       });
       if (picked.canceled || picked.assets.length === 0) return;
       setBusy(true);
-      await keep(picked.assets.map((asset) => ({ uri: asset.uri, kind: "photo", mimeType: asset.mimeType ?? "image/jpeg" })));
+      await keep(picked.assets.map((asset) => ({ uri: asset.uri, kind: "photo", mimeType: asset.mimeType ?? "image/jpeg", name: asset.fileName ?? null })));
     } catch (error) {
       setProblem(errorMessage(error));
     } finally {

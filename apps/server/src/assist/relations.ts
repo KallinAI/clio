@@ -63,26 +63,82 @@ export interface SaidWho {
   relationship: string | null;
 }
 
+const plainly = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+/** "No idea", "idk who that is", "can't remember". */
+const NOT_KNOWN =
+  /^(?:(?:sorry|hm+|uh+|um+|oh|well|honestly) )*(?:(?:i )?(?:(?:(?:have|ive|got|had) )?(?:absolutely |really )?no (?:idea|clue|memory)|idk|idek|dunno|(?:do not|dont|did not|didnt|cannot|cant|can not|could not|couldnt) (?:really |quite |even |actually )?(?:know|remember|recall|tell|say|think)|(?:am |im )?(?:not (?:really |quite |too |so )?(?:sure|certain)|unsure)|forgot|forget)(?: (?:who|what|which|if|whether|how|about|of|any|anymore|really|at|tbh|honestly|lol|sorry|that|this|it|them|him|her|right|yet)\b.*)?|unknown|who knows|no ?one knows|nobody knows|beats me|(?:it )?(?:doesnt|does not) matter|never ?mind|nvm|skip(?: (?:it|this|this one))?|whatever|hm+|uh+|um+|sorry)$/;
+const YOU_OR_NOBODY = new Set(["me", "myself", "thats me", "its me", "just me", "nobody", "no one", "noone", "none"]);
+/** Not a name, and nothing to know somebody by. */
+const NOTHING = new Set(
+  "yes|yeah|yea|yep|yup|ya|y|sure|right|correct|exactly|true|ok|okay|thats right|thats correct|thats them|thats her|thats him|it is|no|nope|nah|n|wrong|not them|not him|not her|neither|none of them|none of these|he|she|him|her|his|hers|they|them|it|this|that|this one|that one|one|someone|somebody|anyone|anybody|everyone|everybody|people|person|a person|some person|a guy|some guy|the guy|someone i know|somebody i know|someone else|somebody else|someone new|somebody new|another one|a different one|new|a new person|else|other|another".split("|"),
+);
+
+/** What stands in front of a name without being part of it: "maybe", "I think it's". */
+const BEFORE_IT =
+  /^(?:(?:maybe|perhaps|probably|possibly|likely|i (?:think|guess|believe|suppose)|pretty sure|might (?:be|have been)|could (?:be|have been)|must (?:be|have been)|oh|well|ah|but|or|(?:it|that|this|s?he|they)(?:['’]s|['’]re|\s+is|\s+was|\s+are|\s+were|\s+might be|\s+could be|\s+must be|\s+must have been|\s+may be))[\s,]+)+/i;
+/** "Someone from work" says where from, and no more. */
+const SOMEBODY = /^(?:some(?:one|body)|an? (?:person|guy|man|woman|girl|boy|lady)|some (?:person|guy|man|woman|girl|boy|lady|people)|people)\s+(?:(?:that |who |whom )?(?:i|we)\s+(?:know|knew|met)\s+)?(?=(?:from|at|who|i|we|in|on|of|my|our|near|next|across|that)\b)/i;
+const KNOWN_FROM = /^(?:(?:the )?(?:work|office|gym|book club|choir|band|team|neighborhood|building)|school|high school|grad school|college|uni|university|church)$/i;
+const NEAR_BY = /^(?:online|next door|upstairs|downstairs|across the street|down the street)$/i;
+/** Words that tell something and are in nobody's name. */
+const TELLS = new Set(
+  "i we you he she it they me us him them my our your his her their the a an this that these those who whom whose which what where when and or but from at in on of with to for by near next over under after before since was were is are am be been met know knew known knows used works worked lives lived goes went did does do has have had not only just also then there here some any all one two other another new old same different guy girl man woman boy lady dude person people someone somebody work school college gym church online upstairs downstairs neighborhood".split(" "),
+);
+
+/** "Coworker" the way a phone writes it is no name, "Dana's friend" keeps hers. */
+const inside = (text: string) => (/^\p{Lu}\p{Ll}*(?:\s|$)/u.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text);
+const isPlainName = (its: readonly string[]) =>
+  its.length > 0 && its.length <= 5 && (its.length > 1 && its.every((word) => /^\p{Lu}/u.test(word)) ? true : its.every((word, at) => !TELLS.has(plainly(word)) && (isTitle(word) || at > 0 || !isRelation(plainly(word)))));
+
+/** One part of an answer: who, or who they are to you, or both. */
+function readPiece(piece: string): SaidWho {
+  const bare = (text: string) => inside(text.replace(/^(?:my|our|an?|the|just|one of my)\s+/i, "").trim());
+  if (KNOWN_FROM.test(piece)) return { name: null, relationship: `from ${piece.toLowerCase()}` };
+  if (NEAR_BY.test(piece)) return { name: null, relationship: piece.toLowerCase() };
+  // "My friend Mirela Sands" has both.
+  const [, of = "", whom = ""] = new RegExp(`^(?:my|our)\\s+(${OF_WHAT_SORT}${RELATION})\\s+(\\S.*)$`, "iu").exec(piece) ?? [];
+  if (whom && isPlainName(whom.split(" "))) return { name: whom, relationship: of.toLowerCase() };
+  // "Dana from work", "Theo who lives next door".
+  const [, who = "", where = ""] = /^(\S+(?:\s+\S+){0,3}?)\s+((?:from|at|who)\s+\S.*)$/iu.exec(piece) ?? [];
+  if (who && isPlainName(who.split(" ")) && !/['’]s$/.test(who)) return { name: who, relationship: where };
+  const its = piece.split(" ");
+  const isSaidOf = /^(?:my|our|an?|the|one of my|from|at|who)\s/i.test(piece) && !(its.length > 1 && its.every((word) => /^\p{Lu}/u.test(word)) && !/^(?:my|our|the)\s/i.test(piece));
+  if (isSaidOf || /['’]s\s+\S/.test(piece) || (!/\s\p{Lu}/u.test(piece) && its.some((word) => isRelation(plainly(word)))) || !isPlainName(its)) return { name: null, relationship: bare(piece) || null };
+  return { name: piece, relationship: null };
+}
+
+const piecesOf = (answer: string) =>
+  answer
+    .replace(/[.!?…]+$/, "")
+    .split(/\s*(?:,|;|\s[-–—]\s|[()])\s*/)
+    .map((piece) => piece.replace(/\s+/g, " ").trim().replace(BEFORE_IT, "").replace(SOMEBODY, "").trim())
+    .filter((piece) => plainly(piece) !== "");
+
+/** What an answer comes to that names nobody: you do not know either, it is you or nobody, or it says nothing. Null for any other. */
+export function barely(answer: string): "unknown" | "nobody" | "nothing" | null {
+  const said = plainly(answer);
+  if (said === "" || NOT_KNOWN.test(said)) return "unknown";
+  if (YOU_OR_NOBODY.has(said)) return "nobody";
+  const left = piecesOf(answer).map(plainly).filter((piece) => !NOT_KNOWN.test(piece));
+  if (left.length === 0) return "unknown";
+  return NOTHING.has(said) || left.every((piece) => NOTHING.has(piece)) ? "nothing" : null;
+}
+
 /** "Mirela Sands", "my roommate", "Mirela Sands, my old roommate", "Dana from work". */
 export function whoSaid(answer: string): SaidWho {
-  const said = answer
-    .replace(/[.!]+$/, "")
-    .replace(/^(?:oh,?\s+|well,?\s+)?(?:that(?:['’]s|\s+is|\s+was)|it(?:['’]s|\s+is|\s+was)|this\s+is|s?he(?:['’]s|\s+is|\s+was)|they(?:['’]re|\s+are|\s+were))\s+/i, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  const bare = (text: string) => text.replace(/^(?:my|our|an?|the|just|one of my)\s+/i, "").trim();
-  const isSaidOf = (text: string) => /^(?:my|our|an?|the|one of my|from|at|who)\s/i.test(text) || (!/\p{Lu}/u.test(text) && text.split(" ").some(isRelation)) || /['’]s\s+\S/.test(text);
   let name: string | null = null;
   let relationship: string | null = null;
-  for (const piece of said.split(/\s*(?:,|;|\s[-–—]\s|[()])\s*/).filter(Boolean)) {
-    // "My friend Mirela Sands" has both.
-    const [, of = "", whom = ""] = new RegExp(`^(?:my|our)\\s+(${OF_WHAT_SORT}${RELATION})\\s+(\\p{Lu}.*)$`, "iu").exec(piece) ?? [];
-    // "Dana from work".
-    const [, who = "", where = ""] = /^(\p{Lu}\S*(?:\s+\p{Lu}\S*)*)\s+((?:from|at)\s+\S.*)$/u.exec(piece) ?? [];
-    if (whom && /^\p{Lu}/u.test(whom)) [name, relationship] = [name ?? whom, relationship ?? of.toLowerCase()];
-    else if (who) [name, relationship] = [name ?? who, relationship ?? where];
-    else if (isSaidOf(piece)) relationship ??= bare(piece);
-    else name ??= piece;
+  for (const piece of piecesOf(answer)) {
+    if (NOTHING.has(plainly(piece)) || NOT_KNOWN.test(plainly(piece))) continue;
+    const its = readPiece(piece);
+    name ??= its.name;
+    relationship ??= its.relationship;
   }
   return { name: name?.slice(0, 200) || null, relationship: relationship?.slice(0, 200) || null };
 }

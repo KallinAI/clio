@@ -1,4 +1,4 @@
-import { type AboutPhotos, type MediaUploadResult, type NoteUpload, textInParts } from "@forget-me-not/schema";
+import { type AboutPhotos, isScreenshotName, type MediaUploadResult, type NoteUpload, textInParts } from "@forget-me-not/schema";
 import * as Crypto from "expo-crypto";
 import { Directory, File, Paths, UploadType } from "expo-file-system";
 import * as SQLite from "expo-sqlite";
@@ -71,6 +71,8 @@ interface AttachmentRow {
   duration_ms: number | null;
   position: number;
   state: AttachmentState;
+  /** 1 for a picture of a screen. Null for one from before that was kept. */
+  screenshot: number | null;
 }
 
 const SCHEMA = `
@@ -124,6 +126,8 @@ function database(): Promise<SQLite.SQLiteDatabase> {
     for (const added of ["day", "photos", "owner", "declined"]) {
       if (!columns.some(({ name }) => name === added)) await db.execAsync(`alter table notes add column ${added} text`);
     }
+    const ofFiles = await db.getAllAsync<{ name: string }>("select name from pragma_table_info('attachments')");
+    if (!ofFiles.some(({ name }) => name === "screenshot")) await db.execAsync("alter table attachments add column screenshot integer");
     return db;
   })().catch((error) => {
     opening = null;
@@ -326,7 +330,7 @@ async function save(input: CaptureInput): Promise<LocalNote> {
     );
     for (const file of files) {
       await tx.runAsync(
-        "insert into attachments (client_id, note_client_id, kind, mime_type, file_name, source_uri, duration_ms, position, state) values (?, ?, ?, ?, ?, ?, ?, ?, 'staging')",
+        "insert into attachments (client_id, note_client_id, kind, mime_type, file_name, source_uri, duration_ms, position, screenshot, state) values (?, ?, ?, ?, ?, ?, ?, ?, ?, 'staging')",
         file.clientId,
         noteId,
         file.kind,
@@ -335,6 +339,7 @@ async function save(input: CaptureInput): Promise<LocalNote> {
         file.uri,
         file.durationMs ?? null,
         file.position,
+        file.kind === "photo" && isScreenshotName(file.name ?? "") ? 1 : 0,
       );
     }
   });
@@ -501,6 +506,7 @@ async function sendNote(db: SQLite.SQLiteDatabase, note: NoteRow, here: Login): 
         byteSize: file.byte_size,
         ...(file.sha256 ? { sha256: file.sha256 } : {}),
         ...(file.duration_ms !== null ? { durationMs: file.duration_ms } : {}),
+        ...(file.screenshot === 1 ? { screenshot: true } : {}),
       })),
   };
 

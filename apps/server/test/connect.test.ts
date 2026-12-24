@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { distance, groupStops, middle } from "../src/connect/stops.ts";
 import { createVault } from "../src/secrets.ts";
 import { createUser } from "../src/users.ts";
-import { type FakeImmich, READ_ONLY, startFakeImmich } from "./fake-immich.ts";
+import { type FakeImmich, type FakePhoto, READ_ONLY, startFakeImmich } from "./fake-immich.ts";
 import { BASE_URL, createTestContext, type TestContext } from "./helpers.ts";
 
 const OWNER = "owner@example.com";
@@ -208,9 +208,31 @@ describe("a day's photos", () => {
     immich.add(`${day}T12:00:00`, { ownerId: randomUUID(), name: "a-partners.jpg" });
     immich.add(`${day}T12:01:00`, { isTrashed: true });
     immich.add(`${day}T12:02:00`, { visibility: "archive" });
-    immich.add(`${day}T12:03:00`, { name: "Screenshot_20261110_120300.jpg" });
     const ids = (await photosOn(day)).stops.flatMap((stop) => stop.photos.map((photo) => photo.id));
     expect(ids.sort()).toEqual(kept.map((photo) => photo.id).sort());
+  });
+
+  it("are apart from its screenshots, which say nothing about who was there or where", async () => {
+    const day = "2026-11-12";
+    const at = { spot: JOES, town: AUSTIN, people: [{ id: randomUUID(), name: "Grandma" }] };
+    const [lunch, map, chat, cake] = [
+      immich.add(`${day}T12:00:00`, at),
+      immich.add(`${day}T12:04:00`, { ...at, name: "Screenshot_20261112_120400_Maps.jpg" }),
+      immich.add(`${day}T12:05:00`, { name: "Screen Shot 2026-11-12 at 12.05.00.png", camera: null }),
+      immich.add(`${day}T12:30:00`, at),
+    ];
+    const its = (photos: FakePhoto[], kind: string) => photos.map(({ id }) => expect.objectContaining({ id, kind }));
+    const { stops } = await photosOn(day);
+    expect(stops).toMatchObject([
+      { photos: its([lunch, cake], "photo"), area: "Austin, Texas", people: [{ name: "Grandma" }] },
+      { photos: its([map, chat], "screenshot"), area: null, people: [], places: [], usedIn: [] },
+    ]);
+    // One of them goes on an entry like a photo.
+    const { status, entry } = await save({ date: day, title: "How to get there", photos: stops[1]?.photos.slice(0, 1) });
+    expect(status).toBe(201);
+    expect(entry.sources.photos).toEqual([{ id: map.id, kind: "screenshot", takenAt: "2026-11-12T18:04:00.000Z", latitude: null, longitude: null }]);
+    expect((await photosOn(day)).stops.map(({ usedIn }) => usedIn.map(({ id }) => id))).toEqual([[], [entry.id]]);
+    await send("DELETE", `/api/entries/${entry.id}`);
   });
 
   it("are all there on a day with more than one page of them", async () => {
@@ -409,6 +431,7 @@ describe("stops", () => {
     town: null,
     isFromCamera: true,
     byteSize: null,
+    app: null,
     people: [],
   });
   const sizes = (...photos: ReturnType<typeof taken>[]) => groupStops(photos).map((stop) => stop.photos.length);

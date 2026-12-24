@@ -1,14 +1,9 @@
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { space, type Theme, useTheme } from "@/lib/theme";
-
-/** Where a file can be loaded from: the phone's own copy, or the server with the login attached. */
-export interface FileSource {
-  uri: string;
-  headers?: Record<string, string>;
-}
+import { type FileSource, PictureViewer } from "./PictureViewer";
 
 export interface NoteFile {
   key: string;
@@ -75,16 +70,7 @@ export function NoteFiles({ files }: { files: NoteFile[] }) {
         </View>
       ) : null}
 
-      <Modal visible={viewing !== null} transparent animationType="fade" onRequestClose={() => setViewing(null)}>
-        <Pressable
-          style={styles.viewer}
-          onPress={() => setViewing(null)}
-          accessibilityRole="button"
-          accessibilityLabel="Close photo"
-        >
-          {viewing ? <Image source={viewing} style={styles.full} contentFit="contain" cachePolicy="disk" /> : null}
-        </Pressable>
-      </Modal>
+      <PictureViewer source={viewing} onClose={() => setViewing(null)} />
     </>
   );
 }
@@ -158,7 +144,5 @@ function makeStyles(theme: Theme) {
       fontVariant: ["tabular-nums"],
     },
     play: { color: theme.accent, fontWeight: "600" },
-    viewer: { flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center" },
-    full: { width: "100%", height: "100%" },
   });
 }

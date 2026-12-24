@@ -5,6 +5,7 @@ import { sameNameThings } from "../things.ts";
 import { type BuiltLink, type KnownThing, nameKey, nearlyCalled, nearNames, resolveName, words } from "./match.ts";
 import { isNamedIn } from "./mentioned.ts";
 import { isFamily } from "./relations.ts";
+import { isShortName } from "./shortNames.ts";
 
 /**
  * Who a name in a note means. Of a first name the assistant makes its best
@@ -115,8 +116,14 @@ async function likeliest(db: DbOrTx, ownerId: string, among: readonly KnownThing
   });
 }
 
+interface Open {
+  among: KnownThing[];
+  nearly?: true;
+  fresh?: true;
+}
+
 /** What there is to guess about a name, or null when it is clear whose it is. */
-function openIn(one: BuiltLink, mine: readonly KnownThing[], decided: Readonly<Record<string, string>>, before: NamesBefore): { among: KnownThing[]; nearly?: true; fresh?: true } | null {
+function openIn(one: BuiltLink, mine: readonly KnownThing[], decided: Readonly<Record<string, string>>, before: NamesBefore): Open | null {
   const { said, key, isPublic, relationship, candidates, link } = one;
   const { thing } = link;
   if (thing.kind !== "person" || decided[key] !== undefined) return null;
@@ -142,6 +149,14 @@ function openIn(one: BuiltLink, mine: readonly KnownThing[], decided: Readonly<R
   return known.isPublic || before.settled.has(pair(key, known.id)) ? null : { among: [known] };
 }
 
+/** "Margaret and Maggie came over": where Margaret is there herself, Maggie is not short for her. */
+function besides(open: Open | null, { said }: BuiltLink, there: readonly string[]): Open | null {
+  if (!open?.nearly) return open;
+  const among = open.among.filter(({ id, name }) => !there.includes(id) || !isShortName(words(said)[0] ?? "", words(name)[0] ?? ""));
+  if (among.length > 0) return { ...open, among };
+  return words(said).length > 1 ? null : { among, fresh: true };
+}
+
 /**
  * The people on an entry, each with the assistant's best guess where the name
  * alone does not say who that is. A guess is asked about, and it is on the
@@ -149,7 +164,8 @@ function openIn(one: BuiltLink, mine: readonly KnownThing[], decided: Readonly<R
  */
 export async function withGuesses(db: DbOrTx, ownerId: string, links: readonly BuiltLink[], mine: readonly KnownThing[], decided: Readonly<Record<string, string>>, before: NamesBefore, day: string): Promise<BuiltLink[]> {
   const all: BuiltLink[] = [];
-  const open = links.map((one) => openIn(one, mine, decided, before));
+  const there = links.flatMap(({ link: { thing } }) => (thing.fresh ? [] : [thing.id]));
+  const open = links.map((one) => besides(openIn(one, mine, decided, before), one, there));
   const clear = links.flatMap(({ link }, at) => (open[at] || link.thing.fresh ? [] : [link.thing.id]));
   for (const [at, one] of links.entries()) {
     const guess = open[at];

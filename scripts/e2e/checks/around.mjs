@@ -37,17 +37,19 @@ const night = () => execFileSync("npx", ["tsx", "src/cli/go-over.ts", email], { 
 const riley = uuid();
 await api("PUT", `/api/entries/${uuid()}`, { date: "2020-01-01", title: "Met Riley", body: null, tags: [], newThings: [{ id: riley, kind: "person", name: "Riley Novak", data: {} }], links: [{ thingId: riley, role: "with", detail: { medium: "in_person" } }] });
 // A day is over at four in the morning, so shortly after midnight the last one that is over is the day before yesterday.
-const [open1, dinner, yesterday] = [ago(20), ago(10), ago(new Date().getHours() < 4 ? 2 : 1)];
+const [open1, dinner, yesterday, chats] = [ago(20), ago(10), ago(new Date().getHours() < 4 ? 2 : 1), ago(12)];
+await write(chats, "17:45", "Planned the camping with Dana, we can use her tent");
+await write(chats, "20:45", "Long call with Theo");
 await write(open1, "20:10", "Dinner was so good");
 await write(dinner, "20:40", "Dinner with Dana");
 await write(yesterday, "14:00", "Lunch was great");
 await write(yesterday, "23:00", "The concert was loud");
-say("the notes are read", await read(open1, 1) && await read(dinner, 1) && await read(yesterday, 2));
+say("the notes are read", await read(open1, 1) && await read(dinner, 1) && await read(yesterday, 2) && await read(chats, 2));
 console.log(night());
 say("without connections nothing is added", said((await day(yesterday)).entries[0]) === "" && (await day(open1)).asked.length === 0);
 
 await page.goto(`${base}/connections`, { waitUntil: "networkidle" });
-say("the page says what becomes of it", await seen("it also takes from them who was there and where") && await has("Each night, the ones of something you wrote about go on that entry") && await has("When you wrote about it, your entry gets who was there and where from it."));
+say("the page says what becomes of it", await seen("it also takes from them who was there and where") && await has("Each night, the ones of something you wrote about go on that entry") && await has("When you wrote about it, your entry gets who was there and where from it.") && await has("A screenshot goes on the entry that says the same as what is written in it."));
 await shot("around-connections");
 say("Immich is connected", (await api("PUT", "/api/connections/immich", { key: "stand-in-key" })).status === 200);
 const calendar = `http://${process.env.CALENDAR_LOCAL_HOSTS}/private-stand-in/basic.ics`;
@@ -92,6 +94,32 @@ await button(`${its} No`).click();
 say("after a no it is not asked again", await gone(its, true));
 console.log(night());
 say("and nothing was added", said(await entry(dinner, "Dinner with Dana")) === "with Dana" && !(await day(dinner)).asked.some(({ kind }) => kind === "photos") && (await entry(dinner, "Dinner with Dana")).sources.photos.length === 0, said(await entry(dinner, "Dinner with Dana")));
+
+// ── From what was on the screen ────────────────────────────────────────────
+await page.goto(`${base}/day/${chats}`, { waitUntil: "networkidle" });
+const [camping, call] = ["Planned the camping with Dana, we can use her tent", "Long call with Theo"];
+const screenshots = page.getByLabel("Screenshot. Tap to see it larger.").filter({ visible: true });
+say("a screenshot of the chat about it is on the entry", (await entry(chats, camping)).sources.photos.map(({ kind }) => kind).join() === "screenshot" && await seen(`Used in: ${camping}`, true));
+say("which says who it was with as before", said(await entry(chats, camping)) === "with Dana", said(await entry(chats, camping)));
+say("the day shows what there is", await seen("1 screenshot", true) && !(await has("1 photo", true)) && await until(async () => (await screenshots.count()) === 4), String(await screenshots.count()));
+await shot("around-screenshots");
+// The whole chat, which is much longer than the screen.
+await screenshots.first().click();
+const large = page.getByRole("button", { name: "Close photo", exact: true });
+const picture = () => large.locator("img").last().evaluate((img) => { const { width, height, top } = img.getBoundingClientRect(); return { width: Math.round(width), height: Math.round(height), top: Math.round(top), isThere: img.complete && img.naturalWidth > 0 }; });
+say("a long one is as wide as the page", await until(async () => { const { width, height, isThere } = await picture(); return isThere && width === 430 && height > 1500; }), JSON.stringify(await picture()));
+await shot("around-long");
+await page.mouse.move(215, 600);
+await page.mouse.wheel(0, 900);
+say("and scrolls to its end", await until(async () => { const { height, top } = await picture(); return top < 0 && top + height <= 1302; }), JSON.stringify(await picture()));
+await shot("around-long-end");
+await large.click({ position: { x: 200, y: 1000 } });
+say("a tap closes it", await until(async () => (await large.count()) === 0));
+const maybe = "Is your screenshot from 8:20 PM about this?";
+say("one that may be of an entry is asked about", await seen(maybe, true) && (await entry(chats, call)).sources.photos.length === 0);
+await button(`${maybe} Yes`).click();
+say("a yes puts it there", await gone(maybe, true) && await until(async () => (await entry(chats, call)).sources.photos.length === 1) && await seen(`Used in: ${call}`, true));
+await shot("around-screenshot-yes");
 
 // ── The way back ───────────────────────────────────────────────────────────
 await page.goto(`${base}/day/${open1}`, { waitUntil: "networkidle" });
