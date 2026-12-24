@@ -3,7 +3,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { api } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
-import { useSessionHeaders } from "@/lib/useSessionHeaders";
+import { fromServer, useSessionHeaders } from "@/lib/useSessionHeaders";
 
 /**
  * The cover of a book or show. A plain box of the same size stands in for one
@@ -25,7 +25,7 @@ export function Cover(props: {
   if (!cover || !headers || missing === cover) return <View style={box} />;
   return (
     <Image
-      source={{ uri: api.coverUrl(cover, props.preview ? "small" : "large"), headers }}
+      source={fromServer(api.coverUrl(cover, props.preview ? "small" : "large"), headers)}
       style={box}
       contentFit="cover"
       cachePolicy="disk"

@@ -5,10 +5,10 @@ import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
 import { plural } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
-import { useSessionHeaders } from "@/lib/useSessionHeaders";
+import { fromServer, useSessionHeaders } from "@/lib/useSessionHeaders";
 
 /** Where a picture in Immich is loaded from. `headers` are those of useSessionHeaders. */
-export const photoSource = (id: string, size: "small" | "large", headers: Record<string, string> | null) => ({ uri: api.photoUrl(id, size), headers: headers ?? undefined });
+export const photoSource = (id: string, size: "small" | "large", headers: Record<string, string> | null) => fromServer(api.photoUrl(id, size), headers);
 
 /**
  * Photos that live in Immich, as a strip of small pictures. Tap one to see it

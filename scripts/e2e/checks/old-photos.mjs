@@ -53,6 +53,17 @@ await until(async () => (await pictures()).filter((w) => w > 0).length >= 4);
 say(`the photos are there (${(await pictures()).length})`, (await pictures()).filter((w) => w > 0).length >= 4);
 say("it asks who Grandma is", await has("Immich recognizes Grandma here."));
 await shot("631-first");
+// Picking one quickly after the other. A small picture that is loaded again while it fades in stays invisible.
+let again = 0;
+const count = (request) => { if (/\/api\/photos\/.+size=small/.test(request.url())) again++; };
+page.on("request", count);
+const small = page.locator('[aria-label^="Photo. Tap to see it larger"]').filter({ visible: true });
+for (const n of [1, 2, 1, 2, 0]) { await small.nth(n).click(); await page.waitForTimeout(60); }
+await page.waitForTimeout(800);
+page.off("request", count);
+say("picking another photo loads no small one again", again === 0, `${again} times`);
+const inSight = await small.evaluateAll((boxes) => boxes.map((box) => [...box.querySelectorAll("img")].some((img) => img.naturalWidth > 0 && getComputedStyle(img).opacity === "1")));
+say("and all of them stay in sight", inSight.length === 3 && inSight.every(Boolean), JSON.stringify(inSight));
 
 // ---- Who is who
 await button("Grandma Jo", true).click();

@@ -1,6 +1,7 @@
 import { type LoosePhoto, type MorePhotosDTO, type ShareChoices, type ShareDTO, type ShareLookDTO, type ShareOf, shareOf, type SharePhoto } from "@clio/schema";
 import { api } from "./api";
 import { dateOf, formatDate, plural } from "./format";
+import { fromServer } from "./useSessionHeaders";
 
 /** Where the pages you shared are kept, and whether this server can share at all. */
 export const SHARES = ["shares"];
@@ -61,7 +62,5 @@ export const HOW_LONG: { days: ShareChoices["days"]; label: string }[] = [
 ];
 
 /** Where the picture of something that can go on a page is loaded from. */
-export const sharedPhotoSource = ({ id, from }: SharePhoto, size: "small" | "large", headers: Record<string, string> | null) => ({
-  uri: from === "note" ? api.mediaFileUrl(id) : api.photoUrl(id, size),
-  headers: headers ?? undefined,
-});
+export const sharedPhotoSource = ({ id, from }: SharePhoto, size: "small" | "large", headers: Record<string, string> | null) =>
+  fromServer(from === "note" ? api.mediaFileUrl(id) : api.photoUrl(id, size), headers);
