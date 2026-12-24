@@ -3,7 +3,7 @@ import { BLANK, meant, namesOf } from "./fromPhotos.ts";
 import { literally, norm, SMALL, words } from "./match.ts";
 import type { LogNames } from "./oldNote.ts";
 import { isOfTheFood, isPraised, reactionSaid } from "./reaction.ts";
-import { isSaid } from "./reply.ts";
+import { isNearly, isSaid } from "./reply.ts";
 
 /**
  * What a small model gets wrong about old notes, put right from the note's own
@@ -142,7 +142,9 @@ const SORT_OF_PLACE = new Set([
   ..."harbor harbour marina jetty lighthouse castle ruins playground ballpark arena arcade casino nightclub fair fairgrounds carnival zoo aquarium brewery brewpub taproom winery vineyard distillery tavern lounge canteen cafeteria buffet steakhouse creamery teahouse takeaway chippy truck stall kiosk deli grocery grocer butcher butchers baker florist tailor cleaners laundromat bookstore bookshop boutique orchard ranch lodge resort airbnb rental villa guesthouse spa sauna barber barbers hairdresser hairdressers vet vets courthouse chapel cathedral temple mosque synagogue college university daycare preschool kindergarten depot stop".split(" "),
 ]);
 const all = (name: string, set: ReadonlySet<string>) => words(name).every((word) => set.has(word) || SMALL.has(word));
-export const isCrowd = (name: string) => all(name, CROWD);
+/** "Santa brought Josie a bike": nobody to look up either. */
+const NOBODY_REAL = /^(?:(?:the )?santa(?: claus)?|claus|father christmas|(?:st|saint)\.? nick(?:olas)?|(?:the )?(?:(?:easter )?bunny|(?:tooth )?fairy|elf on the shelf|grinch))$/iu;
+export const isCrowd = (name: string) => all(name, CROWD) || NOBODY_REAL.test(name.trim());
 /** "Taco Town" in capitals is a name. "Thai place" is not, nor is "Local Park" or "Italian Place down the street". */
 export function isSomewhere(name: string, told: string): boolean {
   if (!all(name, hasCapitals(told) ? SOMEWHERE : SORT_OF_PLACE)) return false;
@@ -547,11 +549,20 @@ export const wideAwake = (told: string): string => {
   return awake.length > 0 ? awake.join(" ") : told;
 };
 
+const inOrder = (word: string) => [...word].sort().join("");
 /** "Dana and Sam Okafor" says no more of Dana than that, unless a Dana Okafor is in your log. */
 function asItStands(name: string, told: string, log: LogNames): string {
   const [first = "", ...others] = name.split(/\s+/);
   const last = others.at(-1);
-  if (!last || standsIn(told, name).length > 0 || meant(name, log.people).length > 0) return name;
+  if (standsIn(told, name).length > 0 || meant(name, log.people).length > 0) return name;
+  if (!last) {
+    // "Last night for tess": the model writes names out the way it knows them, and makes a Tessa of her. And an Andee, where all there is of her is "and".
+    const its = (told.match(/[\p{L}'’]+/gu) ?? []).map((word) => ({ word: word.replace(/['’]s?$/i, ""), plain: words(word)[0] ?? "" }));
+    const [full, short] = [norm(name), its.filter(({ plain }) => plain.length > 2 && norm(name).startsWith(plain)).sort((a, b) => b.plain.length - a.plain.length)[0]];
+    // "Theos party" is Theo's all the same, and "calra" is a slip.
+    const isThere = its.some(({ plain }) => (plain !== short?.plain && isNearly(plain, full)) || inOrder(plain) === inOrder(full));
+    return isThere ? name : (short?.word ?? name);
+  }
   return new RegExp(`(?<![\\p{L}\\p{N}])${literally(first)}(?:,\\s+\\p{Lu}\\p{L}+)*,?\\s+(?:and|&)\\s+\\p{Lu}[\\p{L}'’-]+\\s+${literally(last)}(?![\\p{L}\\p{N}])`, "iu").test(told) ? first : name;
 }
 

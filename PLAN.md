@@ -960,6 +960,20 @@ How well it does, on notes that others made up together with their right answers
 | 80 by two others, 191 presents, which helped write the rules | before | 133 | 16 | 8 | 18 |
 | the same | new | 177 | 160 | 3 | 60 |
 
+What those notes taught. Once the 76 had been tried, they were gone through together with the others, and a few more things came of it:
+
+- Whoever only gets something was not there. Three of the four authors wrote a list of who gets what, like "Christmas shopping done: Mom - slippers, Dad - a drill", and Clio took everybody on it for company. "When did I last see Mom" would have been wrong from then on. A name on such a list or in brackets, somebody for whom something was ordered, mailed or wrapped, whoever sent a parcel, and whoever is written a thank-you note are no longer taken for company. The present still says who it is from and for. In all 156 notes, 27 people had been counted as there who were not, and 11 are now.
+- Every present that went unnoticed was in a note without a single sign that Clio looked for. It knows more of them now: somebody's parcel, a jar on the step with a note, what a few people threw in for, and days such as a birthday, Christmas or Mother's Day.
+- Such a day is a weak sign, though. Asked about every note with a birthday in it, the small model also saw presents in a phone call and in the suit for a wedding. So where nothing but the day speaks for one, the words the model goes by have to say more than the day. Of 550 ordinary notes, 23 have the tag now, 5 of them wrongly.
+- Somebody keeps the name the note has. The model writes names out the way it knows them, and made a Tessa of "tess".
+
+The same notes with those rules. By then everybody had seen them, so this says what the rules know and not how well they do on new ones:
+
+| Notes | Presents found | With the right giver and receiver | Made up | Notes all right |
+|---|---|---|---|---|
+| The 76 by two people, 110 presents | 106 | 97 | 7 | 58 |
+| The 80 by two others, 191 presents | 183 | 169 | 4 | 61 |
+
 Talking to a list that fills itself, built 2026-12-23:
 
 - "Make a list of all my gifts" makes one, with everything on it that has the tag. It works for the tags Clio knows and for your own ("a list of all our trips"). "Gift ideas" and "gifts for Theo" are still ordinary lists, of things that have not happened.

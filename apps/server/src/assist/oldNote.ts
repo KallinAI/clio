@@ -436,7 +436,7 @@ export async function readOldNote(assistant: Assistant, note: OldNote, { inUse, 
   const tagged = entries.map((entry) => ({ ...entry, tags: tagsIn(entry.words, log.tags), details: [] as ReadDetail[] }));
   if (inUse) {
     await tagParts(assistant, told, tagged, inUse, transcript);
-    await detailParts(assistant, told, tagged, inUse, transcript);
+    await detailParts(assistant, told, tagged, inUse, transcript, log.people);
   }
   return { entries: tagged.map(({ words: _, details, ...entry }) => ({ ...entry, details: details.map((said) => detailOf(said, log)) })) };
 }

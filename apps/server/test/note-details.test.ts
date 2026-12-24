@@ -120,6 +120,20 @@ describe("the details of a tag", () => {
     expect(await only("2025-02-11")).toMatchObject({ tags: [], tagValues: [] });
   });
 
+  it("are all there is of whoever only gets something", async () => {
+    const text = "Shopping is done!\nAunt Lou - slippers\nDana - a drill\nMailed Marcus's parcel, then lunch with Tessa.";
+    lined.notes.set("Shopping is done", [form("Christmas shopping", { people: ["Aunt Lou", "Dana", "Marcus", "Tessa"], how: "in_person" })]);
+    lined.tags.set("Shopping is done", ["gift"]);
+    lined.details.set("Shopping is done", { "What it is": ["slippers", "a drill"], From: ["me"], To: ["Aunt Lou", "Dana"] });
+    lined.each.set("Shopping is done", [["Aunt Lou - slippers", { From: ["me"], To: ["Aunt Lou"] }], ["Dana - a drill", { From: ["me"], To: ["Dana"] }]]);
+    await write("2025-02-14", text);
+    const entry = await only("2025-02-14");
+    // That was no meeting with them, so no "last time" comes of it, and nobody is made for it.
+    expect(entry?.links.map(({ role, thing }) => `${role} ${thing.name}`)).toEqual(["with Tessa"]);
+    expect(bySet(entry?.tagValues ?? []).map((tagValues) => details({ tagValues }))).toEqual([["What it is: slippers", "From: me", "To: Aunt Lou"], ["What it is: drill", "From: me", "To: [Dana Whitfield]"]]);
+    expect(await names()).not.toContain("Aunt Lou");
+  });
+
   it("stay with their present when the notes of a day become one entry, and when they are taken apart", async () => {
     const date = "2025-02-12";
     lined.notes.set("Got Dana a lamp", [form("A lamp for Dana", { people: ["Dana"], how: "in_person" })]);

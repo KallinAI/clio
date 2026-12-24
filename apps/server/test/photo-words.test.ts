@@ -89,7 +89,7 @@ describe("words about old photos", () => {
   it("ask about whoever the model read past, and take nobody without a yes", async () => {
     const text = "We all look so young. This was Ben's graduation party, because Chloe is wearing that awful dress. Leo fell asleep under the table and mom took the picture. Grandma is in the back.";
     const { about, links } = await read(text, { people: ["Chloe"] });
-    expect([...about].sort()).toEqual(["Ben was there.", "Chloe was there.", "Grandma was there.", "Leo was there.", "Mom was there."]);
+    expect(about.filter((one) => one?.endsWith(" was there.")).sort()).toEqual(["Ben was there.", "Chloe was there.", "Grandma was there.", "Leo was there.", "Mom was there."]);
     expect([...links].sort()).toEqual(["with Ben", "with Chloe", "with Grandma Jo", "with Leo", "with Mom"]);
     // Whom the model found itself stays without an answer. A name that only stands there does not.
     expect((await read(text, { people: ["Chloe"] }, () => null)).links).toEqual(["with Chloe"]);

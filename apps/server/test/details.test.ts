@@ -1,9 +1,11 @@
-import type { ReadDetail, TagStarter } from "@clio/schema";
+import type { ReadDetail, ReadLink, TagStarter } from "@clio/schema";
 import { describe, expect, it } from "vitest";
 import { checkDetails, detailRequest, readDetails, tieDetails, withDetails } from "../src/assist/details.ts";
-import { overlookedPresents } from "../src/assist/given.ts";
+import { onlyGetsSomething, overlookedPresents } from "../src/assist/given.ts";
 import { fullest, type TagWithDetails } from "../src/assist/held.ts";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/assist/provider.ts";
+import { detailParts } from "../src/assist/tagParts.ts";
+import type { OwnTag } from "../src/assist/tagging.ts";
 
 /** What a note says for the details of its tags: the model copies, and rules hold that against the note. */
 
@@ -103,6 +105,8 @@ describe("what a note says for the details of a tag", () => {
 
   it("is no time and no place where something else is asked for", () => {
     expect(check("Leo's blue truck from Uncle Jerry last fall, at the lake house", { "What it is": ["blue truck"], Occasion: ["last fall", "at the lake house"] })).toEqual(["What it is: blue truck"]);
+    expect(check("She got us tickets, Big Thief, May. Soup.", { "What it is": ["tickets", "May"], From: ["She"], To: ["us"] })).toEqual(["What it is: tickets", "To: us"]);
+    expect(check("Dana has my drill until Sunday", { What: ["my drill"], "Back by": ["Sunday"] }, own("lent", { What: "words", "Back by": "words" }))).toEqual(["What: drill", "Back by: Sunday"]);
     const seats = own("concert", { Seats: "words", "Which year": "words" });
     expect(check("Sat at the very back, last year", { Seats: ["at the very back"], "Which year": ["last year"] }, seats)).toEqual(["Seats: at the very back", "Which year: last year"]);
   });
@@ -179,6 +183,8 @@ describe("what a note says for the details of a tag", () => {
     expect(check("Dana brought my birthday present, a kite", { "What it is": ["my birthday present", "a kite"], From: ["Dana"], To: ["me"] })).toEqual(["What it is: kite", "From: Dana", "To: me"]);
     expect(check("Dana brought my birthday present", { "What it is": ["my birthday present"], From: ["Dana"], To: ["me"] })).toEqual(["From: Dana", "To: me"]);
     for (const said of ["A parcel", "An envelope", "A box", "Two bags"]) expect(check(`${said} from Ruth`, { "What it is": [said.replace("Two ", "")], From: ["Ruth"] }), said).toEqual(["From: Ruth"]);
+    // "Dana got us tickets. May. Steak after."
+    expect(check("Dana got us tickets. May. Steak after.", { "What it is": ["tickets", "May"], From: ["Dana"] })).toEqual(["What it is: tickets", "From: Dana"]);
     expect(check("A box of dates from Ruth", { "What it is": ["A box of dates"], From: ["Ruth"] })).toEqual(["What it is: box of dates", "From: Ruth"]);
     expect(check("Mittens from Grandma. Mine are green.", { "What it is": ["Mittens", "green"], From: ["Grandma"], To: ["me"] })).toEqual(["What it is: Mittens", "From: Grandma", "To: me"]);
   });
@@ -188,6 +194,7 @@ describe("what a note says for the details of a tag", () => {
     expect(check("Dana left caramels on my desk, I gave her earrings", { "What it is": ["me", "caramels", "earrings"], From: ["Dana", "me"], To: ["me", "Dana"] })).toEqual(["What it is: caramels", "What it is: earrings", "From: Dana", "From: me", "To: me", "To: Dana"]);
     // Whoever got it is not whoever it is from.
     expect(check("I got a desk lamp and nobody says who from", { "What it is": ["a desk lamp"], From: ["me"], To: ["me"] })).toEqual(["What it is: desk lamp", "To: me"]);
+    for (const nobody of ["who from", "no idea", "no idea who from", "whoever", "who knows"]) expect(check(`I got a desk lamp from ${nobody}`, { "What it is": ["a desk lamp"], From: [nobody], To: ["me"] }), nobody).toEqual(["What it is: desk lamp", "To: me"]);
     expect(check("I got the necklace for our anniversary", { "What it is": ["the necklace"], From: ["me"], To: ["me"] })).toEqual(["What it is: necklace", "From: me"]);
     for (const all of ["for every one of us", "for all of us", "for us both", "for the two of us"]) expect(check(`Grandma knit mittens ${all}`, { "What it is": ["mittens"], From: ["Grandma"], To: [all.replace("for ", "")] }), all).toEqual(["What it is: mittens", "From: Grandma", "To: us"]);
   });
@@ -388,6 +395,12 @@ describe("a note that tells of several things with one tag", () => {
     expect((await readEach(both, { "What it is": ["socks", "gloves"], From: ["Dana", "me", "us"], To: ["Dad", "Mom"] }, together)).lines).toEqual(["socks: Dana + me > Dad", "gloves: us > Mom"]);
     // "Us" is us, whoever else the answer has with me.
     const us = "Omar got a drum from the both of us, and Dana got us a weekend by the lake";
+    const hats = "Omar got a vest off both of us, and Ruth had knitted hats for all three of us";
+    const three: Each[] = [["Omar got a vest off both of us", { From: ["me", "Ruth"], To: ["Omar"] }], ["Ruth had knitted hats for all three of us", { From: ["Ruth"], To: ["me", "Omar"] }]];
+    expect((await readEach(hats, { "What it is": ["a vest", "knitted hats"], From: ["me", "Ruth"], To: ["Omar", "me"] }, three)).lines).toEqual(["vest: us > Omar", "knitted hats: Ruth > us"]);
+    const gave = "We gave Omar a real drum, and we've knitted Ruth a hat";
+    const ours: Each[] = [["We gave Omar a real drum", { From: ["me", "Dana"], To: ["Omar"] }], ["we've knitted Ruth a hat", { From: ["me", "Dana"], To: ["Ruth"] }]];
+    expect((await readEach(gave, { "What it is": ["a real drum", "a hat"], From: ["me", "Dana"], To: ["Omar", "Ruth"] }, ours)).lines).toEqual(["real drum: us > Omar", "hat: us > Ruth"]);
     const weekend: Each[] = [["Omar got a drum from the both of us", { From: ["me", "Dana"], To: ["Omar"] }], ["Dana got us a weekend by the lake", { From: ["Dana"], To: ["me", "Omar"] }]];
     expect((await readEach(us, { "What it is": ["a drum", "a weekend by the lake"], From: ["me", "Dana"], To: ["Omar", "me"] }, weekend)).lines).toEqual(["drum: us > Omar", "weekend by the lake: Dana > us"]);
     // "Me and us" is us, whatever the words of the note are.
@@ -581,10 +594,13 @@ describe("presents that a first answer reads past", () => {
     expect(more("Her uncles gave them a goat.")).toEqual(["goat"]);
     expect(more("Omar sent me a tin of toffees and Dana built Leo a tree house")).toEqual(["tin of toffees", "tree house"]);
     expect(more("Omar's aunt brought us all a big tin of butter cookies and it was gone by noon")).toEqual(["big tin of butter cookies"]);
-    expect(more("The crew had clubbed together for a sewing machine. The rest of us chipped in for two chairs, and Mia and I went halves on a lamp")).toEqual(["sewing machine", "chairs", "lamp"]);
+    expect(more("The crew had clubbed together for a sewing machine. The rest of us chipped in for two chairs, and Mia and I went halves on a lamp. The whole flat threw in to get him a hammock")).toEqual(["sewing machine", "chairs", "lamp", "hammock"]);
+    expect(more("Grandma slipped me 20 bucks at the door and a hundred dollars from Uncle Lou came by mail")).toEqual(["20 bucks", "a hundred dollars"]);
+    expect(more("Then Ruth handed me an envelope. Leo gave us a box.")).toEqual([]);
+    expect(more("My brother rolled in a whole wheel of cheese for them. Omar had a proper felt hat for me, and Ruth brought some gloves for Leo")).toEqual(["whole wheel of cheese", "proper felt hat", "gloves"]);
     expect(more("Omar drove half the night with a telescope for Leo, and Ruth turned up with a whistle for her")).toEqual(["telescope", "whistle"]);
     expect(more("I sent him home with shortbread. Mrs. Lund sent us home with a dozen eggs, too")).toEqual(["shortbread", "dozen eggs"]);
-    for (const text of ["Omar gave me a ride", "Dana gave us a tour of the place", "Mom sent me a picture of the dog", "Nora got us a table", "They sent him home with a fever", "The school sent Leo home with a note", "He turned up with a view of the lake", "He showed up with a ride for Omar", "She sat there with a sandwich for Omar", "He went in for a checkup", "I went in on a Sunday"]) expect(more(text), text).toEqual([]);
+    for (const text of ["Omar gave me a ride", "Dana gave us a tour of the place", "Mom sent me a picture of the dog", "Nora got us a table", "They sent him home with a fever", "The school sent Leo home with a note", "He turned up with a view of the lake", "He showed up with a ride for Omar", "She sat there with a sandwich for Omar", "He went in for a checkup", "I went in on a Sunday", "She had a question for me", "Omar brought a lasagna for us", "The doctor gave me a prescription", "He gave me a list of what is wrong with the soup", "The nurse gave him two pills"]) expect(more(text), text).toEqual([]);
   });
 
   it("are none that were found already, however they were called", () => {
@@ -593,5 +609,117 @@ describe("presents that a first answer reads past", () => {
     expect(more("From Ruth: $200, and she slipped me $20", ["$200"])).toEqual(["$20"]);
     // Each once, in the order the note has them.
     expect(more("Omar gave us a goat. From Ruth: $200. Dana sent us a lamb.")).toEqual(["goat", "$200", "lamb"]);
+  });
+});
+
+describe("whoever only gets something", () => {
+  const isOnlyNamed = (name: string, text: string) => onlyGetsSomething([name], text);
+
+  it("was not there because of that", () => {
+    for (const [name, text] of [
+      ["Mom", "Shopping done!\nMom - slippers\nDad - a drill"],
+      ["Dad", "xmas shopping done!! mom - robe, dad - fishing hat, sis - lip stuff"],
+      ["Omar", "Presents so far: a kite for Leo, Dana + Omar: a gift card, Ruth = a teapot"],
+      ["Dana", "Presents so far: a kite for Leo, Dana + Omar: a gift card, Ruth = a teapot"],
+      ["Ruth", "Presents so far: a kite for Leo, Dana + Omar: a gift card, Ruth = a teapot"],
+      ["Mom", "Shopping done!\nMom - slippers\nDad - a drill\nThen Dana came by and she had cake with me"],
+      ["Dad", "Dad - coffee beans\nMom - slippers"],
+      ["Leo", "Leo - lunch box, Mia - a kite"],
+      ["Mom", "Mom - slippers, Dad - a drill, then lunch with Omar"],
+      ["Mom", "Mom - slippers, the warm ones"],
+      ["Grandma", "Leo turned six. A scooter (Grandma), a drum (Dana and Ruth), a kite (for Omar)"],
+      ["Dana", "Leo turned six. A scooter (Grandma), a drum (Dana and Ruth), a kite (for Omar)"],
+      ["Ruth", "Leo turned six. A scooter (Grandma), a drum (Dana and Ruth), a kite (for Omar)"],
+      ["Omar", "Leo turned six. A scooter (Grandma), a drum (Dana and Ruth), a kite (for Omar)"],
+      ["Ruth", "Leo turned six. A scooter (Grandma), a drum (from Dana and Ruth), $20 (Uncle Lou)"],
+      ["Dana", "Leo turned six. A scooter (Grandma), a drum (from Dana and Ruth), $20 (Uncle Lou)"],
+      ["Tess", "Mailed Tess\u2019s birthday parcel: a book about whales"],
+      ["Aunt Carol", "Aunt Carol's Christmas box came at last, a tin of toffees for me"],
+      ["Omar", "Ordered the good boots for Omar"],
+      ["Ruth", "Wrapped two mugs for Omar and Ruth"],
+      ["Mom", "Ordered slippers for Mom, she needs new ones"],
+      ["Dana", "Got Dana a teapot for her birthday"],
+      ["Mom", "bought my mom the blue scarf"],
+      ["Rhys", "Rhys and Olwen sent a magic set"],
+      ["Olwen", "Rhys and Olwen sent a magic set"],
+      ["Sis", "Opened the box from home. My sis had put in a hat"],
+      ["Grandma", "Boxing Day, already wearing the socks from Grandma"],
+      ["Ruth", "Thank-you notes to write: Ruth (a teapot), Uncle Lou, Omar for the drill"],
+      ["Uncle Lou", "Thank-you notes to write: Ruth (a teapot), Uncle Lou, Omar for the drill"],
+      ["Omar", "Thank-you notes to write: Ruth (a teapot), Uncle Lou, Omar for the drill"],
+      ["Dana", "wrote my thank yous to omar n dana"],
+      ["Ruth", "Leo turned six.\nA drum - us\n$20 - Ruth, by mail"],
+      ["Omar", "A kite came for Leo, Omar in the post again"],
+      ["Omar", "Drew Omar for Secret Santa, and he wants nothing but socks"],
+      ["Marcus", "Leo drew some kid called Marcus out of a hat, so a gift card it is"],
+    ] as const)
+      expect(isOnlyNamed(name, text), `${name} in ${text}`).toBe(true);
+    // By any of their names, and the whole one counts before a part of it.
+    expect(onlyGetsSomething(["Dana Whitfield", "Dana"], "Dana Whitfield - a drill\nWrapped it for Dana")).toBe(true);
+    expect(onlyGetsSomething(["Dana Whitfield", "Dana"], "Dana Whitfield - a drill\nLunch with Dana")).toBe(false);
+  });
+
+  it("was there when the note says anything else of them", () => {
+    for (const [name, text] of [
+      ["Mom", "Shopping done with Mom!\nMom - slippers\nDad - a drill"],
+      ["Dana", "Gave Dana the teapot"],
+      ["Dana", "Got Dana a teapot for her birthday and she loved it"],
+      ["Omar", "Ordered the good boots for Omar, then lunch at Omar's"],
+      ["Annie", "Leo's bday at annies. A kite (us), a bike (Annie)"],
+      ["Ruth", "Ruth brought a drum for Leo"],
+      ["Ruth", "Ruth came by with a present from Omar"],
+      ["Omar", "Dinner with Omar - noodles, as always"],
+      ["Nora", "Dana gave me a scarf"],
+      ["Dana", "Got Dana on the phone at last"],
+      // A line about somebody need not be one of a list.
+      ["Dana", "Dana - lunch at last, and the scarf is hers now"],
+      ["Dana", "Dana: 40th birthday. Gave her the scarf"],
+      ["Dana", "Dana - the scarf, and she loved it"],
+      ["Omar", "Omar - came by with a drill for me\nRuth - slippers"],
+      ["Dana", "Got Dana a teapot and gave it to her on the porch"],
+      ["Leo", "Picked up Leo at noon"],
+      ["Mom", "Wrote thank-you notes with Mom"],
+      ["Ruth", "Thank-you notes at last, then cards with Dana and Ruth"],
+      ["Omar", "Said thank you to Omar"],
+      ["Omar", "Drew Omar and the dog on the porch"],
+      ["Omar", "Secret Santa at Omar's"],
+      ["Ben", "Quick visit from Ben, he left a scarf for Leo"],
+      ["Omar", "Back from Omar's with a new scarf"],
+      ["Ben", "Swapped presents with the crew (Ben, Dana). I got a mug"],
+      ["Dana", "Swapped presents with the crew (Ben, Dana). I got a mug"],
+      ["June", "The teacher (June) had mugs for all of us"],
+      ["Omar", "I had drawn Omar for Secret Santa, and he unwrapped the mug and snorted"],
+      ["Ruth", "Ruth sent me home with a jar of plums"],
+      ["Ruth", "Ruth sent home a jar of plums with me"],
+      ["Omar", "Omar sent back the wrong drill twice"],
+      ["Dana", "Dana sent me the pics and lent me her gloves"],
+    ] as const)
+      expect(isOnlyNamed(name, text), `${name} in ${text}`).toBe(false);
+  });
+
+  it("comes off an entry about presents, by any of their names, and nothing else does", async () => {
+    const people = [{ name: "Grandma Jo", aliases: [] }, { name: "Theresa Lund", aliases: ["Tess"] }, { name: "Dana Whitfield", aliases: [] }];
+    const withThem = (name: string, medium?: "in_person" | "phone") => ({ kind: "person", role: "with", name, known: true, detail: medium ? { medium } : {} }) as unknown as ReadLink;
+    const letters: OwnTag = { name: "letters", before: [], details: [{ name: "Who", kind: "person" }] };
+    const left = async (text: string, links: ReadLink[], said: Record<string, string[]>, tag = "gift") => {
+      const extract: Assistant["extract"] = async () => ({ value: { details: Object.entries(said).map(([detail, its]) => ({ detail, said: its })) }, model: null, usage: null });
+      const part = { title: null, words: "", links, tags: [tag], details: [] };
+      await detailParts({ provider: "test", model: "stand-in", extract }, text, [part], [letters], [], people);
+      return part.links.map(({ role, name }) => `${role} ${name}`);
+    };
+    const boots = "Ordered the good boots for Dana";
+    expect(await left(boots, [withThem("Dana Whitfield")], { "What it is": ["the good boots"], To: ["Dana"] })).toEqual([]);
+    expect(await left(boots, [withThem("Dana Whitfield", "in_person")], { "What it is": ["the good boots"], To: ["Dana"] })).toEqual([]);
+    // Whoever was called was called, whatever else there is of them.
+    expect(await left(boots, [withThem("Dana Whitfield", "phone")], { "What it is": ["the good boots"], To: ["Dana"] })).toEqual(["with Dana Whitfield"]);
+    // The way the note calls them.
+    expect(await left("Already wearing the socks from Grandma", [withThem("Grandma Jo")], { "What it is": ["the socks"], From: ["Grandma"] })).toEqual([]);
+    expect(await left("Mailed Tess a book", [withThem("Theresa Lund")], { "What it is": ["a book"], To: ["Tess"] })).toEqual([]);
+    // Without anybody who gave or got it, or with another tag, that says nothing.
+    expect(await left(boots, [withThem("Dana Whitfield")], { "What it is": ["the good boots"] })).toEqual(["with Dana Whitfield"]);
+    expect(await left("Ordered stamps for Dana", [withThem("Dana Whitfield")], { Who: ["Dana"] }, "letters")).toEqual(["with Dana Whitfield"]);
+    // A shop on such a list is where it was bought.
+    const shop = { kind: "place", role: "at", name: "Target", known: false, detail: {} } as unknown as ReadLink;
+    expect(await left("Shopping done!\nTarget - slippers for Dana", [shop], { "What it is": ["slippers"], To: ["Dana"] })).toEqual(["at Target"]);
   });
 });

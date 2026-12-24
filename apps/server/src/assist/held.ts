@@ -23,7 +23,7 @@ export const ME = /^(?:i|me|my|mine|myself|the writer|writer)$/i;
 export const WE = /^(?:we|us|our|ours|ourselves|(?:all|each|both|every (?:single )?one|everyone|(?:the )?(?:two|three|four|lot)) of us|(?:us|we) (?:all|both|two|three|four))$/i;
 /** What says nothing by itself. */
 export const NOTHING =
-  /^(?:none|nobody|no one|nothing|n\/a|unknown|not (?:said|mentioned|given|stated)|he|she|they|him|her|them|it|his|hers|theirs|this|that|these|those|someone|somebody|one|ones|packages?|parcels?|envelopes?|box(?:es)?|bags?|(?:something|everything|stuff|things?|presents?|gifts?)(?: for .+)?|\p{L}+['’]s)$/iu;
+  /^(?:none|nobody|no one|nothing|n\/a|unknown|not (?:said|mentioned|given|stated)|he|she|they|him|her|them|it|his|hers|theirs|this|that|these|those|someone|somebody|who(?:ever)?(?: (?:from|knows))?|no idea(?: .+)?|one|ones|packages?|parcels?|envelopes?|box(?:es)?|bags?|(?:something|everything|stuff|things?|presents?|gifts?)(?: for .+)?|\p{L}+['’]s)$/iu;
 const ARTICLE = "(?:(?:a|an|the|some|my|our|his|her|their|that|those|these)\\s+)?(?=\\S)";
 /** What only leads up to it: "for Christmas", "needed a new starter", "from my parents", "along the lake". */
 const BEFORE = {

@@ -43,8 +43,8 @@ export const detailRequest = (text: string, { name, details }: TagWithDetails): 
 /** More than this for one detail is not an answer. */
 const MOST_SAID = 8;
 
-/** "Last fall" says when it was, and that is no answer to anything else. */
-const ONLY_WHEN = /^(?:(?:last|this|next|every|each) (?:night|week|weekend|month|year|spring|summer|fall|autumn|winter|\p{L}+day|january|february|march|april|may|june|july|august|september|october|november|december)|yesterday|today|tonight|tomorrow)$/iu;
+/** "Last fall" and "May" say when it was, and that is no answer to anything else. */
+const ONLY_WHEN = /^(?:(?:last|this|next|every|each) (?:night|week|weekend|month|year|spring|summer|fall|autumn|winter)|(?:(?:last|this|next|every|each) )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|may|june|july|august|september|october|november|december)|yesterday|today|tonight|tomorrow)$/iu;
 const ASKS_WHEN = /\b(?:when|date|day|time|year|season|month|since|until|by|back|due|start(?:ed)?|end(?:ed)?|often)\b/i;
 /** Dinner is no occasion for a present, and neither is "opened presents". A "goodbye present" is for a goodbye. */
 const ASKS_OCCASION = /\boccasion\b/i;

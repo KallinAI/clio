@@ -36,7 +36,7 @@ What the first real day asked for, in this order:
 - [x] Making a new list by saying so, and plain words on a list, like milk or a passport
 - [x] Tags with details, like who a gift is from and who it is for, and lists that fill themselves from a tag. Gifts work this way
 - [x] Clio filling in those details from your notes: "Got Mom a blanket for Christmas" is from you, to Mom, for Christmas, with nothing to fill in
-- [x] Several presents in one note, each on a line of its own with who gave it to whom, and presents noticed more often in the first place
+- [x] Several presents in one note, each on a line of its own with who gave it to whom, and presents noticed more often in the first place. Whoever is only on a list of who gets what does not count as somebody you met that day
 - [x] Starting such a list and adding to it by saying so: "make a list of all my gifts", "add a blanket for Mom to my gifts list"
 - [x] A page with all your tags. Say what one is for in your own words and Clio goes by that, give it another name, leave it to yourself, or delete it
 - [x] A new tag for what was logged before it, too: Clio looks through your older entries and shows the ones it fits together, for one yes

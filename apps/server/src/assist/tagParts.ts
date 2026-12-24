@@ -1,6 +1,7 @@
-import type { NotedTag, ReadDetail, ReadLink } from "@clio/schema";
+import { calledBy, type NotedTag, type ReadDetail, type ReadLink } from "@clio/schema";
 import type { StoredExchange } from "../db/schema.ts";
 import { readDetails, withDetails } from "./details.ts";
+import { onlyGetsSomething } from "./given.ts";
 import { norm } from "./match.ts";
 import type { Assistant } from "./provider.ts";
 import { type OwnTag, partOfTag, theirOwn, whichFit, whichTags } from "./tagging.ts";
@@ -58,7 +59,9 @@ export async function tagParts(
 }
 
 /** Fills in what the note says for the details of the tags that its entries have. */
-export async function detailParts(assistant: Assistant, text: string, parts: readonly PartToTag[], inUse: readonly OwnTag[], transcript: StoredExchange[] = []): Promise<void> {
+export async function detailParts(assistant: Assistant, text: string, parts: readonly PartToTag[], inUse: readonly OwnTag[], transcript: StoredExchange[] = [], people: readonly { name: string; aliases: readonly string[] }[] = []): Promise<void> {
+  /** Whatever a note may call them: "Dana Whitfield" is Dana, and "Grandma Jo" most often just grandma. */
+  const namesOf = (name: string) => [name, ...people.filter((one) => norm(one.name) === norm(name)).flatMap(({ aliases }) => aliases)].flatMap((one) => [...calledBy(one), ...(/^(?:grand(?:ma|pa)|granny)(?= )/i.exec(one) ?? [])]);
   for (const part of parts) {
     for (const tag of part.tags) {
       const its = withDetails(tag, inUse);
@@ -66,5 +69,8 @@ export async function detailParts(assistant: Assistant, text: string, parts: rea
       const isTwice = part.words !== "" && parts.some((one) => one !== part && one.words !== "" && one.tags.includes(tag));
       if (its) part.details.push(...(await readDetails(assistant, isTwice ? part.words : text, its, transcript)));
     }
+    // "Shopping done: Mom - slippers, Dad - a drill" was no meeting with them. Whoever was called or written to was.
+    const isAboutPresents = part.details.some(({ kind, detail }) => kind === "person" && /^(?:from|to)$/i.test(detail.trim()));
+    if (isAboutPresents) part.links = part.links.filter(({ role, name, detail }) => role !== "with" || !(detail.medium === undefined || detail.medium === "in_person") || !onlyGetsSomething(namesOf(name), text));
   }
 }

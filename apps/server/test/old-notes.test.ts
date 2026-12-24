@@ -159,6 +159,24 @@ describe("reading a note of a whole paragraph", () => {
     expect(said(await read("Someone at work gave me a pan. I suspect Dana.", [form("A pan", { people: ["Dana"], how: "in_person" })]))).toEqual([]);
     expect(said(await read("Weird dream last night: Dana was checking passports at the gym.", [form("Weird dream", { people: ["Dana"], how: "in_person" })]))).toEqual([]);
     expect(said(await read("Stuck at the airport. Played cards with two brothers from Omaha.", [form("Playing cards", { people: ["two brothers from Omaha"], how: "in_person" })]))).toEqual([]);
+    for (const name of ["Santa", "Santa Claus", "Father Christmas", "St. Nick", "The Tooth Fairy", "the Easter Bunny"]) expect(said(await read(`${name} came to breakfast, and Dana too`, [form("Breakfast", { people: [name, "Dana"], how: "in_person" })])), name).toEqual(["with Dana Whitfield in_person"]);
+    // The way the note calls them, and not the way the model knows the name.
+    expect(said(await read("last night for tess, we all sang", [form("Last night", { people: ["Tessa"], how: "in_person" })]))).toEqual(["with Tess in_person"]);
+    for (const [text, name, right] of [
+      ["last night at tess's party, we all sang", "Tessa", "Tess"],
+      ["lunch with sam, sunny out", "Samantha", "Sam"],
+      ["and then ande came by, we played cards", "Andee", "Ande"],
+      ["the kids were at theos bday party", "Theo", "Theo"],
+      ["her place was full, herbs party went on for ages", "Herb", "Herb"],
+      ["cards with hermoine and her kids", "Hermione", "Hermione"],
+      ["calra came by car, we played cards", "Carla", "Carla"],
+      ["wila came for cards, will is next", "Willa", "Willa"],
+      ["took mar to see marth, we played cards", "Martha", "Marth"],
+    ] as const) expect(said(await read(text, [form("That day", { people: [name], how: "in_person" })])), text).toEqual([`with ${right} in_person`]);
+    expect(said(await read("no rain today, so cards on the porch", [form("Cards on the porch", { people: ["Noah"], how: "in_person" })]))).toEqual([]);
+    expect(said(await read("cards and coffee on the porch", [form("Cards on the porch", { people: ["Andee"], how: "in_person" })]))).toEqual([]);
+    expect(said(await read("Dinner with Ann and Sandy at the beach, sand everywhere", [form("Dinner", { people: ["Ann", "Sandy"], how: "in_person" })]))).toEqual(["with Ann in_person", "with Sandy in_person"]);
+    expect(said(await read("Cards with Nick Santos and Santana", [form("Cards", { people: ["Nick Santos", "Santana"], how: "in_person" })]))).toEqual(["with Nick Santos in_person", "with Santana in_person"]);
   });
 
   it("knows who did it together with you, and whose name only stands before the next thing", async () => {

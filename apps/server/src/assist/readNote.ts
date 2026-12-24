@@ -120,6 +120,6 @@ export async function readNote(
     const part = before === null ? undefined : (partFor({ tag, words: before }, parts) ?? parts.at(-1));
     if (part) putTag(part, tag);
   }
-  await detailParts(assistant, rest, parts, log.inUse, transcript);
+  await detailParts(assistant, rest, parts, log.inUse, transcript, log.people);
   return { parts: [...parts, ...(await inLog())], wishes, list, onlyList };
 }

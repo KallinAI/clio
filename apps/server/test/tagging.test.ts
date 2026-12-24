@@ -115,9 +115,12 @@ describe("what a note is tagged with", () => {
   it("asks about what it read past, when the words nearly always mean a tag", async () => {
     const asks = async (text: string) => /<statements>\n([\s\S]*?)\n</.exec((await tags(text)).asked.find(({ shape }) => shape === "when")?.text ?? "")?.[1] ?? null;
     const party = "1. The writer was at a party or a celebration.";
-    for (const text of ["Sarah's bday dinner, huge mess", "Birthday for Chloe, loud but fun", "Aisha's B-day, took her out", "Mom's 60th. Dad cried."]) expect(await asks(text), text).toBe(party);
-    for (const text of ["Got a card for Mom's birthday", "Leo's birthday is on Friday", "Walked by Dana's 3rd floor window"]) expect(await asks(text), text).toBeNull();
     const present = "1. Somebody was given a present, or the writer bought one.";
+    // On such a day there may be presents, too.
+    for (const text of ["Sarah's bday dinner, huge mess", "Birthday for Chloe, loud but fun", "Aisha's B-day, took her out", "Mom's 60th. Dad cried."]) expect(await asks(text), text).toBe(`${party}\n${present.replace("1.", "2.")}`);
+    expect(await asks("Leo's birthday is on Friday")).toBe(present);
+    // This one is a present without asking.
+    for (const text of ["Got a card for Mom's birthday", "Walked by Dana's 3rd floor window"]) expect(await asks(text), text).toBeNull();
     for (const text of ["bought mark those weird coasters again", "Got the book from Chloe, the blue one", "gave tom the vinyl record", "mom sent flowers", "Aunt Carol mailed us a card", "Wrapped up the soap for Mrs. Lind, just because"]) expect(await asks(text), text).toBe(present);
     for (const text of ["Bought myself a winter coat", "Got a cheap one from the shop", "Gave Dana a ride home", "Got a call from Chloe", "got home a bit late", "Gave Leo a bath", "Sent Dad a picture of it", "The train stood still and they gave everybody a banana", "Wrapped the leftovers in foil"])
       expect(await asks(text), text).toBeNull();
@@ -166,6 +169,27 @@ describe("what a note is tagged with", () => {
       "xmas shoping done",
       "A parcel from Aunt Ruth",
       "Grandma wants me to have the clock",
+      "Everyone in flat 6 threw in for a lava lamp",
+      // What came, and from whom.
+      "Opened Mum's parcel at six, in my dressing gown",
+      "A care package on the step",
+      "A box of plums by the door with a note from Mrs. Lund",
+      // On such a day there most often are some.
+      "omars bday. a lava lamp and we all stared at it",
+      "Boxing Day at Dad's, he wore the new vest all through lunch",
+      "Mother's Day. Left a birdhouse on her post",
+      "Leo turned five. A dinosaur that roars",
+      "Nadia's 40th, and then I told her: Kyoto",
+      "Slippers under the tree, just what I wanted",
+      "There was a jar of beets on our step",
+      "Back at the desk: basket of pears from a client",
+      "My neighbor brings me bread, still warm",
+      // What food is made with, or on, lasts.
+      "Dad got Mom a pizza oven",
+      "Omar sent us a bread knife",
+      "They gave us a sandwich press",
+      "We went in on a hammock for Karen",
+      "Baby shower for Ruth, she put the blanket right on her belly",
       // Who gets what, under one of these days.
       "Christmas is sorted. Mom - slippers, Omar - a kite",
       "Leo turned six. A scooter (Grandma), a drum (Dana)",
@@ -187,10 +211,27 @@ describe("what a note is tagged with", () => {
       "Nora got us a table",
       "Dana sent me a picture of it",
       // One thing for one day is no list, and nobody is called Thanksgiving.
-      "Staying home for Christmas, and off to Ruth's for New Year's",
-      "We drive up for Thanksgiving. Christmas: at home.",
+      "Staying home for Thanksgiving, and off to Ruth's for New Year's",
+      "We drive up for Thanksgiving. New Year's: at home.",
       "Mom - slippers, Omar - a kite",
-      "Birthday week for Leo",
+      "They threw in the towel",
+      "Dana's 3rd street place",
+      "She turned around",
+      "Omar sends me updates",
+      "Omar gave me a list of what is wrong with the soup",
+      "The doctor gave me a prescription",
+      "They gave us one patient each",
+      // Handed to somebody to eat or drink, there and then.
+      "They brought Dad the wrong steak twice",
+      "I gave her a sherry and the last of the gingerbread",
+      "So I bought her a soda at the canteen",
+      "Ruth came straight from work and brought him a cheeseburger",
+      "I gave him my tamales",
+      "Dana made me a sandwich",
+      "Omar sent me two minutes of the play",
+      "She gave me three new exercises",
+      "I went in on the bus",
+      "We went in on a Sunday",
     ])
       expect(signs(text), text).toBe(false);
   });
@@ -209,6 +250,60 @@ describe("what a note is tagged with", () => {
     // Whose day it was is no reason against a list of what they got.
     const { assistant } = standIn({ when: { present: "today" }, copied: "Leo's 6th birthday." });
     expect((await whichTags(assistant, "Leo's 6th birthday.\nTool belt - us\nA drum - Ruth", [])).map(({ tag }) => tag)).toContain("gift");
+  });
+
+  it("takes more than the day itself for a present", async () => {
+    const looked = async (text: string, copied: string, when: SaidWhen["when"] = "today") => (await whichTags(standIn({ when: { present: when }, copied }).assistant, text, [])).map(({ tag }) => tag);
+    for (const [text, copied, when] of [
+      ["Sarah's bday tonight. Tried that new place on the corner.", "Sarah's bday tonight.", "today"],
+      ["Mom's 60th, and Dad cried", "Mom's 60th", "today"],
+      ["Mom's 60th, and the candles would not light", "the candles would not light", "today"],
+      ["Merry Christmas! The oven broke.", "Merry Christmas!", "today"],
+      ["Mom called, she turned sixty and had a good laugh about it", "she turned sixty", "today"],
+      ["Phoned Grandpa for his birthday. He told the one about the lake.", "Phoned Grandpa for his birthday.", "today"],
+      ["Two days to Christmas and I bought myself a roasting pan", "I bought myself a roasting pan", "today"],
+      ["Leo's birthday. The cake was supposed to be a fox.", "The cake was supposed to be a fox", "today"],
+      ["Before Christmas the shops are full. Saw a teapot, maybe for Ruth, but I bought only soup.", "Saw a teapot, maybe for Ruth, but I bought only soup", "today"],
+      ["Before Christmas the shops are full. Saw a teapot, maybe for Ruth?", "Saw a teapot", "today"],
+      ["Omar's wedding is in May. Tried on the suit for Omar's wedding.", "Tried on the suit for Omar's wedding.", "today"],
+      ["Card from the Abbotts in the mail, and the xmas lights are up", "Card from the Abbotts in the mail", "today"],
+      ["The post office before Christmas! I picked up the package for Mrs. Lund.", "I picked up the package for Mrs. Lund.", "today"],
+      ["210 parcels on my round, and Christmas is not over", "210 parcels on my round", "today"],
+      ["So many parcels before Christmas, and none for me", "none for me", "today"],
+      ["Before Christmas the shops are full. I bought only soup.", "I bought only soup.", "today"],
+      ["Off to Mom's for Christmas. Made a shopping list and ordered the tart pan.", "Made a shopping list and ordered the tart pan.", "today"],
+      ["Mom's birthday is next week and there is a cabin she likes", "there is a cabin she likes", "later"],
+      // Nobody is called Christmas, so this is no list of who gets what.
+      ["Staying home for Thanksgiving, and off to Ruth's for Christmas", "off to Ruth's for Christmas", "later"],
+    ] as const)
+      expect(await looked(text, copied, when), copied).not.toContain("gift");
+    for (const [text, copied, when] of [
+      ["Dad's birthday, the cordless drill was a hit", "the cordless drill was a hit", "today"],
+      ["Christmas morning: Leo screamed when he saw the bike", "Leo screamed when he saw the bike", "today"],
+      ["Our anniversary is on Friday. The bracelet is ordered and hidden.", "The bracelet is ordered and hidden", "later"],
+      ["Christmas. Card from Grandma with $20 in it.", "Card from Grandma with $20 in it", "today"],
+      ["My Christmas shopping list is done, all of it", "My Christmas shopping list is done", "today"],
+      ["Mom's birthday. The pizza oven was a hit", "The pizza oven was a hit", "today"],
+      ["Mom's birthday. The cake stand was a hit", "The cake stand was a hit", "today"],
+      ["Mom's birthday, and the cookies were her present", "the cookies were her present", "today"],
+      // The next sentence is another matter.
+      ["Dad's birthday. The drill was a hit. Maybe the lake tomorrow?", "The drill was a hit.", "today"],
+      ["Dad's birthday. The drill was a hit. Maybe the lake tomorrow?", "The drill was a hit", "today"],
+      // Any other sign of one, and the words are believed.
+      ["Mom's birthday is next week. A parcel to Ruth went out, too.", "Mom's birthday is next week.", "later"],
+    ] as const)
+      expect(await looked(text, copied, when), copied).toContain("gift");
+    // Nor is there a way around it for what somebody wears there.
+    expect((await tags("Picked up the suit for Omar's wedding")).got).toEqual([]);
+    expect((await tags("Bought Ruth a dress for her graduation")).got).toEqual(["gift"]);
+    // One thing in question leaves the others as they are.
+    const haul = "birthday haul: a lamp from omar, a candle from ruth, socks w no name on them??";
+    expect((await tags(haul, [{ words: haul, tag: "gift" }])).got).toEqual(["gift"]);
+    expect((await tags("Ideas for Dad, he has it all: a lamp?", [{ words: "he has it all: a lamp?", tag: "gift" }])).got).toEqual([]);
+    expect((await tags("Is that the lamp from Omar? It went missing in spring", [{ words: "Is that the lamp from Omar?", tag: "gift" }])).got).toEqual([]);
+    // Whoever is visited may well be brought something.
+    expect((await tags("Visited Grandma, brought her lilies", [{ words: "Visited Grandma, brought her lilies", tag: "gift" }])).got).toEqual(["gift"]);
+    expect((await tags("Visited Grandma for her birthday", [{ words: "Visited Grandma for her birthday", tag: "gift" }])).got).toEqual([]);
   });
 
   it("knows whoever says thank you for something was given it", async () => {
