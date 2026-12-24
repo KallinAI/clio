@@ -114,6 +114,11 @@ describe("reading a part of an old note", () => {
 
   it("makes no place of somewhere without a name, and a person of whose home it was", async () => {
     expect(said(await read("Dinner at a Thai place downtown", [form("Dinner", { place: { name: "Thai place downtown", reaction: null }, ate: plain("Thai food") })]))).toEqual([]);
+    // Without a capital in the note, a name with "the" in front may be one all the same, but not when it only says what sort of place it was.
+    expect(said(await read("Walked to the harbor to see the ice", [form("Walk to the harbor", { place: { name: "the harbor", reaction: null } })]))).toEqual([]);
+    expect(said(await read("a long lunch at a brewery", [form("Lunch", { place: { name: "brewery", reaction: null } })]))).toEqual([]);
+    expect(said(await read("quiet pint at the anchor", [form("Pint", { place: { name: "the anchor", reaction: null } })]))).toEqual(["at The Anchor"]);
+    expect(said(await read("two hours at the clay studio", [form("Clay", { place: { name: "the clay studio", reaction: null } })]))).toEqual(["at The Clay Studio"]);
     expect(said(await read("Dinner at Dana's, lasagna", [form("Dinner at Dana's", { place: { name: "Dana's", reaction: null }, ate: plain("lasagna") })]))).toEqual(["with Dana Whitfield in_person", "ate Lasagna"]);
   });
 });

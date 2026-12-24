@@ -139,6 +139,7 @@ const SOMEWHERE = new Set(
 const SORT_OF_PLACE = new Set([
   ...SOMEWHERE,
   ..."driveway canal barn shed stoop curb sidewalk alley field pasture pier dock shore pond stream cabin cottage tent campsite campground hostel motel terminal gate platform boat ferry ship tram subway taxi cab van table desk sofa bed floor classroom lab warehouse studio cemetery parish waiting laundry booth island stand cinema groomer groomers salon garage accounting marketing finance sales hr legal engineering reception department dept".split(" "),
+  ..."harbor harbour marina jetty lighthouse castle ruins playground ballpark arena arcade casino nightclub fair fairgrounds carnival zoo aquarium brewery brewpub taproom winery vineyard distillery tavern lounge canteen cafeteria buffet steakhouse creamery teahouse takeaway chippy truck stall kiosk deli grocery grocer butcher butchers baker florist tailor cleaners laundromat bookstore bookshop boutique orchard ranch lodge resort airbnb rental villa guesthouse spa sauna barber barbers hairdresser hairdressers vet vets courthouse chapel cathedral temple mosque synagogue college university daycare preschool kindergarten depot stop".split(" "),
 ]);
 const all = (name: string, set: ReadonlySet<string>) => words(name).every((word) => set.has(word) || SMALL.has(word));
 export const isCrowd = (name: string) => all(name, CROWD);
@@ -568,7 +569,7 @@ export function entriesOf({ entries }: ExtractedNote, told: string, log: LogName
   const made = entries.map((entry) => {
     // "Thai place off 5th St" is no more of a name than "Thai place", and "near the park" is none at all.
     const isKnown = log.places.some((known) => namesOf(known).some((name) => norm(name) === norm(entry.place?.name ?? "")));
-    const isNowhere = !entry.place || onlyCameFrom(entry.place.name, told) || (!isKnown && (isAll ? isSortOf(entry.place.name, told) : hasNoName(entry.place.name, told))) || !isKnown && isSomewhere(entry.place.name.replace(/(?:^|\s+)(?:off|near|by|on|around|next to|in)\s+.*$/i, ""), told);
+    const isNowhere = !entry.place || onlyCameFrom(entry.place.name, told) || (!isKnown && ((all(entry.place.name, SORT_OF_PLACE) && isWhatSortOfPlace(entry.place.name, told)) || (isAll ? isSortOf(entry.place.name, told) : hasNoName(entry.place.name, told)))) || !isKnown && isSomewhere(entry.place.name.replace(/(?:^|\s+)(?:off|near|by|on|around|next to|in)\s+.*$/i, ""), told);
     const place = isNowhere || !entry.place ? null : { ...entry.place, name: entry.place.name.replace(WHERE_ABOUTS, "") };
     const hosts = place ? homeOf(place.name, log) : [];
     const isOut = entry.place !== null || entry.ate.length + entry.drank.length > 0;
