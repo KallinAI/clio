@@ -90,7 +90,7 @@ During the day:
 - Voice notes turned into text on your own machine
 - Every note is an entry in your log at once, in your own words. A moment later Clio has filled in who, where, what and how you liked it, and says that it did. One tap says it is right, another goes back to just your words
 - "Drove up to Duluth" knows the town you were in, and "Mom is still in Tucson" knows that you were not
-- Whoever a note only names in passing is found too, and it matters how: "got the bus home w kit" says that you saw Kit, "Kit is still in Denver" that you did not, and "texted Kit" is a message
+- Whoever a note only names in passing is found too, and it matters how: "got the bus home w kit" says that you saw Kit, "Dinner alone tonight, Kit is still in Denver" that you did not, and "texted Kit" is a message
 - A long note about a whole day becomes an entry for each main thing in it, with your own sentences shared out among them. It takes about fifteen seconds
 - Tags come from what a note says: "Got Mom a blanket" is a gift and "Oil change, $60" is about the car, with no # to type. The ones you use yourself come first, a plain dinner gets none, and one tap takes a wrong one off for good
 - A tag of your own, by saying what it is for: "dreams I had at night", or "presents I gave, not the ones I got". Clio goes by that from then on, and shows you the older entries it fits, to put it on all of them with one tap. A tag for things about space finds "Watched Gravity" as well. Any tag can also be left to you alone
