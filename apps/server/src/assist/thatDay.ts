@@ -145,14 +145,18 @@ const BEFORE_THAT = /^(?!.*\b(?:years?|ago|when (?:i|we) (?:was|were))\b).*\b(?:
 const piecesOf = (text: string) => sentencesOf(text).flatMap((sentence) => sentence.split(/[,;:–—]\s|\s(?:and|but|so|while|because)\s/));
 /** The pieces of its sentences that something is named in: "Mom made her lasagna", and not "and Dad told how they met". */
 const piecesWith = (name: string, text: string) => piecesOf(text).filter((piece) => placeOf(name, piece) >= 0);
+/** "Kofi's party", "ollies 4th bday": what somebody has a day of. */
+const isTheirDay = (name: string, words: string) =>
+  new RegExp(`(?<!\\p{L})${literally(firstOf(name))}(?:(?:\\s+\\p{L}+)?['’]s?|s)\\s+(?:[^\\s,.;:!?]+\\s+){0,2}(?:party|birthday|b['’-]?day|shower|wedding|recital|graduation|sleepover|housewarming)\\b`, "iu").test(words);
 /**
  * "Nish had a spare ticket for The Thing at the Savoy tonight" is no plan,
  * whatever the model makes of the ticket. And "Amber dropped Wyatt off at seven
  * this morning" is no memory, also where the note goes on about when she was
- * small.
+ * small. "Kofi's party today" says of a party that it was, and he had it.
  */
 function settled<T extends Pick<SaidWhen, "when" | "words">>(said: T, link: ExtractedLink | undefined, text: string): T {
   if (said.when === "later" && isOfThatDay(said.words)) return { ...said, when: "today" };
+  if (said.when === "never" && link?.role === "with" && isOfThatDay(said.words) && isTheirDay(link.name, said.words)) return { ...said, when: "today" };
   if (said.when === "before" && BEFORE_THAT.test(flat(said.words))) return { ...said, when: "today" };
   const isSaidSo = said.when === "before" && link !== undefined && piecesWith(link.name, text).some((piece) => isOfThatDay(piece) && !LOOKS_BACK.test(piece));
   return isSaidSo ? { ...said, when: "today" } : said;

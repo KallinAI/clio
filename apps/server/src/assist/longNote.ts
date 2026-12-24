@@ -49,7 +49,7 @@ const THINGS = `Someone wrote a note about their day, and it drifts off: into wi
 
 Leave out what is only wished for, planned or remembered, what somebody else did, and small things said in passing.`;
 
-const COMPANY = `Someone wrote a note about their day. After it come the people it names, numbered. Say for each one how the writer had to do with them on that very day.
+const companyOf = (named: string) => `Someone wrote a note about their day. After it come the people it names, numbered. Say for each one how the writer had to do with them on that very day.
 
 - words: the words of the note that tell of this person, copied.
 - did: what this person did that day according to them, and whether the writer was with them, in a few plain words.
@@ -60,7 +60,12 @@ const COMPANY = `Someone wrote a note about their day. After it come the people 
   - message: they wrote to each other that day.
   - apart: that day this person was somewhere else, or did something without the writer.
   - another day: it is a memory, a plan, a wish or an invitation.
-  - only named: the writer only spoke of them, thought of them, or something is called after them.`;
+${named}`;
+const COMPANY = companyOf("  - only named: the writer only spoke of them, thought of them, or something is called after them.");
+/** A short note was asked for its people and nothing else, so its cats and restaurants are among them. */
+const COMPANY_IF_ANY = companyOf(`  - only named: the writer only spoke of them or thought of them.
+  - a pet: this is a dog, a cat or another animal, and nobody to talk to.
+  - a business: this is only what a restaurant, a shop or a bar is called. Whoever has the writer over at their home is together with them.`);
 
 const FOUND = `Someone wrote a note about their day. After it come things from it, numbered: what they ate and drank, and what they watched, read, listened to or played. Say for each one how the writer found it.
 
@@ -77,9 +82,9 @@ export const placesRequest = (told: string): AssistantRequest => ({ shape: "name
 export const namedRequest = (told: string): AssistantRequest => ({ shape: "named", instructions: NAMED, text: `<note>\n${told}\n</note>` });
 export const thingsRequest = (told: string): AssistantRequest => ({ shape: "things", instructions: THINGS, text: `<note>\n${told}\n</note>` });
 
-export const companyRequest = (told: string, names: readonly string[]): AssistantRequest => ({
+export const companyRequest = (told: string, names: readonly string[], isShort = false): AssistantRequest => ({
   shape: "company",
-  instructions: COMPANY,
+  instructions: isShort ? COMPANY_IF_ANY : COMPANY,
   text: `<note>\n${told}\n</note>\n<people>\n${names.map((name, at) => `${at + 1}. ${name}`).join("\n")}\n</people>`,
 });
 
@@ -103,12 +108,12 @@ async function eachOf<T extends { number: number }>(names: readonly string[], as
 }
 
 /**
- * How the writer and everybody a long note names had to do with each other that
- * day, by their names. Asked only when it was, "Neil was out on the ice with his
+ * How the writer and everybody a note names had to do with each other that day,
+ * by their names. Asked only when it was, "Neil was out on the ice with his
  * brother" is of that day, and Neil was there. Fails with an AssistantProblem.
  */
-export async function howTogether(assistant: Assistant, told: string, names: readonly string[], transcript: StoredExchange[]): Promise<ReadonlyMap<string, Company>> {
-  const said = await eachOf(names, async () => (await asker(assistant, transcript).ask(companyRequest(told, names), saidCompany)).reply.people);
+export async function howTogether(assistant: Assistant, told: string, names: readonly string[], transcript: StoredExchange[], isShort = false): Promise<ReadonlyMap<string, Company>> {
+  const said = await eachOf(names, async () => (await asker(assistant, transcript).ask(companyRequest(told, names, isShort), saidCompany)).reply.people);
   return new Map(said.map(([name, { how }]) => [name, how]));
 }
 
@@ -143,23 +148,29 @@ export interface AskedAbout {
   things: MainThing[];
 }
 
+/** The answer to one of these, or null when nothing can be made of it. Fails with an AssistantProblem. */
+const answerTo = <T>(assistant: Assistant, request: AssistantRequest, form: ZodType<T>, transcript: StoredExchange[]): Promise<T | null> =>
+  asker(assistant, transcript)
+    .ask(request, form)
+    .then(({ reply }) => reply)
+    .catch((problem: AssistantProblem) => {
+      if (!problem.invalid) throw problem;
+      return null;
+    });
+
+/** Everybody a note names, whether they were there or not. Fails with an AssistantProblem. */
+export const peopleIn = async (assistant: Assistant, told: string, transcript: StoredExchange[]): Promise<string[]> => (await answerTo(assistant, peopleRequest(told), listedNames, transcript))?.names ?? [];
+
 /** What a long note names and what it is about. Where nothing can be made of an answer, it is read without. Fails with an AssistantProblem. */
 export async function askAbout(assistant: Assistant, told: string, transcript: StoredExchange[]): Promise<AskedAbout> {
-  const ask = async <T>(request: AssistantRequest, form: ZodType<T>): Promise<T | null> =>
-    asker(assistant, transcript)
-      .ask(request, form)
-      .then(({ reply }) => reply)
-      .catch((problem: AssistantProblem) => {
-        if (!problem.invalid) throw problem;
-        return null;
-      });
-  const people = await ask(peopleRequest(told), listedNames);
+  const ask = <T>(request: AssistantRequest, form: ZodType<T>) => answerTo(assistant, request, form, transcript);
+  const people = await peopleIn(assistant, told, transcript);
   const places = await ask(placesRequest(told), listedNames);
   const named = await ask(namedRequest(told), namedInNote);
   const things = await ask(thingsRequest(told), mainThings);
   const titled = (names: readonly string[]) => names.filter((name) => !NO_TITLE.test(name.trim()));
   return {
-    people: people?.names ?? [],
+    people,
     places: places?.names ?? [],
     named: named && { ...named, films: titled(named.films), books: titled(named.books), music: titled(named.music), games: titled(named.games) },
     things: (things?.things ?? []).filter(({ title }) => title.trim() !== ""),
@@ -188,10 +199,13 @@ export const withTitle = (name: string, told: string) => {
 
 /** Names that end that way by themselves. */
 const ENDS_IN_S = new Set("hans lars jens niels nils mats brooks collins adams williams roberts rogers wells".split(" "));
-/** "Callums knee went again", where nobody uses apostrophes, is Callum's. */
-const ownerOf = (name: string, told: string) => {
+/** What only somebody does, and nothing of theirs: "mags chewed me out" is about Mags. */
+const DOES = "\\s+(?:and|n|or|also|just|says?|said|told|came|went|was|is|has|had|made|gave|took|left|sent|ran|ate|drove|won|lost|paid|brought|bought|called|chewed|stuck|yelled|cried|asked|wanted|showed|picked|dropped|cooked|helped|fell|kept|got)(?!\\p{L})";
+/** "Callums knee went again", where nobody uses apostrophes, is Callum's. So is "ollies 4th bday" Ollie's, where `titles` say so: what the reading calls it. */
+const ownerOf = (name: string, told: string, titles: string) => {
   const its = name.trim();
-  return !isCrowd(its) && !isCrowd(its.slice(0, -1)) && /^\p{L}{2,}[bcdfgklmnprtvw]s$/iu.test(its) && !ENDS_IN_S.has(its.toLowerCase()) && !/['’]s\b/.test(told) && new RegExp(`(?<!\\p{L})${its.toLowerCase()}(?!\\p{L})`, "u").test(told) ? its.slice(0, -1) : its;
+  if (/^\p{L}{3,}s$/iu.test(its) && new RegExp(`(?<!\\p{L})${its.slice(0, -1)}['’]s(?!\\p{L})`, "iu").test(titles) && !/['’]s\b/.test(told)) return its.slice(0, -1);
+  return !isCrowd(its) && !isCrowd(its.slice(0, -1)) && /^\p{L}{2,}[bcdfgklmnprtvw]s$/iu.test(its) && !ENDS_IN_S.has(its.toLowerCase()) && !/['’]s\b/.test(told) && new RegExp(`(?<!\\p{L})${its.toLowerCase()}(?!\\p{L})(?!${DOES})`, "u").test(told) ? its.slice(0, -1) : its;
 };
 
 const NOTHING: NamedInNote = { food: [], drinks: [], films: [], books: [], music: [], games: [] };
@@ -248,9 +262,10 @@ export function onItsShelf(links: readonly ExtractedLink[], named: NamedInNote |
 /**
  * What the lists have and the reading does not, in the reading's own form, so
  * that the same rules go over it. Whoever only stands in the name of a
- * restaurant or in front of their album is nobody the note tells of.
+ * restaurant or in front of their album is nobody the note tells of. With
+ * `withHosts`, "Percy" of "at Percy's" is among them, to be asked about.
  */
-export function leftOut({ people: persons, places: spots, named }: Omit<AskedAbout, "things">, { entries }: ExtractedNote, told: string): ExtractedNote["entries"] {
+export function leftOut({ people: persons, places: spots, named }: Omit<AskedAbout, "things">, { entries }: ExtractedNote, told: string, withHosts = false): ExtractedNote["entries"] {
   const isIn = (name: string, others: readonly string[]) => {
     // "Mias" of "mias bday" is Mia.
     const its = words(name).map((word) => (others.some((other) => words(other).includes(word.replace(/s$/, ""))) ? word.replace(/s$/, "") : word));
@@ -267,9 +282,9 @@ export function leftOut({ people: persons, places: spots, named }: Omit<AskedAbo
   // "The Goldfinch" is not somebody, "Percy" of "Percy's" was not there, and neither was the singer of an album or whoever's biryani it was ("priyas").
   const owners = persons.filter((name) => words(name).length > 0).map((name) => (/s$/i.test(name.trim()) ? literally(name.trim()) : `${literally(name.trim())}s`));
   const whose = [`(?:\\p{Lu}[\\p{L}'’-]*\\s+){0,2}[\\p{L}-]+['’]s?`, ...owners].join("|");
-  const others = [...spots, ...places, ...titles, ...works, ...food, ...drinks].filter((name) => words(name).length > 0);
+  const others = [...(withHosts ? [] : [...spots, ...places]), ...titles, ...works, ...food, ...drinks].filter((name) => words(name).length > 0);
   const without = others.sort((a, b) => b.length - a.length).reduce((text, name) => text.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${whose})\\s+${literally(name)}(?![\\p{L}\\p{N}])|(?<![\\p{L}\\p{N}])${literally(name)}(?![\\p{L}\\p{N}])`, "giu"), " · "), told);
-  const people = fresh(persons.map((name) => ownerOf(name, told)), entries.flatMap((entry) => entry.people)).filter((name) => !IS_A_LETTER.test(name) && placesOf(without, name.toLowerCase()).length + placesOf(without, `${name}s`).length > 0);
+  const people = fresh(persons.map((name) => ownerOf(name, told, entries.map(({ title }) => title).join("\n"))), entries.flatMap((entry) => entry.people)).filter((name) => !IS_A_LETTER.test(name) && placesOf(without, name.toLowerCase()).length + placesOf(without, `${name}s`).length > 0);
   // A book is one also when it is among the dishes.
   const more = (names: readonly string[], known: readonly string[]) => fresh(names, known).filter((name) => !isAmong(name, [...titles, ...works])).map((name) => ({ name, reaction: null }));
   const had = entries.flatMap(({ ate, drank }) => [...ate, ...drank].map(({ name }) => name));

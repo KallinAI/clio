@@ -192,10 +192,9 @@ describe("in the log", () => {
     expect((await get<ThingDTO[]>("/api/things?kind=dish")).find(({ name }) => name === "Brisket")?.place).toBeNull();
   });
 
-  it("is looked for again in notes from before, but only where there may be one", async () => {
+  it("is looked for again in notes from before", async () => {
     const today = new Date().toISOString().slice(0, 10);
     const flight = await write(today, "Took the train to Cincinnati");
-    await write(today, "Did the laundry, called it a day");
     expect(await readBetter(ctx.db)).toBe(0);
     await ctx.db.update(notes).set({ readVersion: 6, updatedAt: sql`${notes.updatedAt}` }).where(eq(notes.day, today));
     expect(await readBetter(ctx.db)).toBe(1);

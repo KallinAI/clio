@@ -37,15 +37,12 @@ type NoteRow = typeof notes.$inferSelect;
  * Goes up by one when notes are read noticeably better than before. Recent ones
  * are then read again, as long as nobody has changed what came of them.
  */
-export const READING_VERSION = 10;
+export const READING_VERSION = 11;
 /**
- * Version 6 is better at nothing but the details of tags, 7 at the towns you were in, 8 at birthdays, 9 at long notes and
- * 10 at several presents in one note, so what the ones before read is only read again where there may be any.
+ * What each version is better at says which notes that is about: 9 at long notes, 10 at several presents in one note, and
+ * 11 at the people a short note names in passing. The rest stay as they are.
  */
-const [BEFORE_DETAILS, BEFORE_TOWNS, BEFORE_BIRTHDAYS, BEFORE_LONG, BEFORE_SEVERAL] = [5, 6, 7, 8, 9];
-const MAY_TELL_BIRTHDAY = "\\m(birth[ -]?days?|b['’ -]?days?|turn(s|ed|ing)|born)\\M";
-/** "in Denver", "to Lisbon", "home from Boston", "Chicago to Madison". */
-const MAY_NAME_TOWN = "\\m([Ii]n|[Tt]o|[Ff]rom|[Aa]round|[Tt]hrough|[Vv]isit(ed|ing)?|[Ee]xplor(ed|ing)|[Ll]eaving|[Ll]eft|[Rr]eached)\\s+(the\\s+|downtown\\s+|old\\s+)?[[:upper:]]";
+const [BEFORE_LONG, BEFORE_SEVERAL] = [8, 9];
 /** How far back that goes, in days. What stands in the log for longer has been seen. */
 const READ_AGAIN_DAYS = 14;
 
@@ -191,19 +188,17 @@ async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteRead
 
 /** Puts recent notes that an older version read back in line, once, when the server starts. Says how many. */
 export async function readBetter(db: DbOrTx): Promise<number> {
+  const howLong = sql`(
+    select sum(array_length(regexp_split_to_array(trim(said.words), '\\s+'), 1)) from (select n.text as words union all select m.transcript from media as m where m.note_id = n.id) as said
+  )`;
   const again = await db.execute(sql`
     update notes as n set read_state = 'waiting', read_attempts = 0, read_next_at = null, read_error = null
     where n.read_state = 'done' and n.read_version < ${READING_VERSION} and n.status = 'used' and n.day >= current_date - ${READ_AGAIN_DAYS}::int
       and exists (
-        select 1 from entry_sources as s join entries as e on e.id = s.entry_id
+        select 1 from entry_sources as s
         where s.note_id = n.id and (
-          n.read_version < ${BEFORE_DETAILS}
-          or (n.read_version <= ${BEFORE_DETAILS} and exists (select 1 from taggings as g join tag_details as d on d.tag_id = g.tag_id where g.target_type = 'entry' and g.target_id = s.entry_id))
-          or (n.read_version <= ${BEFORE_TOWNS} and concat_ws(' ', e.title, e.body) ~ ${MAY_NAME_TOWN})
-          or (n.read_version <= ${BEFORE_BIRTHDAYS} and concat_ws(' ', e.title, e.body) ~* ${MAY_TELL_BIRTHDAY})
-          or (n.read_version <= ${BEFORE_LONG} and (
-            select sum(array_length(regexp_split_to_array(trim(said.words), '\\s+'), 1)) from (select n.text as words union all select m.transcript from media as m where m.note_id = n.id) as said
-          ) > ${READ_WELL})
+          n.read_version <= ${BEFORE_LONG}
+          or ${howLong} <= ${READ_WELL}
           or (n.read_version <= ${BEFORE_SEVERAL} and exists (
             select 1 from tagging_values as v join tag_details as d on d.id = v.detail_id
             where v.target_type = 'entry' and v.target_id = s.entry_id and d.id = (select f.id from tag_details as f where f.tag_id = d.tag_id order by f.position, f.id limit 1)
@@ -316,19 +311,32 @@ export function startNoteReader(options: { db: Db; assistant: Assistant; everyMs
   let again = false;
   let stopped = false;
   let isAway = false;
+  /** Why the model could not be asked, for the log. */
+  let why = "";
+  const asking: Assistant = {
+    ...assistant,
+    async extract(request) {
+      try {
+        return await assistant.extract(request);
+      } catch (error) {
+        if (error instanceof AssistantProblem && error.away) why = error.message;
+        throw error;
+      }
+    },
+  };
 
   async function drain() {
     while (!stopped) {
-      const read = await readNext(db, assistant);
-      const outcome = read === "nothing" ? await lookNext(db, assistant) : read;
+      const read = await readNext(db, asking);
+      const outcome = read === "nothing" ? await lookNext(db, asking) : read;
       if (outcome === "nothing") return;
       if (outcome === "away") {
         // Say it once, not every half minute.
-        if (!isAway) log("The model cannot be reached. Notes are filled in, and older entries looked through, once it is back.");
+        if (!isAway) log(`The model cannot be asked, so notes wait until it can. ${why}`);
         isAway = true;
         return;
       }
-      if (isAway) log("The model is back.");
+      if (isAway) log("The model answers again.");
       isAway = false;
     }
   }

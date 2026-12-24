@@ -16,6 +16,9 @@ export function anthropicAssistant(options: { apiKey: string; model: string; bas
   });
   // The reply is held to the shape of the shared record definitions by the API itself.
   const formats = { day: zodOutputFormat(SHAPES.day), lists: zodOutputFormat(SHAPES.lists), newList: zodOutputFormat(SHAPES.newList), question: zodOutputFormat(SHAPES.question), note: zodOutputFormat(SHAPES.note), names: zodOutputFormat(SHAPES.names), named: zodOutputFormat(SHAPES.named), company: zodOutputFormat(SHAPES.company), found: zodOutputFormat(SHAPES.found), things: zodOutputFormat(SHAPES.things), when: zodOutputFormat(SHAPES.when), tags: zodOutputFormat(SHAPES.tags), fits: zodOutputFormat(SHAPES.fits), about: zodOutputFormat(SHAPES.about), tagQuestion: zodOutputFormat(SHAPES.tagQuestion), details: zodOutputFormat(SHAPES.details), each: zodOutputFormat(SHAPES.each), together: zodOutputFormat(SHAPES.together) };
+  // If the model declines a note for policy reasons, Anthropic retries it on the stand-in model
+  // it names for that case, so one odd sentence does not cost the whole note. Haiku has none.
+  const standIn = options.model.startsWith("claude-haiku") ? {} : { betas: ["server-side-fallback-2026-07-01" as const], fallbacks: "default" as const };
 
   return {
     provider: "anthropic",
@@ -26,10 +29,7 @@ export function anthropicAssistant(options: { apiKey: string; model: string; bas
         response = await client.beta.messages.create({
           model: options.model,
           max_tokens: 16_000,
-          // If the model declines a day for policy reasons, Anthropic retries it on the stand-in
-          // model it names for that case, so one odd sentence does not cost the whole evening.
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default",
+          ...standIn,
           system: [
             { type: "text", text: request.instructions },
             // Everything up to here is the same from one run to the next, so a second run
@@ -53,6 +53,12 @@ export function anthropicAssistant(options: { apiKey: string; model: string; bas
           detail: `stopped: ${response.stop_reason}`,
         });
       }
+      if (response.stop_reason === "schema_enforcement_failed") {
+        throw new AssistantProblem("The assistant's answer could not be read. Please try again.", {
+          detail: "the reply does not fit the form",
+          invalid: true,
+        });
+      }
       const text = response.content.find((block) => block.type === "text")?.text;
       if (!text) {
         throw new AssistantProblem("The assistant sent back nothing. Please try again.", {
@@ -74,14 +80,30 @@ export function anthropicAssistant(options: { apiKey: string; model: string; bas
   };
 }
 
+/**
+ * What Anthropic says, with nothing but a plain 400, when the account has no
+ * credit left or is at a limit its owner set. Only the words tell it from a
+ * request that is wrong, and that would be given up after a few tries.
+ */
+const NO_CREDIT = /credit balance is too low|reached your specified (?:workspace )?api usage limits/i;
+const isOutOfCredit = ({ status, errorCode, message }: InstanceType<typeof Anthropic.APIError>) =>
+  status === 402 || errorCode === "enforced_spend_limit_reached" || (status === 400 && NO_CREDIT.test(message));
+
+/** Whatever has nothing to do with what was asked is `away`: the key, the account, the model's name, the connection. */
 function problemFrom(error: unknown): AssistantProblem {
   if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
     return new AssistantProblem("The assistant's key was turned down. It needs to be set again on the server.", { detail: error.message, away: true });
   }
+  if (error instanceof Anthropic.APIError && isOutOfCredit(error)) {
+    return new AssistantProblem("The assistant's account has no credit left, or has reached its spending limit.", { detail: error.message, away: true });
+  }
+  if (error instanceof Anthropic.NotFoundError) {
+    return new AssistantProblem("The assistant's model was not found. Its name needs to be put right on the server.", { detail: error.message, away: true });
+  }
   if (error instanceof Anthropic.RateLimitError) {
     return new AssistantProblem("The assistant is busy right now. Try again in a minute.", { detail: error.message, away: true });
   }
-  if (error instanceof Anthropic.BadRequestError || error instanceof Anthropic.NotFoundError) {
+  if (error instanceof Anthropic.BadRequestError) {
     return new AssistantProblem("The assistant could not take this request. The server log says why.", { detail: error.message });
   }
   if (error instanceof Anthropic.APIConnectionError) {

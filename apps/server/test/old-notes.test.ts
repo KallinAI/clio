@@ -26,6 +26,7 @@ function standIn(answers: Record<string, Form[] | AssistantProblem>, tagged: Tag
       asked.push(request);
       const told = request.text.replace(/^[\s\S]*<note[^>]*>|<\/note>[\s\S]*$/g, "").trim();
       const its = Object.entries(tagged).find(([start]) => told.startsWith(start))?.[1] ?? [];
+      if (request.shape === "names") return { value: { names: [] }, model: "stand-in", usage: null };
       if (request.shape === "tags") return { value: { tags: its.map(({ words, tag }) => ({ words, tag })) }, model: "stand-in", usage: null };
       if (request.shape === "details") {
         const details = its.find(({ tag }) => request.text.includes(`<note tag="${tag}">`))?.details ?? {};
@@ -64,7 +65,7 @@ describe("reading a part of an old note", () => {
     expect(said(entries)).toEqual(["with Dana Whitfield in_person"]);
     expect(entries[0]?.body).toBe("Lunch with Dana. Grandma's birthday is March 14.");
     expect((await readOldNote(assistant, { date: "05-12", text: "Grandma's birthday is March 14" }, LOG)).entries).toMatchObject([{ links: [], tags: [] }]);
-    expect(asked.map(({ text }) => text)).toEqual(["<note>\nLunch with Dana.\n</note>"]);
+    expect(new Set(asked.map(({ text }) => text))).toEqual(new Set(["<note>\nLunch with Dana.\n</note>"]));
   });
 
   it("fills in who, where and what, and calls whoever is in the log by their name there", async () => {
@@ -265,7 +266,7 @@ describe("the tags of an old note", () => {
 
   it("are only looked for when it is said which there are", async () => {
     const { entries, asked } = await readWith(LOG);
-    expect(asked).toEqual(["note"]);
+    expect(asked).toEqual(["note", "names"]);
     expect(entries.flatMap(({ tags }) => tags)).toEqual([]);
   });
 

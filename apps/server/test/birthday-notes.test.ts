@@ -1,5 +1,5 @@
 import type { AskedDTO, BirthdayDTO, QuestionQueueDTO, ThingPageDTO } from "@clio/schema";
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { readBetter } from "../src/assist/fill.ts";
 import { asked, notes, things } from "../src/db/schema.ts";
@@ -403,14 +403,14 @@ it("leaves room for no more than three questions", async () => {
   expect(asked[0]?.text).toBe("Which Sam do you mean?");
 });
 
-it("is looked for in notes from before, where one may speak of a birthday", async () => {
+it("is looked for in notes from before", async () => {
   const today = new Date().toISOString().slice(0, 10);
-  const [note, walk] = [await write(today, "Dana's b-day is March 14"), await write(today, "A slow walk by the river")];
+  const note = await write(today, "Dana's b-day is March 14");
   // As it was before anybody read birthdays.
   await ctx.db.delete(asked).where(eq(asked.noteId, note.id));
   await correct({});
   expect(await readBetter(ctx.db)).toBe(0);
-  await ctx.db.update(notes).set({ readVersion: 7, updatedAt: sql`${notes.updatedAt}` }).where(inArray(notes.id, [note.id, walk.id]));
+  await ctx.db.update(notes).set({ readVersion: 7, updatedAt: sql`${notes.updatedAt}` }).where(eq(notes.id, note.id));
   expect(await readBetter(ctx.db)).toBe(1);
   await ctx.settled();
   expect(await birthdays()).toEqual({ "Dana Whitfield": "03-14" });

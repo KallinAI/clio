@@ -433,12 +433,14 @@ Notes:
 |---|---|---|
 | Speech to text | Local GPU | Whisper large-v3, served by the `whisper` service in the stack (speaches). Loaded on demand, released after five idle minutes |
 | Search embeddings | Local GPU | A small embedding model |
-| Extraction and follow-up questions | Local GPU for now: Gemma 4 E4B in llama.cpp, wholly on the card, released after five idle minutes | The provider setting. Compared on real days in phase 2 |
+| Extraction and follow-up questions | Local GPU for now: Gemma 4 E4B in llama.cpp, wholly on the card, released after five idle minutes | The provider setting. What it scores is at the end of the README |
 | Answering questions about the log | The provider setting | Phase 3 |
 | Reading the dated parts of pasted notes | The provider setting | One small form for each part and then its tags, about two seconds on the local model |
 
 - **Provider interface:** one internal interface with two adapters. An OpenAI-compatible adapter covers a local model server, Groq and OpenRouter. Claude goes through Anthropic's own SDK.
-- **Paid benchmark:** Claude through the Anthropic API, `claude-opus-5-5` by default. A smaller model is a cost choice to make after seeing the comparison.
+- **Paid benchmark:** Claude through the Anthropic API, `claude-opus-5-6` by default. A smaller model is a cost choice to make after seeing the comparison. Not done yet: there was no key, so Claude has only been tried against a stand-in.
+- **A stronger model:** on 2026-12-24 the owner asked whether one would help, since the small one seems to be about as good as it gets, and decided to use an API key. A slightly larger local one was no help (see phase 2). What a strong one should be better at is what is still weak: long notes, "her" and "them", and what is meant and not said. Setting the key has Claude read everything from then on. There are four small requests to a short note and twelve to a long one, made for the small model. A strong one may do as well with fewer.
+- **Going over the week**, the owner's idea from the same day, not built: the local model reads each note right away, and once a week the strong one reads them all again. There for it already: a note can be read again at any time (`read_state`, and `readBetter` in `fill.ts` for many at once), an entry somebody changed is left alone, and what you answered stays. Missing: a setting for a second model, a way to choose the notes, a list of what changed with a way back, and saying which model read a note last.
 - **Output:** every model reply is structured and validated against the shared record definitions; an invalid reply is retried once.
 - **GPU memory:** the 12 GB card is shared with Immich's machine learning. Measured on 2026-12-22: speech takes 3.8 GB while loaded, the language model 5.3 GB, and both together with what is always there 9.5 GB. Each loads on demand and lets go when idle.
 - **On the card or not at all:** the processor is too slow to run a language model, so a model that does not fit is never spread over both. When the card is full the assistant says to try again in a moment.
@@ -716,6 +718,31 @@ How good it is, on long notes that others made up, with what is right for them w
 | Those 110 with the rules as they are now | | 419 of 456 | | 38 | | 55 |
 
 The third line is what to expect: nine of ten things found instead of not quite eight, and as many made up for each thing found as before. Every set showed something the ones before it had not, and what it showed is worked in, so the last line is better than new notes will be. The first two rounds did well on the notes the rules were made with and much worse on new ones, which is why there were three. Still, only one long note in four is right in every detail. What is wrong is mostly small: pork chops that were taken out for dinner and never eaten, a mother who only left food on the stove, a book that a friend talked about. The short notes, the parts of old notes and the ones about plans and memories kept their scores or gained a little.
+
+People whom a short note only names in passing, built 2026-12-24. A short note was still read in one go, and the model kept to whoever stands beside a "with". "Teo up on the table screaming" and "Anh dropped a whole tray of eggs" said nothing of Teo and Anh, and with that "when did I last see Anh?" had the wrong answer. What was settled while building it:
+
+- A short note is also asked for a list of everybody it names. Whom the first reading left out is then asked about the way it is done for long notes: what they did that day, and how you had to do with them. That is one small request more for each note, and a second one where somebody was left out.
+- In that second question the answer may also be a pet or a business, since nothing else has sorted these out in a short note. Rules know most pets by what is said around their name: "took Murphy to the vet", "her cat Habeas".
+- Whoever has you over was there. "Friendsgiving at Zeynep's" is somebody's home and "pancakes at Percy's" is not, and only the model can tell.
+- That there was a call or a message counts only when the note says so. "Us for Noa: a paint set" was a message to Noa otherwise.
+- "Kofi's party today" was on no day at all, by the question which day things were, because it looked for Kofi and found a party. A rule puts that right.
+- Tried and dropped: a second opinion about everybody whom that question had thrown out. It brought Kofi back, and also a friend who only had a say in which escape room to book for next week.
+- Tried and dropped: asking which of the names are animals, by itself. The answer had eight people for animals.
+- Long notes keep the questions they had. Their scores were measured with those.
+- Short notes of the last two weeks are read again, as long as nobody changed what came of them.
+- Broken on purpose in 47 places, one at a time. The tests missed seven at first and notice each now.
+
+How good it is, on 80 short notes by two others who did not know the rules, with who was there written down first:
+
+| | Before | First version, with nobody having looked at the notes | Now |
+|---|---|---|---|
+| There, of 59 | 45 | 53 | 55 |
+| Put there wrongly | 2 | 9, six of them pets | 3 |
+| Called, wrote or seen on a screen, of 11 | 7 | 9 | 10 |
+| Notes all right, of 80 | 63 | 63 | 72 |
+| Seconds a note, tags included | 2.7 | 3.6 | 3.5 |
+
+The last column is with the notes at hand, so new ones will come out a little worse. The notes are in the repository now (`model:try --who`). Still wrong: "hope won best speaker", where nothing but the sense says that Hope is somebody, and a bride on the other side of the planet.
 
 The review queue, asked for the same day, "to handle ambiguity and provide clarification after Clio goes over the whole day":
 
@@ -1364,7 +1391,7 @@ Privacy:
 | iPhone build, later | Apple developer account, $99 a year |
 | Server and domain | Already owned |
 | Login email | Small free tiers are common; pick one in phase 0 |
-| Models | Free on the local GPU or a free tier. Paid, as a rough estimate at about 50,000 tokens in and 5,000 to 15,000 out per day: $5 to $15 a month on `claude-opus-5-5`, about half that on `claude-sonnet-5-5`, under $1 on `claude-haiku-5-5` |
+| Models | Free on the local GPU or a free tier. Paid, as a rough estimate at about 50,000 tokens in and 5,000 to 15,000 out per day: $5 to $15 a month on `claude-opus-5-6`, about half that on `claude-sonnet-5-6`, under $1 on `claude-haiku-5-5` |
 | Off-site backup | Cents to about a dollar a month; photos stay in Immich, so the data is small |
 | Place suggestions, optional | An open dataset is free. Google is free within 5,000 requests a month, then $32 per 1,000 |
 | Open Library, TVmaze | Free, without a key |

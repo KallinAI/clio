@@ -185,29 +185,24 @@ describe("the details of a tag", () => {
 });
 
 describe("notes from before", () => {
-  it("are read again for the details, and only where there are any to fill in", async () => {
+  it("are read again for the details", async () => {
     const today = new Date().toISOString().slice(0, 10);
     lined.tags.set("Got Dana a kite", ["gift"]);
-    const [present, walk] = [await write(today, "Got Dana a kite"), await write(today, "A long walk")];
-    for (const { id } of [present, walk]) await ctx.db.update(notes).set({ readVersion: 5 }).where(eq(notes.id, id));
+    const present = await write(today, "Got Dana a kite");
+    await ctx.db.update(notes).set({ readVersion: 5 }).where(eq(notes.id, present.id));
     lined.details.set("Got Dana a kite", { "What it is": ["a kite"], From: ["me"], To: ["Dana"] });
     read.length = 0;
     expect(await readBetter(ctx.db)).toBe(1);
     await ctx.settled();
     expect(read.some((text) => text.startsWith("Got Dana a kite"))).toBe(true);
-    expect(read.some((text) => text.startsWith("A long walk"))).toBe(false);
     const entry = (await day(today)).entries.find(({ title }) => title === "Got Dana a kite");
     expect(details(entry)).toEqual(["What it is: kite", "From: me", "To: [Dana Whitfield]"]);
     const [row] = await ctx.db.select({ version: notes.readVersion }).from(notes).where(eq(notes.id, present.id));
     expect(row?.version).toBe(READING_VERSION);
-    // What an older version read badly is read again whatever it is.
-    await ctx.db.update(notes).set({ readVersion: 4 }).where(eq(notes.id, walk.id));
-    expect(await readBetter(ctx.db)).toBe(1);
-    await ctx.settled();
-    expect(read.some((text) => text.startsWith("A long walk"))).toBe(true);
+    expect(await readBetter(ctx.db)).toBe(0);
   });
 
-  it("are read again where they may tell of several presents", async () => {
+  it("are read again where they may tell of several presents, and long ones only there", async () => {
     const today = new Date().toISOString().slice(0, 10);
     await send("PUT", "/api/tags/bird", { details: [{ id: randomUUID(), name: "Which", kind: "words" }] });
     lined.tags.set("Both got something", ["gift"]);
@@ -216,7 +211,8 @@ describe("notes from before", () => {
     lined.details.set("Both got something", { "What it is": ["a sled", "a drum"], From: ["me"], To: ["Dana", "Marcus"] });
     lined.details.set("One thing for two", { "What it is": ["a tent"], From: ["me"], To: ["Dana", "Marcus"] });
     lined.details.set("Two owls", { Which: ["owls", "a heron"] });
-    const texts = ["Both got something: a sled for Dana, a drum for Marcus", "One thing for two: a tent for Dana and Marcus", "Two owls and a heron"];
+    const rest = "It rained all day and the windows stayed shut, the electric bill is paid, and the water heater still makes that noise. Two loads of laundry, an hour on hold, and much too late to bed once more, as usual.";
+    const texts = ["Both got something: a sled for Dana, a drum for Marcus.", "One thing for two: a tent for Dana and Marcus.", "Two owls and a heron."].map((text) => `${text} ${rest}`);
     const written = [];
     for (const text of texts) written.push(await write(today, text));
     for (const { id } of written) await ctx.db.update(notes).set({ readVersion: 9 }).where(eq(notes.id, id));

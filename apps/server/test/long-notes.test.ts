@@ -2,6 +2,7 @@ import type { Company, ExtractedNote, NamedInNote } from "@clio/schema";
 import { describe, expect, it } from "vitest";
 import { isLong } from "../src/assist/longNote.ts";
 import { type LogNames, readParts } from "../src/assist/oldNote.ts";
+import { isPet } from "../src/assist/oldNoteRules.ts";
 import { cutAt, cutsFor, headingOf, isSameHeading, placesOf, whereSaid } from "../src/assist/pieces.ts";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/assist/provider.ts";
 
@@ -93,7 +94,9 @@ describe("a long note", () => {
   it("is asked about in more ways than a short one", async () => {
     expect(isLong(day)).toBe(true);
     expect((await read(day, lined)).shapes).toEqual(["note", "names", "names", "named", "things", "company", "when", "when", "found", "together"]);
-    expect((await read("Dinner with Dana at Sakura House. The eel was great.", lined)).shapes).toEqual(["note"]);
+    // Of a short one only who else is in it, and what they had to do with it when the reading left them out.
+    expect((await read("Dinner with Dana at Sakura House. The eel was great.", { ...lined, named: { people: ["Dana"] } })).shapes).toEqual(["note", "names"]);
+    expect((await read("Dinner with Dana at Sakura House. Walt was late.", { ...lined, named: { people: ["Dana", "Walt"] } })).shapes).toEqual(["note", "names", "company"]);
     // What is written about old photos is always one thing, however long.
     expect((await read(day, lined, { aboutPhotos: true })).shapes).toEqual(["note", "when"]);
   });
@@ -663,6 +666,131 @@ describe("somebody or something that a long note only names", () => {
   it("is not counted twice when the reading has it by a longer name", async () => {
     const { all } = await read(`Dinner with Dana Whitfield, and Dana paid. ${REST}`, { entries: [form("Dinner", { people: ["Dana Whitfield"], how: "in_person" })], named: { people: ["Dana Whitfield", "Dana"] } });
     expect(all).toEqual(["with Dana Whitfield in_person"]);
+  });
+});
+
+describe("somebody whom a short note names in passing", () => {
+  const passing = (sentence: string, people: string[], how: Lined["how"] = {}, some: Partial<Form> = {}) => linksOf(sentence, some, { named: { people }, how });
+
+  it("was there when that is how you had to do with them", async () => {
+    expect(await passing("noodles after class, then the bus home w tam in the rain", ["tam"])).toEqual(["with Tam in_person"]);
+    expect(await passing("Dinner at Dana's. Walt was asleep on the coats by nine.", ["Dana", "Walt"], {}, { people: ["Dana"], how: "in_person" })).toEqual(["with Dana Whitfield in_person", "with Walt in_person"]);
+    // Whatever the answer makes of Theo, the two of you did it.
+    expect(await passing("Theo and I painted the shed.", ["Theo"], { Theo: "apart" })).toEqual(["with Theo in_person"]);
+    expect(await passing("library since 8, me tam and ines", ["tam", "ines"], { Tam: "only named", Ines: "apart" })).toEqual(["with Tam in_person", "with Ines in_person"]);
+  });
+
+  it("was not, when they did something without you or only come up", async () => {
+    for (const how of ["apart", "only named", "another day", null] as const) expect(await passing("Painted the shed. Walt still has my good ladder.", ["Walt"], { Walt: how })).toEqual([]);
+    expect(await passing("Painted the shed. Walt still has my good ladder.", ["Walt"], new AssistantProblem("Nothing to be made of it.", { invalid: true }))).toEqual([]);
+  });
+
+  it("is somebody you talked to only where the note says so", async () => {
+    expect(await passing("Worked late. Priya texted me a picture of the harbor.", ["Priya"], { Priya: "message" })).toEqual(["with Priya message"]);
+    expect(await passing("Rain all day, called Grandma from the porch.", ["Grandma"], { Grandma: "call" })).toEqual(["with Grandma Jo call"]);
+    expect(await passing("Us for Noa: a paint set. Us for Eli: a wooden train.", ["Noa", "Eli"], { Noa: "message", Eli: "call" })).toEqual([]);
+    expect(await passing("ximena keeps texting me pics of her lunch", ["ximena"], { Ximena: "message" })).toEqual(["with Ximena message"]);
+  });
+
+  it("is an entry when the reading has nothing else to link", async () => {
+    const { parts } = await read("Last night at the bar for Tess after six years. She cried.", { entries: [form("Today")], named: { people: ["Tess"] } });
+    expect(parts).toMatchObject([{ words: "Last night at the bar for Tess after six years. She cried.", links: [{ role: "with", name: "Tess" }] }]);
+    expect((await read("Long day. My back hurts.", { entries: [form("Today")], named: { people: [] } })).parts).toEqual([]);
+  });
+
+  it("goes with the part of the note that names them", async () => {
+    const { links } = await read("Lunch with Dana at the harbor. Then watched Dune, and Theo talked all the way through it.", {
+      entries: [form("Lunch with Dana", { people: ["Dana"], how: "in_person" }), form("Watched Dune", { works: [work("Dune")] })],
+      named: { people: ["Dana", "Theo"] },
+    });
+    expect(links).toEqual([["with Dana Whitfield in_person"], ["watched Dune", "with Theo in_person"]]);
+  });
+
+  it("is nobody who acts in the film, cooked your dinner or is called after a place", async () => {
+    expect(await passing("Watched Paddington. Hugh Grant was in it and steals every scene.", ["Hugh Grant"], {}, { works: [work("Paddington")] })).toEqual(["watched Paddington"]);
+    // Whoever is in your log may well have been in a play.
+    expect(await passing("Watched Paddington. Dana was in it and steals every scene.", ["Dana"], {}, { works: [work("Paddington")] })).toEqual(["watched Paddington", "with Dana Whitfield in_person"]);
+    expect(await passing("Great seats at the counter. The chef, Kenji, talked to everyone.", ["Kenji"])).toEqual([]);
+    expect(await passing("Pancakes at Percy's.", ["Percy"], { Percy: "a business" }, { place: at("Percy's"), ate: plain("Pancakes") })).toEqual(["at Percy's", "ate Pancakes"]);
+    // Whoever has you over is there, and only the model can tell their home from a restaurant.
+    expect(await passing("potluck at zeynep's, three pies", ["zeynep"], {}, { place: at("zeynep's"), ate: plain("Pies") })).toEqual(expect.arrayContaining(["with Zeynep in_person", "ate Pies"]));
+  });
+
+  it("is asked about in words that also know pets and restaurants, which a long note has sorted out by then", async () => {
+    const said = async (text: string) => (await read(text, { named: { people: ["Walt"] } })).asked.find(({ shape }) => shape === "company")?.instructions ?? "";
+    expect(await said("Rain all day. Walt was late.")).toMatch(/a pet: .*\n.*a business: /);
+    expect(await said(`Rain all day. Walt was late. ${REST}`)).not.toMatch(/a pet|a business/);
+    expect(await said(`Rain all day. Walt was late. ${REST}`)).toContain("or something is called after them");
+  });
+
+  it("is no pet, whether the words or the answer say so", async () => {
+    expect(await passing("Miso the cat came and sat on my keyboard.", ["Miso"])).toEqual([]);
+    expect(await passing("Pepper slept on my feet all afternoon.", ["Pepper"], { Pepper: "a pet" })).toEqual([]);
+    expect(await passing("Walked the dog with Theo.", ["Theo"])).toEqual(["with Theo in_person"]);
+  });
+
+
+  it("goes by their name, and not by what is theirs", async () => {
+    const bday = (sentence: string, title: string, name: string) => read(sentence, { entries: [form(title, { ate: plain("Cake") })], named: { people: [name] } }).then(({ all }) => all);
+    expect(await bday("ollies 4th bday. cake, meltdown, home by six", "Ollie's 4th birthday", "ollies")).toEqual(["ate Cake", "with Ollie in_person"]);
+    // Nothing says that it is not Jules.
+    expect(await bday("cake w jules after work", "Cake with Jules", "jules")).toEqual(["ate Cake", "with Jules in_person"]);
+    expect(await bday("Ollie's 4th bday, cake. Jules's cake, really.", "Jules's cake", "Jules")).toEqual(["ate Cake", "with Jules in_person"]);
+    // A note that writes "mom's" would write "jule's" too, whatever the reading calls it.
+    expect(await bday("mom's cake w jules after work", "Jule's cake", "jules")).toEqual(["ate Cake", "with Jules in_person"]);
+    // Whoever does something is called that, whatever their name ends in. "Callums knee" does nothing by itself.
+    expect(await bday("mags chewed me out over the cake", "Cake at work", "mags")).toEqual(["ate Cake", "with Mags in_person"]);
+    expect(await bday("callums knee went again, cake helped", "Cake", "callums")).toEqual(["ate Cake", "with Callum in_person"]);
+  });
+
+  it("waits when the model is away, and is read without when nothing can be made of the list", async () => {
+    await expect(passing("The bus home w tam.", ["tam"], new AssistantProblem("Not there.", { away: true }))).rejects.toThrow("Not there.");
+    const { all, shapes } = await read("Soup with Dana, and Walt was late.", { entries: [form("Soup with Dana", { people: ["Dana"], how: "in_person", ate: plain("Soup") })], named: new AssistantProblem("Nothing to be made of it.", { invalid: true }) });
+    expect(all).toEqual(["with Dana Whitfield in_person", "ate Soup"]);
+    expect(shapes).not.toContain("company");
+  });
+});
+
+describe("a pet", () => {
+  it("is known by what is said around its name", () => {
+    const pets: [string, string][] = [
+      ["Biscuit", "her cat biscuit sat in the mashed potatoes"],
+      ["Olive", "Her cat called Olive hid under the couch"],
+      ["Pickle", "met sofia and her puppy pickle"],
+      ["Miso", "Miso the cat came & sat on me"],
+      ["Pepper", "Pepper, our old dog, slept all day"],
+      ["Murphy", "Took Murphy to the vet because he ate half a glue stick"],
+      ["Bruno", "took bruno to the dog park"],
+      ["Biscuit", "Biscuit had surgery at the vet today, Nina drove us both home"],
+      ["Pepper", "Walked Pepper round the pond twice"],
+      ["Gravy", "gravy brought a live mouse in thru the window"],
+      ["Biscuit", "Biscuit barked all night"],
+      ["Ziggy", "Fixed Ziggy's leash"],
+    ];
+    for (const [name, text] of pets) expect([text, isPet(name, text)]).toEqual([text, true]);
+  });
+
+  it("is nobody who only stands next to one, or does what a pet would", () => {
+    const people: [string, string][] = [
+      ["Theo", "Walked the dog with Theo"],
+      ["Theo", "had a hot dog Theo made"],
+      ["Theo", "Theo drove us to the vet"],
+      ["Theo", "Went with Theo to the vet"],
+      ["Theo", "Walked the dog, Theo came along"],
+      ["Dana", "Dana the dog walker came by"],
+      ["Dana", "Dana, my old friend, called"],
+      ["Dana", "Fed Dana's cat"],
+      ["Ana", "Ana, her cat and I"],
+      ["Ana", "Ana, her dog, both kids and a cake"],
+      ["Sofia", "met sofia and her puppy pickle"],
+      ["Nina", "Biscuit had surgery at the vet today, Nina drove us both home"],
+      ["Grace", "Walked Grace to school"],
+      ["Mia", "walked Mia around campus"],
+      ["Omar", "Omar brought us a live lobster dinner"],
+      ["Priya", "Priya brought a cake"],
+      ["Joe", "Joe's tail light is out"],
+    ];
+    for (const [name, text] of people) expect([text, isPet(name, text)]).toEqual([text, false]);
   });
 });
 

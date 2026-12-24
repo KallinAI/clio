@@ -99,14 +99,16 @@ export class AssistantProblem extends Error {
   }
 }
 
-export const DEFAULT_CLAUDE_MODEL = "claude-opus-5-5";
+export const DEFAULT_CLAUDE_MODEL = "claude-opus-5-6";
+/** Whoever adds a key to a server that had its own model leaves that one's name in the settings, and Anthropic knows no such model. */
+const claudeNamed = (name: string | undefined) => (name?.startsWith("claude") ? name : DEFAULT_CLAUDE_MODEL);
 
 /** The assistant the settings describe, or null when none is set up. */
 export function createAssistant(env: ModelSettings): Assistant | null {
   const provider = env.MODEL_PROVIDER ?? (env.ANTHROPIC_API_KEY ? "anthropic" : env.MODEL_URL ? "openai" : null);
   if (provider === "anthropic") {
     if (!env.ANTHROPIC_API_KEY) throw new Error("MODEL_PROVIDER is anthropic but ANTHROPIC_API_KEY is not set");
-    return anthropicAssistant({ apiKey: env.ANTHROPIC_API_KEY, model: env.MODEL_NAME ?? DEFAULT_CLAUDE_MODEL });
+    return anthropicAssistant({ apiKey: env.ANTHROPIC_API_KEY, model: claudeNamed(env.MODEL_NAME) });
   }
   if (provider === "openai") {
     if (!env.MODEL_URL) throw new Error("MODEL_PROVIDER is openai but MODEL_URL is not set");

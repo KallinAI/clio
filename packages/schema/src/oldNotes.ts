@@ -75,9 +75,9 @@ export const namedInNote = z.object({
 });
 export type NamedInNote = z.infer<typeof namedInNote>;
 
-/** How the writer and somebody a long note names had to do with each other on its day. */
-export const COMPANY = ["together", "call", "video", "message", "apart", "another day", "only named"] as const;
-/** For each person a long note names, by their number: the words that tell of them, what they did, and how the writer had to do with them. */
+/** How the writer and somebody a note names had to do with each other on its day. Not everything with a name of its own is somebody. */
+export const COMPANY = ["together", "call", "video", "message", "apart", "another day", "only named", "a pet", "a business"] as const;
+/** For each person a note names, by their number: the words that tell of them, what they did, and how the writer had to do with them. */
 export const saidCompany = z.object({ people: z.array(z.object({ number: z.number().int(), words: z.string(), did: z.string(), how: z.enum(COMPANY) })) });
 export type Company = (typeof COMPANY)[number];
 

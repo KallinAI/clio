@@ -69,7 +69,7 @@ const envSchema = z.object({
    */
   MODEL_PROVIDER: z.enum(["anthropic", "openai"]).optional(),
   ANTHROPIC_API_KEY: z.string().min(1).optional(),
-  /** The model to ask. For Claude this defaults to claude-opus-5-5; an OpenAI-style service needs one named. */
+  /** The model to ask. For Claude this defaults to claude-opus-5-6; an OpenAI-style service needs one named. */
   MODEL_NAME: z.string().min(1).optional(),
   /** Base address of an OpenAI-style service, for example http://ollama:11434/v1. */
   MODEL_URL: z.url().optional(),

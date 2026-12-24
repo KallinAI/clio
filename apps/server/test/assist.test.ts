@@ -59,14 +59,14 @@ async function problemOf(work: Promise<unknown>): Promise<AssistantProblem> {
 }
 
 describe("Claude through Anthropic's SDK", () => {
-  const claude = () => anthropicAssistant({ apiKey: "test-key", model: "claude-opus-5-5", baseURL: base });
+  const claude = () => anthropicAssistant({ apiKey: "test-key", model: "claude-opus-5-6", baseURL: base });
   const message = (extra: Record<string, unknown> = {}) => ({
     status: 200,
     body: {
       id: "msg_1",
       type: "message",
       role: "assistant",
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
       content: [
         { type: "thinking", thinking: "", signature: "sig" },
         { type: "text", text: JSON.stringify(FOUND) },
@@ -81,7 +81,7 @@ describe("Claude through Anthropic's SDK", () => {
   it("asks for a reply in the shape of the record definitions, with the standing text first", async () => {
     respond = () => message();
     const reply = await claude().extract(REQUEST);
-    expect(reply).toMatchObject({ value: FOUND, model: "claude-opus-5-5", usage: { input_tokens: 900 } });
+    expect(reply).toMatchObject({ value: FOUND, model: "claude-opus-5-6", usage: { input_tokens: 900 } });
 
     const { path, headers, body } = last();
     expect(path.split("?")[0]).toBe("/v1/messages");
@@ -89,7 +89,7 @@ describe("Claude through Anthropic's SDK", () => {
     expect(headers.authorization).toBe("Bearer test-key");
     expect(String(headers["anthropic-beta"])).toContain("server-side-fallback-2026-07-01");
     expect(body).toMatchObject({
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
       max_tokens: 16000,
       fallbacks: "default",
       system: [
@@ -105,6 +105,14 @@ describe("Claude through Anthropic's SDK", () => {
     // The outline comes first: it is what the entries are then written from.
     expect(Object.keys(schema.properties)).toEqual(["outline", "entries", "questions"]);
     expect(schema.additionalProperties).toBe(false);
+  });
+
+  it("asks Haiku without a stand-in, since there is none for it", async () => {
+    respond = () => message({ model: "claude-haiku-5-5" });
+    await anthropicAssistant({ apiKey: "test-key", model: "claude-haiku-5-5", baseURL: base }).extract(REQUEST);
+    expect(last().body).toMatchObject({ model: "claude-haiku-5-5", output_config: { effort: "medium" } });
+    expect(last().body).not.toHaveProperty("fallbacks");
+    expect(String(last().headers["anthropic-beta"])).not.toContain("fallback");
   });
 
   it("says plainly when the model declines or runs out of room", async () => {
@@ -124,6 +132,9 @@ describe("Claude through Anthropic's SDK", () => {
     expect((await problemOf(claude().extract(REQUEST))).invalid).toBe(true);
     respond = () => message({ content: [] });
     expect((await problemOf(claude().extract(REQUEST))).invalid).toBe(true);
+    // Newer models say so themselves when an answer does not fit the form, and what came is not to be used.
+    respond = () => message({ stop_reason: "schema_enforcement_failed" });
+    expect((await problemOf(claude().extract(REQUEST))).invalid).toBe(true);
   });
 
   it("explains a key that was turned down without repeating what the service said", async () => {
@@ -131,6 +142,22 @@ describe("Claude through Anthropic's SDK", () => {
     const problem = await problemOf(claude().extract(REQUEST));
     expect(problem.message).toBe("The assistant's key was turned down. It needs to be set again on the server.");
     expect(problem.detail).toContain("invalid x-api-key");
+  });
+
+  it("lets notes wait while the account has no credit or the model's name is wrong, and gives up only on what was asked", async () => {
+    const says = (status: number, type: string, said: string, extra: Record<string, unknown> = {}) => {
+      respond = () => ({ status, body: { type: "error", error: { type, message: said, ...extra } } });
+      return problemOf(claude().extract(REQUEST));
+    };
+    const noCredit = { away: true, message: "The assistant's account has no credit left, or has reached its spending limit." };
+    expect(await says(400, "invalid_request_error", "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.")).toMatchObject(noCredit);
+    expect(await says(400, "invalid_request_error", "You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.")).toMatchObject(noCredit);
+    expect(await says(400, "invalid_request_error", "You have reached your specified workspace API usage limits.")).toMatchObject(noCredit);
+    expect(await says(402, "billing_error", "There is an issue with your billing.")).toMatchObject(noCredit);
+    expect(await says(429, "rate_limit_error", "You have reached your API usage limits.", { details: { error_code: "enforced_spend_limit_reached" } })).toMatchObject(noCredit);
+    expect(await says(429, "rate_limit_error", "Slow down.")).toMatchObject({ away: true, message: expect.stringMatching(/busy right now/) });
+    expect(await says(404, "not_found_error", "model: claude-opus-55")).toMatchObject({ away: true, message: "The assistant's model was not found. Its name needs to be put right on the server.", detail: expect.stringContaining("claude-opus-55") });
+    expect(await says(400, "invalid_request_error", "messages: text content blocks must be non-empty")).toMatchObject({ away: false, message: expect.stringMatching(/could not take this request/) });
   });
 });
 
@@ -197,9 +224,16 @@ describe("which assistant the settings describe", () => {
     expect(blank.SMTP_URL).toBeUndefined();
   });
 
-  it("is Claude when there is an Anthropic key, on claude-opus-5-5 unless another model is named", () => {
-    expect(createAssistant(settings({ ANTHROPIC_API_KEY: "k" }))).toMatchObject({ provider: "anthropic", model: "claude-opus-5-5" });
+  it("is Claude when there is an Anthropic key, on claude-opus-5-6 unless another model is named", () => {
+    expect(createAssistant(settings({ ANTHROPIC_API_KEY: "k" }))).toMatchObject({ provider: "anthropic", model: "claude-opus-5-6" });
     expect(createAssistant(settings({ ANTHROPIC_API_KEY: "k", MODEL_NAME: "claude-haiku-5-5" }))?.model).toBe("claude-haiku-5-5");
+  });
+
+  it("is Claude as soon as there is a key, also where the settings still name the model that read the notes until then", () => {
+    const local = { MODEL_URL: "http://model:8080/v1", MODEL_NAME: "gemma-4-e4b" };
+    expect(createAssistant(settings(local))).toMatchObject({ provider: "openai", model: "gemma-4-e4b" });
+    expect(createAssistant(settings({ ...local, ANTHROPIC_API_KEY: "k" }))).toMatchObject({ provider: "anthropic", model: "claude-opus-5-6" });
+    expect(createAssistant(settings({ ...local, ANTHROPIC_API_KEY: "k", MODEL_PROVIDER: "openai" }))).toMatchObject({ provider: "openai", model: "gemma-4-e4b" });
   });
 
   it("is the OpenAI-style service when an address and a model are given", () => {

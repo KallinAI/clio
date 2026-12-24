@@ -29,6 +29,7 @@ async function read(text: string, found: Partial<Form>, says: (statement: string
       if (request.shape === "note") return answer({ entries: [form(found)] });
       if (request.shape === "tags") return answer({ tags: tags.map((tag) => ({ words: text.slice(0, 40), tag })) });
       if (request.shape === "lists") return answer({ items: [] });
+      if (request.shape === "names") return answer({ names: [] });
       const statements = [...request.text.matchAll(/^(\d+)\. (.*)$/gm)].map(([, number, statement = ""]) => ({ number: Number(number), ...answerTo(statement, says(statement)) }));
       return answer({ statements: statements.filter(({ when }) => when !== null) });
     },
@@ -45,10 +46,12 @@ describe("words about old photos", () => {
     expect(photos.links).toEqual(["with Dana Whitfield"]);
     expect(photos.about).toEqual(["Dana was there."]);
     expect(note.about).toEqual(["The writer was with Dana.", "The writer did this: A day."]);
-    for (const [at, { shape }] of photos.asked.slice(0, 2).entries()) {
-      expect(note.asked[at]?.shape).toBe(shape);
-      expect(note.asked[at]?.instructions).not.toBe(photos.asked[at]?.instructions);
-      expect(photos.asked[at]?.instructions).toContain("old photos");
+    // Everybody in a note of today is asked for besides. Who only comes up in words about photos is found by rules.
+    expect(note.asked.slice(0, 3).map(({ shape }) => shape)).toEqual(["note", "names", "when"]);
+    expect(photos.asked.slice(0, 2).map(({ shape }) => shape)).toEqual(["note", "when"]);
+    for (const { shape, instructions } of photos.asked.slice(0, 2)) {
+      expect(note.asked.find((one) => one.shape === shape)?.instructions).not.toBe(instructions);
+      expect(instructions).toContain("old photos");
     }
   });
 

@@ -62,7 +62,7 @@ describe("a long note", () => {
   });
 });
 
-it("long notes from before are read again, however they came in, and short ones are not", async () => {
+it("notes from before are read again where that has got better since, however they came in", async () => {
   const today = new Date().toISOString().slice(0, 10);
   lineUp();
   const long = await write(today, LONG);
@@ -72,10 +72,15 @@ it("long notes from before are read again, however they came in, and short ones 
   await ctx.db.update(notes).set({ readState: "done", readVersion: READING_VERSION, updatedAt: sql`${notes.updatedAt}` }).where(eq(notes.id, spoken.id));
   expect(await readBetter(ctx.db)).toBe(0);
   await ctx.db.update(notes).set({ readVersion: 8, updatedAt: sql`${notes.updatedAt}` }).where(inArray(notes.id, [long.id, short.id, spoken.id]));
-  expect(await readBetter(ctx.db)).toBe(2);
-  const waiting = await ctx.db.select({ id: notes.id }).from(notes).where(eq(notes.readState, "waiting"));
-  expect(waiting.map(({ id }) => id).sort()).toEqual([long.id, spoken.id].sort());
+  expect(await readBetter(ctx.db)).toBe(3);
   await ctx.settled();
-  const [row] = await ctx.db.select({ version: notes.readVersion }).from(notes).where(eq(notes.id, long.id));
+  // Version 9 was the one that got better at long ones, and 11 at whom a short one names.
+  await ctx.db.update(notes).set({ readVersion: 10, updatedAt: sql`${notes.updatedAt}` }).where(inArray(notes.id, [long.id, short.id]));
+  expect(await readBetter(ctx.db)).toBe(1);
+  const waiting = (await ctx.db.select({ id: notes.id }).from(notes).where(eq(notes.readState, "waiting"))).map(({ id }) => id);
+  expect(waiting).toContain(short.id);
+  expect(waiting).not.toContain(long.id);
+  await ctx.settled();
+  const [row] = await ctx.db.select({ version: notes.readVersion }).from(notes).where(eq(notes.id, short.id));
   expect(row?.version).toBe(READING_VERSION);
 });

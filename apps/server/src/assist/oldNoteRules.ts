@@ -199,10 +199,12 @@ export const mayBeOnScreen = (name: string, told: string): boolean => {
   const about = standsIn(told, name).map(({ before, its, after }) => `${before}${its}${after}`);
   return FROM_HOME.test(told) && about.length > 0 && about.every((sentence) => AT_WORK.test(sentence));
 };
+/** "Pics of her lunch": what somebody sends a picture of, you were not at. */
+const PICTURED = /\b(?:pics?|pictures?|photos?|videos?|selfies?|snaps?)\s+(?:of|from)\s+[^,.;:!?]*/giu;
 /** "Isla sent three messages to ask whether it was over". */
 const isFromThem = (name: string, told: string) => {
-  const wrote = new RegExp(`${literally(name.trim())}\\s+(?:\\p{L}+ly\\s+|also\\s+|just\\s+)?(?:texted|messaged|e-?mailed|pinged|slacked|sen(?:t|ds)\\s+(?:me|us|(?:\\p{L}+\\s+){0,3}?(?:messages?|texts?|e-?mails?|pictures?|photos?|links?)))(?![\\p{L}])`, "iu");
-  return standsIn(told, name).some(({ before, its, after }) => wrote.test(`${its}${after}`) && !MET_FOR_SURE.test(`${before}${after}`));
+  const wrote = new RegExp(`${literally(name.trim())}\\s+(?:\\p{L}+ly\\s+|also\\s+|just\\s+)?(?:(?:(?:keeps?|kept|is|was)\\s+)?texting|texted|messaged|e-?mailed|pinged|slacked|sen(?:t|ds)\\s+(?:me|us|(?:\\p{L}+\\s+){0,3}?(?:messages?|texts?|e-?mails?|pictures?|photos?|links?)))(?![\\p{L}])`, "iu");
+  return standsIn(told, name).some(({ before, its, after }) => wrote.test(`${its}${after}`) && !MET_FOR_SURE.test(`${before}${after}`.replace(PICTURED, "")));
 };
 
 /** How you were with someone, going by the sentence that names them. Null when it does not say. */
@@ -247,8 +249,24 @@ const isSomeSort = (name: string, told: string) => {
   const stands = standsIn(told, name);
   return stands.length > 0 && stands.every(({ before, its }) => HAS_NO_NAME.test(before) && !/\p{Lu}/u.test(its));
 };
+const ANIMAL = "(?:dog|doggo|pup|puppy|cat|kitten|kitty|rabbit|bunny|hamster|guinea pig|parrot|pony|horse|retriever|labrador|poodle|terrier|corgi|beagle|dachshund)";
+const TO_THE_VET = "(?:the\\s+)?(?:vet|vet['’]s|vets|groomer|groomer['’]s|dog park|kennels?)(?![\\p{L}'’])";
+/** "Her cat habeas", but not "had a hot dog Theo made". */
+const PET_BEFORE = new RegExp(`(?<!\\b(?:hot|corn|chili)\\s)\\b${ANIMAL}\\s+(?:(?:called|named)\\s+)?$`, "iu");
+/** "Miso the cat", "Pepper, our old dog". Not "Dana the dog walker". */
+const PET_AFTER = new RegExp(`^,?\\s+(?:the|my|our)\\s+(?:\\p{L}+\\s+)?${ANIMAL}(?![\\p{L}'’-])(?!\\s+(?:and|lady|person|guy|sitter|walker|trainer|groomer|owner|people|mom|mum|dad|expert)\\b)`, "iu");
+/** "Took Murphy to the vet", "Biscuit had surgery at the vet". Theo, who drove you there, is somebody. */
+const AT_THE_VET = { before: /\b(?:took|take|taking|brought|bring|bringing|drove|rushed|carried|got)\s+$/iu, after: new RegExp(`^\\s+(?:back\\s+|straight\\s+)?(?:to|from)\\s+${TO_THE_VET}`, "iu"), had: new RegExp(`^\\s+(?:had|has|got|needs|needed|is|was|stayed)\\s+(?:\\p{L}+\\s+){0,3}?at\\s+${TO_THE_VET}`, "iu") };
+/** "Walked Pepper round the pond". */
+const WALKED = { before: /\bwalk(?:ed|ing|s)?\s+$/iu, after: /^\s+a?round the (?:block|pond|park|lake|field|neighbou?rhood)\b/iu };
+/** "Gravy brought a live mouse in", "Biscuit barked all night". */
+const LIKE_ONE = /^(?:\s+(?:\p{L}+ly\s+|also\s+|just\s+)?(?:bark(?:ed|s|ing)|purr(?:ed|s|ing)|meow(?:ed|s|ing)|(?:brought|dragged|caught|killed)\s+(?:(?:me|us|in|home)\s+)?(?:an?(?:other)?|two)\s+(?:(?:live|dead|half-dead)\s+)?(?:mouse|mice|squirrel|bird|rat|lizard|mole|rabbit))|['’]s\s+(?:leash|litter|kibble|paws?|fur|tail(?!\s+(?:light|pipe|gate))|collar|vet))(?![\p{L}])/iu;
+/** Whether a name is a dog's or a cat's, by the words around it. They are not people, however much they are family. */
+export const isPet = (name: string, told: string): boolean =>
+  standsIn(told, name).some(({ before, after }) => PET_BEFORE.test(before) || PET_AFTER.test(after) || (AT_THE_VET.before.test(before) && AT_THE_VET.after.test(after)) || AT_THE_VET.had.test(after) || (WALKED.before.test(before) && WALKED.after.test(after)) || LIKE_ONE.test(after));
+
 /** "Two brothers from Omaha", "the guy who opened the door": someone without a name. */
-const isNobody = (name: string, told: string, log: LogNames) => (isLower(name, told) || isSomeSort(name, told) || isCrowd(name)) && !new RegExp(`^(?:my |our )?${RELATIVE}`, "iu").test(name.trim()) && meant(name, log.people).length === 0;
+const isNobody = (name: string, told: string, log: LogNames) => (isLower(name, told) || isSomeSort(name, told) || isCrowd(name) || isPet(name, told)) && !new RegExp(`^(?:my |our )?${RELATIVE}`, "iu").test(name.trim()) && meant(name, log.people).length === 0;
 /** "The donation center", "the dog park": what sort of place it was, and not what it is called. */
 const isSortOf = (name: string, told: string) => isLower(name, told) && !/[\p{Lu}\d]/u.test(standsIn(told, name)[0]?.its ?? "") && SORT_OF_PLACE.has(words(name).at(-1) ?? "");
 

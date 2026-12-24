@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { DayDTO, ListPageDTO, NoteUploadResult, QuestionQueueDTO, ThingDTO } from "@clio/schema";
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { MOST_TRIES, readNext } from "../src/assist/fill.ts";
+import { MOST_TRIES, readNext, startNoteReader } from "../src/assist/fill.ts";
 import { AssistantProblem } from "../src/assist/provider.ts";
 import { days, entries, notes } from "../src/db/schema.ts";
 import { placeTold } from "../src/notes.ts";
@@ -186,6 +186,28 @@ describe("when the model is not there or makes no sense", () => {
     await setBack();
     await ctx.settled();
     expect(said((await day(date)).entries[0])).toEqual(["with Dana Whitfield in_person"]);
+  });
+
+  it("says once in the server's log why notes wait, and once that it goes on", async () => {
+    lined.notes.set("Tea", new AssistantProblem("No credit left.", { away: true, detail: "402, and what else was said" }));
+    await write("2026-02-04", "Tea with Dana");
+    await write("2026-02-05", "Tea with Dana, the second time");
+    const lines: string[] = [];
+    await setBack();
+    const reader = startNoteReader({ db: ctx.db, assistant, everyMs: 600_000, log: (line) => lines.push(line) });
+    const again = async () => {
+      await setBack();
+      reader.nudge();
+      await reader.idle();
+    };
+    await reader.idle();
+    await again();
+    expect(lines).toEqual(["The model cannot be asked, so notes wait until it can. No credit left."]);
+    lined.notes.set("Tea", [form("Tea", { people: ["Dana"], how: "in_person" })]);
+    await again();
+    expect(lines.slice(1)).toEqual(["The model answers again."]);
+    expect(said((await day("2026-02-04")).entries[0])).toEqual(["with Dana Whitfield in_person"]);
+    await reader.stop();
   });
 
   it("gives up on one it cannot make anything of, until you ask again", async () => {

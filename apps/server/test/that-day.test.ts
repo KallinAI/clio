@@ -20,6 +20,9 @@ async function read(text: string, entries: Form[], answer: Answer = []) {
     extract: async (request) => {
       asked.push(request);
       if (request.shape === "note") return { value: { entries }, model: null, usage: null };
+      // Nobody it names but those the reading found, and of them it cannot say either.
+      if (request.shape === "names") return { value: { names: [] }, model: null, usage: null };
+      if (request.shape === "company") return { value: { people: [] }, model: null, usage: null };
       if (answer instanceof AssistantProblem) throw answer;
       return { value: { statements: answer.map((one, at) => ({ number: at + 1, ...one })) }, model: null, usage: null };
     },
@@ -31,18 +34,18 @@ async function read(text: string, entries: Form[], answer: Answer = []) {
 describe("what in a note was not that day", () => {
   it("asks once more about a note that may speak of another day, and about no other", async () => {
     const plain = await read("Dinner with Dana. Good soup.", [form("Dinner with Dana", { people: ["Dana"], how: "in_person", ate: [{ name: "Soup", reaction: "liked" }] })]);
-    expect(plain.asked.map(({ shape }) => shape)).toEqual(["note"]);
+    expect(plain.asked.map(({ shape }) => shape)).toEqual(["note", "names"]);
     expect(plain.links).toEqual(["with Dana Whitfield", "ate Soup"]);
 
     const text = "Dinner with Dana. We should do that every week.";
     const other = await read(text, [form("Dinner with Dana", { people: ["Dana"], how: "in_person" })], [{ words: "Dinner with Dana", when: "today" }]);
-    expect(other.asked.map(({ shape }) => shape)).toEqual(["note", "when"]);
-    expect(other.asked[1]?.text).toBe(`<note>\n${text}\n</note>\n<statements>\n1. The writer was with Dana.\n2. The writer did this: Dinner with Dana.\n</statements>`);
+    expect(other.asked.map(({ shape }) => shape)).toEqual(["note", "names", "when"]);
+    expect(other.asked[2]?.text).toBe(`<note>\n${text}\n</note>\n<statements>\n1. The writer was with Dana.\n2. The writer did this: Dinner with Dana.\n</statements>`);
     expect(other.links).toEqual(["with Dana Whitfield"]);
   });
 
   it("does not ask when there was nothing to find", async () => {
-    expect((await read("Long day, I should sleep more.", [form("Long day")])).asked).toHaveLength(1);
+    expect((await read("Long day, I should sleep more.", [form("Long day")])).asked.map(({ shape }) => shape)).toEqual(["note", "names"]);
   });
 
   it("leaves out who only comes up in a plan or a memory, and keeps every word", async () => {
@@ -108,8 +111,22 @@ describe("what in a note was not that day", () => {
   it("asks about somebody when the note does not say how you were with them", async () => {
     const found = [form("Vera's marathon", { people: ["Vera"] })];
     const { asked, links } = await read("My cousin Vera ran the marathon.", found, [{ words: "My cousin Vera ran the marathon", when: "never" }]);
-    expect(asked.map(({ shape }) => shape)).toEqual(["note", "when"]);
+    expect(asked.map(({ shape }) => shape)).toEqual(["note", "names", "when"]);
     expect(links).toEqual([]);
+  });
+
+  it("is of whoever had a party or a wedding that day, where the words say that it was then", async () => {
+    const at = async (words: string, when = "never", name = "Omar") => (await read(`${words}. We should do that more often.`, [form("A day", { people: [name], how: "in_person" })], [{ words, when }])).links;
+    expect(await at("Omar's party today")).toEqual(["with Omar"]);
+    expect(await at("omars 40th birthday tonight")).toEqual(["with Omar"]);
+    expect(await at("Omar's birthday dinner and party tonight")).toEqual(["with Omar"]);
+    expect(await at("Omar's party")).toEqual([]);
+    expect(await at("Omar's party tomorrow, bought a card today")).toEqual([]);
+    expect(await at("Omar Reyes's party today", "never", "Omar Reyes")).toEqual(["with Omar Reyes"]);
+    expect(await at("Omar's car broke down today")).toEqual([]);
+    expect(await at("Omar skips my party today")).toEqual([]);
+    expect(await at("Missed Omar's party today")).toEqual([]);
+    expect(await at("Omar's party today", "before")).toEqual(["with Omar"]);
   });
 
   it("keeps whoever you gave an answer to, whatever day it was about", async () => {
