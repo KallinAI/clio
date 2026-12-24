@@ -1,5 +1,6 @@
 import type { ReadNote } from "@clio/schema";
-import { norm, SMALL, words } from "./match.ts";
+import { isLong } from "./longNote.ts";
+import { literally, norm, SMALL, words } from "./match.ts";
 import type { LogNames } from "./oldNote.ts";
 
 /**
@@ -20,6 +21,10 @@ export interface TrialOldNote {
   right: string[];
   /** How many entries it may be. One, unless it says otherwise. */
   entries: [least: number, most: number];
+  /** What it has to be called after: beginnings of words, of which one has to be in a title of its entries, "run|mile". */
+  titles?: string[];
+  /** What only came up, and must be in none of its titles. */
+  notTitles?: string[];
 }
 
 /** A small log, with two people called Sam. */
@@ -284,9 +289,12 @@ function wantedIn(line: string): Wanted {
   return { role, name: name.join(" "), details: details.split(" ").filter(Boolean), may: line.startsWith("?") };
 }
 
-const isNamed = (name: string, wanted: string) => {
+const isNamed = (name: string, wanted: string, role: string) => {
   const [its, theirs] = [words(name), words(wanted)];
-  return norm(name) === norm(wanted) || (theirs.length > 0 && theirs.every((word) => its.includes(word)) && its.length <= theirs.length + 1);
+  // "Popcorn with furikake" is popcorn and a "gas station burrito" is a burrito, but no person or place may have that much more to their name.
+  const isDish = role === "ate" || role === "drank";
+  const ends = isDish && theirs.length > 0 && (its.join(" ").startsWith(`${theirs.join(" ")} `) || its.join(" ").endsWith(` ${theirs.join(" ")}`));
+  return norm(name) === norm(wanted) || ends || (theirs.length > 0 && theirs.every((word) => its.includes(word)) && its.length <= theirs.length + 1);
 };
 
 type Found = ReadNote["entries"][number]["links"][number];
@@ -294,6 +302,8 @@ type Found = ReadNote["entries"][number]["links"][number];
 /** What is wrong with the details of a link that is there. */
 function detailsWrong({ role, detail, medium }: Found, { details }: Wanted): string | null {
   const told = details.find((one) => MEDIA.includes(one)) ?? "in_person";
+  // "with Marta :?": the note leaves open how, so it may be anything but in person.
+  if (role === "with" && details.includes("?")) return detail.medium === "in_person" ? "in_person, which nobody said" : null;
   if (role === "with") return detail.medium === told ? null : `${detail.medium ?? "not said"} instead of ${told}`;
   const reactions = details.find((one) => one === "*" || REACTIONS.includes(one.split("/")[0] ?? ""));
   const said = detail.reaction ?? "none";
@@ -304,26 +314,39 @@ function detailsWrong({ role, detail, medium }: Found, { details }: Wanted): str
   return null;
 }
 
-/** What came out wrong: what was missed, what was made up, what was said wrong about something, and what words got lost. */
-export function wrongInOldNote({ entries }: Pick<ReadNote, "entries">, trial: TrialOldNote): { facts: number; right: number; wrong: string[] } {
+/**
+ * What came out wrong: what was missed, what was made up, what was said wrong
+ * about something, and what words got lost. Somebody a long note names without
+ * a word about how you were with them is right as well, since Clio then asks
+ * you. `asked` says how many of those there were.
+ */
+export function wrongInOldNote({ entries }: Pick<ReadNote, "entries">, trial: TrialOldNote): { facts: number; right: number; asked: number; wrong: string[] } {
   const wanted = trial.right.map(wantedIn);
   const links = entries.flatMap((entry) => entry.links);
   const wrong: string[] = [];
-  let right = 0;
+  let [right, asked] = [0, 0];
   for (const one of wanted.filter(({ may }) => !may)) {
-    const found = links.find(({ role, name }) => role === one.role && isNamed(name, one.name));
-    const about = found && detailsWrong(found, one);
+    const found = links.find(({ role, name }) => role === one.role && isNamed(name, one.name, role));
+    const isAsked = found?.role === "with" && !found.detail.medium && isLong(trial.text);
+    if (isAsked) asked++;
+    const about = found && !isAsked && detailsWrong(found, one);
     if (!found) wrong.push(`missed: ${one.role} ${one.name}`);
     else if (about) wrong.push(`${one.role} ${one.name}: ${about}`);
     else right++;
   }
   for (const { role, name } of links) {
-    if (!wanted.some((one) => one.role === role && isNamed(name, one.name))) wrong.push(`made up: ${role} ${name}`);
+    if (!wanted.some((one) => one.role === role && isNamed(name, one.name, role))) wrong.push(`made up: ${role} ${name}`);
   }
   const [least, most] = trial.entries;
   if (entries.length < least || entries.length > most) wrong.push(`${entries.length} entries`);
+  const called = entries.map(({ title, body }) => (title ?? body ?? "").toLowerCase());
+  const isIn = (title: string, wanted: string) => wanted.split("|").some((start) => new RegExp(`(?<![\\p{L}\\p{N}])${literally(start)}`, "u").test(title));
+  const [main] = trial.titles ?? [];
+  if (main && !called.some((title) => isIn(title, main))) wrong.push(`called ${called.map((title) => `"${title.slice(0, 60)}"`).join(" and ")}, not after ${main}`);
+  const titles = entries.flatMap(({ title }) => (title ? [title.toLowerCase()] : []));
+  for (const other of trial.notTitles ?? []) for (const title of titles.filter((one) => isIn(one, other))) wrong.push(`called "${title.slice(0, 60)}", after ${other}`);
   const kept = words(entries.flatMap((entry) => [entry.title ?? "", entry.body ?? "", ...entry.links.map((link) => link.name)]).join("\n"));
   const lost = words(trial.text).filter((word) => word.length > 3 && !SMALL.has(word) && word !== "went" && !kept.some((other) => other === word || other.slice(0, 3) === word.slice(0, 3)));
   if (lost.length > 0) wrong.push(`lost: ${lost.join(" ")}`);
-  return { facts: wanted.filter(({ may }) => !may).length, right, wrong };
+  return { facts: wanted.filter(({ may }) => !may).length, right, asked, wrong };
 }

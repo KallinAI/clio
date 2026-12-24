@@ -44,7 +44,7 @@ describe("words about old photos", () => {
     const note = await read(text, { people: ["Dana"] }, undefined, { aboutPhotos: false });
     expect(photos.links).toEqual(["with Dana Whitfield"]);
     expect(photos.about).toEqual(["Dana was there."]);
-    expect(note.about).toEqual(["The writer was with Dana."]);
+    expect(note.about).toEqual(["The writer was with Dana.", "The writer did this: A day."]);
     for (const [at, { shape }] of photos.asked.slice(0, 2).entries()) {
       expect(note.asked[at]?.shape).toBe(shape);
       expect(note.asked[at]?.instructions).not.toBe(photos.asked[at]?.instructions);
@@ -78,7 +78,7 @@ describe("words about old photos", () => {
   it("count nothing as had that somebody left", async () => {
     const tasted = (...names: string[]) => names.map((name) => ({ name, reaction: null }));
     expect((await read("I took this before Dana told me. She wouldn't touch her wine.", { people: ["Dana"], drank: tasted("Wine") })).links).toEqual(["with Dana Whitfield"]);
-    expect((await read("Dana couldn't finish her wine.", { people: ["Dana"], drank: tasted("Wine") })).links).toEqual(["with Dana Whitfield", "drank Wine"]);
+    expect((await read("Dana and I couldn't finish the wine.", { people: ["Dana"], drank: tasted("Wine") })).links).toEqual(["with Dana Whitfield", "drank Wine"]);
   });
 
   it("know who could not come from who could not stop laughing", async () => {

@@ -1,17 +1,22 @@
-import { asWritten, extractedNote, type ExtractedEntry, type ExtractedLink, type LinkRole, type OldNote, type ReadDetail, type ReadLink, type ReadNote, type ThingKind } from "@clio/schema";
+import { asWritten, type Company, extractedNote, type ExtractedEntry, type ExtractedLink, type ExtractedNote, type LinkRole, type OldNote, type ReadDetail, type ReadLink, type ReadNote, type ThingKind } from "@clio/schema";
+import { plainTown } from "../connect/towns.ts";
 import type { StoredExchange } from "../db/schema.ts";
 import { besidesBirthdays } from "./birthdaysSaid.ts";
 import { BLANK, meant, type Named, namesOf } from "./fromPhotos.ts";
-import { norm, SMALL, words } from "./match.ts";
-import { entriesOf, homeOf, isCrowd, isSomewhere, overlookedIn, sentencesOf } from "./oldNoteRules.ts";
+import { askAbout, howFound, howTogether, isLong, leftOut, onItsShelf, onOnePlate, placesIn, withTitle } from "./longNote.ts";
+import { literally, norm, SMALL, words } from "./match.ts";
+import { didWithMe, entriesOf, homeOf, howWith, isCrowd, isInIt, isSomewhere, isWhatSortOfPlace, mayBeOnScreen, type Medium, onlyPassed, overlookedIn, ratedIn, sentencesOf, wideAwake } from "./oldNoteRules.ts";
+import { arrange, headingOf, isSameHeading, joinPieces, type Piece, placesOf, whereSaid } from "./pieces.ts";
 import type { DayMaterial } from "./prompt.ts";
 import type { Assistant, AssistantRequest } from "./provider.ts";
 import { asker } from "./read.ts";
+import { isOfTheFood } from "./reaction.ts";
 import { addsTo, alike, tidyReply } from "./reply.ts";
 import type { OwnTag } from "./tagging.ts";
 import { detailParts, tagParts, tagsIn } from "./tagParts.ts";
 import { notThatDay } from "./thatDay.ts";
-import { townsSaid } from "./townsSaid.ts";
+import { partsTogether } from "./together.ts";
+import { isTheirStory, isWhereTheyAre, townsOfOthers, townsSaid } from "./townsSaid.ts";
 
 /**
  * Has a model read one part of an old note: a few words about a day, often in
@@ -87,8 +92,8 @@ const PAST = /\b(?:\p{L}{3,}ed|saw|met|went|had|ate|drank|was|were|did|got|came|
 /** "Need to try that new sushi spot next week": nothing that happened. */
 const isToCome = (sentence: string) => TO_COME.test(sentence) || (LATER.test(sentence) && !PAST.test(sentence));
 
-/** "Dinner w/ Sam @ Joe's" in whole words. */
-const writtenOut = (text: string) => text.replace(/(^|\s)w\/\s*/gi, "$1with ").replace(/\s@\s*(?=\S)/g, " at ");
+/** "Dinner w/ Sam @ Joe's", "popcorn w butter" in whole words. */
+const writtenOut = (text: string) => text.replace(/(^|\s)w\/\s*/gi, "$1with ").replace(/(?<=\s)w(?=\s+\p{L})/gu, "with").replace(/\s@\s*(?=\S)/g, " at ");
 
 /** The note without what was still to come, and with its shorthand written out. In words about old photos nothing is. */
 const toldIn = (text: string, aboutPhotos = false) =>
@@ -186,6 +191,27 @@ export interface ReadPart {
   setAside: string[];
 }
 
+/** The towns a note speaks of that are not among what was found in it, and which of its places are one. */
+async function townsOf(told: string, log: LogNames, links: readonly ExtractedLink[], named: readonly string[] = []) {
+  const people = [...log.people.flatMap(namesOf), ...named, ...links.filter(({ role }) => role === "with").map(({ name }) => name)];
+  const said = (await townsSaid(told, people)).filter(({ name }) => !isWhereTheyAre(name, told, people));
+  const isTown = ({ role, name }: ExtractedLink) => role === "at" && said.some((town) => plainTown(town.name) === plainTown(name));
+  // "Went to Lakes 10" has the cinema already, "st andrews" is Saint Andrews, and nobody was in Moscow because of "A Gentleman in Moscow".
+  const others = links.filter(({ role }) => role !== "with");
+  const without = others.reduce((left, { name }) => left.replace(new RegExp(literally(name), "giu"), " "), told);
+  const towns = said
+    .filter(({ name }) => !others.some((other) => (other.role === "at" && plainTown(other.name) === plainTown(name)) || (words(name).every((word) => words(other.name).includes(word)) && placesOf(without, name).length === 0)))
+    .map(({ name, ...its }) => ({ ...its, link: { ...BLANK, role: "at" as const, name } }));
+  return { towns, isTown };
+}
+
+/** What a reading has, without the towns that only somebody else is in: "Mom is still in Tucson". */
+async function withoutTheirs(links: readonly ExtractedLink[], told: string, log: LogNames, named: readonly string[] = []): Promise<ExtractedLink[]> {
+  const people = [...log.people.flatMap(namesOf), ...named, ...links.filter(({ role }) => role === "with").map(({ name }) => name)];
+  const theirs = await townsOfOthers(links.filter(({ role }) => role === "at").map(({ name }) => name), told, people);
+  return links.filter(({ role, name }) => role !== "at" || !theirs.has(name));
+}
+
 /**
  * Reads a note into the things it tells of. None, when there is nothing in it
  * to link; its title still says what the words are about. `told` is what a
@@ -195,34 +221,45 @@ export async function readParts(
   assistant: Assistant,
   { date, text }: OldNote,
   log: LogNames,
-  { told = toldIn(text), transcript = [], aboutPhotos = false }: { told?: string; transcript?: StoredExchange[]; aboutPhotos?: boolean } = {},
+  { told: given = toldIn(text), transcript = [], aboutPhotos = false }: { told?: string; transcript?: StoredExchange[]; aboutPhotos?: boolean } = {},
 ): Promise<{ title: string | null; parts: ReadPart[] }> {
+  const isWhole = aboutPhotos || !isLong(given);
+  const told = isWhole ? given : wideAwake(given);
   const { reply } = await asker(assistant, transcript).ask(requestFor(told, aboutPhotos), extractedNote);
   const { people, places, tags } = log;
   const material: DayMaterial = { date, journal: told, notes: [], photos: [], events: [], saved: [], turnedDown: [], asked: [], people, places, tags, lists: [] };
-  const { entries: found, questions } = tidyReply({ outline: [], entries: entriesOf(reply, told, log), questions: [] }, material);
+  const checked = (entries: ExtractedNote["entries"]) => tidyReply({ outline: [], entries: entriesOf({ entries }, told, log, isWhole), questions: [] }, material);
+  const { entries: found, questions } = checked(reply.entries);
+  if (!isWhole) return readLong(assistant, { told, text, log, transcript }, { reply, found, questions, checked });
+  if (!aboutPhotos) {
+    const mine = await withoutTheirs(found.flatMap((entry) => entry.links), told, log);
+    for (const entry of found) entry.links = entry.links.filter((link) => mine.includes(link));
+  }
   const links = found.flatMap((entry) => entry.links);
   const unsure = aboutPhotos ? overlookedIn(told, log, links).map((name): ExtractedLink => ({ ...BLANK, role: "with", name, medium: "in_person" })) : [];
   found[0]?.links.push(...unsure);
   // Where old photos were taken is known from them.
-  const said = aboutPhotos ? [] : await townsSaid(told, [...people.flatMap(namesOf), ...links.filter(({ role }) => role === "with").map(({ name }) => name)]);
-  const isTown = ({ role, name }: ExtractedLink) => role === "at" && said.some((town) => norm(town.name) === norm(name));
-  const towns = said
-    .filter(({ name }) => !links.some((link) => isTown(link) && norm(link.name) === norm(name)))
-    .map(({ name, ...its }) => ({ ...its, link: { ...BLANK, role: "at" as const, name } }));
-  const other = await notThatDay(assistant, text, [...links, ...unsure], transcript, {
+  const { towns, isTown } = aboutPhotos ? { towns: [], isTown: () => false } : await townsOf(told, log, links);
+  const { links: other, entries: elsewhen } = await notThatDay(assistant, text, [...links, ...unsure], transcript, {
     aboutPhotos,
     unsure,
     towns: towns.map(({ link }) => link),
     onTheWay: towns.filter(({ isOnTheWay }) => isOnTheWay).map(({ link }) => link),
+    // All there is about old photos is one entry anyway.
+    titles: aboutPhotos ? [] : found.map(({ title }) => title),
   });
   const left = found.map((entry, at) => {
     const [links, setAside] = [entry.links.filter((link) => !other.has(link)), entry.links.filter((link) => other.has(link))];
-    return { ...entry, links, setAside: setAside.filter(({ role }) => role === "with").map(({ name }) => name), at, wasElsewhen: links.length === 0 && setAside.length > 0 };
+    // "Omar wants to see Dune this weekend", next to an entry of what you did with Omar today.
+    const isNew = links.some((link) => !found.some((one, index) => index !== at && !elsewhen.get(index) && one.links.some((its) => !other.has(its) && its.role === link.role && norm(its.name) === norm(link.name))));
+    // Nora only comes up in "Got the tickets, because Nora keeps asking", but getting them was that day.
+    const wasElsewhen = links.length === 0 ? (elsewhen.get(at) ?? setAside.length > 0) : elsewhen.get(at) === true && !isNew;
+    return { ...entry, links, setAside: setAside.filter(({ role }) => role === "with").map(({ name }) => name), at, wasElsewhen };
   });
   // A memory or a plan is no entry of its own, as long as there is another to hold its words.
   const thatDay = left.filter(({ wasElsewhen }) => !wasElsewhen);
-  const entries = thatDay.length > 0 ? thatDay : left.slice(0, 1);
+  // When there is none, the note is not called after it either.
+  const entries = thatDay.length > 0 ? thatDay : left.slice(0, 1).map((entry) => (elsewhen.get(entry.at) ? { ...entry, title: "" } : entry));
   const wereIn = towns.filter(({ link }) => !other.has(link));
   // "It rained in Lisbon": nothing but where that was.
   if (entries.length === 0 && wereIn.length > 0) entries.push({ title: reply.entries[0]?.title ?? "", body: null, tags: [], notes: [], photos: [], links: [], setAside: [], at: 0, wasElsewhen: false });
@@ -239,6 +276,146 @@ export async function readParts(
       where: questions.find((question) => question.entry === entry.at + 1)?.text ?? null,
       setAside: entry.setAside,
     })),
+  };
+}
+
+/** "Dinner with Dana and Theo", when Theo only came up, is dinner with Dana. "Milo's tooth" stays what it was about. */
+const withoutCompany = (title: string, name: string) => title.replace(new RegExp(`(?:\\s*(?:,|&|\\band\\b|\\bwith\\b))+\\s*${literally(name)}(?![\\p{L}'’])`, "giu"), "").trim();
+
+/**
+ * How somebody was with you, going by what the model says and what stands in
+ * their sentence. "She has a cat called Kevin" is no call and "I hold my phone
+ * the wrong way" neither, so words like that do not undo that you were together.
+ * What tells of a video call does: whoever is on a screen looks as if they were
+ * there. Where you were not, the words know better which of the three it was.
+ */
+function mediumFor(how: Company | null, said: Medium | null): Medium | null {
+  if (how === "together") return said === "video" ? said : "in_person";
+  const afar = said === "in_person" ? null : said;
+  return how === "call" || how === "video" || how === "message" ? (afar ?? how) : afar;
+}
+
+/** Reads a long note, which has a whole day in it, further: what the first reading overlooked, and what the day was about. */
+async function readLong(
+  assistant: Assistant,
+  { told, text, log, transcript }: { told: string; text: string; log: LogNames; transcript: StoredExchange[] },
+  { reply, found, questions, checked }: { reply: ExtractedNote; found: ExtractedEntry[]; questions: readonly { entry: number | null; text: string }[]; checked: (entries: ExtractedNote["entries"]) => { entries: ExtractedEntry[] } },
+): Promise<{ title: string | null; parts: ReadPart[] }> {
+  const said = await askAbout(assistant, told, transcript);
+  const { named, things } = said;
+  // Where nobody uses capitals, the lists overlook "king soopers" and the headings do not.
+  const asked = { ...said, places: [...said.places, ...placesIn([...things, ...reply.entries].map(({ title }) => title), said, told)] };
+  const titles = named ? [...named.films, ...named.books, ...named.music, ...named.games] : [];
+  // "Milo has lost a tooth" is about somebody and "week 3 of pottery" about a class, and neither is anything to watch, whatever the reading made of it.
+  const isNoWork = ({ name, workMedium }: Pick<ExtractedLink, "name" | "workMedium">) =>
+    named !== null && workMedium !== null && !titles.some((title) => norm(title) === norm(name) || words(title).every((word) => words(name).includes(word))) && (workMedium === "other" || asked.people.some((one) => norm(one) === norm(name)));
+  // "Pastor Jim" is what he is called, unless you have a Jim in your log.
+  const asCalled = (link: ExtractedLink) => {
+    if (link.role === "with" && meant(link.name, log.people).length === 0) link.name = withTitle(link.name, told);
+    return link;
+  };
+  const mineOnly = await withoutTheirs(found.flatMap((entry) => entry.links), told, log, asked.people);
+  const noteWords = new Set(words(told).flatMap((word) => [word, word.replace(/s$/, "")]));
+  /** "Chapol Madondo", where the note has chapo madondo: a slip of the model's. */
+  const isMisread = (name: string) => meant(name, log.places).length === 0 && words(name).some((word) => word.length > 3 && !noteWords.has(word) && !noteWords.has(word.replace(/s$/, "")));
+  // "Lost at Wingspan" says no place, and Caesars Palace is where somebody else left his wallet.
+  const isElsewhere = ({ role, name }: ExtractedLink) => role === "at" && (isTheirStory(name, told) || isMisread(name) || (titles.some((title) => norm(title) === norm(name)) && !said.places.some((place) => norm(place) === norm(name))));
+  const links = onItsShelf(onOnePlate(mineOnly.filter((link) => !isNoWork(link) && !isElsewhere(link)).map(asCalled), named, told), named, told);
+  const isSame = (one: ExtractedLink, other: ExtractedLink) => one.role === other.role && norm(one.name) === norm(other.name);
+  const isIn = (one: ExtractedLink, other: ExtractedLink) => one.role === "with" && other.role === "with" && words(one.name).every((word) => words(other.name).includes(word));
+  const read = { entries: reply.entries.map((entry) => ({ ...entry, works: entry.works.filter(({ name, what }) => !isNoWork({ name, workMedium: what })) })) };
+  const more = leftOut(asked, read, told)
+    .flatMap((entry) => checked([entry]).entries)
+    .flatMap((entry) => entry.links)
+    .map(asCalled)
+    .filter((link) => link.role !== "at" || !(isTheirStory(link.name, told) || isWhereTheyAre(link.name, told, asked.people) || isWhatSortOfPlace(link.name, told) || onlyPassed(link.name, told)))
+    .filter((link, at, all) => !links.some((other) => isSame(link, other) || isIn(link, other)) && all.findIndex((other) => isSame(link, other)) === at && !all.some((other) => other !== link && !isSame(link, other) && isIn(link, other)));
+  const people = [...links, ...more].filter(({ role }) => role === "with");
+  const saidOf = await howTogether(assistant, told, [...new Set(people.map(({ name }) => name))], transcript);
+  // "I don't think Neil or I took a breath" is of both of you, whatever Neil said before.
+  const company = new Map([...saidOf].map(([name, how]): [string, Company] => [name, (how === "apart" || how === "only named") && didWithMe(name, told, asked.people) ? "together" : how]));
+  // Who was somewhere else, or only comes up, was not there, whenever that was. Unless the reading has them there: "Duane was being Duane", at the bowling.
+  const isDoubtful = (link: ExtractedLink) => ["apart", "only named"].includes(company.get(link.name) ?? "") && links.includes(link);
+  // An actor is on every list of the people in a note, and now and then the answer has them next to you. Whoever is in your log may well have been in a play.
+  const isStranger = (link: ExtractedLink) => more.includes(link) && meant(link.name, log.people).length === 0;
+  const absent = new Set(people.filter((link) => (["apart", "another day", "only named"].includes(company.get(link.name) ?? "") && !isDoubtful(link)) || (isStranger(link) && isInIt(link.name, told))));
+  const saidHow = new Map(people.map((link) => [link, howWith(link.name, told, false)]));
+  // "Picked up a card for Hazel" is no message to her, and nothing in the note says that there was one.
+  const isGuess = (link: ExtractedLink) => ["call", "video", "message"].includes(company.get(link.name) ?? "") && [null, "in_person"].includes(saidHow.get(link) ?? null);
+  for (const link of people) link.medium = company.get(link.name) === "together" && mayBeOnScreen(link.name, told) ? (saidHow.get(link) ?? null) : mediumFor(company.get(link.name) ?? null, saidHow.get(link) ?? null);
+  const rated = ratedIn(told, [...links, ...more]);
+  const { towns, isTown } = await townsOf(told, log, [...links, ...more], asked.people);
+  const begun = things.flatMap(({ title, words: copied }) => {
+    const start = whereSaid(text, copied);
+    return start === null ? [] : [{ title, start }];
+  });
+  // "Arne's trip to Arizona" is an entry of the reading, and nothing the writer did.
+  const others = found.filter((entry) => entry.links.some((link) => links.includes(link)) && !begun.some(({ title }) => isSameHeading(title, entry.title)));
+  const { links: notThen, sure, entries: elsewhen } = await notThatDay(assistant, text, [...links, ...more].filter((link) => !absent.has(link)), transcript, {
+    // Of a long note's many names some only come up, and the reading does not tell them apart any better than the lists. What there was to eat it knows.
+    unsure: [...links.filter(({ role }) => role !== "with" && role !== "ate" && role !== "drank"), ...more.filter(({ role }) => role !== "with"), ...people.filter((link) => isDoubtful(link) || isGuess(link))],
+    listed: more,
+    towns: towns.map(({ link }) => link),
+    onTheWay: towns.filter(({ isOnTheWay }) => isOnTheWay).map(({ link }) => link),
+    titles: [...begun, ...others].map(({ title }) => title),
+    company: people.filter((link) => link.medium === "in_person"),
+  });
+  const other = new Set([...notThen, ...absent]);
+  const had = [...links, ...more].filter(({ role }) => role !== "with" && role !== "at");
+  const verdicts = await howFound(assistant, told, [...new Set(had.filter((link) => !other.has(link)).map(({ name }) => name))], transcript);
+  for (const link of [...links, ...more]) {
+    if (rated && link.role !== "with" && link.name === rated.name) link.reaction = rated.reaction;
+    else if (link.role === "at" && isOfTheFood(link.name, told, had.map(({ name }) => name))) link.reaction = null;
+    else if (had.includes(link)) link.reaction = verdicts.get(link.name) ?? link.reaction;
+  }
+  /** Whether an entry of the reading is no part of the day: asked about by itself, or by the main thing it speaks of too. */
+  const isNoneOfMine = (entry: ExtractedEntry) => {
+    if (others.includes(entry)) return elsewhen.get(begun.length + others.indexOf(entry)) === true;
+    const its = begun.flatMap(({ title }, at) => (isSameHeading(title, entry.title) ? [at] : []));
+    // "High school play memory", with everybody who was in it gone.
+    return its.length > 0 && its.every((at) => elsewhen.get(at) === true) && !entry.links.some((link) => link.role === "with" && !other.has(link));
+  };
+  const kept = found.map((entry, at) => ({ entry, title: entry.title, at, links: entry.links.filter((link) => links.includes(link) && !other.has(link)) })).filter((one) => one.links.length > 0);
+  const mine = kept.filter(({ entry }) => !isNoneOfMine(entry));
+  // "Lunch at Betty's Pies" was no lunch, and still you had the pie that day.
+  const astray = kept.filter((one) => !mine.includes(one)).flatMap((one) => one.links.filter((link) => (link.role === "ate" || link.role === "drank") && sure.has(link)));
+  const wereIn = towns.filter(({ link }) => !other.has(link)).map(({ link }) => link);
+  const apart = arrange(text, begun.filter((_, at) => !elsewhen.get(at)), mine, [...astray, ...more.filter((link) => !other.has(link)), ...wereIn]);
+  // One dinner is one entry, however much there is to tell about it.
+  // The reading begins with what matters most, and knows the whole note: two parts of what it took for one thing are one.
+  const readAs = (title: string) => headingOf(title, reply.entries.map((entry) => entry.title));
+  // "Lunch by the waterfall" is no entry of the reading, which has the sandwiches with the hike.
+  const entryOf = ({ title, links: its, of }: Piece) => {
+    if (readAs(title) >= 0 || of.length > 0) return readAs(title);
+    const from = new Set(its.flatMap((link) => mine.filter((one) => one.links.includes(link)).map(({ at }) => at)));
+    return from.size === 1 ? ([...from][0] ?? -1) : -1;
+  };
+  const together = await partsTogether(assistant, apart.map((piece) => ({ words: `${piece.title}. ${piece.words}`, links: piece.links, ...(entryOf(piece) < 0 ? {} : { of: entryOf(piece) }) })), transcript);
+  const rank = ({ title, same }: Piece) => {
+    const its = [title, ...same.map((one) => mine[one]?.title ?? "")].map(readAs).filter((at) => at >= 0);
+    return Math.min(Infinity, ...its);
+  };
+  const pieces = joinPieces(apart, together, rank).map((piece) => {
+    const isOut = piece.links.some((link) => (link.role === "at" && !isTown(link)) || link.role === "ate" || link.role === "drank");
+    return { ...piece, links: piece.links.map((link) => (link.role === "with" && link.medium === null ? { ...link, medium: howWith(link.name, told, isOut) } : link)) };
+  });
+  // "Tried to start the car" is where it began, and "Dead battery" what it was.
+  const isOne = pieces.length === 1 && reply.entries.length === 1;
+  const asRead = (title: string) => reply.entries[isOne ? 0 : readAs(title)]?.title ?? title;
+  const setAside = [...new Set(links.filter((link) => link.role === "with" && other.has(link)).map(({ name }) => name))];
+  return {
+    title: null,
+    parts: pieces.map((piece, at) => {
+      const its = piece.of.map((one) => mine[one]?.at);
+      return {
+        title: [...setAside, ...asked.people].filter((name) => !piece.links.some((link) => link.role === "with" && words(link.name).some((word) => words(name).includes(word)))).reduce(withoutCompany, asRead(piece.title)),
+        words: piece.words,
+        adds: addsTo(piece.words, piece.title, piece.links),
+        links: piece.links.flatMap((link) => linkOf(link, told, log, isTown(link)) ?? []),
+        where: questions.find((question) => question.entry !== null && its.includes(question.entry - 1))?.text ?? null,
+        setAside: setAside.filter((name) => placesOf(piece.words, name).length > 0 || at === 0 && placesOf(text, name).length === 0),
+      };
+    }),
   };
 }
 

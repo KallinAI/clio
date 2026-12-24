@@ -11,6 +11,7 @@ import { readQuestion } from "../assist/question.ts";
 import { LIBRARY_LISTS, LIBRARY_QUESTIONS, TRIAL_LIBRARY, UNSEEN_WITH_LIBRARY } from "../assist/libraryTrial.ts";
 import { TRIAL_LOG, TRIAL_QUESTIONS, TRIAL_TODAY, UNSEEN_ABOUT_LISTS, UNSEEN_QUESTIONS, wrongIn } from "../assist/questionTrial.ts";
 import { TRIAL_LONG_NOTES, TRIAL_OTHER_DAYS, UNSEEN_LONG_NOTES, UNSEEN_OTHER_DAYS } from "../assist/noteTrial.ts";
+import { TRIAL_RAMBLING, UNSEEN_RAMBLING } from "../assist/ramblingTrial.ts";
 import { readOldNote } from "../assist/oldNote.ts";
 import { TRIAL_NAMES, TRIAL_OLD_NOTES, UNSEEN_OLD_NOTES, wrongInOldNote } from "../assist/oldNoteTrial.ts";
 import { TRIAL_OLD_TAGS, UNSEEN_OLD_TAGS, wrongInOldTags } from "../assist/oldTagTrial.ts";
@@ -47,6 +48,7 @@ import { loadModelSettings } from "../env.ts";
  *   --notes       parts of old notes instead of days
  *   --long        notes of a whole paragraph instead of days
  *   --other-days  notes that speak of another day as well, a plan or a memory
+ *   --rambling    long notes that drift off, and what their entries should be called
  *   --old-photos  what somebody writes about old photos
  *   --towns       notes that speak of a town, and whether the writer was there that day
  *   --together    the notes of a day, and which of them are about the same thing
@@ -64,8 +66,8 @@ const args = process.argv.slice(2);
 const overrides: Record<string, string> = {};
 const numbers = { "--times": 1, "--at-once": 1 };
 let show = false;
-type Other = "questions" | "lists" | "new-lists" | "filled" | "both" | "notes" | "long" | "other-days" | "old-photos" | "towns" | "together" | "tags" | "own-tags" | "older" | "old-tags" | "details" | "tag-questions";
-const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--filled", "--both", "--notes", "--long", "--other-days", "--old-photos", "--towns", "--together", "--tags", "--own-tags", "--older", "--old-tags", "--details", "--tag-questions"];
+type Other = "questions" | "lists" | "new-lists" | "filled" | "both" | "notes" | "long" | "other-days" | "rambling" | "old-photos" | "towns" | "together" | "tags" | "own-tags" | "older" | "old-tags" | "details" | "tag-questions";
+const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--filled", "--both", "--notes", "--long", "--other-days", "--rambling", "--old-photos", "--towns", "--together", "--tags", "--own-tags", "--older", "--old-tags", "--details", "--tag-questions"];
 let instead: Other | null = null;
 let unseen = false;
 let library = false;
@@ -81,7 +83,7 @@ for (let index = 0; index < args.length; index++) {
   else if (arg === "--only" && args[index + 1]) only = (args[++index] as string).toLowerCase();
   else if ((arg === "--times" || arg === "--at-once") && Number(args[index + 1]) >= 1) numbers[arg] = Math.floor(Number(args[++index]));
   else {
-    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--new-lists|--filled|--both|--notes|--long|--other-days|--old-photos|--towns|--together|--tags|--own-tags|--older|--old-tags|--details|--tag-questions] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
+    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--new-lists|--filled|--both|--notes|--long|--other-days|--rambling|--old-photos|--towns|--together|--tags|--own-tags|--older|--old-tags|--details|--tag-questions] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
     process.exit(2);
   }
 }
@@ -96,17 +98,19 @@ const NOTES = {
   notes: { what: "parts of old notes", trial: TRIAL_OLD_NOTES, apart: UNSEEN_OLD_NOTES },
   long: { what: "long notes", trial: TRIAL_LONG_NOTES, apart: UNSEEN_LONG_NOTES },
   "other-days": { what: "notes about other days too", trial: TRIAL_OTHER_DAYS, apart: UNSEEN_OTHER_DAYS },
+  rambling: { what: "notes that drift off", trial: TRIAL_RAMBLING, apart: UNSEEN_RAMBLING },
 };
-if (instead === "notes" || instead === "long" || instead === "other-days") {
-  let [facts, right] = [0, 0];
+if (instead === "notes" || instead === "long" || instead === "other-days" || instead === "rambling") {
+  let [facts, right, asked] = [0, 0, 0];
   const { what, trial, apart } = NOTES[instead];
   await tryEach(unseen ? apart : trial, what, (each) => each.text.replaceAll("\n", " / "), async (each) => {
     const got = await readOldNote(assistant!, { date: each.date, text: each.text }, TRIAL_NAMES);
     const result = wrongInOldNote(got, each);
-    [facts, right] = [facts + result.facts, right + result.right];
+    [facts, right, asked] = [facts + result.facts, right + result.right, asked + result.asked];
     return { got: got.entries, wrong: result.wrong };
   });
-  console.log(`Of who, where and what was in them, ${right} of ${facts} came out right (${Math.round((100 * right) / Math.max(facts, 1))}%).`);
+  const withQuestion = asked > 0 ? `, ${asked} of those with a question about how you were with somebody` : "";
+  console.log(`Of who, where and what was in them, ${right} of ${facts} came out right (${Math.round((100 * right) / Math.max(facts, 1))}%)${withQuestion}.`);
   process.exit(0);
 }
 if (instead === "old-photos") {

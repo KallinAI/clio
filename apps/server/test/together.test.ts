@@ -1,6 +1,6 @@
 import type { LinkRole } from "@clio/schema";
 import { describe, expect, it } from "vitest";
-import { areTwoThings, sortOut, type Told, whichTogether } from "../src/assist/together.ts";
+import { areTwoThings, partsTogether, sortOut, type Told, whichTogether } from "../src/assist/together.ts";
 import { TRIAL_TOGETHER, UNSEEN_TOGETHER, wrongInTogether } from "../src/assist/togetherTrial.ts";
 import { type Assistant, AssistantProblem } from "../src/assist/provider.ts";
 
@@ -124,6 +124,38 @@ describe("asking the model", () => {
 
   it("says so when the model is away", async () => {
     await expect(whichTogether(model(new AssistantProblem("Not now.", { away: true })), dinner)).rejects.toMatchObject({ away: true });
+  });
+});
+
+describe("the parts of one long note", () => {
+  const says = (...same: (number | null)[]): Assistant => ({ provider: "test", model: "stand-in", extract: async () => ({ value: { notes: same.map((one, at) => ({ number: at + 1, about: "", same: one })) }, model: null, usage: null }) });
+  const parts = [told(null, "Dinner at Sakura House with Dana", "with Dana", "at Sakura House"), told(null, "The eel was great", "ate Eel"), told(null, "Finished Circe", "read Circe")];
+
+  it("go together as the model says", async () => {
+    expect(await partsTogether(says(null, 1, null), parts)).toEqual([[0, 1]]);
+    expect(await partsTogether(says(null, null, null), parts)).toEqual([]);
+    // Nonsense for an answer.
+    expect(await partsTogether(says(1, 3, 9), parts)).toEqual([]);
+  });
+
+  it("stay apart when they name different things", async () => {
+    expect(await partsTogether(says(null, 1), [told(null, "Lunch at Siam", "at Siam"), told(null, "Coffee at Manny's", "at Manny's")])).toEqual([]);
+    expect(await partsTogether(says(null, 1), [told(null, "Dinner with Dana", "with Dana"), told(null, "Dana called", "with Dana :call")])).toEqual([]);
+    // "Again" says nothing here: it is all told in one go.
+    expect(await partsTogether(says(null, 1), [told(null, "Interview with Marta", "with Marta"), told(null, "Would work with Marta again any day", "with Marta")])).toEqual([[0, 1]]);
+  });
+
+  it("go together too where the reading took them for one thing", async () => {
+    expect(await partsTogether(says(null, null, null), [{ ...told(null, "Bowling in the league", "with Arne"), of: 0 }, told(null, "Fed the dog"), { ...told(null, "Onion rings at Skyline", "at Skyline"), of: 0 }])).toEqual([[0, 2]]);
+    expect(await partsTogether(says(null, null), [{ ...told(null, "Lunch at Siam", "at Siam"), of: 0 }, { ...told(null, "Coffee at Manny's", "at Manny's"), of: 0 }])).toEqual([]);
+  });
+
+  it("need nobody to say so when there is only one, and wait when the model is away", async () => {
+    const away: Assistant = { provider: "test", model: "stand-in", extract: () => Promise.reject(new AssistantProblem("Away.", { away: true })) };
+    const garbled: Assistant = { ...away, extract: () => Promise.reject(new AssistantProblem("Unreadable.", { invalid: true })) };
+    expect(await partsTogether(away, parts.slice(0, 1))).toEqual([]);
+    await expect(partsTogether(away, parts)).rejects.toThrow("Away.");
+    expect(await partsTogether(garbled, parts)).toEqual([]);
   });
 });
 

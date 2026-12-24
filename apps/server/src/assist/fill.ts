@@ -13,6 +13,7 @@ import { tieDetails } from "./details.ts";
 import { askGaps, askMedium, askWhich, type Doubt, keepDoubts, oftenWith, placesAround } from "./doubts.ts";
 import { BLANK } from "./fromPhotos.ts";
 import { filledOf, knownThings, listsOf, namesInLog, tagsInUse } from "./known.ts";
+import { READ_WELL } from "./longNote.ts";
 import { type BuiltLink, buildLinks, freshId, type KnownThing, nearlyCalled, norm, placeIn, resolveName } from "./match.ts";
 import { seeToLists } from "./onLists.ts";
 import { type Assistant, AssistantProblem } from "./provider.ts";
@@ -36,9 +37,9 @@ type NoteRow = typeof notes.$inferSelect;
  * Goes up by one when notes are read noticeably better than before. Recent ones
  * are then read again, as long as nobody has changed what came of them.
  */
-export const READING_VERSION = 8;
-/** Version 6 is better at nothing but the details of tags, 7 at the towns you were in, and 8 at birthdays, so what the ones before read is only read again where there may be any. */
-const [BEFORE_DETAILS, BEFORE_TOWNS, BEFORE_BIRTHDAYS] = [5, 6, 7];
+export const READING_VERSION = 9;
+/** Version 6 is better at nothing but the details of tags, 7 at the towns you were in, 8 at birthdays and 9 at long notes, so what the ones before read is only read again where there may be any. */
+const [BEFORE_DETAILS, BEFORE_TOWNS, BEFORE_BIRTHDAYS, BEFORE_LONG] = [5, 6, 7, 8];
 const MAY_TELL_BIRTHDAY = "\\m(birth[ -]?days?|b['’ -]?days?|turn(s|ed|ing)|born)\\M";
 /** "in Denver", "to Lisbon", "home from Boston", "Chicago to Madison". */
 const MAY_NAME_TOWN = "\\m([Ii]n|[Tt]o|[Ff]rom|[Aa]round|[Tt]hrough|[Vv]isit(ed|ing)?|[Ee]xplor(ed|ing)|[Ll]eaving|[Ll]eft|[Rr]eached)\\s+(the\\s+|downtown\\s+|old\\s+)?[[:upper:]]";
@@ -197,6 +198,9 @@ export async function readBetter(db: DbOrTx): Promise<number> {
           or (n.read_version <= ${BEFORE_DETAILS} and exists (select 1 from taggings as g join tag_details as d on d.tag_id = g.tag_id where g.target_type = 'entry' and g.target_id = s.entry_id))
           or (n.read_version <= ${BEFORE_TOWNS} and concat_ws(' ', e.title, e.body) ~ ${MAY_NAME_TOWN})
           or (n.read_version <= ${BEFORE_BIRTHDAYS} and concat_ws(' ', e.title, e.body) ~* ${MAY_TELL_BIRTHDAY})
+          or (n.read_version <= ${BEFORE_LONG} and (
+            select sum(array_length(regexp_split_to_array(trim(said.words), '\\s+'), 1)) from (select n.text as words union all select m.transcript from media as m where m.note_id = n.id) as said
+          ) > ${READ_WELL})
         )
       )
       and not exists (

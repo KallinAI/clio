@@ -692,6 +692,29 @@ The third and the fourth line are what to expect of real days, or somewhat bette
 
 Of the 17 that are still read differently than their authors had in mind, twelve only leave out something: that it was at home or at work, an event that lasts all day, or which of two places next door to each other it was. The 120 days by others are among the tests, with those 17 marked.
 
+Long notes, built 2026-12-24. The notes people really write get long: a whole day in one go, with a phone call in the middle of the groceries and a memory in the middle of dinner. Read in one go, the small model kept to the first few things that have a name. It overlooked whoever was named in passing, and took for company who was only spoken of. What was settled while building it:
+
+- A note of more than forty words is asked about in small steps: who is named, which places, which dishes and titles, what the main things were, how you had to do with each person, when each thing was, and how you liked it. That is ten small requests, about fifteen seconds in all. Shorter notes are read in one go as before, since there it made nothing better.
+- One kind of thing at a time is what helps most. Asked for people alone, the model names all of them. Asked for people, places, dishes and titles together, it forgets every tenth.
+- Asked when somebody was there, it takes whoever did something that day for company. So it is asked what each of them did, and whether you were together, talked on the phone, wrote, or only spoke of them.
+- Fixed rules have the last word, from the note's own words. Where only your neighbor was, you were not. An actor is nobody you were with. What was dreamed, wished for or called off did not happen. What only turns up in a list counts when the note says outright that you had it, saw it or were there.
+- Each main thing becomes an entry of its own, with the sentences that tell of it. No sentence is lost and none is there twice. When it is not clear where one thing ends, it stays one entry.
+- How something was is filled in only where the words about it say so.
+- Notes of the last two weeks that are that long are read again, as long as nobody changed what came of them.
+- Broken on purpose in 156 places, one at a time. Every pattern in the rules was also switched off once, and once made to match everything. The tests notice each of these now, but for two on which nothing depends.
+- Not built: knowing that "Kels" further down is Kelsey, and one dish by its name where the note has several ("Salads").
+
+How good it is, on long notes that others made up, with what is right for them written down first. Nobody had looked at them, and each set was tried once:
+
+| | Found before | Found now | Made up before | Made up now | All right before | All right now |
+|---|---|---|---|---|---|---|
+| 30 notes, with the first version | 79 of 112 | 86 | 12 | 21 | 6 | 9 |
+| 40 more, with the second | 89 of 163 | 130 | 22 | 36 | 4 | 6 |
+| 40 more, with the one in use | 139 of 181 | 163 | 27 | 31 | 9 | 11 |
+| Those 110 with the rules as they are now | | 419 of 456 | | 38 | | 55 |
+
+The third line is what to expect: nine of ten things found instead of not quite eight, and as many made up for each thing found as before. Every set showed something the ones before it had not, and what it showed is worked in, so the last line is better than new notes will be. The first two rounds did well on the notes the rules were made with and much worse on new ones, which is why there were three. Still, only one long note in four is right in every detail. What is wrong is mostly small: pork chops that were taken out for dinner and never eaten, a mother who only left food on the stove, a book that a friend talked about. The short notes, the parts of old notes and the ones about plans and memories kept their scores or gained a little.
+
 The review queue, asked for the same day, "to handle ambiguity and provide clarification after Clio goes over the whole day":
 
 - One page, on the phone and on the computer, with everything Clio was not sure about, from all days. The start page says how many questions there are.

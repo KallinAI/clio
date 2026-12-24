@@ -9,8 +9,14 @@ const JUDGED: [RegExp, Reaction][] = [
   [/^(?:still )?love$|\b(?:the best|love (?:it|this|that|them))\b/i, "loved"],
   [said("loved|amazing|incredible|unreal|fantastic|phenomenal|delicious|outstanding|excellent|brilliant|divine|heavenly|spectacular|perfect|perfection|epic|insane|stunning|superb|wonderful|unbelievable|mind[- ]?(?:blown|blowing)|obsessed|masterpiece|so good"), "loved"],
   [said("hated|awful|terrible|horrible|gross|disgusting|disappointing|let ?down|bland|boring|dull|overrated|overhyped"), "disliked"],
-  [said("fine|okay|ok|alright|so-so|meh|nothing special|decent|average|mediocre|basic"), "fine"],
+  [said("fine|okay|ok|all ?right|so-so|meh|nothing special|decent|average|mediocre|basic|(?:pretty|kinda|kind of|so|very|super) mid"), "fine"],
   [said("liked|enjoyed|great|good|nice|tasty|solid|lovely|not bad"), "liked"],
+];
+/** Whole sayings, in which a "not" or a "than" turns nothing around: "nothing has ever tasted that good", "better than they sound". */
+const SAYINGS: [RegExp, Reaction][] = [
+  [/\b(?:nothing(?: (?:has|had))?(?: ever)? (?:tasted|been|was|looked|sounded) (?:that|so|as|this) good|(?:never had (?:a )?|could(?:n['’]?t| not) (?:be|have been) (?:any )?)better|to die for|have(?:n['’]?t| not) (?:enjoyed|liked|loved|laughed|eaten|had|seen|read|heard)\b[^.;!?]*\b(?:that|so|this|as) (?:much|good|well|hard))\b/i, "loved"],
+  [/\b(?:better|nicer|funnier|tastier) than (?:(?:it|they|that|this) (?:sounds?|looks?|sounded|looked)|(?:i |we )?expected)\b/i, "liked"],
+  [/\b(?:regret(?:t?ed|ting)? (?:it|that|them|every \p{L}+)|(?:can|could)(?:['’]?t|n['’]?t|not) stand (?:it|them|him|her|that|this|a single))\b/iu, "disliked"],
 ];
 /** "Not good", "wasn't great", "could have been better", "solid, though a bit slow": up to you to say what that comes to. */
 const TURNED = /\b(not(?! bad\b)|never|hardly|could|should|would|than|but|(?:al)?though(?=\s+\p{L}))\b|n['’]t\b/iu;
@@ -21,6 +27,8 @@ const TURNED = /\b(not(?! bad\b)|never|hardly|could|should|would|than|but|(?:al)
  * but the other way round or only half.
  */
 export function judgedIn(about: string): Reaction | "unclear" | null {
+  const saying = SAYINGS.find(([words]) => words.test(about));
+  if (saying) return saying[1];
   const found = JUDGED.find(([words]) => words.test(about));
   return found ? (TURNED.test(about) ? "unclear" : found[1]) : null;
 }

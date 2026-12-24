@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AskedDTO, DayDTO, EntryDTO, ExtractedList, ExtractedNote, ExtractedWish, ListDTO, NewThing, NoteDTO, NoteUploadResult, ThingDTO } from "@clio/schema";
+import type { AskedDTO, Company, DayDTO, EntryDTO, ExtractedList, ExtractedNote, ExtractedWish, ListDTO, NamedInNote, NewThing, NoteDTO, NoteUploadResult, ThingDTO } from "@clio/schema";
 import { afterAll, beforeAll, beforeEach, expect } from "vitest";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/assist/provider.ts";
 import { createUser, findUserByEmail } from "../src/users.ts";
@@ -32,7 +32,15 @@ export const lined = {
   together: new Map<string, string>(),
   /** Asked when something was, by a name in the statement. Null when it leaves that one out. */
   when: new Map<string, "never" | null>(),
+  /** Who, where and what a long note names, asked for bare lists, by how its text begins. Nothing, unless it is lined up. */
+  named: new Map<string, Partial<Named> | AssistantProblem>(),
+  /** How you were with somebody a long note names. Together, unless it is lined up, and null when it leaves them out. */
+  company: new Map<string, Company | null>(),
+  /** The main things of a long note, with the words each begins with, the same way. */
+  things: new Map<string, [words: string, title: string][] | AssistantProblem>(),
 };
+type Named = NamedInNote & { people: string[]; places: string[] };
+const NOTHING_NAMED: NamedInNote = { food: [], drinks: [], films: [], books: [], music: [], games: [] };
 /** Whoever is named here only comes up in a note, as part of another day. */
 export const elsewhen = new Set<string>();
 export const read: string[] = [];
@@ -81,6 +89,34 @@ export const assistant: Assistant = {
         usage: null,
       };
     }
+    if (shape === "names" || shape === "named") {
+      const told = text.replace(/<\/?note>/g, "").trim();
+      const its = [...lined.named].find(([start]) => told.startsWith(start))?.[1] ?? {};
+      if (its instanceof AssistantProblem) throw its;
+      const { people = [], places = [], ...rest } = its;
+      return { value: shape === "named" ? { ...NOTHING_NAMED, ...rest } : { names: /every place/.test(instructions) ? places : people }, model: null, usage: null };
+    }
+    if (shape === "things") {
+      const told = text.replace(/<\/?note>/g, "").trim();
+      const its = [...lined.things].find(([start]) => told.startsWith(start))?.[1] ?? [];
+      if (its instanceof AssistantProblem) throw its;
+      return { value: { things: its.map(([words, title]) => ({ words, title })) }, model: null, usage: null };
+    }
+    if (shape === "company") {
+      const people = [...(/<people>\n([\s\S]*?)\n<\/people>/.exec(text)?.[1] ?? "").matchAll(/^(\d+)\. (.*)$/gm)];
+      return {
+        value: {
+          people: people.flatMap(([, number, name = ""]) => {
+            const how = lined.company.has(name) ? lined.company.get(name) : elsewhen.has(name) ? "another day" : "together";
+            return how ? [{ number: Number(number), words: "", did: "", how }] : [];
+          }),
+        },
+        model: null,
+        usage: null,
+      };
+    }
+    // How somebody liked something is known by rules here.
+    if (shape === "found") return { value: { things: [] }, model: null, usage: null };
     if (shape === "tags") {
       const told = text.replace(/<\/?note>/g, "").trim();
       return { value: { tags: [...lined.tags].flatMap(([start, tags]) => (told.includes(start) ? tags.map((tag) => ({ words: start, tag })) : [])) }, model: null, usage: null };
@@ -152,6 +188,9 @@ beforeEach(() => {
   lined.details.clear();
   lined.together.clear();
   lined.when.clear();
+  lined.named.clear();
+  lined.company.clear();
+  lined.things.clear();
   elsewhen.clear();
   read.length = 0;
   asks.length = 0;

@@ -3,7 +3,7 @@ import { addFromCalendar } from "./fromCalendar.ts";
 import { addFromPhotos, BLANK, isAnswered, meant, type Named, namesOf } from "./fromPhotos.ts";
 import { literally, norm, SMALL, words } from "./match.ts";
 import type { DayMaterial } from "./prompt.ts";
-import { reactionSaid } from "./reaction.ts";
+import { isOfTheFood, reactionSaid } from "./reaction.ts";
 
 /**
  * What happens to a model's reply before anything is made of it: it is kept
@@ -41,9 +41,10 @@ function savedOn(material: DayMaterial): Set<string> {
 }
 
 /** True for two spellings of one name, the way a transcript or a hurried hand gets it wrong: "Pria" for "Priya". */
-export function alike(a: string, b: string): boolean {
-  if (a.length < 3 || b.length < 3) return false;
-  if (a.slice(0, 3) === b.slice(0, 3)) return true;
+export const alike = (a: string, b: string): boolean => a.length >= 3 && b.length >= 3 && (a.slice(0, 3) === b.slice(0, 3) || isNearly(a, b));
+
+/** Whether one word becomes the other with a slip of the pen, or two in a longer one. */
+export function isNearly(a: string, b: string): boolean {
   const allowed = Math.min(a.length, b.length) >= 6 ? 2 : 1;
   if (Math.abs(a.length - b.length) > allowed) return false;
   let row = Array.from({ length: b.length + 1 }, (_, index) => index);
@@ -238,6 +239,7 @@ function complete(links: readonly ExtractedLink[], told: string, names: readonly
     .filter((link) => link.role !== "mentioned" || !links.some((other) => other.role !== "mentioned" && same(link, other)))
     .map((link) => {
       if (link.reaction !== null || !JUDGED_ROLES.includes(link.role)) return link;
+      if (link.role === "at" && isOfTheFood(link.name, told, links.filter(({ role }) => role === "ate" || role === "drank").map(({ name }) => name))) return link;
       return { ...link, reaction: reactionSaid(link.name, told, names.filter((name) => norm(name) !== norm(link.name))) };
     });
 }

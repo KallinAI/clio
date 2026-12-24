@@ -11,7 +11,7 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Progress
 
-Last updated 2026-12-23. Phases 0 to 6 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. The run each night also takes who was there and where from the day's photos and the calendar, once those are connected. A photo you add to a note helps with that too: Clio finds it again in Immich and shows it once. A tag you say the purpose of finds the older entries it fits as well, for one yes. Clio finds trips by itself, from photos, a Timeline or just your words, and puts a tag on all of one with a tap. What has a tag can be shared as a page with a link, with more photos of those days when you want them. The pages have a public address of their own since the evening of 2026-12-23. The extras have begun: birthdays that are coming up are on the start page, and the phone can say so a week ahead. Clio picks them up from your notes.
+Last updated 2026-12-24. Phases 0 to 6 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. Long notes that drift from one thing to the next are read much better since 2026-12-24. The run each night also takes who was there and where from the day's photos and the calendar, once those are connected. A photo you add to a note helps with that too: Clio finds it again in Immich and shows it once. A tag you say the purpose of finds the older entries it fits as well, for one yes. Clio finds trips by itself, from photos, a Timeline or just your words, and puts a tag on all of one with a tap. What has a tag can be shared as a page with a link, with more photos of those days when you want them. The pages have a public address of their own since the evening of 2026-12-23. The extras have begun: birthdays that are coming up are on the start page, and the phone can say so a week ahead. Clio picks them up from your notes.
 
 | Phase | Status | Still open |
 |---|---|---|
@@ -27,6 +27,7 @@ Last updated 2026-12-23. Phases 0 to 6 are built and running on the server, and 
 What the first real day asked for, in this order:
 
 - [x] Clio reads a note better: whole paragraphs, your own words kept, no strangers from books and films, nobody "seen" who only came up in a plan or a memory, "4 stars" understood, fewer needless questions
+- [x] Long notes, the kind with a whole day in them: who and what is named in passing is found too, and whoever only wrote or was only talked about was not there. On notes that others made up, Clio finds nine of ten things now, where it was not quite eight
 - [x] A note is an entry right away and gets filled in by itself. No inbox, no day to finish, and any earlier day can be added to
 - [x] What Clio is not sure about waits as questions on one page, from all days
 - [x] A run each night: notes about one thing become one entry, which can be taken apart again, and the rest of the day answers questions like "Which Sam?" first
@@ -85,6 +86,7 @@ During the day:
 - Voice notes turned into text on your own machine
 - Every note is an entry in your log at once, in your own words. A moment later Clio has filled in who, where, what and how you liked it, and says that it did. One tap says it is right, another goes back to just your words
 - "Drove up to Duluth" knows the town you were in, and "Mom is still in Tucson" knows that you were not
+- A long note about a whole day becomes an entry for each main thing in it, with your own sentences shared out among them. It takes about fifteen seconds
 - Tags come from what a note says: "Got Mom a blanket" is a gift and "Oil change, $60" is about the car, with no # to type. The ones you use yourself come first, a plain dinner gets none, and one tap takes a wrong one off for good
 - A tag of your own, by saying what it is for: "dreams I had at night", or "presents I gave, not the ones I got". Clio goes by that from then on, and shows you the older entries it fits, to put it on all of them with one tap. A tag for things about space finds "Watched Gravity" as well. Any tag can also be left to you alone
 
@@ -221,7 +223,7 @@ pnpm --filter @clio/server model:try MODEL_URL=... MODEL_NAME=...    # score a m
    - A model on the server's graphics card. Add `compose.model.yaml` to `COMPOSE_FILE` in `.env` and set `MODEL_URL=http://model:8080/v1` and `MODEL_NAME=gemma-4-e4b`, then `docker compose up -d`. The first start downloads 5 GB.
    - Claude. `python3 set-secret.py ANTHROPIC_API_KEY < file-with-the-key`, then `docker compose up -d app`. The key is read from the file, so it never shows in a command line.
 
-   `docker compose exec app node dist/cli/try-model.js --times 2` runs a set of made-up days through whichever model is set up (`--long` takes made-up notes instead) and counts what it got right.
+   `docker compose exec app node dist/cli/try-model.js --times 2` runs a set of made-up days through whichever model is set up (`--long` and `--rambling` take made-up notes instead) and counts what it got right.
 
 6. To share pages, give them a public name of their own that leads to nothing else, such as `share.example.com`. Add `compose.proxy.yaml` and `compose.shares.yaml` to `COMPOSE_FILE`, set `SHARE_URL=https://share.example.com`, have your reverse proxy forward that name to `clio-shares:8080`, then `docker compose up -d`. A page's address is all that keeps it private, so if the proxy writes a log, leave the first part of the path out of it. Without `SHARE_URL` the app does not offer to share.
 

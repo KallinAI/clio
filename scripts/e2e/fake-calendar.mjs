@@ -1,5 +1,5 @@
 // A calendar that answers like Google's secret iCal address: a few made-up events for today and
-// yesterday, and one that repeats. Connect it with http://127.0.0.1:<port>/private-stand-in/basic.ics
+// the two days before, and one that repeats. Connect it with http://127.0.0.1:<port>/private-stand-in/basic.ics
 //   node scripts/e2e/fake-calendar.mjs <port>
 import { createServer } from "node:http";
 
@@ -19,7 +19,7 @@ const timed = (uid, back, from, to, title, more = []) => event(uid, [`DTSTART:${
 function calendar() {
   return [
     "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//stand-in//EN", "X-WR-CALNAME:tester@example.test",
-    ...[0, 1].flatMap((back) => [
+    ...[0, 1, 2].flatMap((back) => [
       ...event(`birthday-${back}`, [`DTSTART;VALUE=DATE:${dateOnly(back)}`, "SUMMARY:Dana's birthday"]),
       ...timed(`lunch-${back}`, back, [12, 30], [13, 30], "Lunch with Sam", ["LOCATION:Joe's Diner\\, 12 Main St\\, Springfield\\, IL 62701"]),
       ...timed(`call-${back}`, back, [15], [15, 30], "Call Grandma", ["LOCATION:https://meet.example.test/abc-defg"]),

@@ -128,16 +128,23 @@ function isLaterWithThem(a: Told, b: Told): boolean {
   return shareWord(mine, theirs) && !shareWord(others(a), others(b));
 }
 
-/** Two that cannot be about the same thing, whatever a model says. `a` was sent first. */
-export function areTwoThings(a: Told, b: Told): boolean {
-  // One note tells of both, and was taken apart for that.
-  if (a.noteIds.some((id) => b.noteIds.includes(id))) return true;
+/** Two that name different things: another meal, another place, another film, or a call on the one hand. */
+function differInWhat(a: Told, b: Told): boolean {
   const [mine, its] = [mealsIn(a), mealsIn(b)];
   if (mine.length > 0 && its.length > 0 && !mine.some((meal) => its.includes(meal))) return true;
   if (differ(placesIn(a), placesIn(b)) || differ(townsIn(a), townsIn(b)) || differ(named(a, "watched", "read", "listened", "played"), named(b, "watched", "read", "listened", "played"))) return true;
   // A call about a dinner is not the dinner.
-  if (isFromAfar(a) !== isFromAfar(b) && (isFromAfar(a) ? b : a).links.some(({ role }) => role !== "mentioned")) return true;
-  return isOnceMore(a, b) || isLaterWithThem(a, b);
+  return isFromAfar(a) !== isFromAfar(b) && (isFromAfar(a) ? b : a).links.some(({ role }) => role !== "mentioned");
+}
+
+/** A call, and something else that has nothing to do with it: "Call from Colleen" and "Cleaned out the hall closet". */
+const isBesidesACall = (a: Told, b: Told) => isFromAfar(a) !== isFromAfar(b) && !haveInCommon(a, b);
+
+/** Two that cannot be about the same thing, whatever a model says. `a` was sent first. */
+export function areTwoThings(a: Told, b: Told): boolean {
+  // One note tells of both, and was taken apart for that.
+  if (a.noteIds.some((id) => b.noteIds.includes(id))) return true;
+  return differInWhat(a, b) || isOnceMore(a, b) || isLaterWithThem(a, b);
 }
 
 /** "200 pages in already", hours after the book was started on the train. */
@@ -186,21 +193,43 @@ export function sortOut(told: readonly Told[], same: readonly (number | null)[])
   return { groups: groups.filter((group) => group.length > 1), unsure };
 }
 
-/** Asks which entries of a day are about the same thing. They have to be in the order of the day. Nothing, when nothing can be made of the answer. */
-export async function whichTogether(assistant: Assistant, told: readonly Told[], transcript: StoredExchange[] = []): Promise<Together> {
-  const asked = told.map((one, at) => ({ one, at })).filter(({ one }) => one.words !== "");
-  if (asked.length < 2) return { groups: [], unsure: [] };
+/** For each, the number of an earlier one that the model says is about the same thing. All null, when nothing can be made of the answer. */
+async function sameAs(assistant: Assistant, told: readonly Told[], transcript: StoredExchange[]): Promise<(number | null)[]> {
   const answer = await asker(assistant, transcript)
-    .ask(togetherRequest(asked.map(({ one }) => one)), notesTogether)
+    .ask(togetherRequest(told), notesTogether)
     .catch((problem: AssistantProblem) => {
       if (!problem.invalid) throw problem;
       return null;
     });
-  const said = answer?.reply.notes ?? [];
-  const { groups, unsure } = sortOut(
-    asked.map(({ one }) => one),
-    asked.map((_, index) => said.find(({ number }) => number === index + 1)?.same ?? null),
-  );
+  return told.map((_, index) => answer?.reply.notes.find(({ number }) => number === index + 1)?.same ?? null);
+}
+
+/**
+ * Asks which parts of one note are about the same thing: "Dinner at Sakura
+ * House", and what there was to eat. All of them are of one day and of one
+ * telling, so the answer counts unless they name different things.
+ */
+export async function partsTogether(assistant: Assistant, parts: readonly (Pick<Told, "words" | "links"> & { of?: number })[], transcript: StoredExchange[] = []): Promise<number[][]> {
+  const told = parts.map((part): Told => ({ at: null, noteIds: [], ...part }));
+  if (told.length < 2) return [];
+  const same = await sameAs(assistant, told, transcript);
+  const groups: number[][] = [];
+  for (const [at, one] of told.entries()) {
+    const its = parts[at]?.of;
+    const like = its === undefined ? -1 : parts.findIndex(({ of }) => of === its);
+    const group = groups.find((some) => [(same[at] ?? 0) - 1, like].some((to) => to < at && some.includes(to)) && !some.some((other) => told[other] && (differInWhat(told[other], one) || isBesidesACall(told[other], one))));
+    if (group) group.push(at);
+    else groups.push([at]);
+  }
+  return groups.filter((group) => group.length > 1);
+}
+
+/** Asks which entries of a day are about the same thing. They have to be in the order of the day. Nothing, when nothing can be made of the answer. */
+export async function whichTogether(assistant: Assistant, told: readonly Told[], transcript: StoredExchange[] = []): Promise<Together> {
+  const asked = told.map((one, at) => ({ one, at })).filter(({ one }) => one.words !== "");
+  if (asked.length < 2) return { groups: [], unsure: [] };
+  const all = asked.map(({ one }) => one);
+  const { groups, unsure } = sortOut(all, await sameAs(assistant, all, transcript));
   const back = (index: number) => asked[index]?.at ?? -1;
   return { groups: groups.map((group) => group.map(back)), unsure: unsure.map(([a, b]) => [back(a), back(b)]) };
 }

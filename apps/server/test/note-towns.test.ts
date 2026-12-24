@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { readBetter } from "../src/assist/fill.ts";
 import { goOver } from "../src/assist/night.ts";
-import { townsSaid } from "../src/assist/townsSaid.ts";
+import { isWhereTheyAre, townsSaid } from "../src/assist/townsSaid.ts";
 import { TRIAL_TOWNS, UNSEEN_TOWNS } from "../src/assist/townTrial.ts";
 import { notes } from "../src/db/schema.ts";
 import { assistant, at, ctx, day, elsewhen, form, get, lined, names, ownerId, plain, said, send, stated, write } from "./note-bench.ts";
@@ -51,7 +51,28 @@ describe("a town that a note speaks of", () => {
     ])
       expect(await towns(text), text).toEqual([]);
     expect(await towns("Sam was with me in Lisbon")).toEqual(["Lisbon"]);
+    // In small letters too, once it is known who the note is about.
+    expect(await towns("carla is stuck in denver, so i cooked for one", "carla")).toEqual([]);
+    expect(await towns("Paulette told me about the wedding, her daughter's in Denver now")).toEqual([]);
+    // What was booked is for another day.
+    expect(await towns("Got us a room in Lisbon with a shared bathroom.")).toEqual([]);
+    expect(await towns("Finally booked the flights to Denver.")).toEqual([]);
     expect(await towns("The wedding was in Asheville")).toEqual(["Asheville"]);
+  });
+
+  it("is not what is called like one", async () => {
+    // Bach is a town in Germany, and "the Bach" is a piece. The Bronx is called that.
+    expect(await towns("She got all the way through the Bach without stopping.")).toEqual([]);
+    expect(await towns("Took the train up through the Bronx.")).toEqual(["Bronx"]);
+  });
+
+  it("is where they are, when a note says so every time it names it", () => {
+    expect(isWhereTheyAre("Denver", "Carla is stuck in Denver. I stayed in.", ["Carla"])).toBe(true);
+    expect(isWhereTheyAre("Omaha", "Played cards with a couple from Omaha.", [])).toBe(true);
+    expect(isWhereTheyAre("Leith", "got us a room in leith w/ a shared bathroom", [])).toBe(true);
+    expect(isWhereTheyAre("Denver", "Carla is stuck in Denver, and I'm in Denver too now.", ["Carla"])).toBe(false);
+    expect(isWhereTheyAre("Denver", "Flew to Denver.", [])).toBe(false);
+    expect(isWhereTheyAre("Denver", "No word of it.", [])).toBe(false);
   });
 
   it("is known without capitals when everyone knows it, or when you went there", async () => {

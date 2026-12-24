@@ -25,6 +25,10 @@
 // Given a part of an old note, it finds whoever is named after "with" or "called", Joe's with the
 // short rib, and a film after "watched". Anything else becomes an entry with nobody in it.
 //
+// Of a longer note it is asked for everything named in it, and says the same names. The main things of such a
+// note are what its first sentence tells, and every other sentence that begins with "Then". You were together with
+// everybody in it, unless they are named next to "tickets" or "years ago", and it never says how you liked something.
+//
 // Asked what a note says for the details of its tag, it knows presents: "Gave Dana a teapot for her birthday",
 // "Dana gave me a scarf". Of other tags it says nothing. Asked whether tags of somebody's own fit, it looks for their
 // names in the note. Asked what a note is about, it looks for the longer words of what a tag is for too.
@@ -136,6 +140,36 @@ function readNote(text) {
   if (called) out.push(form(`Call with ${called}`, { people: [called], how: "call" }));
   if (film) out.push(form(`Watched ${film}`, { works: [{ name: film, what: "movie", progress: null, reaction: null }] }));
   return { entries: out.length > 0 ? out : [form(told.split(/\s+/).slice(0, 4).join(" "))] };
+}
+
+/** Who or where a longer note names, going by what it is asked for, as far as this knows any names. */
+function namesIn(text, asked) {
+  const { entries } = readNote(text);
+  return { names: /every place/.test(asked) ? entries.flatMap(({ place }) => (place ? [place.name] : [])) : entries.flatMap(({ people }) => people) };
+}
+
+/** Everything else that it names. */
+function namedIn(text) {
+  const { entries } = readNote(text);
+  const works = (what) => entries.flatMap(({ works }) => works.filter((work) => work.what === what).map(({ name }) => name));
+  return { food: entries.flatMap(({ ate }) => ate.map(({ name }) => name)), drinks: [], films: works("movie"), books: [], music: [], games: [] };
+}
+
+/** How you were with everybody it names. */
+function company(text) {
+  const names = section(text, "people").split("\n").filter(Boolean);
+  const { statements } = whenWas(`<note>\n${section(text, "note")}\n</note>\n<statements>\n${names.join("\n")}\n</statements>`);
+  return { people: statements.map(({ number, words, when }) => ({ number, words, did: words, how: when === "today" ? "together" : "another day" })) };
+}
+
+/** How you liked each thing: it does not say. */
+const found = (text) => ({ things: section(text, "things").split("\n").filter(Boolean).map((_, at) => ({ number: at + 1, words: "", how: "not said" })) });
+
+/** The main things in a longer note, called by the first words that tell of them. */
+function mainThings(text) {
+  const [first = "", ...rest] = section(text, "note").split(/(?<=[.!?])\s+/);
+  const wordsOf = (sentence) => sentence.replace(/[.!?]+$/, "").split(/\s+/);
+  return { things: [first, ...rest.filter((sentence) => /^Then\b/.test(sentence))].slice(0, 4).map((sentence) => ({ words: wordsOf(sentence).slice(0, 6).join(" "), title: wordsOf(sentence.replace(/^Then /, "")).slice(0, 5).join(" ") })) };
 }
 
 /** When each thing found in a note was: whoever is named next to "tickets" or "years ago" was not there that day. */
@@ -257,17 +291,17 @@ createServer((req, res) => {
     seen.push({ system, day, format: body.response_format?.type ?? null });
     const shape = body.response_format?.json_schema?.name;
     // What is said about a new list is sent just as it is.
-    const told = shape === "newList" ? day : section(day, { question: "question", tagQuestion: "question", lists: "lines", note: "note", when: "note", tags: "note", fits: "note", about: "note" }[shape] ?? "narration");
+    const told = shape === "newList" ? day : section(day, { question: "question", tagQuestion: "question", lists: "lines", note: "note", names: "note", named: "note", company: "note", found: "note", things: "note", when: "note", tags: "note", fits: "note", about: "note" }[shape] ?? "narration");
     if (/MODEL DOWN/.test(told)) {
       res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "stand-in model is down" }));
       return;
     }
-    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(shape === "question" ? readQuestion(day) : shape === "tagQuestion" ? askedOfTag(day) : shape === "lists" ? wanted(day) : shape === "newList" ? newList(day) : shape === "note" ? readNote(day) : shape === "when" ? whenWas(day) : shape === "together" ? together(day) : shape === "tags" ? tagged(day) : shape === "fits" ? fitting(day) : shape === "about" ? aboutWhat(day) : shape === "details" ? detailed(day) : read(day));
+    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(shape === "question" ? readQuestion(day) : shape === "tagQuestion" ? askedOfTag(day) : shape === "lists" ? wanted(day) : shape === "newList" ? newList(day) : shape === "note" ? readNote(day) : shape === "names" ? namesIn(day, system) : shape === "named" ? namedIn(day) : shape === "company" ? company(day) : shape === "found" ? found(day) : shape === "things" ? mainThings(day) : shape === "when" ? whenWas(day) : shape === "together" ? together(day) : shape === "tags" ? tagged(day) : shape === "fits" ? fitting(day) : shape === "about" ? aboutWhat(day) : shape === "details" ? detailed(day) : read(day));
     const answer = () =>
       res
         .writeHead(200, { "content-type": "application/json" })
         .end(JSON.stringify({ model: "stand-in", usage: { prompt_tokens: 0, completion_tokens: 0 }, choices: [{ finish_reason: "stop", message: { role: "assistant", content } }] }));
     // A note has many parts, and a real model takes about a second for each.
-    setTimeout(answer, /MODEL SLOW/.test(told) ? 8000 : shape === "note" ? 400 : ["when", "together", "tags", "fits", "about", "details", "tagQuestion"].includes(shape) ? 100 : 1200);
+    setTimeout(answer, /MODEL SLOW/.test(told) ? 8000 : shape === "note" ? 400 : ["names", "named", "company", "found", "things", "when", "together", "tags", "fits", "about", "details", "tagQuestion"].includes(shape) ? 100 : 1200);
   });
 }).listen(port, "127.0.0.1", () => console.log(`fake model service on http://127.0.0.1:${port}`));

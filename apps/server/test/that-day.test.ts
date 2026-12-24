@@ -2,7 +2,7 @@ import type { ExtractedNote } from "@clio/schema";
 import { describe, expect, it } from "vitest";
 import { type LogNames, readParts } from "../src/assist/oldNote.ts";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/assist/provider.ts";
-import { isElsewhen, mayBeElsewhen } from "../src/assist/thatDay.ts";
+import { isElsewhen, isNoneOfIt, mayBeElsewhen } from "../src/assist/thatDay.ts";
 
 /** A note speaks of other days too. Whoever only comes up in a plan or a memory was not there that day. */
 
@@ -37,7 +37,7 @@ describe("what in a note was not that day", () => {
     const text = "Dinner with Dana. We should do that every week.";
     const other = await read(text, [form("Dinner with Dana", { people: ["Dana"], how: "in_person" })], [{ words: "Dinner with Dana", when: "today" }]);
     expect(other.asked.map(({ shape }) => shape)).toEqual(["note", "when"]);
-    expect(other.asked[1]?.text).toBe(`<note>\n${text}\n</note>\n<statements>\n1. The writer was with Dana.\n</statements>`);
+    expect(other.asked[1]?.text).toBe(`<note>\n${text}\n</note>\n<statements>\n1. The writer was with Dana.\n2. The writer did this: Dinner with Dana.\n</statements>`);
     expect(other.links).toEqual(["with Dana Whitfield"]);
   });
 
@@ -105,6 +105,35 @@ describe("what in a note was not that day", () => {
     await expect(read(text, entries, new AssistantProblem("Away.", { away: true }))).rejects.toThrow("Away.");
   });
 
+  it("asks about somebody when the note does not say how you were with them", async () => {
+    const found = [form("Vera's marathon", { people: ["Vera"] })];
+    const { asked, links } = await read("My cousin Vera ran the marathon.", found, [{ words: "My cousin Vera ran the marathon", when: "never" }]);
+    expect(asked.map(({ shape }) => shape)).toEqual(["note", "when"]);
+    expect(links).toEqual([]);
+  });
+
+  it("keeps whoever you gave an answer to, whatever day it was about", async () => {
+    const found = [form("Kendra's Saturday trade", { people: ["Kendra"] })];
+    const later = [{ words: "Kendra wants to trade Saturdays", when: "later" }, { words: "Kendra wants to trade Saturdays, so I said fine", when: "today" }];
+    expect((await read("Kendra wants to trade Saturdays, so I said fine.", found, later)).links).toEqual(["with Kendra"]);
+    expect((await read("Kendra wants to trade Saturdays.", found, later)).links).toEqual([]);
+  });
+
+  it("is of today when the words say tonight, whatever the model makes of a ticket", async () => {
+    const found = [form("Dune at the Savoy", { people: ["Nish"], how: "in_person" })];
+    expect((await read("Nish had a spare ticket for Dune tonight.", found, [{ words: "Nish had a spare ticket for Dune tonight", when: "later" }])).links).toEqual(["with Nish"]);
+    expect((await read("Nish had a spare ticket for Dune next Friday, he told me tonight.", found, [{ words: "Nish had a spare ticket for Dune next Friday, he told me tonight", when: "later" }])).links).toEqual([]);
+  });
+
+  it("knows an entry that is none of that day from one that was seen to on it", () => {
+    expect(isNoneOfIt({ when: "today", words: "Painted the door" })).toBe(false);
+    expect(isNoneOfIt({ when: "never", words: "Vera ran the marathon" })).toBe(true);
+    expect(isNoneOfIt({ when: "later", words: "We fly to Lisbon in April" })).toBe(true);
+    expect(isNoneOfIt({ when: "later", words: "Finally booked the flights to Lisbon" })).toBe(false);
+    expect(isNoneOfIt({ when: "today", words: "We are finally doing the festival in August" }, "Festival in August")).toBe(true);
+    expect(isNoneOfIt({ when: "today", words: "We are finally doing the festival in August" }, "Booked the festival")).toBe(false);
+  });
+
   it("goes by the words of the note where those settle it", () => {
     const person = { role: "with", medium: "in_person", name: "Nick" } as const;
     const written = { role: "with", medium: "message", name: "Tessa" } as const;
@@ -116,6 +145,8 @@ describe("what in a note was not that day", () => {
     expect(isElsewhen(written, { when: "before", words: "Grandpa used to write every Sunday" })).toBe(true);
     expect(isElsewhen(written, { when: "later", words: "I should text Hannah this weekend" })).toBe(true);
     expect(isElsewhen({ ...written, medium: "call" }, { when: "later", words: "Had to call Liam later too" })).toBe(false);
+    // She said so on the phone, and only the visit is still to come.
+    expect(isElsewhen({ ...written, medium: "call" }, { when: "today", words: "Tessa is flying in on Friday" })).toBe(false);
     // Still to come, whatever it was called.
     expect(isElsewhen(dish, { when: "today", words: "I promised him a hot dog" })).toBe(true);
     expect(isElsewhen(person, { when: "today", words: "Nick is flying in just for it" })).toBe(true);

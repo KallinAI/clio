@@ -62,6 +62,34 @@ export type ExtractedNote = z.infer<typeof extractedNote>;
 export const saidWhen = z.object({ statements: z.array(z.object({ number: z.number().int(), words: z.string(), when: z.enum(["today", "before", "later", "never"]) })) });
 export type SaidWhen = z.infer<typeof saidWhen>["statements"][number];
 
+/** Who a long note names, or which places: a bare list. Nothing a small model does as thoroughly. Asked to say more about each, it stops after the first few, and in one list with everything else it leaves some out. */
+export const listedNames = z.object({ names: z.array(z.string()) });
+/** Everything else a long note names, in bare lists. */
+export const namedInNote = z.object({
+  food: z.array(z.string()),
+  drinks: z.array(z.string()),
+  films: z.array(z.string()),
+  books: z.array(z.string()),
+  music: z.array(z.string()),
+  games: z.array(z.string()),
+});
+export type NamedInNote = z.infer<typeof namedInNote>;
+
+/** How the writer and somebody a long note names had to do with each other on its day. */
+export const COMPANY = ["together", "call", "video", "message", "apart", "another day", "only named"] as const;
+/** For each person a long note names, by their number: the words that tell of them, what they did, and how the writer had to do with them. */
+export const saidCompany = z.object({ people: z.array(z.object({ number: z.number().int(), words: z.string(), did: z.string(), how: z.enum(COMPANY) })) });
+export type Company = (typeof COMPANY)[number];
+
+/** How the writer of a long note found something in it. */
+export const FOUND = [...REACTIONS, "not said"] as const;
+/** For each dish and title of a long note, by its number: the words that say how it was, and what they come to. */
+export const saidFound = z.object({ things: z.array(z.object({ number: z.number().int(), words: z.string(), how: z.enum(FOUND) })) });
+
+/** What a long note is about, in its order: the main things its writer did that day, each with the words it begins with in the note. */
+export const mainThings = z.object({ things: z.array(z.object({ words: z.string(), title: z.string() })) });
+export type MainThing = z.infer<typeof mainThings>["things"][number];
+
 /** Which notes of a day are about the same thing: for each, what it is about and the number of an earlier one about that. */
 export const notesTogether = z.object({ notes: z.array(z.object({ number: z.number().int(), about: z.string(), same: z.number().int().nullable() })) });
 

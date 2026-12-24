@@ -153,7 +153,7 @@ describe("reading a note of a whole paragraph", () => {
   it("knows who did it together with you, and whose name only stands before the next thing", async () => {
     const arrival = [{ name: "Arrival", what: "movie" as const, progress: null, reaction: null }];
     expect(said(await read("Dana and I watched Arrival", [form("Watched Arrival", { works: arrival })]))).toEqual(["with Dana Whitfield in_person", "watched Arrival"]);
-    expect(said(await read("dana and i watched arrival", [form("Watched arrival", { works: [{ ...arrival[0]!, name: "arrival" }] })]))).toEqual(["with Dana Whitfield in_person", "watched arrival"]);
+    expect(said(await read("dana and i watched arrival", [form("Watched arrival", { works: [{ ...arrival[0]!, name: "arrival" }] })]))).toEqual(["with Dana Whitfield in_person", "watched Arrival"]);
     expect(said(await read("Long day. Me and Marcus went to the pool.", [form("The pool")]))).toEqual(["with Marcus in_person"]);
     expect(said(await read("Priya, Omar and I finally tried the noodle bar.", [form("The noodle bar")])).sort()).toEqual(["with Omar in_person", "with Priya in_person"]);
     // Nothing the two of them did that day.
