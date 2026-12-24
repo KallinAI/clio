@@ -9,6 +9,12 @@ export interface BirthdayDTO {
   birthday: string;
 }
 
+/** "March 14", or "March 14, 1950". */
+export function birthdayInWords(birthday: string): string {
+  const [month = "", day = ""] = birthday.slice(-5).split("-");
+  return `${monthName(month)} ${Number(day)}${birthday.length === 10 ? `, ${birthday.slice(0, 4)}` : ""}`;
+}
+
 /** The next time it is somebody's birthday. */
 export interface NextBirthday {
   date: string;

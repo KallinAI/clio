@@ -122,6 +122,8 @@ export interface DayNoteDTO extends NoteDTO {
   late: boolean;
   /** Entries built from this note, and with `list` the lists it put something on, with what that is and the id it has there, or with `made` the one it asked for, and the tag that one fills itself from. */
   usedIn: { id: string; title: string | null; date: string; list?: true; made?: true; tag?: string; thing?: ThingSummary; item?: string }[];
+  /** Birthdays it put on somebody's page, as long as they stand there. `id` takes one off again. */
+  birthdays: { id: string; person: { id: string; name: string }; birthday: string }[];
 }
 
 export interface DayDTO {

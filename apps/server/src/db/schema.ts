@@ -889,6 +889,21 @@ export interface AskedAbout {
   spot?: string;
   /** Someone Immich recognizes, as they are called there. */
   face?: { immichId: string; name: string };
+  birthday?: AskedBirthday;
+}
+
+/** A birthday that a note speaks of. */
+export interface AskedBirthday {
+  /** What is asked: when it is, which of two days is right, whose it is, or whether to add somebody new. Null when it was said outright and nobody had to be asked. */
+  ask: "when" | "differs" | "whose" | "new" | null;
+  personId: string | null;
+  name: string | null;
+  /** As it was said, or answered: "03-14" or "1950-03-14". */
+  born: string | null;
+  /** How old they turn, which gives a date its year. */
+  turning: { age: number; on: "last" | "next" | "nearest" } | null;
+  /** What the page said before it was put there, and when that was if nobody had changed the page until then. */
+  put?: { before: string | null; at: string | null };
 }
 
 /** What Clio was not sure about in an entry it filled in. */

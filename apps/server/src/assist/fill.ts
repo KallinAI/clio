@@ -17,6 +17,7 @@ import { type BuiltLink, buildLinks, freshId, type KnownThing, nearlyCalled, nor
 import { seeToLists } from "./onLists.ts";
 import { type Assistant, AssistantProblem } from "./provider.ts";
 import { type NotePart, type NoteReading, readNote } from "./readNote.ts";
+import { seeToBirthdays } from "./seeToBirthdays.ts";
 import { withStarters } from "./wishDrafts.ts";
 import { asOne, namedByPhotos, withShown } from "./withPhotos.ts";
 
@@ -35,9 +36,10 @@ type NoteRow = typeof notes.$inferSelect;
  * Goes up by one when notes are read noticeably better than before. Recent ones
  * are then read again, as long as nobody has changed what came of them.
  */
-export const READING_VERSION = 7;
-/** Version 6 is better at nothing but the details of tags, and 7 at the towns you were in, so what the ones before read is only read again where there may be any. */
-const [BEFORE_DETAILS, BEFORE_TOWNS] = [5, 6];
+export const READING_VERSION = 8;
+/** Version 6 is better at nothing but the details of tags, 7 at the towns you were in, and 8 at birthdays, so what the ones before read is only read again where there may be any. */
+const [BEFORE_DETAILS, BEFORE_TOWNS, BEFORE_BIRTHDAYS] = [5, 6, 7];
+const MAY_TELL_BIRTHDAY = "\\m(birth[ -]?days?|b['’ -]?days?|turn(s|ed|ing)|born)\\M";
 /** "in Denver", "to Lisbon", "home from Boston", "Chicago to Madison". */
 const MAY_NAME_TOWN = "\\m([Ii]n|[Tt]o|[Ff]rom|[Aa]round|[Tt]hrough|[Vv]isit(ed|ing)?|[Ee]xplor(ed|ing)|[Ll]eaving|[Ll]eft|[Rr]eached)\\s+(the\\s+|downtown\\s+|old\\s+)?[[:upper:]]";
 /** How far back that goes, in days. What stands in the log for longer has been seen. */
@@ -194,6 +196,7 @@ export async function readBetter(db: DbOrTx): Promise<number> {
           n.read_version < ${BEFORE_DETAILS}
           or (n.read_version <= ${BEFORE_DETAILS} and exists (select 1 from taggings as g join tag_details as d on d.tag_id = g.tag_id where g.target_type = 'entry' and g.target_id = s.entry_id))
           or (n.read_version <= ${BEFORE_TOWNS} and concat_ws(' ', e.title, e.body) ~ ${MAY_NAME_TOWN})
+          or (n.read_version <= ${BEFORE_BIRTHDAYS} and concat_ws(' ', e.title, e.body) ~* ${MAY_TELL_BIRTHDAY})
         )
       )
       and not exists (
@@ -257,7 +260,11 @@ export async function readNext(db: Db, assistant: Assistant, now: Date = new Dat
       const [now] = await tx.select().from(notes).where(waiting).for("update");
       // Its words changed meanwhile, or it was deleted. In the first case it is still waiting, and read again.
       if (!now || (await wordsOfNote(tx, now)) !== words) return;
-      if (now.status !== "dismissed") await apply(tx, now, words, reading);
+      if (now.status !== "dismissed") {
+        await apply(tx, now, words, reading);
+        // Whoever only the rest of the day says is meant is a guess, and a page is no place for one.
+        await seeToBirthdays(tx, now, words, await decisions(tx, now.ownerId, now.day, { guesses: false }));
+      }
       await tx.update(notes).set(finish).where(eq(notes.id, id));
     });
     return "done";

@@ -1,5 +1,6 @@
-import type { AskedDTO, DayNoteDTO } from "@clio/schema";
+import { type AskedDTO, birthdayInWords, type DayNoteDTO } from "@clio/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
@@ -11,7 +12,7 @@ import { Asked } from "./Asked";
 import { OnList } from "./OnList";
 import { TextLink } from "./ui";
 
-/** What the notes of a day are, apart from entries: something put on a list, a new list, or deleted. */
+/** What the notes of a day are, apart from entries: something put on a list, a new list, a birthday, or deleted. */
 
 const takeOff = async ({ list, items }: ListChange) => {
   for (const item of items) await api.takeOffList(list.id, item.id);
@@ -60,6 +61,36 @@ export function PutOnLists({ notes, asked }: { notes: DayNoteDTO[]; asked: Asked
 const undoing = (changes: ListChange[]): string =>
   `Take ${listed(changes.map(({ list, made, items }) => (made ? `the new list ${list.name} back` : `${namesOf(items)} off ${list.name}`)))}`;
 
+/** Birthdays that went on somebody's page because a note said when they are, with the way back, and what is still open about them. */
+export function BirthdaysDown({ notes, asked }: { notes: DayNoteDTO[]; asked: AskedDTO[] }) {
+  const theme = useTheme();
+  const styles = makeStyles(theme);
+  const client = useQueryClient();
+  const takeOff = useMutation({ mutationFn: api.takeOffBirthday, onSettled: () => refreshLog(client) });
+  const down = notes.flatMap(({ birthdays }) => birthdays);
+  if (down.length === 0 && asked.length === 0) return null;
+  return (
+    <View style={styles.block}>
+      <Text style={styles.heading}>{down.length > 0 ? "Birthdays Clio wrote down" : "Birthdays"}</Text>
+      {down.map(({ id, person, birthday }) => (
+        <View key={id} style={styles.row}>
+          <Text style={styles.text}>
+            <Link href={{ pathname: "/thing/[id]", params: { id: person.id } }} style={styles.link}>
+              {person.name}
+            </Link>
+            {`: ${birthdayInWords(birthday)}`}
+          </Text>
+          <TextLink label="Take it off" onPress={() => takeOff.mutate(id)} disabled={takeOff.isPending} accessibilityLabel={`Take the birthday off ${person.name}'s page`} />
+        </View>
+      ))}
+      {takeOff.error ? <Text style={styles.problem}>{takeOff.error.message}</Text> : null}
+      {asked.map((question) => (
+        <Asked key={question.id} questions={[question]} />
+      ))}
+    </View>
+  );
+}
+
 /** Notes you deleted, to put back. Nothing you jotted down is ever really gone. */
 export function DeletedNotes(props: { notes: DayNoteDTO[]; onPutBack: (id: string) => void; busy: boolean; problem: string | null }) {
   const theme = useTheme();
@@ -95,6 +126,8 @@ function makeStyles(theme: Theme) {
     heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
     row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md },
     lines: { flexShrink: 1, gap: space.xs },
+    text: { color: theme.text, fontSize: 15, lineHeight: 22, flexShrink: 1 },
+    link: { color: theme.accent, fontWeight: "600" },
     muted: { color: theme.muted, fontSize: 15, lineHeight: 21, flexShrink: 1 },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
   });

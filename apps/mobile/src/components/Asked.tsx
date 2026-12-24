@@ -9,7 +9,7 @@ import { space, type Theme, useTheme } from "@/lib/theme";
 import { Photos } from "./Photos";
 import { Chip, TextLink } from "./ui";
 
-const EXAMPLES: Partial<Record<AskedKind, string>> = { who: "Names, like Dana and Sam", where: "The name of the place" };
+const EXAMPLES: Partial<Record<AskedKind, string>> = { who: "Names, like Dana and Sam", where: "The name of the place", birthday: "Like March 14, or March 14, 1990" };
 
 /**
  * What Clio wants to know about an entry, one question after the other. The

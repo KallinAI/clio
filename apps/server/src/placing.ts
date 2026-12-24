@@ -1,6 +1,7 @@
 import { asWritten } from "@clio/schema";
 import { and, asc, eq, inArray, ne, notExists, or, sql } from "drizzle-orm";
 import { madeFor } from "./assist/wishDrafts.ts";
+import { takeBackOfNotes } from "./birthdays.ts";
 import type { DbOrTx } from "./db/client.ts";
 import { asked, entries, entryEvents, entryLinks, entryPhotos, entrySources, listItems, lists, media, notes, taggings, taggingValues } from "./db/schema.ts";
 import { putShown } from "./shown.ts";
@@ -108,7 +109,7 @@ export async function dropUnused(tx: DbOrTx, ownerId: string, thingIds: readonly
     await tx.execute(sql`
       delete from things as t
       where t.owner_id = ${ownerId} and t.id = any(${sql.param([...thingIds])}::uuid[]) and t.kind ${kind}
-        and t.source = 'note' and t.updated_at = t.created_at
+        and t.source = 'note' and t.updated_at = t.created_at and not t.data ? 'birthday'
         and not exists (select 1 from entry_links where thing_id = t.id)
         and not exists (select 1 from tagging_values where thing_id = t.id)
         and not exists (select 1 from list_items where thing_id = t.id or suggested_by = t.id)
@@ -171,6 +172,7 @@ export async function wordsChanged(tx: DbOrTx, ownerId: string, noteId: string):
     if (others.length === 0 && !first.body && first.title?.trim() !== words) await tx.update(entries).set({ body: words || null }).where(eq(entries.id, first.id));
     return;
   }
+  await takeBackOfNotes(tx, [note.id]);
   const joined = its.filter((entry) => entry.noteIds.length > 1);
   if (joined.length > 0) {
     // It may be about something else now, so whatever it was joined to stands by itself until the day is gone over again.
@@ -209,6 +211,7 @@ export async function justOwnWords(tx: DbOrTx, ownerId: string, noteId: string):
     .delete(lists)
     .where(and(eq(lists.ownerId, ownerId), or(inArray(lists.noteId, noteIds), inArray(lists.id, noteIds.flatMap(madeFor))), sql`${lists.updatedAt} = ${lists.createdAt}`, notExists(tx.select({ id: listItems.id }).from(listItems).where(eq(listItems.listId, lists.id)))));
   const before = [...(await thingsIn(tx, joined.map(({ id }) => id))), ...wished.flatMap(({ thingId, suggestedBy }) => [thingId, suggestedBy].filter((id) => id !== null))];
+  await takeBackOfNotes(tx, noteIds);
   await tx.delete(asked).where(inArray(asked.noteId, noteIds));
 
   for (const id of noteIds) {

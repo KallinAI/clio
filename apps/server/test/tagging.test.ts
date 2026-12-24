@@ -273,7 +273,8 @@ describe("what a note is tagged with", () => {
   it("knows a present that the note calls one, whatever the model makes of it", async () => {
     for (const text of ["Got Priya a scarf for her birthday", "Gave Dad a radio for Christmas", "Wrapped the presents until midnight", "Bought flowers for Dana", "Found something for Leah's birthday"]) expect([text, (await tags(text)).got]).toEqual([text, ["gift"]]);
     for (const text of ["Got the table for his birthday dinner at six", "Ordered a cake for Dana's birthday", "Bought a tree for Christmas", "The gift shop was closed", "Bought flowers for the balcony"]) expect([text, (await tags(text)).got]).toEqual([text, []]);
-    expect((await tags("Phoned Grandpa for his birthday", [{ words: "Phoned Grandpa for his birthday", tag: "gift" }])).got).toEqual([]);
+    for (const words of ["Phoned Grandpa for his birthday", "Wished Omar a happy birthday", "Mom's birthday", "It's my sister's 40th birthday!", "moms bday"]) expect((await tags(words, [{ words, tag: "gift" }])).got, words).not.toContain("gift");
+    for (const words of ["Got Mom a scarf for Mom's birthday", "Dana's birthday present: a teapot"]) expect((await tags(words, [{ words, tag: "gift" }])).got, words).toContain("gift");
     // Whoever is at the vet is there with an animal.
     expect((await tags("Two hours at the vet, all good")).got).toEqual(["pet"]);
   });

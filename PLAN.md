@@ -1202,7 +1202,7 @@ Each is separate and has its own check.
 | Phone gallery as a photo source | The day draft shows the day's photos with Immich disconnected |
 | Continuous location from a tracker app | A day with no photos or notes still shows its stops |
 | iPhone | The phase 1 capture test passes on an iPhone |
-| A reminder ahead of a birthday or a holiday. In work: birthdays are built, picking them up from notes and holidays come next | A week before someone's birthday the phone says so, and leads to their page and to the lists they are on |
+| A reminder ahead of a birthday or a holiday. In work: birthdays are built, holidays come next | A week before someone's birthday the phone says so, and leads to their page and to the lists they are on |
 | Public access and sign-up | A security review is done first; an invited person logs in and sees only their own records |
 | Gmail | A reservation email becomes a signal on the right day |
 
@@ -1216,6 +1216,21 @@ Birthdays coming up, built 2026-12-23. What was settled while building it:
 - Android may take up to an hour to show a reminder that is not marked as urgent, and marking it needs a permission of its own. For a birthday that does not matter.
 - Tried on an emulated phone by moving its clock: both kinds came with the app closed, and every tap led to the right page. The evening reminder and quick add now share the code and were tried again.
 - Broken on purpose in 45 places, one at a time. The tests missed two at first and notice each now.
+
+Birthdays out of your notes, built 2026-12-23. What was settled while building it:
+
+- "Mom's birthday is March 14" puts it on Mom's page at once. The day of the note shows what was written down, with "Take it off" next to it. Taken off, it stays off, however often the note is read.
+- It is read by rules alone, no model. They know "the 14th of March", "on Halloween", "a week from Saturday", "turns 40 on Friday", "my sister's", and lists like "Birthdays: Mom 3/14, Dad 6/2". How old somebody turns gives the year.
+- Only what is said outright goes on a page. "I think it's in May" does not, nor does a question, nor a birthday in a film.
+- A birthday dinner says that there is a birthday, not when. Then Clio asks "When is Dana's birthday?", with the days it could be to pick from, or to type. That is asked once a person, ever.
+- It asks as well when the page says another day, when there are two Sams, and when somebody is not in the log yet. Nobody is added to the log because of a birthday without a yes. Your boss's or the neighbor's is left alone.
+- "Dana's birthday on Saturday" can be the day of the party, so that is asked about too. So is "her birthday is Friday" when the note tells of two people it could be, or also of somebody without a name.
+- A note that only says when a birthday is is not about that day. The model took it for one all the same: people were "there" who were only spoken of, and it called the note a party. So that part of a note is taken out before the model reads the rest. Your words in the entry stay as they are.
+- A note of the last two weeks that speaks of a birthday is read once more.
+- Two others wrote sixty notes each, with what is right for them. Neither had seen the rules, though the second had read the few lines on birthdays in `CLAUDE.md`. Of the first sixty, 41 were read right, and one birthday was put down that was wrong. After the fixes, 42 of the second sixty were read right, and none was put down wrongly. Both sets do better by now, 57 and 52, but they are no longer unseen, so 42 is the honest number for new notes. Where it goes wrong it misses one or asks, and the most common reason was somebody who is not in the log yet.
+- With the real model, 25 of 27 made-up notes came out right, and the other two after a fix.
+- Broken on purpose in 194 places, one at a time. The tests missed about 45 at first and notice each now.
+- Not built: birthdays out of old notes that you paste, except from a list of them, and out of the phone's contacts.
 
 ## 11. Check first
 

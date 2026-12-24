@@ -2,7 +2,7 @@ import type { AskedDTO, NewThing, ThingDTO } from "@clio/schema";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { READING_VERSION, readBetter } from "../src/assist/fill.ts";
+import { readBetter } from "../src/assist/fill.ts";
 import { goOver } from "../src/assist/night.ts";
 import { townsSaid } from "../src/assist/townsSaid.ts";
 import { TRIAL_TOWNS, UNSEEN_TOWNS } from "../src/assist/townTrial.ts";
@@ -176,7 +176,7 @@ describe("in the log", () => {
     const flight = await write(today, "Took the train to Cincinnati");
     await write(today, "Did the laundry, called it a day");
     expect(await readBetter(ctx.db)).toBe(0);
-    await ctx.db.update(notes).set({ readVersion: READING_VERSION - 1, updatedAt: sql`${notes.updatedAt}` }).where(eq(notes.day, today));
+    await ctx.db.update(notes).set({ readVersion: 6, updatedAt: sql`${notes.updatedAt}` }).where(eq(notes.day, today));
     expect(await readBetter(ctx.db)).toBe(1);
     const waiting = await ctx.db.select({ id: notes.id }).from(notes).where(eq(notes.readState, "waiting"));
     expect(waiting.map(({ id }) => id)).toEqual([flight.id]);

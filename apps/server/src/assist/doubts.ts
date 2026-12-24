@@ -38,7 +38,7 @@ const REACTION_CHOICES = [
 ];
 export const NOBODY = { value: "nobody", label: "Nobody to name" };
 
-const labelOf = (thing: KnownThing) => (thing.hint ? `${thing.name} (${thing.hint})` : thing.name);
+export const labelOf = (thing: Pick<KnownThing, "name" | "hint">) => (thing.hint ? `${thing.name} (${thing.hint})` : thing.name);
 
 export function listNames(names: string[]): string {
   if (names.length <= 1) return names[0] ?? "them";
@@ -193,10 +193,10 @@ export function askFace(entryId: string, face: NonNullable<AskedAbout["face"]>, 
   };
 }
 
-/** Keeps what to ask about a note. What was asked about it before is not asked again. */
-export async function keepDoubts(tx: DbOrTx, ownerId: string, noteId: string, doubts: readonly Doubt[]): Promise<void> {
+/** Keeps what to ask about a note, after so many others. What was asked about it before is not asked again. */
+export async function keepDoubts(tx: DbOrTx, ownerId: string, noteId: string, doubts: readonly Doubt[], after = 0): Promise<void> {
   const before = await tx.select({ text: asked.text }).from(asked).where(eq(asked.noteId, noteId));
   const known = new Set(before.map(({ text }) => text));
   const fresh = doubts.filter(({ text }, index) => !known.has(text) && doubts.findIndex((other) => other.text === text) === index).slice(0, MOST_QUESTIONS);
-  if (fresh.length > 0) await tx.insert(asked).values(fresh.map((doubt, position) => ({ ...doubt, ownerId, noteId, position })));
+  if (fresh.length > 0) await tx.insert(asked).values(fresh.map((doubt, at) => ({ ...doubt, ownerId, noteId, position: after + at })));
 }

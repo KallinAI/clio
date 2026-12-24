@@ -3,7 +3,7 @@ import type { StoredExchange } from "../db/schema.ts";
 import { readDetails, withDetails } from "./details.ts";
 import { norm } from "./match.ts";
 import type { Assistant } from "./provider.ts";
-import { type OwnTag, partOfTag, whichTags } from "./tagging.ts";
+import { type OwnTag, partOfTag, theirOwn, whichFit, whichTags } from "./tagging.ts";
 
 /**
  * Puts tags on the entries that a note comes to, and fills in what it says for
@@ -34,12 +34,22 @@ export function putTag(part: PartToTag, tag: string): void {
   if (!part.tags.some((one) => norm(one) === norm(tag))) part.tags.push(tag);
 }
 
-/** Works out what the note is tagged with, and puts each tag on the entry it is about. */
-export async function tagParts(assistant: Assistant, text: string, parts: readonly PartToTag[], inUse: readonly OwnTag[], transcript: StoredExchange[] = [], aboutPhotos = false): Promise<void> {
+/** Works out what the note is tagged with, and puts each tag on the entry it is about. `isOwnOnly` leaves out the usual tags. */
+export async function tagParts(
+  assistant: Assistant,
+  text: string,
+  parts: readonly PartToTag[],
+  inUse: readonly OwnTag[],
+  transcript: StoredExchange[] = [],
+  { aboutPhotos = false, isOwnOnly = false }: { aboutPhotos?: boolean; isOwnOnly?: boolean } = {},
+): Promise<void> {
   const isShared = parts.length > 1 && parts.some(({ words }) => words === "");
   const isUsual = (tag: string) => !inUse.some((one) => norm(one.name) === norm(tag) && one.about);
   const isTitled = parts.some(({ links }) => links.some(({ kind }) => kind === "work"));
-  for (const tagged of await whichTags(assistant, text, inUse, transcript, { parts: isShared ? [] : parts.map(({ words }) => words), aboutPhotos, isTitled })) {
+  const found = isOwnOnly
+    ? (await whichFit(assistant, text, theirOwn(inUse), inUse, {}, transcript)).map((tag) => ({ words: text, tag }))
+    : await whichTags(assistant, text, inUse, transcript, { parts: isShared ? [] : parts.map(({ words }) => words), aboutPhotos, isTitled });
+  for (const tagged of found) {
     const part = partFor(tagged, parts);
     // "Saw Megalopolis at the Music Box": the reading has it as a film, so it was no concert. "Saw the Swift concert" was one.
     const isFilm = norm(tagged.tag) === "concert" && isUsual(tagged.tag) && !/\b(?:concert|gig|recital|live|band|encore)\b/i.test(tagged.words) && part?.links.some(({ role, name }) => role === "watched" && norm(tagged.words).includes(norm(name)));

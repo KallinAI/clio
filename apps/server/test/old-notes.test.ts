@@ -52,6 +52,15 @@ const read = async (text: string, entries: Form[]) => (await readOldNote(standIn
 const said = (entries: ReadNote["entries"]) => entries.flatMap(({ links }) => links.map(({ role, name, detail }) => [role, name, ...Object.values(detail)].join(" ")));
 
 describe("reading a part of an old note", () => {
+  it("does not take when somebody's birthday is for something that happened", async () => {
+    const { assistant, asked } = standIn({ "Lunch with Dana": [form("Lunch with Dana", { people: ["Dana"], how: "in_person" })] });
+    const { entries } = await readOldNote(assistant, { date: "2019", text: "Lunch with Dana. Grandma's birthday is March 14." }, LOG);
+    expect(said(entries)).toEqual(["with Dana Whitfield in_person"]);
+    expect(entries[0]?.body).toBe("Lunch with Dana. Grandma's birthday is March 14.");
+    expect((await readOldNote(assistant, { date: "05-12", text: "Grandma's birthday is March 14" }, LOG)).entries).toMatchObject([{ links: [], tags: [] }]);
+    expect(asked.map(({ text }) => text)).toEqual(["<note>\nLunch with Dana.\n</note>"]);
+  });
+
   it("fills in who, where and what, and calls whoever is in the log by their name there", async () => {
     const entries = await read("dinner w/ Dana @ Joe's, short rib was amazing", [form("Dinner at Joe's with Dana", { people: ["Dana"], how: "in_person", place: { name: "Joe's", reaction: null }, ate: plain("short rib") })]);
     expect(entries).toEqual([

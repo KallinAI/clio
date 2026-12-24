@@ -6,7 +6,7 @@ import type { Db, DbOrTx } from "../db/client.ts";
 import { asked, type AskedAbout, entries, entryLinks, notes, things } from "../db/schema.ts";
 import { changeItem } from "../lists.ts";
 import { mediaForNotes } from "../notes.ts";
-import { dropEntries, entriesOfNote } from "../placing.ts";
+import { dropEntries, entriesOfNote, wordsOfNote } from "../placing.ts";
 import { tieWords } from "../tags.ts";
 import { addThings, learnWhere, sameNameThings, SaveProblem } from "../things.ts";
 import { changeEntry, dishesTo, freshThing, put, putDishes, type Save } from "./change.ts";
@@ -16,6 +16,7 @@ import { knownThings, listsOf } from "./known.ts";
 import { type KnownThing, nameKey, nearlyCalled, resolveName } from "./match.ts";
 import { isSomewhere } from "./oldNoteRules.ts";
 import { MAKE, makeList, NO_LIST, putAll, putOnList } from "./onLists.ts";
+import { answerBirthday, seeToBirthdays } from "./seeToBirthdays.ts";
 
 /**
  * What becomes of your answers to what Clio was not sure about (doubts.ts). The
@@ -33,9 +34,10 @@ type Made = AskedRow["made"];
 
 /**
  * Which thing a name turned out to be: as you said for this day, or else what
- * you answered the last two times it was asked. By the key of the name.
+ * you answered the last two times it was asked. By the key of the name. Without
+ * `guesses`, what only the rest of the day says does not count.
  */
-export async function decisions(db: DbOrTx, ownerId: string, day: string): Promise<Record<string, string>> {
+export async function decisions(db: DbOrTx, ownerId: string, day: string, { guesses = true } = {}): Promise<Record<string, string>> {
   const rows = await db
     .select({ about: asked.about, made: asked.made, answer: asked.answer, day: notes.day })
     .from(asked)
@@ -46,7 +48,10 @@ export async function decisions(db: DbOrTx, ownerId: string, day: string): Promi
   const decided: Record<string, string> = {};
   for (const [key, its] of Map.groupBy(rows, ({ about }) => about.link?.key ?? "")) {
     // Somebody new was made with the first answer, and is who is meant from then on.
-    const answers = its.map((row) => ({ day: row.day, byYou: !row.about.fromDay, thing: row.made[0]?.thingId ?? row.answer })).sort((a, b) => Number(b.byYou) - Number(a.byYou));
+    const answers = its
+      .map((row) => ({ day: row.day, byYou: !row.about.fromDay, thing: row.made[0]?.thingId ?? row.answer }))
+      .filter(({ byYou }) => byYou || guesses)
+      .sort((a, b) => Number(b.byYou) - Number(a.byYou));
     const [last, before] = answers.filter(({ byYou }) => byYou);
     const pick = answers.find((one) => one.day === day)?.thing ?? (last && last.thing === before?.thing ? last.thing : null);
     if (key && pick && pick !== "new") decided[key] = pick;
@@ -64,6 +69,8 @@ interface Outcome {
   more?: Doubt[];
   /** The note asked for something on a list and nothing else, and that is there now. */
   listed?: boolean;
+  /** What the question is about, with what came of it. */
+  about?: AskedAbout;
 }
 type Handler = (tx: DbOrTx, ownerId: string, question: AskedRow, answer: string) => Promise<Outcome>;
 
@@ -233,11 +240,13 @@ const event = ofIt((save, { sources }, about) => {
   save.events = [...sources.events.filter(({ id }) => id !== about.event?.id), ...(about.event ? [about.event] : [])];
 });
 
+/** First of all with some, or they would go with the other questions about the same person. */
+const markAnswered = (tx: DbOrTx, id: string) => tx.update(asked).set({ state: "answered" }).where(eq(asked.id, id));
+
 const face: Handler = async (tx, ownerId, question, answer) => {
   const its = question.about.face;
   if (!its) return { made: [] };
-  // First of all, or it would go with the other questions about them.
-  await tx.update(asked).set({ state: "answered" }).where(eq(asked.id, question.id));
+  await markAnswered(tx, question.id);
   if (answer === NOBODY.value) {
     await leaveOutFace(tx, ownerId, its.immichId);
     return { made: [] };
@@ -251,12 +260,22 @@ const face: Handler = async (tx, ownerId, question, answer) => {
   return { made: [] };
 };
 
-const HOW: Record<AskedKind, Handler> = { which, medium, reaction, who, where, list, same, photos, event, face };
+const birthday: Handler = async (tx, ownerId, question, answer) => {
+  await markAnswered(tx, question.id);
+  const { name, personId } = question.about.birthday ?? {};
+  const picked = question.about.nearly && name && !personId ? (await knownThings(tx, ownerId)).find(({ id }) => id === answer) : undefined;
+  if (picked && name) await alsoCalled(tx, picked, name, await knownThings(tx, ownerId));
+  return { made: [], ...(await answerBirthday(tx, ownerId, question, answer)) };
+};
+
+const HOW: Record<AskedKind, Handler> = { which, medium, reaction, who, where, list, same, photos, event, face, birthday };
+/** Answered in your own words too. */
+const isTyped = ({ kind, about }: Pick<AskedRow, "kind" | "about">) => kind === "who" || kind === "where" || about.birthday?.ask === "when";
 
 /** Acts on an answer, keeps it, and keeps what it leaves to ask. */
 async function settle(tx: DbOrTx, ownerId: string, question: AskedRow, answer: string): Promise<Made> {
-  const { made, more = [], listed = false } = await HOW[question.kind](tx, ownerId, question, answer);
-  await tx.update(asked).set({ state: "answered", answer, made }).where(eq(asked.id, question.id));
+  const { made, more = [], listed = false, about } = await HOW[question.kind](tx, ownerId, question, answer);
+  await tx.update(asked).set({ state: "answered", answer, made, ...(about ? { about } : {}) }).where(eq(asked.id, question.id));
   if (more.length > 0) {
     await tx.insert(asked).values(more.map((doubt, index) => ({ ...doubt, ownerId, noteId: question.noteId, position: question.position + index })));
   }
@@ -266,6 +285,11 @@ async function settle(tx: DbOrTx, ownerId: string, question: AskedRow, answer: s
     // Joined with another note, it has that one's words too.
     const entry = (await entriesOfNote(tx, question.noteId)).find(({ id }) => id === question.entryId);
     if (!open && entry?.untouched && entry.noteIds.length === 1) await dropEntries(tx, [entry.id]);
+  }
+  if (question.about.link?.kind === "person" && !question.about.typed) {
+    // Now it is clear whose birthday the note means, if it means one.
+    const [note] = await tx.select().from(notes).where(eq(notes.id, question.noteId));
+    if (note) await seeToBirthdays(tx, note, await wordsOfNote(tx, note), await decisions(tx, ownerId, note.day, { guesses: false }));
   }
   return made;
 }
@@ -283,8 +307,7 @@ export async function answerAsked(db: Db, ownerId: string, id: string, input: As
       await tx.update(asked).set({ state: "skipped" }).where(eq(asked.id, id));
       return;
     }
-    const isTyped = question.kind === "who" || question.kind === "where";
-    if (!isTyped && !question.choices.some(({ value }) => value === input.answer)) throw new SaveProblem(400, "Pick one of the answers.");
+    if (!isTyped(question) && !question.choices.some(({ value }) => value === input.answer)) throw new SaveProblem(400, "Pick one of the answers.");
     const [made] = await settle(tx, ownerId, question, input.answer);
 
     // The same name in another note of that day is the same one.
@@ -385,7 +408,7 @@ export async function openQuestions(db: DbOrTx, ownerId: string, day?: string, n
     kind: question.kind,
     text: question.text,
     choices: question.choices,
-    typed: question.kind === "who" || question.kind === "where",
+    typed: isTyped(question),
     date,
     entryId: question.entryId,
     noteId: question.noteId,

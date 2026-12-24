@@ -8,6 +8,7 @@ import {
 } from "@clio/schema";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { openQuestions } from "./assist/clarify.ts";
+import { birthdaysOfNotes } from "./birthdays.ts";
 import type { Db } from "./db/client.ts";
 import { days, entries, entrySources, listItems, lists, notes, tags, things } from "./db/schema.ts";
 import { lineAsThing, rankOffers, tickOffers } from "./lists.ts";
@@ -86,6 +87,8 @@ export async function getDay(db: Db, ownerId: string, date: string, assistant = 
           .orderBy(asc(lists.name))
       : [];
 
+  const birthdays = await birthdaysOfNotes(db, ownerId, noteIds);
+
   const entryRows = await db
     .select()
     .from(entries)
@@ -106,6 +109,7 @@ export async function getDay(db: Db, ownerId: string, date: string, assistant = 
           ...madeRows.filter(({ noteId }) => noteId === note.id).map(({ id, title, tag }) => ({ id, title, date, list: true as const, made: true as const, ...(tag === null ? {} : { tag }) })),
           ...wishedRows.filter(({ noteId }) => noteId === note.id).map(({ id, title, thing, item, line }) => ({ id, title, date, list: true as const, thing: thing ?? lineAsThing(item, line), item })),
         ],
+        birthdays: birthdays.filter(({ noteId }) => noteId === note.id).map(({ id, person, birthday }) => ({ id, person, birthday })),
       };
     }),
     entries: await hydrateEntries(db, ownerId, entryRows),

@@ -6,7 +6,7 @@ import { type ComponentRef, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { AddToDay } from "@/components/AddToDay";
 import { ClioEntry } from "@/components/ClioEntry";
-import { DeletedNotes, PutOnLists } from "@/components/DayNotes";
+import { BirthdaysDown, DeletedNotes, PutOnLists } from "@/components/DayNotes";
 import { type Draft, draftOf, draftOfEvent, draftOfStop, EntryEditor, joinInto, newDraft, refOf } from "@/components/EntryEditor";
 import { EventCard } from "@/components/EventCard";
 import { RankOffers } from "@/components/RankOffers";
@@ -194,6 +194,8 @@ function Day({ date, userId }: { date: string; userId: string }) {
       : data.assistant
         ? "It is in your log right away, and Clio fills in who, where and what."
         : "It is in your log right away, in your own words. Clio can fill in who, where and what once a model is set up on the server.";
+  // About no entry on this page: what a note asked for on a list, and a birthday.
+  const loose = (data?.asked ?? []).filter(({ entryId }) => !entries.some(({ id }) => id === entryId));
   const told = data ? (
     <View style={styles.column}>
       {entries.length > 0 || draft ? <Text style={styles.heading}>What happened</Text> : null}
@@ -212,7 +214,8 @@ function Day({ date, userId }: { date: string; userId: string }) {
       ) : null}
       {!draft ? (
         <>
-          <PutOnLists notes={data.notes} asked={data.asked.filter(({ entryId }) => !entries.some(({ id }) => id === entryId))} />
+          <PutOnLists notes={data.notes} asked={loose.filter(({ kind }) => kind !== "birthday")} />
+          <BirthdaysDown notes={data.notes} asked={loose.filter(({ kind }) => kind === "birthday")} />
           <TickOffers date={date} offers={data.ticks} />
           <RankOffers key={date} offers={data.ranks} />
           <DeletedNotes notes={data.notes} onPutBack={(id) => putBack.mutate(id)} busy={putBack.isPending} problem={putBack.error?.message ?? null} />

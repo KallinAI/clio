@@ -58,7 +58,7 @@ function Birthdays() {
   return (
     <Setting
       title="Birthdays"
-      what="Remind me a week before a birthday, and on the day. Clio goes by the birthdays on people's pages."
+      what="Remind me a week before a birthday, and on the day. Clio goes by the birthdays on people's pages, and puts one there when a note says when it is."
       called="the reminder of birthdays"
       on={value ?? false}
       busy={busy}

@@ -56,6 +56,7 @@ import { answerAsked, openQuestions } from "./assist/clarify.ts";
 import { namesInLog, tagsInUse } from "./assist/known.ts";
 import { readOldNote } from "./assist/oldNote.ts";
 import { type Assistant, AssistantProblem } from "./assist/provider.ts";
+import { takeOffBirthday } from "./assist/seeToBirthdays.ts";
 import type { Auth } from "./auth.ts";
 import {
   answerFace,
@@ -188,6 +189,13 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       return c.json(await listThings(db, c.get("user").id, query.data));
     })
     .get("/birthdays", async (c) => c.json(await listBirthdays(db, c.get("user").id)))
+    // Takes a birthday that a note brought off that person's page again.
+    .delete("/birthdays/:id", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      if (!id.success) return c.json({ error: "Bad id" }, 400);
+      const gone = await db.transaction((tx) => takeOffBirthday(tx, c.get("user").id, id.data));
+      return gone ? c.json({ ok: true }) : c.json({ error: "That is not there any more." }, 404);
+    })
     // One person, place, dish or work, with its history.
     .get("/things/:id", async (c) => {
       const id = z.uuid().safeParse(c.req.param("id"));

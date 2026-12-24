@@ -1,5 +1,6 @@
 import { asWritten, extractedNote, type ExtractedEntry, type ExtractedLink, type LinkRole, type OldNote, type ReadDetail, type ReadLink, type ReadNote, type ThingKind } from "@clio/schema";
 import type { StoredExchange } from "../db/schema.ts";
+import { besidesBirthdays } from "./birthdaysSaid.ts";
 import { BLANK, meant, type Named, namesOf } from "./fromPhotos.ts";
 import { norm, SMALL, words } from "./match.ts";
 import { entriesOf, homeOf, isCrowd, isSomewhere, overlookedIn, sentencesOf } from "./oldNoteRules.ts";
@@ -90,7 +91,7 @@ const isToCome = (sentence: string) => TO_COME.test(sentence) || (LATER.test(sen
 const writtenOut = (text: string) => text.replace(/(^|\s)w\/\s*/gi, "$1with ").replace(/\s@\s*(?=\S)/g, " at ");
 
 /** The note without what was still to come, and with its shorthand written out. In words about old photos nothing is. */
-export const toldIn = (text: string, aboutPhotos = false) =>
+const toldIn = (text: string, aboutPhotos = false) =>
   writtenOut(
     text
       .split("\n")
@@ -98,6 +99,21 @@ export const toldIn = (text: string, aboutPhotos = false) =>
       .filter(Boolean)
       .join("\n"),
   );
+
+/** Some day that fits a date, for "today" and "on Saturday" in a note that has only a year, or no year. */
+const someDay = (date: string) => (/^\d{4}/.test(date) ? `${date}-07-01` : `2000-${date}-15`).slice(0, 10);
+
+/**
+ * What a model is given of a note: `told` is what happened, `about` is what the
+ * tags go by, which can be of something still to come. When somebody's birthday
+ * is belongs in neither. Nobody was there because of that, and it is no party.
+ */
+export function givenOf(text: string, date: string, people: readonly Named[], aboutPhotos = false): { told: string; about: string } {
+  if (aboutPhotos) return { told: toldIn(text, true), about: text };
+  const { rest, besides } = besidesBirthdays(text, someDay(date), people);
+  // "It's Dana's birthday today, I should call her": nothing that happened, but for the birthday.
+  return toldIn(besides) === "" ? { told: "", about: besides } : { told: toldIn(rest), about: rest };
+}
 
 // ---------------------------------------------------------------------------
 // Links
@@ -234,7 +250,7 @@ function detailOf(said: ReadDetail, log: LogNames): ReadDetail {
 
 /** Reads one part of an old note. Once it is given the tags there are, it gets its own, with what it says for their details. Fails with an AssistantProblem. */
 export async function readOldNote(assistant: Assistant, note: OldNote, { inUse, ...log }: LogNames & { inUse?: readonly OwnTag[] }, transcript: StoredExchange[] = []): Promise<ReadNote> {
-  const told = toldIn(note.text);
+  const { told } = givenOf(note.text, note.date, log.people);
   if (told === "") return { entries: [{ ...asWritten(note.text), tags: tagsIn(note.text, log.tags) }] };
   const { title, parts } = await readParts(assistant, note, log, { told, transcript });
   // "Long day at work": nothing to link, but a title says what the words are about.

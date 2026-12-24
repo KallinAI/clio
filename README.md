@@ -11,7 +11,7 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Progress
 
-Last updated 2026-12-23. Phases 0 to 6 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. The run each night also takes who was there and where from the day's photos and the calendar, once those are connected. A photo you add to a note helps with that too: Clio finds it again in Immich and shows it once. A tag you say the purpose of finds the older entries it fits as well, for one yes. Clio finds trips by itself, from photos, a Timeline or just your words, and puts a tag on all of one with a tap. What has a tag can be shared as a page with a link, with more photos of those days when you want them. That part is switched off until the owner says yes to a public address for it. The extras have begun: birthdays that are coming up are on the start page, and the phone can say so a week ahead.
+Last updated 2026-12-23. Phases 0 to 6 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. The run each night also takes who was there and where from the day's photos and the calendar, once those are connected. A photo you add to a note helps with that too: Clio finds it again in Immich and shows it once. A tag you say the purpose of finds the older entries it fits as well, for one yes. Clio finds trips by itself, from photos, a Timeline or just your words, and puts a tag on all of one with a tap. What has a tag can be shared as a page with a link, with more photos of those days when you want them. That part is switched off until the owner says yes to a public address for it. The extras have begun: birthdays that are coming up are on the start page, and the phone can say so a week ahead. Clio picks them up from your notes.
 
 | Phase | Status | Still open |
 |---|---|---|
@@ -63,7 +63,7 @@ Phase 6, part by part:
 Phase 7, one extra at a time:
 
 - [x] Birthdays coming up: on the start page, on the phone a week ahead and on the day, and on the person's page with what your lists say about them
-- [ ] Birthdays picked up from your notes: "Mom's birthday is March 14"
+- [x] Birthdays picked up from your notes: "Mom's birthday is March 14" is on Mom's page, and after a birthday dinner Clio asks when it is, once
 - [ ] Holidays, with what you did on the last one
 
 Waiting on the owner:
@@ -102,6 +102,7 @@ Any day, whenever you like:
 - The day's photos from your own [Immich](https://immich.app), grouped by where and when you took them, each group one tap from an entry. A place you saved is suggested the next time you are near it, and people Immich recognizes are matched to your log once
 - What was in your calendar that day, next to your entries. An event is only what was planned: it becomes part of the log when you make an entry of it
 - An evening reminder on the phone, if you want one
+- Birthdays from what you write. "Mom's birthday is March 14" or "Dana turned 40 today" goes on their page, and one tap takes it off again. After "Dana's birthday dinner" Clio asks when it is
 - Birthdays of the next two weeks on the start page. The phone reminds you a week ahead and on the day, if you want it to, and a tap opens that person's page: how old they turn, what is on your lists for them, and what you gave them before
 
 Looking back:

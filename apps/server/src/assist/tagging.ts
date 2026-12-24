@@ -30,6 +30,7 @@ export interface OwnTag {
 
 /** They said nothing of it, so there is only its name to go by, and what has it. */
 const isOpen = ({ about, byHand }: OwnTag) => !about && !byHand;
+const isMeant = ({ about, byHand }: OwnTag) => Boolean(about) && !byHand;
 /** The ones every log begins with, spelled the way they are in this one. One that they use in a way of their own is not among them. */
 const startersIn = (own: readonly OwnTag[]) =>
   TAG_STARTERS.flatMap(({ name, about }) => {
@@ -41,6 +42,8 @@ const isStarter = ({ name }: OwnTag) => TAG_STARTERS.some((one) => norm(one.name
 export const isOver = ({ name }: Pick<OwnTag, "name">) => /\b(?:19|20)\d\d\b/.test(name);
 /** The tags that nobody but them has, which are known by what they were used for. */
 const byUse = (own: readonly OwnTag[]) => own.filter((tag) => isOpen(tag) && !isStarter(tag) && !isOver(tag));
+/** Those, and every one that they said the purpose of. */
+export const theirOwn = (own: readonly OwnTag[]) => [...byUse(own), ...own.filter(isMeant)].map(({ name }) => name);
 
 const INSTRUCTIONS = `Someone writes short notes about their day. You tag a note, so that they can find all of one kind later.`;
 const HOW = `Give a tag when what the note tells of is that very thing, also when the note does not use the word for it. A word that only comes up is not enough: "on my way to work" is not about work. Many notes get no tag at all: seeing friends, eating out, a film, a book, an ordinary evening. Few get more than one.
@@ -140,8 +143,6 @@ export const aboutRequest = (text: string, tags: readonly OwnTag[], isTitled = f
   instructions: isTitled ? `${ABOUT}\n\n${TITLES}` : ABOUT,
   text: `<note>\n${text}\n</note>\n<things>\n${[...tags.map(({ name, about }) => `${name}, for ${about}`), ...EVERYDAY].map((one, at) => `${at + 1}. ${one}`).join("\n")}\n</things>`,
 });
-
-const isMeant = ({ about, byHand }: OwnTag) => Boolean(about) && !byHand;
 
 async function pickTags({ ask }: ReturnType<typeof asker>, text: string, from: readonly OwnTag[], isTitled: boolean): Promise<OwnTag[]> {
   const pick = async (some: readonly OwnTag[], byTitle: boolean) => {
@@ -292,6 +293,8 @@ const COOKED = /\b(?:made|making|baked|baking|cooked|cooking|grilled|recipe|from
 /** "Mum called, stressed about work": hers. Without a word like "my boss" it could be anyone's. */
 const ON_THE_PHONE = /\b(?:call(?:ed)?|phoned|rang|phone|chat(?:ted)?|texted|caught up)\b/i;
 const MY_JOB = /\b(?:I|my|our|boss|manager|meetings?|colleagues?|co-?workers?|clients?|project|office|interview|raise|promotion)\b/i;
+/** "It's Mom's 70th birthday" tells of no present. */
+const ONLY_WHOSE = /^\P{L}*(?:(?:it['’]?s|it was|today(?: is| was|['’]s)?)\s+)?(?:(?:my|our)\s+)?[\p{L}'’]+\s+(?:\d+(?:st|nd|rd|th)\s+)?(?:birthday|b-?day)\P{L}*$/iu;
 /** What only sounds like it, going by the words that were copied for it. */
 const SOUNDS_LIKE: Record<string, (words: string) => boolean> = {
   cooking: (words) => (BY_OTHERS.test(words) && !BY_ME.test(words)) || (THEIR_DISH.test(words) && !COOKED.test(words)),
@@ -299,7 +302,7 @@ const SOUNDS_LIKE: Record<string, (words: string) => boolean> = {
   exercise: (words) => BY_OTHERS.test(words) && !BY_ME.test(words),
   work: (words) => (words.replace(COMMUTE, "") !== words && !JOB.test(words.replace(COMMUTE, ""))) || (ON_THE_PHONE.test(words) && !MY_JOB.test(words)),
   health: (words) => /\bsick (?:of|and tired of)\b/i.test(words),
-  gift: (words) => (/\b(?:my|our)sel(?:f|ves)\b/i.test(words) && !/\b(?:presents?|gave|for (?:his|her|their))\b/i.test(words)) || /^(?:i )?(?:just )?(?:called|phoned|rang|texted|visited)\b/i.test(words),
+  gift: (words) => (/\b(?:my|our)sel(?:f|ves)\b/i.test(words) && !/\b(?:presents?|gave|for (?:his|her|their))\b/i.test(words)) || /^(?:i |we )?(?:just |all )?(?:called|phoned|rang|texted|visited|wished|sang)\b/i.test(words) || ONLY_WHOSE.test(words),
   car: (words) => /\b(?:bikes?|bicycle|scooter|stroller)\b/i.test(words) && !/\bcar\b/i.test(words),
   party: (words) => /\b(?:neighbou?rs?|upstairs|downstairs|next door)\b/i.test(words) && !/\b(?:we|i|us|me|invited)\b/i.test(words),
 };

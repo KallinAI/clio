@@ -5,7 +5,7 @@ import { inOwnWords } from "../placing.ts";
 import { readDetails, withDetails } from "./details.ts";
 import { type FilledList, forTheLog, withoutLogged } from "./filled.ts";
 import { asksForList, checkList, listOfTagged, listRequest, withoutList } from "./newLists.ts";
-import { type LogNames, readParts, toldIn } from "./oldNote.ts";
+import { givenOf, type LogNames, readParts } from "./oldNote.ts";
 import type { DayMaterial } from "./prompt.ts";
 import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
 import { asker } from "./read.ts";
@@ -106,14 +106,15 @@ export async function readNote(
   };
   if (rest === "" && (list || wishes.length > 0 || things.length > 0)) return { parts: await inLog(), wishes, list, onlyList };
 
-  const told = toldIn(rest, aboutPhotos);
+  const { told, about } = givenOf(rest, date, log.people, aboutPhotos);
   const { title, parts: found } = told === "" ? { title: null, parts: [] } : await readParts(assistant, { date, text: own }, log, { told, transcript, aboutPhotos });
   // "Lunch with Dana, then a film with Sam" is one sentence for two entries. Then each needs a title that is only about itself.
   const isShared = found.length > 1 && found.some(({ words }) => words === "");
   const parts = found.map(({ title: its, words, ...more }): NotePart => (isShared ? { title: its, body: words || null, tags: tagsIn(words, log.tags), details: [], words, links: more.links, where: more.where, setAside: more.setAside } : whatIs(words, its, more)));
   if (parts.length === 0) parts.push(whatIs(own, title));
 
-  await tagParts(assistant, rest, parts, log.inUse, transcript, aboutPhotos);
+  // Of a note that is all about when a birthday is, only a tag of their own can be right, such as "birthdays".
+  await tagParts(assistant, about || rest, parts, log.inUse, transcript, { aboutPhotos, isOwnOnly: about === "" });
   // "Dana gave me a scarf. Put it on my gifts list."
   for (const { before, tag } of logged) {
     const part = before === null ? undefined : (partFor({ tag, words: before }, parts) ?? parts.at(-1));

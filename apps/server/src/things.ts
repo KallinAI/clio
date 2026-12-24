@@ -1,6 +1,7 @@
 import { CATALOGS, type newThing, type SameNameProblem, TAG_STARTERS, type thingChange, thingDataProblems, type ThingKind } from "@clio/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
+import { settleBirthday } from "./birthdays.ts";
 import { distance, middle, pointOf, SAME_SPOT_M } from "./connect/stops.ts";
 import type { Db, DbOrTx } from "./db/client.ts";
 import { tagDetails, taggings, tags, thingIds, things } from "./db/schema.ts";
@@ -230,6 +231,7 @@ export async function changeThing(db: Db, ownerId: string, thingId: string, inpu
       await tx.delete(thingIds).where(and(eq(thingIds.thingId, thingId), inArray(thingIds.source, [...CATALOGS])));
     }
     await tx.update(things).set({ name: input.name, aliases, data }).where(eq(things.id, thingId));
+    if (data.birthday && data.birthday !== thing.data.birthday) await settleBirthday(tx, ownerId, thingId);
     await tx.delete(taggings).where(and(eq(taggings.targetType, "thing"), eq(taggings.targetId, thingId)));
     await tagTarget(tx, ownerId, "thing", thingId, input.tags);
   });

@@ -11,9 +11,10 @@ import type { PhotoRef } from "./connections.ts";
  * something you want on a list there is not. reaction: how something new was.
  * same: whether two entries of a day are about one thing. photos and event:
  * whether photos of that day, or something in your calendar, are of it. face:
- * who someone is that Immich recognizes in its photos.
+ * who someone is that Immich recognizes in its photos. birthday: when
+ * somebody's birthday is, or whose it is.
  */
-export const ASKED_KINDS = ["which", "medium", "who", "where", "list", "reaction", "same", "photos", "event", "face"] as const;
+export const ASKED_KINDS = ["which", "medium", "who", "where", "list", "reaction", "same", "photos", "event", "face", "birthday"] as const;
 export type AskedKind = (typeof ASKED_KINDS)[number];
 
 export const ASKED_STATES = ["open", "answered", "skipped"] as const;
@@ -29,7 +30,7 @@ export interface AskedDTO {
   typed: boolean;
   /** The day it is about. */
   date: string;
-  /** Null when it is only about a list. */
+  /** Null when there is no entry it is about, as when the note only put something on a list. */
   entryId: string | null;
   noteId: string;
   /** The note it comes from, in your own words. */

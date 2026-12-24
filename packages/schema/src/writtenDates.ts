@@ -63,6 +63,15 @@ function find(text: string, year: string | null): WrittenDate | null {
   return null;
 }
 
+/** The date right at the start of a text, and where it ends. */
+export function dateFirst(text: string): WrittenDate | null {
+  for (const form of FORMS) {
+    const found = readForm(form, text, null);
+    if (found?.from === 0) return found;
+  }
+  return null;
+}
+
 /** The date in a text, if it says at least the year: "2019-05-12", "2019-05" or "2019". */
 export function dateIn(text: string): WrittenDate | null {
   const found = find(text, null);
@@ -117,11 +126,8 @@ function dateAtStart(text: string): (WrittenDate & { loose: boolean }) | null {
     const found = holiday.exec(text);
     if (found) return loosely(`${found[1]}-${month}`, found[0].length);
   }
-  for (const form of FORMS) {
-    const found = readForm(form, text, null);
-    if (found?.from === 0) return { ...found, loose: false };
-  }
-  return null;
+  const exact = dateFirst(text);
+  return exact && { ...exact, loose: false };
 }
 
 const MONTH_ALONE = new RegExp(`^(?:(early|mid|late)[- ])?${MONTH}(?=\\s*(?:[:–—-]|$))`, "i");
