@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { type BirthdayDTO, birthdayReminders, comingBirthdays, nextBirthday } from "../src/birthdays.ts";
+import { type BirthdayDTO, comingBirthdays, comingReminders, nextBirthday } from "../src/birthdays.ts";
+import type { HolidayDTO } from "../src/holidays.ts";
 
 const people: BirthdayDTO[] = [
   { id: "g", name: "Grandma", birthday: "1937-03-14" },
@@ -48,7 +49,7 @@ describe("birthdays coming up", () => {
 
 describe("what the phone says", () => {
   const said = (from: string, to: string, whose = people.filter(({ id }) => id !== "t")) =>
-    birthdayReminders(whose, from, to).map(({ personId, on, title, body }) => `${on} ${personId}: ${title} / ${body}`);
+    comingReminders(whose, [], from, to).map(({ personId, on, title, body }) => `${on} ${personId}: ${title} / ${body}`);
 
   it("is said a week before and on the day", () => {
     expect(said("2027-03-01", "2027-03-31")).toEqual([
@@ -86,6 +87,36 @@ describe("what the phone says", () => {
     const more = [...people.slice(0, 1), { id: "o", name: "Omar", birthday: "03-21" }, { id: "a", name: "Ada", birthday: "2001-03-21" }];
     expect(said("2027-03-14", "2027-03-14", more)).toEqual([
       "2027-03-14 null: Birthdays: Grandma, Ada and Omar / Grandma turns 90 today.\nAda turns 26 in a week, on Sunday, March 21.\nOmar's birthday is in a week, on Sunday, March 21.",
+    ]);
+  });
+
+  const easter: HolidayDTO = { name: "Easter", date: "2027-03-28", from: "2027-03-28", to: "2027-03-28", last: { year: 2026, date: "2026-04-05", said: ["Lamb at Grandma's", "Egg hunt"], more: 1 } };
+  const patrick: HolidayDTO = { name: "St. Patrick's Day", date: "2027-03-17", from: "2027-03-17", to: "2027-03-17", last: { year: 2019, date: "2019-03-17", said: ["Parade downtown"], more: 0 } };
+
+  it("says a week before a holiday what there was the last time, and leads to that day", () => {
+    expect(comingReminders([], [patrick, easter], "2027-03-01", "2027-03-31")).toEqual([
+      { on: "2027-03-10", title: "St. Patrick's Day is in a week", body: "Wednesday, March 17. In 2019: Parade downtown", personId: null, day: "2019-03-17" },
+      { on: "2027-03-21", title: "Easter is in a week", body: "Sunday, March 28. Last year: Lamb at Grandma's · Egg hunt · 1 more", personId: null, day: "2026-04-05" },
+    ]);
+    // Once the week before has begun there is nothing more to say.
+    expect(comingReminders([], [patrick, easter], "2027-03-11", "2027-03-20")).toEqual([]);
+  });
+
+  it("is still one thing a day when a holiday and a birthday come together", () => {
+    const omar = { id: "o", name: "Omar", birthday: "03-28" };
+    expect(comingReminders([omar], [easter], "2027-03-20", "2027-03-30")).toEqual([
+      { on: "2027-03-21", title: "Coming up: Omar's birthday and Easter", body: "Omar's birthday is in a week, on Sunday, March 28.\nEaster is in a week, on Sunday, March 28.", personId: null, day: null },
+      { on: "2027-03-28", title: "Today is Omar's birthday", body: "Tap to open their page.", personId: "o", day: null },
+    ]);
+  });
+
+  it("comes in the order of the days, whichever is which", () => {
+    expect(comingReminders(people, [patrick], "2027-03-01", "2027-03-14").map(({ on, title }) => `${on} ${title}`)).toEqual([
+      "2027-03-02 Birthdays: Dana and Theo",
+      "2027-03-07 Grandma's birthday is in a week",
+      "2027-03-09 Birthdays: Dana and Theo",
+      "2027-03-10 St. Patrick's Day is in a week",
+      "2027-03-14 Today is Grandma's birthday",
     ]);
   });
 });

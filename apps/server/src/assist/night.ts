@@ -1,4 +1,4 @@
-import { dayIsOver, type EntryDTO, localDay } from "@clio/schema";
+import { dayIsOver, type EntryDTO, firstWords, localDay } from "@clio/schema";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Connect } from "../connect/connections.ts";
 import { distance, SAME_SPOT_M } from "../connect/stops.ts";
@@ -108,8 +108,6 @@ async function saidApart(tx: DbOrTx, ownerId: string, day: string): Promise<(a: 
   return (a, b) => isPair(a, b) || isPair(b, a);
 }
 
-const short = (words: string) => (words.length > 60 ? `${words.slice(0, 60).replace(/\s+\S*$/, "")}…` : words);
-
 export interface WentOver {
   /** Entries that were put together from several. */
   joined: number;
@@ -163,7 +161,7 @@ export async function goOver(db: Db, assistant: Assistant, ownerId: string, day:
       const [one, other] = [earlier, later].map(({ id }) => became.get(id) ?? id);
       const [noteId] = later.noteIds;
       if (went.asked >= MOST_PAIRS || !one || !other || one === other || !noteId || areApart(earlier, later)) continue;
-      const text = `Is this about the same thing as "${short(earlier.title ?? earlier.words)}"?`;
+      const text = `Is this about the same thing as "${firstWords(earlier.title ?? earlier.words)}"?`;
       const choices = [{ value: "yes", label: "Yes, make it one" }, { value: "no", label: "No, two things" }];
       await keepDoubts(tx, ownerId, noteId, [{ kind: "same", entryId: other, text, choices, about: { same: { entryId: one, noteIds: [...earlier.noteIds] } } }]);
       went.asked += 1;

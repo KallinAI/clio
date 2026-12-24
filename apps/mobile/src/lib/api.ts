@@ -12,6 +12,7 @@ import type {
   EntrySave,
   FoundInTimeline,
   FoundWork,
+  HolidayDTO,
   ImportBatchDTO,
   ImportReport,
   ImportRequest,
@@ -207,6 +208,8 @@ export const api = {
   ask: (question: AskRequest) => request<AnswerDTO>("POST", "/api/log/ask", question, { within: QUESTION_WITHIN_MS }),
   /** Everyone whose birthday is known. */
   birthdays: () => request<BirthdayDTO[]>("GET", "/api/birthdays"),
+  /** Those that are coming and that the log has something of, from an earlier year. */
+  holidays: (today: string) => request<HolidayDTO[]>("GET", `/api/holidays?today=${today}`),
   /** What happened on this date in earlier years. */
   onThisDay: (date: string) => request<EntryDTO[]>("GET", `/api/log/on-this-day?date=${date}`),
   /** Safe to repeat: the app makes up the ids, so the same save never makes anything twice. */

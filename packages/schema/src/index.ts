@@ -6,6 +6,7 @@ export * from "./connections.ts";
 export * from "./datedNotes.ts";
 export * from "./dates.ts";
 export * from "./days.ts";
+export * from "./holidays.ts";
 export * from "./import.ts";
 export * from "./judged.ts";
 export * from "./links.ts";

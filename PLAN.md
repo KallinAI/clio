@@ -1226,7 +1226,7 @@ Each is separate and has its own check.
 | Phone gallery as a photo source | The day draft shows the day's photos with Immich disconnected |
 | Continuous location from a tracker app | A day with no photos or notes still shows its stops |
 | iPhone | The phase 1 capture test passes on an iPhone |
-| A reminder ahead of a birthday or a holiday. In work: birthdays are built, holidays come next | A week before someone's birthday the phone says so, and leads to their page and to the lists they are on |
+| A reminder ahead of a birthday or a holiday. Built | A week before someone's birthday the phone says so, and leads to their page and to the lists they are on. A week before a holiday it says what you did on the last one |
 | Public access and sign-up | A security review is done first; an invited person logs in and sees only their own records |
 | Gmail | A reservation email becomes a signal on the right day |
 
@@ -1255,6 +1255,16 @@ Birthdays out of your notes, built 2026-12-23. What was settled while building i
 - With the real model, 25 of 27 made-up notes came out right, and the other two after a fix.
 - Broken on purpose in 194 places, one at a time. The tests missed about 45 at first and notice each now.
 - Not built: birthdays out of old notes that you paste, except from a list of them, and out of the phone's contacts.
+
+Holidays, built 2026-12-24. What was settled while building it:
+
+- They stand among the birthdays under "Coming up", two weeks ahead, with what you did on the last one: "Last year: Dinner at Grandma's · 2 more". A tap opens that day. The last one is the last your log has something of, however long ago, so it can say "In 2019".
+- A holiday the log has nothing of is not shown. Everybody knows when Christmas is, and only what is in your log is worth saying. A book you finished that day, with nobody, does not count as something you did on it, unless it has the tag "holiday".
+- The phone says so a week ahead, with the same words, and not on the day itself. It is the same switch as for birthdays, and still one reminder a day at most, about everything that is due.
+- Which days they are is worked out by rule, for any year: the twelve that people in the United States do something on, from Valentine's Day to New Year's Eve. The 24th belongs to Christmas, New Year's Day to New Year's Eve, and the weekend to Memorial Day and Labor Day.
+- Questions go by the same list. "What did we do on Easter?" and "Where did we eat on Mother's Day?" could not be answered before, since the model was only told when four of them are.
+- With the real model, 240 of 241 made-up questions came out right, three of them new and about holidays, and the last one after a fix: "Memorial Day" is no memorial to search for.
+- Broken on purpose in 44 more places, one at a time. The tests missed three at first and notice each now. Easter was held against a second way of working it out, for six hundred years.
 
 ## 11. Check first
 

@@ -1,4 +1,4 @@
-import { addDays, type BirthdayDTO, birthdayReminders } from "@clio/schema";
+import { addDays, type BirthdayDTO, comingReminders, type HolidayDTO } from "@clio/schema";
 import * as Notifications from "expo-notifications";
 import Storage from "expo-sqlite/kv-store";
 import { api } from "@/lib/api";
@@ -6,9 +6,10 @@ import { today } from "@/lib/format";
 import { askToNotify, at, cancelAll, isAndroid, mayNotify } from "./phone.native";
 
 /**
- * A reminder a week before somebody's birthday, and one on the day. They are
- * scheduled on the phone itself, months ahead, so they come whether or not the
- * app is opened or the server can be reached.
+ * A reminder a week before somebody's birthday, and one on the day, and one a
+ * week before a holiday that your log has something of. They are scheduled on
+ * the phone itself, months ahead, so they come whether or not the app is opened
+ * or the server can be reached.
  */
 export const birthdaysAvailable = isAndroid;
 
@@ -21,28 +22,28 @@ const DAYS_AHEAD = 90;
 
 const setChannel = () =>
   Notifications.setNotificationChannelAsync(CHANNEL, {
-    name: "Birthdays",
-    description: "Reminds you a week before a birthday, and on the day.",
+    name: "Birthdays and holidays",
+    description: "Reminds you a week before a birthday and on the day, and a week before a holiday.",
     importance: Notifications.AndroidImportance.DEFAULT,
     showBadge: false,
   });
 
 export const birthdaySetting = async (): Promise<boolean> => (await Storage.getItem(SETTING)) === "on";
 
-/** Works the reminders out again. Pass whose birthdays are known when that is at hand. Without a connection the ones in place stay. */
-export async function refreshBirthdays(people?: readonly BirthdayDTO[]): Promise<void> {
+/** Works the reminders out again. Pass the birthdays and holidays when they are at hand. Without a connection the ones in place stay. */
+export async function refreshBirthdays(people?: readonly BirthdayDTO[], holidays?: readonly HolidayDTO[]): Promise<void> {
   if (!birthdaysAvailable) return;
   try {
     if (!(await birthdaySetting()) || !(await mayNotify())) return;
-    const known = people ?? (await api.birthdays());
     const now = today();
+    const [known, coming] = await Promise.all([people ?? api.birthdays(), holidays ?? api.holidays(now)]);
     const from = Date.now() >= at(now, HOUR).getTime() ? addDays(now, 1) : now;
     await setChannel();
     await cancelAll(PREFIX);
-    for (const { personId, on, title, body } of birthdayReminders(known, from, addDays(now, DAYS_AHEAD))) {
+    for (const { personId, day, on, title, body } of comingReminders(known, coming, from, addDays(now, DAYS_AHEAD))) {
       await Notifications.scheduleNotificationAsync({
         identifier: `${PREFIX}${on}`,
-        content: { title, body, data: { birthday: true, personId }, threadIdentifier: CHANNEL },
+        content: { title, body, data: { birthday: true, personId, day }, threadIdentifier: CHANNEL },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at(on, HOUR), channelId: CHANNEL },
       });
     }

@@ -1,4 +1,4 @@
-import { type PhotoGroupChange, type PhotoGroupDTO, type PhotoQueueDTO, tagName, type ThingSummary } from "@clio/schema";
+import { firstWords, type PhotoGroupChange, type PhotoGroupDTO, type PhotoQueueDTO, tagName, type ThingSummary } from "@clio/schema";
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { entries, photoGroups, things } from "../db/schema.ts";
@@ -211,7 +211,7 @@ async function groupsToWriteAbout(db: Db, ownerId: string, next: Next[], account
         lead: row.lead,
         count: { photos: row.photoIds.length - row.videos, videos: row.videos },
         later,
-        logged: said.filter(({ day }) => day === row.day).slice(0, MOST_LOGGED).map(({ id: entryId, title, body }) => ({ id: entryId, title: title ?? short(body ?? "") })),
+        logged: said.filter(({ day }) => day === row.day).slice(0, MOST_LOGGED).map(({ id: entryId, title, body }) => ({ id: entryId, title: title ?? firstWords(body ?? "") })),
       },
     ];
   });
@@ -222,8 +222,6 @@ function tagFor(album: string): string | null {
   const name = album.replace(/^#+/, "").replaceAll(",", " ").replace(/\s+/g, " ").trim();
   return tagName.safeParse(name).success ? name : null;
 }
-
-const short = (words: string) => (words.length > 60 ? `${words.slice(0, 60).replace(/\s+\S*$/, "")}…` : words);
 
 /** Leaves a group out, or for later, or takes that back. One that is gone or was written about meanwhile stays as it is. */
 export async function changeGroup(db: Db, ownerId: string, groupId: string, { state, all }: Required<PhotoGroupChange>): Promise<void> {

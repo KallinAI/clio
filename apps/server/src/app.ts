@@ -77,6 +77,7 @@ import { confirmEntry, deleteEntry, saveEntry } from "./entries.ts";
 import { type Env, trustedOrigins } from "./env.ts";
 import { collectLog } from "./export/log.ts";
 import { zipOf } from "./export/zip.ts";
+import { HOLIDAYS_AHEAD, lastHolidays } from "./holidays.ts";
 import { knownNotes, listImports, undoImport } from "./import/batches.ts";
 import { importRecordsOf, readImport } from "./import/load.ts";
 import { photoHistory, photoRecords, readForGroups, readPhotoHistory } from "./import/photos.ts";
@@ -189,6 +190,12 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       return c.json(await listThings(db, c.get("user").id, query.data));
     })
     .get("/birthdays", async (c) => c.json(await listBirthdays(db, c.get("user").id)))
+    // The holidays that are coming, with what the log has of the last one.
+    .get("/holidays", async (c) => {
+      const today = c.req.query("today") ?? "";
+      if (!isDay(today)) return c.json({ error: "Expected a date like 2026-12-21" }, 400);
+      return c.json(await lastHolidays(db, c.get("user").id, today, HOLIDAYS_AHEAD));
+    })
     // Takes a birthday that a note brought off that person's page again.
     .delete("/birthdays/:id", async (c) => {
       const id = anId.safeParse(c.req.param("id"));

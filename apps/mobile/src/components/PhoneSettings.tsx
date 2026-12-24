@@ -18,7 +18,7 @@ export function PhoneSettings() {
   );
 }
 
-/** Whether the phone reminds you of birthdays. The start page offers it too, when there is one coming up. */
+/** Whether the phone reminds you of birthdays and holidays. The start page offers it too, when there is one coming up. */
 export const useBirthdayReminder = () => usePhoneSetting("birthdays", birthdaySetting, setBirthdays);
 
 function Evening() {
@@ -57,9 +57,9 @@ function Birthdays() {
   const { value, change, busy, problem } = useBirthdayReminder();
   return (
     <Setting
-      title="Birthdays"
-      what="Remind me a week before a birthday, and on the day. Clio goes by the birthdays on people's pages, and puts one there when a note says when it is."
-      called="the reminder of birthdays"
+      title="Birthdays and holidays"
+      what="Remind me a week before a birthday and on the day, and a week before a holiday, with what I did on the last one. Clio goes by your log: it knows a birthday once it is on someone's page or in a note."
+      called="the reminder of birthdays and holidays"
       on={value ?? false}
       busy={busy}
       problem={problem}

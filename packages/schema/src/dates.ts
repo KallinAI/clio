@@ -75,6 +75,12 @@ export const MONTH_NAMES = ["January", "February", "March", "April", "May", "Jun
 export const monthName = (month: string | undefined) => MONTH_NAMES[Number(month) - 1] ?? "";
 export const weekdayOf = (day: string) => WEEKDAY_NAMES[new Date(`${day}T00:00:00Z`).getUTCDay()] ?? "";
 
+/** "Thursday, November 26". */
+export function dayInWords(day: string): string {
+  const [, month, date] = day.split("-");
+  return `${weekdayOf(day)}, ${monthName(month)} ${Number(date)}`;
+}
+
 /** True for a full date such as "2026-12-21" that exists on the calendar. */
 export function isDay(input: string): boolean {
   return parsePartialDate(input)?.precision === "day";
@@ -118,6 +124,9 @@ export function addDays(day: string, count: number): string {
   const [year, month, date] = day.split("-").map(Number);
   return new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, (date ?? 1) + count)).toISOString().slice(0, 10);
 }
+
+/** How many days from one full date to another. */
+export const daysBetween = (from: string, to: string): number => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
 /** Some days, by the first and the last of them. */
 export interface Span {

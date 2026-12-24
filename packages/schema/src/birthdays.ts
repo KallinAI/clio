@@ -1,4 +1,5 @@
-import { addDays, isDay, monthName, weekdayOf } from "./dates.ts";
+import { addDays, dayInWords, daysBetween, isDay, monthName } from "./dates.ts";
+import { type HolidayDTO, lastTimeInWords } from "./holidays.ts";
 import { listed } from "./names.ts";
 
 /** Someone in the log whose birthday is known. */
@@ -26,8 +27,6 @@ export interface NextBirthday {
 
 export type ComingBirthday = BirthdayDTO & NextBirthday;
 
-const A_DAY = 86_400_000;
-
 /**
  * From today on, and today counts. Whoever was born on a February 29 has it on
  * the 28th in other years. Null for a day that is on no calendar.
@@ -40,7 +39,7 @@ export function nextBirthday(birthday: string, today: string): NextBirthday | nu
   const inYear = (one: number) => (isDay(`${one}-${monthDay}`) ? `${one}-${monthDay}` : `${one}-02-28`);
   const date = inYear(year) >= today ? inYear(year) : inYear(year + 1);
   const turns = birthday.length === 10 ? Number(date.slice(0, 4)) - Number(birthday.slice(0, 4)) : 0;
-  return { date, away: Math.round((Date.parse(date) - Date.parse(today)) / A_DAY), turns: turns > 0 ? turns : null };
+  return { date, away: daysBetween(today, date), turns: turns > 0 ? turns : null };
 }
 
 /** Whose birthday is at most so many days away, the nearest first. */
@@ -52,41 +51,39 @@ export const comingBirthdays = (people: readonly BirthdayDTO[], today: string, w
     })
     .sort((a, b) => a.away - b.away || a.name.localeCompare(b.name));
 
-/** So many days before a birthday the phone says that it is coming. */
+/** So many days before a birthday or a holiday the phone says that it is coming. */
 const AHEAD = 7;
 
-/** Something for the phone to say about birthdays, and on which day. */
-export interface BirthdayReminder {
+/** Something for the phone to say about birthdays and holidays, and on which day. */
+export interface ComingReminder {
   on: string;
   title: string;
   body: string;
-  /** Whose page a tap opens. Null when it is about several people. */
+  /** Whose page a tap opens. Null when it is about several people, or none. */
   personId: string | null;
+  /** The day a tap opens: the last time this holiday came around. Null when it is about anything else too. */
+  day: string | null;
 }
 
 type Due = ComingBirthday & { on: string; today: boolean };
 
-function inWords(date: string): string {
-  const [, month, day] = date.split("-");
-  return `${weekdayOf(date)}, ${monthName(month)} ${Number(day)}`;
-}
-
 /** What is said when it is the only one that day. */
 function byItself({ name, date, turns, today }: Due): { title: string; body: string } {
-  const more = today ? (turns === null ? "" : `Turning ${turns}. `) : `${turns === null ? "" : `Turning ${turns} on `}${inWords(date)}. `;
+  const more = today ? (turns === null ? "" : `Turning ${turns}. `) : `${turns === null ? "" : `Turning ${turns} on `}${dayInWords(date)}. `;
   return { title: today ? `Today is ${name}'s birthday` : `${name}'s birthday is in a week`, body: `${more}Tap to open their page.` };
 }
 
 const amongOthers = ({ name, date, turns, today }: Due) =>
-  `${turns === null ? `${name}'s birthday is` : `${name} turns ${turns}`} ${today ? "today" : `in a week, on ${inWords(date)}`}.`;
+  `${turns === null ? `${name}'s birthday is` : `${name} turns ${turns}`} ${today ? "today" : `in a week, on ${dayInWords(date)}`}.`;
 
 /**
  * What the phone says between two days, both included: a week before a
- * birthday, and on the day itself. That is one thing a day at most, however
- * many birthdays there are. Android puts several into a bundle, and a tap on
- * that opens nobody's page.
+ * birthday, and on the day itself, and a week before a holiday that the log has
+ * something of. That is one thing a day at most, however many there are.
+ * Android puts several into a bundle, and a tap on that opens nobody's page.
  */
-export function birthdayReminders(people: readonly BirthdayDTO[], from: string, to: string): BirthdayReminder[] {
+export function comingReminders(people: readonly BirthdayDTO[], holidays: readonly HolidayDTO[], from: string, to: string): ComingReminder[] {
+  const isWithin = ({ on }: { on: string }) => on >= from && on <= to;
   const due = people
     .flatMap((person): Due[] => {
       const next = nextBirthday(person.birthday, from);
@@ -96,13 +93,18 @@ export function birthdayReminders(people: readonly BirthdayDTO[], from: string, 
         { ...person, ...next, on: next.date, today: true },
       ];
     })
-    .filter(({ on }) => on >= from && on <= to)
-    .sort((a, b) => a.on.localeCompare(b.on) || Number(b.today) - Number(a.today) || a.name.localeCompare(b.name));
-  return [...new Set(due.map(({ on }) => on))].flatMap((on): BirthdayReminder[] => {
-    const [first, ...others] = due.filter((one) => one.on === on);
-    if (!first) return [];
-    if (others.length === 0) return [{ on, ...byItself(first), personId: first.id }];
-    const all = [first, ...others];
-    return [{ on, title: `Birthdays: ${listed(all.map(({ name }) => name))}`, body: all.map(amongOthers).join("\n"), personId: null }];
+    .filter(isWithin)
+    .sort((a, b) => Number(b.today) - Number(a.today) || a.name.localeCompare(b.name));
+  const ahead = holidays.map((holiday) => ({ ...holiday, on: addDays(holiday.date, -AHEAD) })).filter(isWithin);
+  return [...new Set([...due, ...ahead].map(({ on }) => on))].sort().map((on): ComingReminder => {
+    const [births, days] = [due.filter((one) => one.on === on), ahead.filter((one) => one.on === on)];
+    const [person, holiday] = [births[0], days[0]];
+    if (person && births.length + days.length === 1) return { on, ...byItself(person), personId: person.id, day: null };
+    if (holiday && births.length + days.length === 1) {
+      return { on, title: `${holiday.name} is in a week`, body: `${dayInWords(holiday.date)}. ${lastTimeInWords(holiday)}`, personId: null, day: holiday.last.date };
+    }
+    const names = births.map(({ name }) => name);
+    const title = days.length === 0 ? `Birthdays: ${listed(names)}` : `Coming up: ${listed([...names.map((name) => `${name}'s birthday`), ...days.map(({ name }) => name)])}`;
+    return { on, title, body: [...births.map(amongOthers), ...days.map(({ name, date }) => `${name} is in a week, on ${dayInWords(date)}.`)].join("\n"), personId: null, day: null };
   });
 }

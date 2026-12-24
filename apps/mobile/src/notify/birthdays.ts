@@ -1,6 +1,6 @@
-import type { BirthdayDTO } from "@clio/schema";
+import type { BirthdayDTO, HolidayDTO } from "@clio/schema";
 
-/** The reminder of birthdays exists only on phones. In the browser these do nothing. */
+/** The reminder of birthdays and holidays exists only on phones. In the browser these do nothing. */
 export const birthdaysAvailable = false;
 
 export const birthdaySetting = async (): Promise<boolean> => false;
@@ -9,4 +9,4 @@ export const setBirthdays = async (_on: boolean): Promise<string | null> => "Thi
 
 export async function pauseBirthdays(): Promise<void> {}
 
-export async function refreshBirthdays(_people?: readonly BirthdayDTO[]): Promise<void> {}
+export async function refreshBirthdays(_people?: readonly BirthdayDTO[], _holidays?: readonly HolidayDTO[]): Promise<void> {}

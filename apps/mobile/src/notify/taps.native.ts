@@ -7,7 +7,7 @@ import { restoreQuickAdd } from "./quickAdd.native";
 
 let lastTap = 0;
 
-/** Opens what a tapped notification is about: the capture screen, the day of an evening reminder, or the page of whoever has a birthday. */
+/** Opens what a tapped notification is about: the capture screen, the day of an evening reminder, the page of whoever has a birthday, or the last time a holiday came around. */
 export function useNotificationTaps(): void {
   const router = useRouter();
   useEffect(() => {
@@ -18,7 +18,7 @@ export function useNotificationTaps(): void {
       if (now - lastTap < 1500) return;
       lastTap = now;
       Notifications.clearLastNotificationResponse();
-      const { quickAdd, evening, date, birthday, personId } = notification.request.content.data ?? {};
+      const { quickAdd, evening, date, birthday, personId, day } = notification.request.content.data ?? {};
       if (quickAdd === true) {
         router.push({ pathname: "/capture", params: { kind: actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER ? "note" : parseCaptureKind(actionIdentifier) } });
         void restoreQuickAdd();
@@ -27,8 +27,10 @@ export function useNotificationTaps(): void {
         router.push({ pathname: "/day/[date]", params: { date } });
       } else if (birthday === true && typeof personId === "string") {
         router.push({ pathname: "/thing/[id]", params: { id: personId } });
+      } else if (birthday === true && typeof day === "string") {
+        router.push({ pathname: "/day/[date]", params: { date: day } });
       } else if (birthday === true) {
-        // Several people. The start page has all of them.
+        // Several at once. The start page has all of them.
         router.dismissTo("/");
       }
     };

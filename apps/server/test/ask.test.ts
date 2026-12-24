@@ -30,6 +30,13 @@ describe("the dates a question may name", () => {
     expect(line(TODAY, "last summer")).toBe("last summer: 2026-06-01 to 2026-08-31");
     expect(line(TODAY, "Thanksgiving")).toBe("Thanksgiving: 2026-11-26");
     expect(line(TODAY, "Christmas")).toBe("Christmas: 2025-12-25");
+    // These are on another date every year, which a model does not know.
+    expect(line(TODAY, "Easter")).toBe("Easter: 2026-04-05");
+    expect(line(TODAY, "Mother's Day")).toBe("Mother's Day: 2026-05-10");
+    expect(line("2026-05-09", "Mother's Day")).toBe("Mother's Day: 2025-05-11");
+    expect(line("2026-05-10", "Mother's Day")).toBe("Mother's Day: 2026-05-10");
+    expect(line(TODAY, "New Year's Day")).toBe("New Year's Day: 2026-01-01");
+    expect(line(TODAY, "New Year's Eve")).toBe("New Year's Eve: 2025-12-31");
     expect(line(TODAY, "this time last year")).toBe("this time last year: 2025-12-22");
   });
 
@@ -89,6 +96,20 @@ describe("putting a reading right", () => {
     expect(tidy("When did I read 1984?", { from: "1984-01-01", to: "1984-12-31" })).toMatchObject({ names: [work("1984")], from: null, to: null });
     expect(tidy("What did I read in 1984?", { from: "1984-01-01", to: "1984-12-31" })).toMatchObject({ names: [], from: "1984-01-01", to: "1984-12-31" });
     expect(tidy("Did I finish Friday Black?", { from: "2026-12-18", to: "2026-12-18" })).toMatchObject({ names: [work("friday black")], from: null, progress: "finished" });
+  });
+
+  it("does not look for the words that say when", () => {
+    const left = (question: string, ...said: string[]) => tidy(question, { words: said }).words;
+    expect(left("Who did I see on Memorial Day?", "memorial", "day")).toEqual([]);
+    expect(left("What did we do on the Fourth of July?", "fourth", "july")).toEqual([]);
+    expect(left("Where did we eat on Mother's Day?", "mother")).toEqual([]);
+    expect(left("What did I do on New Year's Eve?", "new", "year", "eve")).toEqual([]);
+    expect(left("What did I drink on Saint Patrick's Day?", "saint", "patrick")).toEqual([]);
+    expect(left("What did Sam and I do last Friday?", "last")).toEqual([]);
+    expect(left("Who was there last Christmas Eve?", "last", "eve")).toEqual([]);
+    expect(left("Which memorial did I see?", "memorial")).toEqual(["memorial"]);
+    expect(left("What labor did we do on Labor Day?", "labor")).toEqual(["labor"]);
+    expect(left("Did I hike on Easter?", "hike", "easter")).toEqual(["hike"]);
   });
 
   it("knows a coffee shop from a coffee, and a writer from someone nobody knows", () => {

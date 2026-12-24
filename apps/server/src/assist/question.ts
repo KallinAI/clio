@@ -1,4 +1,4 @@
-import { addDays, type AskedName, type AskedReading, askedReading, type Deed, isDay, MONTH_NAMES, type Progress, type Reaction, type ThingKind, WEEKDAY_NAMES, type WorkMedium } from "@clio/schema";
+import { addDays, type AskedName, type AskedReading, askedReading, type Deed, holidaysIn, isDay, MONTH_NAMES, type Progress, type Reaction, type ThingKind, WEEKDAY_NAMES, type WorkMedium } from "@clio/schema";
 import { type AskedLists, listsAsked } from "./askedLists.ts";
 import { SMALL, words } from "./match.ts";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "./provider.ts";
@@ -44,25 +44,11 @@ const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
 const lastOfMonth = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
 const two = (value: number) => String(value).padStart(2, "0");
 
-/** The fourth Thursday of November. */
-const thanksgiving = (year: number) => {
-  const first = weekdayOf(`${year}-11-01`);
-  return `${year}-11-${two(1 + ((11 - first) % 7) + 21)}`;
-};
-
 /** The latest of each, which is the one people mean until the next has come. */
 function holidays(today: string): [name: string, day: string][] {
   const year = Number(today.slice(0, 4));
-  const on = (monthDay: string) => (`${year}-${monthDay}` <= today ? `${year}-${monthDay}` : `${year - 1}-${monthDay}`);
-  return [
-    ["New Year's Day", on("01-01")],
-    ["Valentine's Day", on("02-14")],
-    ["Fourth of July", on("07-04")],
-    ["Halloween", on("10-31")],
-    ["Thanksgiving", thanksgiving(year) <= today ? thanksgiving(year) : thanksgiving(year - 1)],
-    ["Christmas", on("12-25")],
-    ["New Year's Eve", on("12-31")],
-  ];
+  const lately = [...holidaysIn(year), ...holidaysIn(year - 1)].filter(({ date }) => date <= today);
+  return [["New Year's Day", `${year}-01-01`], ...holidaysIn(year).map(({ name }): [string, string] => [name, lately.find((one) => one.name === name)?.date ?? ""])];
 }
 
 /** The dates people name in a question, worked out here so that the model only has to copy them. */
@@ -196,7 +182,7 @@ const ASKING = new Set([
 
 /** Words for when something was. A name or a word to look for is never one of these. */
 export const WHEN =
-  /\b(\d{4}|january|february|march|april|may \d|in may|last may|this may|june|july|august|september|october|november|december|(mon|tues|wednes|thurs|fri|satur|sun)days?|today|yesterday|tonight|(this|last|past|next|previous) (few |couple of )?(night|week|weekend|month|year|spring|summer|fall|autumn|winter|decade)s?|spring|summer|autumn|winter|weekend|since|before|ago|recently|lately|halloween|thanksgiving|christmas|new year|fourth of july|valentine|holidays?)\b/i;
+  /\b(\d{4}|((this|last|past|next|previous) )?(january|february|march|april|june|july|august|september|october|november|december|(mon|tues|wednes|thurs|fri|satur|sun)days?|halloween|thanksgiving|easter|(christmas|xmas|new year)(['’]?s)?( eve| day)?|(fourth|4th) of july|valentine|(st\.?|saint) patrick|(mother|father)['’]?s day|(memorial|labor) day|holidays?)|may \d|in may|last may|this may|today|yesterday|tonight|(this|last|past|next|previous) (few |couple of )?(night|week|weekend|month|year|spring|summer|fall|autumn|winter|decade)s?|spring|summer|autumn|winter|weekend|since|before|ago|recently|lately)\b/i;
 
 const SAID: [RegExp, Deed][] = [
   [/\b(video[ -]?call(ed)?|facetimed?)\b/i, "video_called"],
@@ -395,7 +381,8 @@ export function tidyReading(reading: AskedReading, material: QuestionMaterial): 
   const [from, to] = [day(reading.from), /\bsince\b/i.test(question) ? null : day(reading.to)];
   const span = from !== null && to !== null && from > to ? { from: null, to: null } : { from, to };
 
-  const said = words(material.question);
+  // Not what says when: "Memorial Day" is no memorial.
+  const said = words(material.question.replace(new RegExp(WHEN, "gi"), " "));
   const taken = names.flatMap((name) => words(name.name));
   const extra = [...unknown, ...loose, ...reading.words].flatMap(words)
     // What you liked best is a matter of order, and hardly ever says so.
