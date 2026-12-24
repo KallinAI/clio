@@ -75,8 +75,8 @@ const FOR_ONESELF = /\b(?:my|our)sel(?:f|ves)\b|\btreated (?:me|us)\b|^\P{L}*(?:
 const TO_SOMEONE = /\b(?:him|her|them)(?=\s+(?:an?|the|some|n|and|&|\+|two|three|\d|[$£€])(?!\p{L}))/iu;
 const FROM_SOMEONE = /\b(?:he|she|they)\s+(?:(?:n|and|&|\+)\s+\p{L}+\s+|\p{L}+\s+)?(?:gave|got|brought|sent|made|had|knit(?:ted)?|bought|slipped|handed)\b/iu;
 /** "From the both of us", "he got us a weekend away": that is us, and not me and whoever else comes up. */
-const FROM_US = /\b(?:(?:from|off) (?:the )?(?:(?:all )?(?:both|two|three|four|five|all) of )?us(?! (?:and|n|&|\+))|we(?:['’](?:ve|d)| have| had)? (?:(?:all|both|also|just|finally) )?(?:g(?:av|iv)en?|got|bought|brought|made|built|sent|knit(?:ted)?|found|ordered|chose|picked))(?!\p{L})/iu;
-const TO_US = /\b(?:for|to|g(?:av|va)e|got|gets?|sent|brought|bought|made|knit(?:ted)?|handed|slipped) (?:the )?(?:(?:all )?(?:both|two|three|four|five|all) of )?us(?! (?:and|n|&|\+))(?!\p{L})/iu;
+export const FROM_US = /\b(?:(?:from|off) (?:the )?(?:(?:all )?(?:both|two|three|four|five|all) of )?us(?! (?:and|n|&|\+))|we(?:['’](?:ve|d)| have| had)? (?:(?:all|both|also|just|finally) )?(?:g(?:av|iv)en?|got|bought|brought|made|built|sent|knit(?:ted)?|found|ordered|chose|picked))(?!\p{L})/iu;
+export const TO_US = /\b(?:for|to|g(?:av|va)e|got|gets?|sent|mailed|left|brought|bought|made|knit(?:ted)?|handed|slipped) (?:the )?(?:(?:all )?(?:both|two|three|four|five|all) of )?us(?! (?:and|n|&|\+))(?!\p{L})/iu;
 const IS_RELATIVE = new RegExp(`^(?:${RELATIVE})$`, "iu");
 /** "A scooter (us), a drum (Grandma + Omar), $20 (gram, she never misses one)": who is in the brackets is everybody it is from, or for. */
 function inBrackets(thing: string, text: string, people: readonly string[]): string[] {

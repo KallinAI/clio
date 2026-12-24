@@ -1,7 +1,7 @@
 import { type ReadDetail, saidDetails, saidOfEach, TAG_STARTERS, type TagValueSave } from "@clio/schema";
 import type { StoredExchange } from "../db/schema.ts";
 import { sameNameThings } from "../things.ts";
-import { checkEach, eachRequest } from "./eachThing.ts";
+import { checkEach, eachRequest, FROM_US, TO_US } from "./eachThing.ts";
 import { overlookedPresents } from "./given.ts";
 import { aboutOf, endOf, EVERYBODY, fullest, heldAgainst, I_WAS_GIVEN, IS_SOMEBODYS, isLeftOut, KIND_OF_ANSWER, onlyAfter, type TagWithDetails } from "./held.ts";
 import { type BuiltLink, type KnownThing, literally, nameKey, norm, resolveName, words } from "./match.ts";
@@ -92,6 +92,14 @@ function whoseDay(said: ReadDetail[], text: string, { details }: TagWithDetails)
   return details.flatMap(({ name }) => turned.filter(({ detail }) => detail === name));
 }
 
+const I_GAVE = /(?<!\p{L})(?:I(?:['’](?:ve|d)| have| had)? (?:(?:also|just|finally|\p{Ll}+ly) )?(?:g(?:av|iv)en?|got|bought|brought|made|built|sent|knit(?:ted)?|found|ordered|chose|picked)|from me)(?!\p{L})/u;
+const TO_ME = /\b(?:for|to|g(?:av|va)e|got|gets?|sent|mailed|left|brought|bought|made|knit(?:ted)?|handed|slipped) me(?!\p{L})/iu;
+/** "The neighbors left us a tin of toffees": the model has it for me. Of several things `checkEach` says so for each. */
+function meOrUs(said: ReadDetail[], text: string): ReadDetail[] {
+  const isUs = { from: FROM_US.test(text) && !I_GAVE.test(text), to: TO_US.test(text) && !TO_ME.test(text) };
+  return said.map((one) => (one.kind === "person" && one.words === "me" && isUs[norm(one.detail) as "from" | "to"] ? { ...one, words: "us" } : one));
+}
+
 /** Holds what a model says against the note. */
 export function checkDetails(found: readonly { detail: string; said: readonly string[] }[], text: string, tag: TagWithDetails): ReadDetail[] {
   const people = tag.details.filter(({ kind }) => kind === "person");
@@ -177,7 +185,7 @@ export async function readDetails(assistant: Assistant, text: string, tag: TagWi
   const [first] = tag.details;
   const { all, added } = withOverlooked(flat, text, tag);
   const things = all.filter(({ detail }) => detail === first?.name).map(({ words: said }) => said);
-  if (things.length < 2 || tag.details.length < 2) return flat;
+  if (things.length < 2 || tag.details.length < 2) return meOrUs(flat, text);
   // Told all at once, who gave what to whom is lost. A small model may stop halfway through, and is asked about the others then.
   const told: Awaited<ReturnType<typeof askEach>> = [];
   const askEach = async (left: readonly { thing: string; number: number }[]) =>
@@ -191,5 +199,5 @@ export async function readDetails(assistant: Assistant, text: string, tag: TagWi
     if (found.length === 0) break;
     told.push(...found);
   }
-  return checkEach(told, all, text, tag, added) ?? flat;
+  return checkEach(told, all, text, tag, added) ?? meOrUs(flat, text);
 }

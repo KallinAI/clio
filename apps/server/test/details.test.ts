@@ -403,6 +403,14 @@ describe("a note that tells of several things with one tag", () => {
     expect((await readEach(gave, { "What it is": ["a real drum", "a hat"], From: ["me", "Dana"], To: ["Omar", "Ruth"] }, ours)).lines).toEqual(["real drum: us > Omar", "hat: us > Ruth"]);
     const weekend: Each[] = [["Omar got a drum from the both of us", { From: ["me", "Dana"], To: ["Omar"] }], ["Dana got us a weekend by the lake", { From: ["Dana"], To: ["me", "Omar"] }]];
     expect((await readEach(us, { "What it is": ["a drum", "a weekend by the lake"], From: ["me", "Dana"], To: ["Omar", "me"] }, weekend)).lines).toEqual(["drum: us > Omar", "weekend by the lake: Dana > us"]);
+    // With one thing alone it is just as easily read past.
+    const one = async (text: string, From: string, To: string) => (await readEach(text, { "What it is": ["a lamp"], From: [From], To: [To] }, [])).lines;
+    expect(await one("The neighbors left us a lamp on the step", "the neighbors", "me")).toEqual(["lamp: neighbors > us"]);
+    expect(await one("Dana left us a mess, and me a lamp. She gave me Omar's", "Dana", "me")).toEqual(["lamp: Dana > me"]);
+    expect(await one("We gave Ruth a lamp", "me", "Ruth")).toEqual(["lamp: us > Ruth"]);
+    expect(await one("We got a tree at last, and I gave Ruth a lamp", "me", "Ruth")).toEqual(["lamp: me > Ruth"]);
+    const two = { "What it is": ["a lamp", "a quilt"], From: ["The neighbors"], To: ["me"] };
+    expect((await readEach("The neighbors left us a lamp and a quilt", two, new AssistantProblem("Unreadable.", { invalid: true }))).lines).toEqual(["lamp + quilt: neighbors > us"]);
     // "Me and us" is us, whatever the words of the note are.
     expect((await readEach("We unpacked Grandma Jo's quilt, the drum is Omar's", { "What it is": ["quilt", "drum"], From: ["Grandma Jo"], To: ["us", "Omar", "me"] }, [["We unpacked Grandma Jo's quilt", { From: ["Grandma Jo"], To: ["us", "me"] }], ["the drum is Omar's", { From: ["Grandma Jo"], To: ["Omar"] }]])).lines).toEqual(["quilt: Grandma Jo > us", "drum: Grandma Jo > Omar"]);
     // What we got says nothing about who has the other one.
