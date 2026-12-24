@@ -25,6 +25,12 @@ try {
   await guest.waitForTimeout(250);
   await guest.screenshot({ path: `${shots}/sign-in-phone.png` });
   await guest.close();
+  await page.getByText(/^Films to see, books to read/).filter({ visible: true }).first().waitFor();
+  const squeezed = await page.evaluate(() => [...document.querySelectorAll("svg[width]")].filter(icon => {
+    const { width } = icon.getBoundingClientRect();
+    return width > 0 && width < Number(icon.getAttribute("width")) - 0.5;
+  }).length);
+  say("an icon beside a long text keeps its size", squeezed === 0);
   await page.evaluate(async () => {
     for (const [name, line] of [["To watch", "The documentary"], ["To do", "Pick up the prints"], ["Places to go", "The arboretum"]]) {
       const url = "/api/lists/" + crypto.randomUUID();

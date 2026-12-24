@@ -30,7 +30,8 @@ export type IconName = keyof typeof paths;
 
 export function Icon({ name, color, size = 20 }: { name: IconName; color: string; size?: number }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" accessible={false} aria-hidden>
+    // In a browser a long text beside it would squeeze it otherwise.
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" accessible={false} aria-hidden style={{ flexShrink: 0 }}>
       <Path d={paths[name]} stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
