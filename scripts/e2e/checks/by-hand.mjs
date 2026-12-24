@@ -101,7 +101,7 @@ say("still one Grandma, and the new book is there", things.filter((t) => /grandm
 await button("Edit Book night").click();
 await page.getByLabel("Title").fill("Started The Dispossessed");
 await button("Remove Grandma Jo").click();
-await page.getByLabel("Tags").fill("books");
+await page.getByRole("textbox", { name: "Tags", exact: true }).fill("books");
 await button("Save").click();
 await button("Edit Started The Dispossessed").waitFor({ timeout: 15000 });
 await page.waitForTimeout(600);

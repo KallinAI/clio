@@ -53,7 +53,8 @@ await visible("There is no calendar at that address", false).waitFor();
 say("a wrong address says which one to copy", await has('Copy the one Google calls "Secret address in iCal format"'));
 await field.fill(`${feeds}/private-stand-in/basic.ics`);
 await page.getByRole("button", { name: "Connect", exact: true }).last().click();
-await visible("tester@example.test").waitFor();
+// The sidebar always shows the account email. Wait for the calendar itself.
+await button("Remove tester@example.test").waitFor();
 say("the right one connects, and the address is off the page", !(await page.content()).includes("private-stand-in"));
 await shot("101-connected");
 

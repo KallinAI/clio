@@ -46,7 +46,7 @@ await shot("notes-start");
 await link("Today. Nothing yet").click();
 
 // ── A note is an entry ─────────────────────────────────────────────────────
-say("today has a box to write in", await seen("What happened?", true) && await has("It is in your log right away, and Clio fills in who, where and what."));
+say("today has a box to write in", await seen("What happened?", true) && await seen("It is in your log right away, and Clio fills in who, where and what."));
 say("and nothing to finish", !(await has("Done with this day")) && !(await has("Nothing notable")) && !(await has("Suggest entries")));
 await shot("notes-empty");
 await add("Dinner at Joe's with Priya, short rib was great");

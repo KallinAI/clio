@@ -16,7 +16,7 @@ import { authClient } from "@/lib/auth";
 import { norm } from "@/lib/draftThing";
 import { plural } from "@/lib/format";
 import { whatFor } from "@/lib/tags";
-import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { type MakeRoom, useBringUp } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
@@ -133,7 +133,7 @@ function makeStyles(theme: Theme) {
     spinner: { marginVertical: space.xl },
     section: { gap: space.sm },
     top: { gap: space.sm },
-    name: { color: theme.text, fontSize: 28, fontWeight: "700" },
+    name: { ...heading, color: theme.text, fontSize: 30, lineHeight: 38 },
     body: { color: theme.text, fontSize: 16, lineHeight: 23 },
     muted: { color: theme.muted, fontSize: 15, lineHeight: 21 },
     links: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.lg },

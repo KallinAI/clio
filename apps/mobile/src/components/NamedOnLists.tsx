@@ -2,7 +2,7 @@ import type { NamedOnListDTO } from "@clio/schema";
 import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { formatDate } from "@/lib/format";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { heading, space, type Theme, useTheme } from "@/lib/theme";
 
 /** What your lists say about someone in plain words, like "Blanket for Mom". Each opens its list. */
 export function NamedOnLists({ named }: { named: NamedOnListDTO[] }) {
@@ -37,7 +37,7 @@ function makeStyles(theme: Theme) {
   const row = { gap: 2, paddingVertical: space.md } as const;
   return StyleSheet.create({
     section: { gap: space.sm },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
+    heading: { ...heading, color: theme.text },
     card: { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 16, paddingHorizontal: space.lg, paddingVertical: space.xs },
     row,
     rowDivided: { ...row, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },

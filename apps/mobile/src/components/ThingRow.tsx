@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { formatDate, lastTime, listed, onceWithoutDate, plural, REACTION_WORDS } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { Cover } from "./Cover";
+import { Icon } from "./Icon";
 
 /** The last time something came up, how often, and how you found it: "Last watched Dec 20, 2026 · 2 times · loved it". Null when no entry says that you did. */
 export function describeHit(thing: ThingHit): string | null {
@@ -56,7 +57,9 @@ export function ThingRows({ things, showPlace = true, among = false }: { things:
             accessibilityRole="link"
             accessibilityLabel={`Open ${thing.name}. ${line(thing)}`}
           >
-            {covers && thing.kind === "work" ? <Cover cover={thing.cover} width={40} /> : null}
+            {covers && thing.kind === "work" ? <Cover cover={thing.cover} width={40} /> : (
+              <View style={styles.symbol}><Icon name={thing.kind} size={19} color={theme.warm} /></View>
+            )}
             <View style={styles.words}>
               <Text style={styles.name}>
                 {thing.name}
@@ -83,6 +86,7 @@ function makeStyles(theme: Theme) {
       paddingVertical: space.xs,
     },
     row,
+    symbol: { width: 38, height: 38, alignItems: "center", justifyContent: "center", backgroundColor: theme.warmTint, borderRadius: 12 },
     rowDivided: { ...row, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },
     words: { flex: 1, gap: 2 },
     name: { color: theme.text, fontSize: 16, fontWeight: "600" },

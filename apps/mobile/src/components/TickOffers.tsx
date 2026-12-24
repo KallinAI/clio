@@ -4,7 +4,7 @@ import { Link } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { TextLink } from "./ui";
 
 /**
@@ -67,7 +67,7 @@ const ToList = ({ list, styles }: { list: TickOfferDTO["list"]; styles: ReturnTy
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
     block: { gap: space.sm },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
+    heading: { ...heading, color: theme.text },
     card: { backgroundColor: theme.surface, borderColor: theme.accent, borderWidth: 1.5, borderRadius: 16, padding: space.lg, gap: space.sm },
     body: { color: theme.text, fontSize: 15, lineHeight: 22 },
     link: { color: theme.accent, fontWeight: "600" },

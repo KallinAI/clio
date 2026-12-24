@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { usePhoneSetting } from "@/lib/usePhoneSetting";
 import { birthdaySetting, birthdaysAvailable, setBirthdays } from "@/notify/birthdays";
 import { EVENING_HOURS, eveningAvailable, eveningSetting, hourLabel, setEvening } from "@/notify/evening";
@@ -104,7 +104,7 @@ function Setting(props: { title: string; what: string; called: string; on: boole
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
     section: { gap: space.sm },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700", marginTop: space.sm },
+    heading: { ...heading, color: theme.text, marginTop: space.sm },
     card: { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 16, padding: space.lg, gap: space.xs },
     row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.md },
     what: { flex: 1, color: theme.text, fontSize: 15, lineHeight: 22 },

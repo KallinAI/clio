@@ -13,6 +13,7 @@ export function SharedPreview({ page }: { page: SharedPage }) {
   const [viewing, setViewing] = useState<SharePhoto | null>(null);
   return (
     <View style={styles.page}>
+      <View style={styles.rule} />
       <Text style={styles.title}>{page.title}</Text>
       {page.when ? <Text style={styles.when}>{page.when}</Text> : null}
       {page.intro ? <Text style={styles.intro}>{page.intro}</Text> : null}
@@ -69,14 +70,15 @@ const SERIF = Platform.select({ web: 'Charter, "Bitstream Charter", "Iowan Old S
 
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
-    page: { backgroundColor: theme.background, borderColor: theme.border, borderWidth: 1, borderRadius: 16, padding: space.xl },
+    page: { backgroundColor: theme.dark ? theme.background : theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 16, padding: space.xl },
+    rule: { width: 42, height: 3, backgroundColor: theme.warm, marginBottom: space.lg },
     title: { color: theme.text, fontFamily: SERIF, fontSize: 32, lineHeight: 36, fontWeight: "700" },
-    when: { color: theme.muted, fontFamily: SERIF, fontSize: 16, marginTop: space.md },
+    when: { color: theme.warm, fontSize: 14, fontWeight: "600", letterSpacing: 0.5, marginTop: space.md },
     intro: { color: theme.text, fontFamily: SERIF, fontSize: 18, lineHeight: 28, marginTop: space.lg },
     day: { borderTopWidth: 1, borderTopColor: theme.border, marginTop: space.xl, paddingTop: space.lg, gap: space.lg },
     heading: { color: theme.text, fontFamily: SERIF, fontSize: 19, fontWeight: "700" },
     part: { gap: space.xs },
-    about: { color: theme.accent, fontFamily: SERIF, fontSize: 16, lineHeight: 24 },
+    about: { color: theme.accent, fontSize: 16, fontWeight: "500", lineHeight: 24 },
     text: { color: theme.text, fontFamily: SERIF, fontSize: 16, lineHeight: 26 },
     photos: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.sm },
     photo: { height: HEIGHT, borderRadius: 3, backgroundColor: theme.chip },

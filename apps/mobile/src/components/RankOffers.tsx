@@ -1,7 +1,7 @@
 import type { RankOfferDTO } from "@clio/schema";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { Placing } from "./Placing";
 
 const keyOf = ({ why, list, thing }: RankOfferDTO) => `${why} ${list.id} ${thing.id}`;
@@ -45,6 +45,6 @@ export function RankOffers({ offers }: { offers: RankOfferDTO[] }) {
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
     block: { gap: space.sm },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
+    heading: { ...heading, color: theme.text },
   });
 }

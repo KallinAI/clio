@@ -5,7 +5,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { listed, plural } from "@/lib/format";
 import { mapLink, usuallyThere } from "@/lib/timeline";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { type Offer, Offers, pickedOf, spanOf, StartWith, type Turned } from "./Offers";
 import { Field, TextLink } from "./ui";
 
@@ -165,7 +165,7 @@ function makeStyles(theme: Theme) {
   return StyleSheet.create({
     card: { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 16, padding: space.lg, gap: space.md },
     spot: { borderTopColor: theme.border, borderTopWidth: 1, paddingTop: space.md, gap: space.sm },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
+    heading: { ...heading, color: theme.text },
     name: { color: theme.text, fontSize: 16, fontWeight: "600" },
     text: { color: theme.text, fontSize: 15, lineHeight: 22 },
     muted: { color: theme.muted, fontSize: 15, lineHeight: 21 },

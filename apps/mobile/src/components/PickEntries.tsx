@@ -2,7 +2,7 @@ import { type EntryDTO, type LogAllDTO, MOST_PICKED } from "@clio/schema";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { formatMonth } from "@/lib/format";
 import { byMonth, lineOf, wholeMonths } from "@/lib/picking";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { TextLink } from "./ui";
 
 type OnPick = (ids: readonly string[], on: boolean) => void;
@@ -68,7 +68,7 @@ function makeStyles(theme: Theme) {
   return StyleSheet.create({
     section: { gap: space.sm },
     top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
+    heading: { ...heading, color: theme.text },
     card: { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 16, paddingHorizontal: space.lg, paddingVertical: space.xs },
     line,
     lineDivided: { ...line, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },

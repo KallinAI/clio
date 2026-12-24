@@ -1,10 +1,11 @@
 import type { EntryDTO, MediaDTO } from "@clio/schema";
 import { Link } from "expo-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { describeLink, formatDate, fromWhere } from "@/lib/format";
 import { serverFiles } from "@/lib/noteFiles";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { display, prose, space, type Theme, useTheme } from "@/lib/theme";
+import { Icon } from "./Icon";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
 import { NoteFiles } from "./NoteFiles";
 import { Photos } from "./Photos";
@@ -15,7 +16,7 @@ import { TextLink } from "./ui";
  * One entry, read-only. Its people, places and other links open their own
  * pages; its date opens that day.
  *
- * In a list (the default) it shows its date and only the start of a long text.
+ * In a list (the default) a long entry can be opened without leaving the list.
  * On its own day, pass `onDay`: the date gives way to the `time` it was written,
  * and the text is shown whole.
  * Edit opens the entry by itself, except on its day, which has its own place to
@@ -81,9 +82,8 @@ export function EntryCard({
       </Text>
     ) : null,
     entry.body ? (
-      <Text key="body" style={styles.body} numberOfLines={onDay ? undefined : 6}>
-        {entry.body}
-      </Text>
+      onDay ? <Text key="body" style={styles.body}>{entry.body}</Text>
+        : <Excerpt key="body" text={entry.body} theme={theme} />
     ) : null,
   ].filter((line) => line !== null);
 
@@ -101,8 +101,9 @@ export function EntryCard({
         <View style={styles.chips}>
           {entry.links.map((link, index) => (
             <Link key={`${link.role}-${link.thing.id}-${index}`} href={{ pathname: "/thing/[id]", params: { id: link.thing.id } }} asChild>
-              <Pressable accessibilityRole="link" accessibilityLabel={`${describeLink(link)}. Open ${link.thing.name}`}>
-                <Text style={styles.chip}>{describeLink(link)}</Text>
+              <Pressable style={styles.entity} accessibilityRole="link" accessibilityLabel={`${describeLink(link)}. Open ${link.thing.name}`}>
+                <Icon name={link.thing.kind} size={14} color={theme.accent} />
+                <Text style={styles.detail}>{describeLink(link)}</Text>
               </Pressable>
             </Link>
           ))}
@@ -140,6 +141,39 @@ export function EntryCard({
   );
 }
 
+/** Keep a short note together. For a longer one, end at a paragraph or a word. */
+function opening(text: string) {
+  const lines = text.split("\n", 6).join("\n");
+  const first = text.length > 180 ? lines.split(/\n\s*\n/, 1)[0]! : lines;
+  if (first.length <= 240) return first.trimEnd();
+  const start = Array.from(first).slice(0, 240).join("");
+  if (start === first) return first;
+  return start.replace(/\s+\S*$/, "").trimEnd() + "…";
+}
+
+function Excerpt({ text, theme }: { text: string; theme: Theme }) {
+  const styles = makeStyles(theme);
+  const [expanded, setExpanded] = useState(false);
+  const full = text.trim();
+  const preview = opening(full);
+  return (
+    <View>
+      <Text style={styles.body}>{expanded ? full : preview}</Text>
+      {preview !== full ? (
+        <Pressable
+          accessibilityRole="button"
+          aria-expanded={expanded}
+          onPress={() => setExpanded(!expanded)}
+          style={styles.read}
+          hitSlop={5}
+        >
+          <Text style={styles.edit}>{expanded ? "Show less" : "Read full entry"}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 /** The photos and recordings an entry was built from. */
 function SourceFiles({ media }: { media: MediaDTO[] }) {
   const headers = useSessionHeaders();
@@ -152,27 +186,30 @@ function makeStyles(theme: Theme) {
       backgroundColor: theme.surface,
       borderColor: theme.border,
       borderWidth: 1,
-      borderRadius: 16,
-      padding: space.lg,
-      gap: space.xs,
+      borderRadius: 14,
+      padding: 18,
+      gap: 7,
     },
     row: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: space.md },
     date: { color: theme.muted, fontSize: 13, fontWeight: "600" },
-    dateLink: { color: theme.accent },
-    edit: { color: theme.accent, fontSize: 13, fontWeight: "600" },
+    dateLink: { color: theme.warm },
+    edit: { color: theme.accent, fontSize: 14, fontWeight: "600" },
     suggested: { color: theme.muted, fontSize: 13, fontStyle: "italic" },
-    title: { color: theme.text, fontSize: 17, fontWeight: "600" },
+    title: { color: theme.text, fontSize: 20, lineHeight: 27, letterSpacing: -0.35, fontFamily: display },
     grow: { flex: 1, alignItems: "flex-start" },
     small: { color: theme.muted, fontSize: 13, lineHeight: 18, marginTop: space.xs },
-    body: { color: theme.text, fontSize: 15, lineHeight: 22 },
-    chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.sm },
+    body: { color: theme.text, fontFamily: prose, fontSize: 17, lineHeight: 27 },
+    read: { alignSelf: "flex-start", paddingTop: space.sm, paddingBottom: space.xs },
+    chips: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: space.xs },
+    entity: { backgroundColor: theme.tint, flexDirection: "row", gap: 5, alignItems: "center", maxWidth: "100%", borderRadius: 7, paddingHorizontal: 9, paddingVertical: 6 },
+    detail: { color: theme.accent, fontSize: 13, lineHeight: 18, flexShrink: 1 },
     chip: {
       backgroundColor: theme.chip,
       color: theme.text,
       fontSize: 13,
       paddingHorizontal: space.md,
       paddingVertical: space.xs,
-      borderRadius: 999,
+      borderRadius: 7,
       overflow: "hidden",
     },
     tag: { color: theme.muted },

@@ -7,7 +7,7 @@ import { api } from "@/lib/api";
 import { listed, plural } from "@/lib/format";
 import { changesBy, type ListChange, namesOf } from "@/lib/lists";
 import { refreshLog } from "@/lib/refresh";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { Asked } from "./Asked";
 import { OnList } from "./OnList";
 import { TextLink } from "./ui";
@@ -123,7 +123,7 @@ function makeStyles(theme: Theme) {
   return StyleSheet.create({
     block: { gap: space.sm },
     start: { alignItems: "flex-start" },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
+    heading: { ...heading, color: theme.text },
     row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md },
     lines: { flexShrink: 1, gap: space.xs },
     text: { color: theme.text, fontSize: 15, lineHeight: 22, flexShrink: 1 },

@@ -11,7 +11,7 @@ import { TextLink } from "@/components/ui";
 import { type Headline, headline, headlineFromLists, headlineFromTag, lookedFor, lookedInTag, lookedOnLists } from "@/lib/answerText";
 import { api } from "@/lib/api";
 import { today } from "@/lib/format";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { heading, space, type Theme, useTheme } from "@/lib/theme";
 
 const FIRST_THINGS = 8;
 const FIRST_ENTRIES = 5;
@@ -146,7 +146,7 @@ function makeStyles(theme: Theme) {
     said: { color: theme.text, fontSize: 24, fontWeight: "700", lineHeight: 31 },
     under: { color: theme.text, fontSize: 16, lineHeight: 23 },
     section: { gap: space.sm },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
+    heading: { ...heading, color: theme.text },
     muted: { color: theme.muted, fontSize: 14, lineHeight: 20, marginTop: space.xs },
     link: { color: theme.accent, fontSize: 15, fontWeight: "600", paddingVertical: space.xs },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },

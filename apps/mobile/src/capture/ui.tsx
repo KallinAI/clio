@@ -23,8 +23,10 @@ export function BigButton(props: {
       aria-disabled={Boolean(inactive)}
       aria-busy={Boolean(props.busy)}
       style={({ pressed }) => ({
-        backgroundColor: props.quiet ? "transparent" : theme.accent,
-        borderRadius: 14,
+        backgroundColor: props.quiet ? theme.tint : theme.accent,
+        borderRadius: 10,
+        minHeight: 44,
+        justifyContent: "center",
         paddingVertical: space.md,
         paddingHorizontal: space.xl,
         alignItems: "center",
@@ -34,7 +36,7 @@ export function BigButton(props: {
       {props.busy ? (
         <ActivityIndicator color={props.quiet ? theme.accent : theme.onAccent} />
       ) : (
-        <Text style={{ color: props.quiet ? theme.accent : theme.onAccent, fontSize: 17, fontWeight: "600" }}>
+        <Text style={{ color: props.quiet ? theme.accent : theme.onAccent, fontSize: 16, textAlign: "center", fontWeight: "600" }}>
           {props.label}
         </Text>
       )}

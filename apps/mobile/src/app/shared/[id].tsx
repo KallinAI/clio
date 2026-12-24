@@ -14,7 +14,7 @@ import { pageDraftFor } from "@/lib/drafts";
 import { dateOf, formatDate, plural } from "@/lib/format";
 import { SEND_LABEL, sendLink } from "@/lib/sendLink";
 import { countOn, ofParams, paramsOf, SHARES } from "@/lib/shares";
-import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { type MakeRoom, useBringUp } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
@@ -267,7 +267,7 @@ function makeStyles(theme: Theme) {
     content: { width: "100%", maxWidth: MAX_WIDTH, alignSelf: "center", padding: space.lg, gap: space.lg },
     spinner: { marginVertical: space.xl },
     section: { gap: space.sm },
-    name: { color: theme.text, fontSize: 28, fontWeight: "700" },
+    name: { ...heading, color: theme.text, fontSize: 30, lineHeight: 38 },
     body: { color: theme.text, fontSize: 15, lineHeight: 22, flexShrink: 1 },
     muted: { color: theme.muted, fontSize: 15, lineHeight: 21 },
     row: { flexDirection: "row", alignItems: "center", gap: space.md },

@@ -5,7 +5,7 @@ import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
 import { today } from "@/lib/format";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { TRIPS } from "@/lib/trips";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
 import { photoSource } from "./Photos";
@@ -57,7 +57,7 @@ function makeStyles(theme: Theme) {
   const card = { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 16, padding: space.lg } as const;
   return StyleSheet.create({
     section: { gap: space.sm },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700", marginTop: space.sm },
+    heading: { ...heading, color: theme.text, marginTop: space.sm },
     card: { ...card, flexDirection: "row", alignItems: "center", gap: space.lg },
     found: { ...card, gap: space.xs },
     photo: { width: 84, height: 84, borderRadius: 12, backgroundColor: theme.chip },

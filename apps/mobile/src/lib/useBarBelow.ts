@@ -15,6 +15,10 @@ export function useEndOfPage(room: number = space.lg) {
 /** For what stays at the bottom of the screen: how much of it that bar takes. Nothing while the keyboard is up, which is in its place. */
 export function useBarBelow(): number {
   const { bottom } = useSafeAreaInsets();
+  return useKeyboardVisible() ? 0 : bottom;
+}
+
+export function useKeyboardVisible() {
   const [typing, setTyping] = useState(() => Keyboard.isVisible());
   useEffect(() => {
     const shown = Keyboard.addListener("keyboardDidShow", () => setTyping(true));
@@ -24,5 +28,5 @@ export function useBarBelow(): number {
       hidden.remove();
     };
   }, []);
-  return typing ? 0 : bottom;
+  return typing;
 }

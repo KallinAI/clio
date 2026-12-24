@@ -2,7 +2,7 @@ import type { SeenOnDays } from "@clio/schema";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { formatDate, listed, plural } from "@/lib/format";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { Chip, TextLink } from "./ui";
 
 /** What years of photos or a Timeline say about your days, to pick from. */
@@ -92,7 +92,7 @@ export const spanOf = ({ first, last }: SeenOnDays) => (first === last ? `on ${f
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
     card: { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 16, padding: space.lg, gap: space.md },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
+    heading: { ...heading, color: theme.text },
     label: { color: theme.muted, fontSize: 13, fontWeight: "600" },
     muted: { color: theme.muted, fontSize: 15, lineHeight: 21 },
     some: { gap: space.sm },

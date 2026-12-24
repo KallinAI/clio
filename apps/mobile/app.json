@@ -4,34 +4,33 @@
     "slug": "clio",
     "version": "0.1.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/clio.png",
     "scheme": "clio",
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "games.vanillak.clio",
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/images/clio.png"
     },
     "android": {
       "package": "games.vanillak.clio",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "backgroundColor": "#30211C",
+        "foregroundImage": "./assets/images/clio-front.png",
+        "monochromeImage": "./assets/images/clio-mono.png"
       },
       "predictiveBackGestureEnabled": false
     },
     "web": {
       "output": "single",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/clio-tab.png"
     },
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
+          "backgroundColor": "#30211C",
+          "image": "./assets/images/book.png",
           "imageWidth": 76
         }
       ],
@@ -54,7 +53,12 @@
         }
       ],
       "expo-sqlite",
-      "expo-asset",
+      [
+        "expo-asset",
+        {
+          "assets": ["./public/font_licenses.json"]
+        }
+      ],
       "expo-background-task",
       [
         "expo-camera",

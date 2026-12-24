@@ -9,7 +9,7 @@ import { queue } from "@/capture/queue";
 import { BigButton } from "@/capture/ui";
 import { clockSpan, countPhotos, formatDay } from "@/lib/format";
 import { keepWords, keptWords } from "@/lib/keep";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { type useButtonInSight, WIDE_FROM } from "@/lib/useBringUp";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
 import { Photos, photoSource, PhotoViewer } from "./Photos";
@@ -188,7 +188,7 @@ function Gallery({ group, theme }: { group: PhotoGroupDTO; theme: Theme }) {
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
     card: { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 16, padding: space.lg, gap: space.md },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700", lineHeight: 28 },
+    heading: { ...heading, color: theme.text, lineHeight: 28 },
     small: { color: theme.muted, fontSize: 14, lineHeight: 20 },
     label: { color: theme.muted, fontSize: 13, fontWeight: "600" },
     large: { width: "100%", aspectRatio: 4 / 3, borderRadius: 12, backgroundColor: theme.chip },

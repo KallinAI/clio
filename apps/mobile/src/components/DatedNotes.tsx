@@ -5,7 +5,7 @@ import { BigButton } from "@/capture/ui";
 import { describeLink, formatDate, KIND_HEADINGS, MEDIUM_CHOICES, plural, REACTION_CHOICES, ROLE_WORDS, WORK_MEDIUM_WORDS, workWord } from "@/lib/format";
 import { allTags, detailsOn, type FoundName, hasTag, hasYear, isOut, namesIn, plainly, renameAll, type ReviewedEntry, type ReviewedNote, saidFor, setsIn, switchTag, tagsOn, whenFrom, withDetail, withTags } from "@/lib/oldNotes";
 import { typedTags } from "@/lib/tags";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { useDetailsOf } from "@/lib/useDetailsOf";
 import { TagValues } from "./TagValues";
 import { Chip, Field, TextLink } from "./ui";
@@ -406,7 +406,7 @@ function makeStyles(theme: Theme) {
     all: { gap: space.lg },
     card: { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 16, padding: space.lg, gap: space.md },
     skipped: { flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.lg },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
+    heading: { ...heading, color: theme.text },
     date: { color: theme.text, fontSize: 17, fontWeight: "700" },
     label: { color: theme.muted, fontSize: 13, fontWeight: "600" },
     note: { color: theme.muted, fontSize: 14, lineHeight: 20 },

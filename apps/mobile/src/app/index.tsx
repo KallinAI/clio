@@ -1,8 +1,14 @@
 import type { EntryDTO } from "@clio/schema";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Image } from "expo-image";
 import { Link, useIsFocused } from "expo-router";
-import { useEffect } from "react";
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { type ComponentRef, useEffect, useRef } from "react";
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Brand, library, LightSwitch } from "@/components/Brand";
+import { Icon } from "@/components/Icon";
+import { SmallIndex, useDesktop } from "@/components/Navigation";
+import { Writer } from "@/components/Writer";
 import { queue } from "@/capture/queue";
 import { ComingUp } from "@/components/ComingUp";
 import { Days } from "@/components/Days";
@@ -15,18 +21,14 @@ import { RecentTrip } from "@/components/TripsFound";
 import { Unsent } from "@/components/Unsent";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
-import { CAPTURE_KINDS, captureLabel } from "@/lib/capture";
-import { clearDrafts } from "@/lib/drafts";
-import { KIND_HEADINGS, KIND_ORDER, plural, today } from "@/lib/format";
-import { canPickFile } from "@/lib/pickFile";
+import { formatDay, plural, today } from "@/lib/format";
 import { countQuestions } from "@/lib/questions";
 import { lookAgainIn, notesOf, stillToCome, useRefreshWhenRead } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
-import { SHARES } from "@/lib/shares";
-import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { caption, display, heading, MAX_WIDTH, space, type Theme, useTheme, walnut } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
-import { pauseBirthdays } from "@/notify/birthdays";
-import { pauseEvening, refreshEvening } from "@/notify/evening";
+import { useButtonInSight } from "@/lib/useBringUp";
+import { refreshEvening } from "@/notify/evening";
 
 /** How many lists to show here before "All your lists". */
 const FIRST_LISTS = 5;
@@ -36,7 +38,13 @@ const yearsBetween = (earlier: string, date: string) => Number(date.slice(0, 4))
 export default function HomeScreen() {
   const theme = useTheme();
   const styles = makeStyles(theme);
-  const end = useEndOfPage();
+  const end = useEndOfPage(space.xxl);
+  const desktop = useDesktop();
+  const inset = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const small = width < 600;
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const writing = useButtonInSight(scroller);
   const { data: session } = authClient.useSession();
   const client = useQueryClient();
   const now = today();
@@ -52,7 +60,6 @@ export default function HomeScreen() {
   });
   useRefreshWhenRead(stillToCome(notesOf(recent.data), assistant) !== null);
   const lists = useQuery({ queryKey: ["log", "lists"], queryFn: api.lists });
-  const shared = useQuery({ queryKey: SHARES, queryFn: api.shares }).data?.shares.length ?? 0;
   const thisDay = useQuery({ queryKey: ["log", "this day", now], queryFn: () => api.onThisDay(now) });
 
   const loading = recent.isPending;
@@ -64,156 +71,113 @@ export default function HomeScreen() {
     void queue.sync();
   }
 
-  return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={[styles.content, end]}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.muted} />}
-    >
-      <View style={styles.row}>
-        <Text style={styles.muted} numberOfLines={1}>
-          {session?.user.email}
-        </Text>
-        <Pressable
-          onPress={() => {
-            clearDrafts();
-            void pauseEvening();
-            void pauseBirthdays();
-            void authClient.signOut();
-          }}
-          hitSlop={8}
-          accessibilityRole="button"
-        >
-          <Text style={styles.link}>Log out</Text>
-        </Pressable>
+  const [weekday, date, year] = formatDay(now).split(", ");
+  const listSection = lists.data ? (
+    <View style={styles.section}>
+      <View style={styles.sectionTop}>
+        <Text style={styles.heading}>Lists</Text>
+        <Link href="/lists" style={styles.link}>{lists.data.length > FIRST_LISTS ? `All ${lists.data.length} lists ›` : lists.data.length ? "Manage ›" : "Start a list ›"}</Link>
       </View>
-
-      <View style={styles.captureRow}>
-        {CAPTURE_KINDS.map((kind) => (
-          <Link key={kind} href={{ pathname: "/capture", params: { kind } }} asChild>
-            <Pressable style={styles.captureButton} accessibilityRole="button">
-              <Text style={styles.captureLabel}>{captureLabel(kind)}</Text>
-            </Pressable>
-          </Link>
-        ))}
-      </View>
-
-      <Link href={{ pathname: "/log", params: { focus: "1" } }} asChild>
-        <Pressable style={styles.search} accessibilityRole="link">
-          <Text style={styles.searchText}>{filters.data?.asks ? "Search your log, or ask it something" : "Search your log"}</Text>
-        </Pressable>
-      </Link>
-
-      <Unsent />
-
-      <Questions theme={theme} />
-
-      <ComingUp />
-
-      <Days />
-
-      <RecentTrip />
-
-      <OldPhotos />
-
-      {lists.data ? (
-        <Section title="Lists" theme={theme}>
-          {lists.data.length > 0 ? <ListRows lists={lists.data.slice(0, FIRST_LISTS)} /> : null}
-          <Link href="/lists" asChild>
-            <Pressable style={lists.data.length > 0 ? undefined : styles.card} hitSlop={8} accessibilityRole="link">
-              {lists.data.length > 0 ? null : <Text style={styles.body}>Films to see, books to read, places to try, or your favorites in order.</Text>}
-              <Text style={styles.link}>{lists.data.length === 0 ? "Start a list ›" : lists.data.length > FIRST_LISTS ? `All ${lists.data.length} lists ›` : "Make another list ›"}</Text>
-            </Pressable>
-          </Link>
-        </Section>
-      ) : null}
-
-      {loading ? <ActivityIndicator color={theme.muted} style={styles.spinner} /> : null}
-
-      {problem ? (
-        <View style={styles.card}>
-          <Text style={styles.problem}>{problem.message}</Text>
-          <Pressable onPress={refresh} hitSlop={8} accessibilityRole="button">
-            <Text style={styles.link}>Try again</Text>
+      {lists.data.length ? <ListRows lists={lists.data.slice(0, FIRST_LISTS)} /> : (
+        <Link href="/lists" asChild>
+          <Pressable style={styles.empty} accessibilityRole="link">
+            <Icon name="list" color={theme.warm} />
+            <Text style={styles.muted}>Films to see, books to read, places to try, or your favorites in order.</Text>
           </Pressable>
+        </Link>
+      )}
+    </View>
+  ) : null;
+  const sidebar = (
+    <>
+      {listSection}
+      <Days />
+      <ComingUp />
+      <RecentTrip />
+      <OldPhotos />
+      <PhoneSettings />
+    </>
+  );
+
+  return (
+    <KeyboardAvoidingView style={styles.screen} behavior="padding">
+      {!desktop ? (
+        <View style={[styles.bar, { paddingTop: inset.top + 5 }]}>
+          <Brand size={28} />
+          <LightSwitch />
         </View>
       ) : null}
-
-      {thisDay.data && thisDay.data.length > 0 ? (
-        <Section title="On this day" theme={theme}>
-          {thisDay.data.map((entry) => (
-            <Earlier key={entry.id} entry={entry} now={now} theme={theme} />
-          ))}
-        </Section>
-      ) : null}
-
-      {recent.data ? (
-        <Section title="Recent" theme={theme}>
-          {recent.data.length === 0 ? <Text style={styles.muted}>Nothing logged yet.</Text> : null}
-          {recent.data.map((entry) => (
-            <EntryCard key={entry.id} entry={entry} />
-          ))}
-          {recent.data.length > 0 ? (
-            <Link href="/log" asChild>
-              <Pressable hitSlop={8} accessibilityRole="link">
-                <Text style={styles.link}>Your whole log ›</Text>
-              </Pressable>
-            </Link>
-          ) : null}
-        </Section>
-      ) : null}
-
-      {filters.data && (filters.data.tags.length > 0 || KIND_ORDER.some((kind) => filters.data.kinds[kind] > 0)) ? (
-        <Section title="In your log" theme={theme}>
-          <View style={styles.card}>
-            {KIND_ORDER.filter((kind) => filters.data.kinds[kind] > 0).map((kind, index) => (
-              <Link key={kind} href={{ pathname: "/log", params: { kind } }} asChild>
-                <Pressable
-                  // One style, not a list: a link passes its child's style on in a way that breaks a list in the browser.
-                  style={index > 0 ? styles.kindRowDivided : styles.kindRow}
-                  accessibilityRole="link"
-                  accessibilityLabel={`${KIND_HEADINGS[kind]}, ${filters.data.kinds[kind]}`}
-                >
-                  <Text style={styles.kindName}>{KIND_HEADINGS[kind]}</Text>
-                  <Text style={styles.muted}>{filters.data.kinds[kind]} ›</Text>
-                </Pressable>
-              </Link>
-            ))}
-            <Link href="/tags" asChild>
-              <Pressable
-                style={KIND_ORDER.some((kind) => filters.data.kinds[kind] > 0) ? styles.kindRowDivided : styles.kindRow}
-                accessibilityRole="link"
-                accessibilityLabel={`Your tags, ${filters.data.tags.length}`}
-              >
-                <Text style={styles.kindName}>Tags</Text>
-                <Text style={styles.muted}>{filters.data.tags.length} ›</Text>
-              </Pressable>
-            </Link>
-            {shared > 0 ? (
-              <Link href="/shared" asChild>
-                <Pressable style={styles.kindRowDivided} accessibilityRole="link" accessibilityLabel={`Shared pages, ${shared}`}>
-                  <Text style={styles.kindName}>Shared pages</Text>
-                  <Text style={styles.muted}>{shared} ›</Text>
-                </Pressable>
-              </Link>
-            ) : null}
-          </View>
-        </Section>
-      ) : null}
-
-      <Connections theme={theme} />
-      {canPickFile ? (
-        <Section title="Import and export" theme={theme}>
-          <Link href="/import" asChild>
-            <Pressable style={styles.card} accessibilityRole="link" accessibilityLabel="Open import and export">
-              <Text style={styles.body}>Bring in your Goodreads library, old notes or other records, or download everything in your log.</Text>
-              <Text style={styles.link}>Import and export ›</Text>
+      <ScrollView
+        ref={scroller}
+        {...writing.page}
+        // Android can move focus from the sign-in form to a reminder switch as the journal loads.
+        scrollsChildToFocus={!loading}
+        style={styles.screen}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        contentContainerStyle={[styles.content, desktop && styles.large, end]}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.muted} />}
+      >
+        <View style={[styles.cover, small && styles.coverSmall]}>
+          <Image source={library} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="center" />
+          <Link href={{ pathname: "/day/[date]", params: { date: now } }} asChild>
+            <Pressable accessibilityRole="link" accessibilityLabel="Open today's journal" style={styles.dateLink}>
+              <Text style={[styles.weekday, small && styles.smallWeekday]}>{weekday}  ·  {year}</Text>
+              <Text style={[styles.title, small && { fontSize: Math.min(32, width * 0.071), letterSpacing: -0.8 }]}>{date}</Text>
             </Pressable>
           </Link>
-        </Section>
-      ) : null}
-      <PhoneSettings />
-    </ScrollView>
+          <Link href={{ pathname: "/log", params: { focus: "1" } }} asChild>
+            <Pressable accessibilityRole="link" accessibilityLabel={assistant ? "Ask Clio or search entries" : "Find an entry"} style={small ? styles.findSmall : styles.find}>
+              <Icon name="search" size={small ? 16 : 19} color={walnut.brass} />
+              <Text style={small ? styles.smallFindText : styles.findText}>{assistant ? "Search or ask Clio" : "Search your log"}</Text>
+            </Pressable>
+          </Link>
+        </View>
+
+        <View style={desktop ? styles.columns : styles.stacked}>
+          <View style={desktop ? styles.main : styles.stacked}>
+            {session ? (
+              <View {...writing.part}>
+                <Writer key={session.user.id} userId={session.user.id} box={writing.box} />
+              </View>
+            ) : null}
+            <Unsent />
+            <Questions theme={theme} />
+            {loading ? <ActivityIndicator color={theme.muted} /> : null}
+            {problem ? (
+              <View style={styles.section}>
+                <Text style={styles.problem}>{problem.message}</Text>
+                <Pressable onPress={refresh} hitSlop={8} accessibilityRole="button">
+                  <Text style={styles.link}>Try again</Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            {recent.data ? (
+              <View style={styles.section}>
+                <View style={styles.sectionTop}>
+                  <Text style={styles.heading}>Recent</Text>
+                  {recent.data.length ? <Link href="/log" style={styles.link}>Your whole log ›</Link> : null}
+                </View>
+                {!recent.data.length ? <Text style={styles.muted}>Nothing logged yet.</Text> : null}
+                {recent.data.map(entry => <EntryCard key={entry.id} entry={entry} />)}
+              </View>
+            ) : null}
+
+            {thisDay.data?.length ? (
+              <View style={styles.section}>
+                <Text style={styles.heading}>On this day</Text>
+                {thisDay.data.map(entry => <Earlier key={entry.id} entry={entry} now={now} theme={theme} />)}
+              </View>
+            ) : null}
+          </View>
+          <View style={desktop ? styles.side : styles.stacked}>
+            {sidebar}
+            {!desktop ? <SmallIndex /> : null}
+          </View>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -230,8 +194,9 @@ function Questions({ theme }: { theme: Theme }) {
   return (
     <Link href="/questions" asChild>
       <Pressable style={styles.questions} accessibilityRole="link">
+        <Icon name="question" color={theme.warm} />
         <Text style={styles.questionsText}>Clio has {plural(count, "question", "questions")} for you</Text>
-        <Text style={styles.link}>Answer ›</Text>
+        <Text style={styles.answer}>Answer ›</Text>
       </Pressable>
     </Link>
   );
@@ -249,100 +214,37 @@ function Earlier({ entry, now, theme }: { entry: EntryDTO; now: string; theme: T
   );
 }
 
-function connected(photos: boolean, calendar: boolean): string {
-  if (photos && calendar) return "Your photos from Immich and your calendar show up next to each day.";
-  if (photos) return "Your photos from Immich show up next to each day. Your calendar can too.";
-  if (calendar) return "Your calendar shows up next to each day. Your photos from Immich can too.";
-  return "See your photos from Immich and your calendar next to each day. Clio takes from them who was there and where.";
-}
-
-/** The way to the page where outside services are connected, saying what is connected already. */
-function Connections({ theme }: { theme: Theme }) {
-  const styles = makeStyles(theme);
-  const connections = useQuery({ queryKey: ["connections"], queryFn: api.connections });
-  const photos = connections.data?.immich.connected ?? false;
-  const calendar = (connections.data?.calendars.length ?? 0) > 0;
-  return (
-    <Section title="Connections" theme={theme}>
-      <Link href="/connections" asChild>
-        <Pressable style={styles.card} accessibilityRole="link" accessibilityLabel="Open connections">
-          <Text style={styles.body}>{connected(photos, calendar)}</Text>
-          <Text style={styles.link}>{photos || calendar ? "Change ›" : "Set up ›"}</Text>
-        </Pressable>
-      </Link>
-    </Section>
-  );
-}
-
-function Section(props: { title: string; theme: Theme; children: React.ReactNode }) {
-  const styles = makeStyles(props.theme);
-  return (
-    <View style={styles.section}>
-      <Text style={styles.heading}>{props.title}</Text>
-      {props.children}
-    </View>
-  );
-}
-
 function makeStyles(theme: Theme) {
+  const find = { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "rgba(49,32,23,0.72)", borderColor: "#AB8963", borderWidth: 1, borderRadius: 10, paddingHorizontal: space.lg, minHeight: 43 } as const;
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: theme.background },
+    bar: { flexDirection: "row", backgroundColor: walnut.base, alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.lg, paddingBottom: space.sm },
     content: { width: "100%", maxWidth: MAX_WIDTH, alignSelf: "center", padding: space.lg, gap: space.lg },
-    row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.md },
-    muted: { color: theme.muted, fontSize: 14, flexShrink: 1 },
+    large: { maxWidth: 1290, paddingHorizontal: 32, paddingTop: 28, gap: space.xl },
+    cover: { backgroundColor: walnut.base, borderRadius: 16, overflow: "hidden", gap: space.lg, justifyContent: "center", alignItems: "flex-start", paddingHorizontal: "4%", paddingVertical: 22, minHeight: 210, aspectRatio: 4.05 },
+    coverSmall: { minHeight: 133, aspectRatio: 2.6, paddingVertical: 13, gap: 9, paddingHorizontal: space.lg, borderRadius: 13 },
+    dateLink: { gap: 3 },
+    weekday: { ...caption, color: walnut.brass, fontSize: 13, letterSpacing: 2.2, lineHeight: 20 },
+    smallWeekday: { fontSize: 10, letterSpacing: 1.4, lineHeight: 16 },
+    title: { color: walnut.ink, fontFamily: display, fontSize: 48, letterSpacing: -1.9 },
+    find,
+    findSmall: { ...find, gap: 6, minHeight: 36, paddingHorizontal: 10 },
+    findText: { color: walnut.ink, fontSize: 16 },
+    smallFindText: { color: walnut.ink, fontSize: 13 },
+    columns: { flexDirection: "row", alignItems: "flex-start", gap: 26 },
+    stacked: { gap: space.xl },
+    main: { flexGrow: 1, flexBasis: 0, minWidth: 0, gap: space.xl },
+    side: { width: "32%", minWidth: 272, maxWidth: 360, gap: space.xl },
+    heading: { ...heading, color: theme.text },
+    section: { gap: space.md },
+    sectionTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
+    empty: { flexDirection: "row", gap: space.md, alignItems: "center", padding: space.lg, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface, borderRadius: 14 },
+    muted: { color: theme.muted, fontSize: 15, lineHeight: 22, flexShrink: 1 },
     link: { color: theme.accent, fontSize: 15, fontWeight: "600" },
-    captureRow: { flexDirection: "row", gap: space.sm },
-    captureButton: {
-      flex: 1,
-      alignItems: "center",
-      paddingVertical: space.md,
-      borderRadius: 14,
-      backgroundColor: theme.accent,
-    },
-    captureLabel: { color: theme.onAccent, fontSize: 16, fontWeight: "600" },
-    search: {
-      backgroundColor: theme.surface,
-      borderColor: theme.border,
-      borderWidth: 1,
-      borderRadius: 14,
-      paddingHorizontal: space.lg,
-      paddingVertical: space.md,
-    },
-    searchText: { color: theme.muted, fontSize: 16 },
-    questions: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: space.md,
-      backgroundColor: theme.chip,
-      borderRadius: 14,
-      paddingHorizontal: space.lg,
-      paddingVertical: space.md,
-    },
-    questionsText: { color: theme.text, fontSize: 15, fontWeight: "600", flexShrink: 1 },
-    ago: { color: theme.muted, fontSize: 14, fontWeight: "600" },
-    spinner: { marginVertical: space.xl },
-    section: { gap: space.sm },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700", marginTop: space.sm },
-    card: {
-      backgroundColor: theme.surface,
-      borderColor: theme.border,
-      borderWidth: 1,
-      borderRadius: 16,
-      padding: space.lg,
-      gap: space.xs,
-    },
-    body: { color: theme.text, fontSize: 15, lineHeight: 22 },
+    questions: { flexDirection: "row", alignItems: "center", gap: space.md, backgroundColor: theme.warmTint, borderRadius: 12, paddingHorizontal: space.lg, paddingVertical: 14 },
+    questionsText: { color: theme.text, fontSize: 15, fontWeight: "500", flex: 1 },
+    answer: { color: theme.warm, fontSize: 15, fontWeight: "600" },
+    ago: { color: theme.warm, fontSize: 14, fontWeight: "600" },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
-    kindRow: { flexDirection: "row", justifyContent: "space-between", gap: space.md, paddingVertical: space.sm },
-    kindRowDivided: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      gap: space.md,
-      paddingVertical: space.sm,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.border,
-    },
-    kindName: { color: theme.text, fontSize: 16, flexShrink: 1 },
   });
 }

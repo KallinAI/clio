@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
 import { formatDay } from "@/lib/format";
 import { PHOTO_GROUPS, placedIn, useWrittenHere } from "@/lib/photoGroups";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
 import { photoSource } from "./Photos";
 
@@ -45,7 +45,7 @@ export function OldPhotos() {
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
     section: { gap: space.sm },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700", marginTop: space.sm },
+    heading: { ...heading, color: theme.text, marginTop: space.sm },
     card: {
       flexDirection: "row",
       alignItems: "center",

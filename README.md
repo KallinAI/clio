@@ -13,7 +13,7 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 Last updated 2026-12-24. Phases 0 to 6 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. Long notes that drift from one thing to the next are read much better since 2026-12-24, and short ones no longer overlook whoever they only name in passing. The run each night also takes who was there and where from the day's photos and the calendar, once those are connected. A photo you add to a note helps with that too: Clio finds it again in Immich and shows it once. A tag you say the purpose of finds the older entries it fits as well, for one yes. Clio finds trips by itself, from photos, a Timeline or just your words, and puts a tag on all of one with a tap. What has a tag can be shared as a page with a link, with more photos of those days when you want them. The pages have a public address of their own since the evening of 2026-12-23. The extras have begun: birthdays and holidays that are coming up are on the start page, a holiday with what you did on the last one, and the phone can say so a week ahead. Clio picks birthdays up from your notes.
 
-Nothing is half done right now. Whoever takes over, a person or a model, starts with [Picking this up](#picking-this-up).
+The new Journal layout is built locally for the browser and Android. It still needs to go live and be tried on a real phone. Whoever takes over, a person or a model, starts with [Picking this up](#picking-this-up).
 
 | Phase | Status | Still open |
 |---|---|---|
@@ -86,6 +86,8 @@ Waiting on the owner:
 
 During the day:
 
+- Write on the Journal page or expand the writing area for a longer entry. Unfinished words stay on this device until you save or log out. You can read a whole entry right in the search results.
+- Journal, Search, Lists and Tags are in the sidebar on a computer and along the bottom on a phone. The sun or moon on the Journal page switches between light and dark on this device.
 - Quick capture on Android: a typed note, a photo or a voice note, from the app, a home screen widget, a quick-add notification, or the share button of another app
 - Voice notes turned into text on your own machine
 - Every note is an entry in your log at once, in your own words. A moment later Clio has filled in who, where, what and how you liked it, and says that it did. One tap says it is right, another goes back to just your words

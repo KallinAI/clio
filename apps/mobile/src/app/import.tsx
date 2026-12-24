@@ -19,7 +19,7 @@ import { calledBy, comesIn, counts, importName, sourceName } from "@/lib/importT
 import { daysName, entriesOf, hasYear, plainly, type ReviewedNote, toReview, withEntries } from "@/lib/oldNotes";
 import { firstLook, pastedName, type ReviewedList } from "@/lib/pasted";
 import { canPickFile, download, pickFile, type PickedFile, pickTimeline } from "@/lib/pickFile";
-import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useHasBack } from "@/lib/useHasBack";
 
@@ -593,7 +593,7 @@ function makeStyles(theme: Theme) {
     content: { width: "100%", maxWidth: MAX_WIDTH, alignSelf: "center", padding: space.lg, gap: space.lg },
     section: { gap: space.sm },
     card: { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 16, padding: space.lg, gap: space.md },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
+    heading: { ...heading, color: theme.text },
     name: { color: theme.text, fontSize: 16, fontWeight: "600" },
     text: { color: theme.text, fontSize: 15, lineHeight: 22 },
     muted: { color: theme.muted, fontSize: 15, lineHeight: 21 },

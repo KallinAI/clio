@@ -7,6 +7,7 @@ import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable,
 import { Answer } from "@/components/Answer";
 import { DatesAndTags } from "@/components/DatesAndTags";
 import { EntryCard } from "@/components/EntryCard";
+import { Icon } from "@/components/Icon";
 import { ListRows } from "@/components/ListRows";
 import { PickedBar } from "@/components/PickedBar";
 import { PickEntries } from "@/components/PickEntries";
@@ -18,7 +19,7 @@ import { api } from "@/lib/api";
 import { norm } from "@/lib/draftThing";
 import { formatDay, formatMonth, KIND_HEADINGS, KIND_ORDER } from "@/lib/format";
 import { byMonth, useBackEnds } from "@/lib/picking";
-import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useHasBack } from "@/lib/useHasBack";
 
@@ -153,6 +154,7 @@ export default function LogScreen() {
         {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}
 
         <View style={typing ? styles.searchBoxTyping : styles.searchBox}>
+          <Icon name="search" size={21} color={typing ? theme.accent : theme.muted} />
           <TextInput
             value={typed}
             onChangeText={type}
@@ -317,7 +319,7 @@ function makeStyles(theme: Theme) {
     searchBox,
     // The whole box shows that you are typing in it, in place of the browser's ring around the text.
     searchBoxTyping: { ...searchBox, borderColor: theme.accent },
-    searchInput: { flex: 1, minWidth: 0, color: theme.text, fontSize: 17, paddingVertical: space.md, ...noRing },
+    searchInput: { flex: 1, minWidth: 0, color: theme.text, fontSize: 17, paddingVertical: 15, ...noRing },
     ask: { backgroundColor: theme.accent, borderRadius: 14, paddingVertical: space.md, alignItems: "center" },
     askLabel: { color: theme.onAccent, fontSize: 16, fontWeight: "600" },
     pressed: { opacity: 0.8 },
@@ -327,7 +329,7 @@ function makeStyles(theme: Theme) {
     results: { gap: space.lg },
     stale: { gap: space.lg, opacity: 0.5 },
     section: { gap: space.sm },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
+    heading: { ...heading, color: theme.text },
     card: { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 16, padding: space.lg, gap: space.sm },
     list: {
       backgroundColor: theme.surface,

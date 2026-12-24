@@ -32,7 +32,7 @@ scripts/android-install.sh       # build the Android app and install it on a con
 scripts/login-code.sh            # login code from the server log, for when the email could not be sent
 scripts/e2e/stack.sh [folder]    # throwaway server for the Android emulator: fresh database, stand-in speech service, stand-in Immich (key "stand-in-key", it can read albums too), stand-in calendar (http://127.0.0.1:8797/private-stand-in/basic.ics), stand-in catalogs (they know "Medium Raw", "Dune", "The Bear" and a few more) and stand-in model (scripts/e2e/fake-model.mjs, it answers by keyword; for lists it knows Dune, Babel, Medium Raw, Catan and Kasama, the words milk, eggs, coffee, passport, charger and socks, and new lists as "a list of X: A, B"; in notes whoever is named after "with" or "called", and Joe's), fault proxy on :8791 (it can lose an answer or leave a request unanswered, see scripts/e2e/proxy.mjs)
 scripts/android-install.sh --e2e # emulator-only app that talks to that throwaway server (never deployed)
-scripts/e2e/check.py [name ...]  # clicks through the browser build in Chrome, each check on a throwaway server of its own with those stand-ins (scripts/e2e/check-one.sh). 33 checks in scripts/e2e/checks, eight side by side, about two and a half minutes. Run build:web first, it looks at apps/mobile/dist
+scripts/e2e/check.py [name ...]  # clicks through the browser build in Chrome, each check on a throwaway server of its own with those stand-ins (scripts/e2e/check-one.sh). 34 checks in scripts/e2e/checks, eight side by side, about two and a half minutes. Run build:web first, it looks at apps/mobile/dist
 ```
 
 On the server the same tools run inside the container:

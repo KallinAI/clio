@@ -15,7 +15,7 @@ export function QuickCaptureWidget() {
         alignItems: "center",
         flexGap: 8,
         padding: 8,
-        backgroundColor: "#1B1F2A",
+        backgroundColor: "#30211C",
         borderRadius: 28,
       }}
     >
@@ -30,11 +30,11 @@ export function QuickCaptureWidget() {
             height: "match_parent",
             alignItems: "center",
             justifyContent: "center",
-            backgroundColor: "#2C3344",
+            backgroundColor: kind === "note" ? "#295346" : "#51382A",
             borderRadius: 20,
           }}
         >
-          <TextWidget text={captureLabel(kind)} style={{ fontSize: 16, fontWeight: "600", color: "#FFFFFF" }} />
+          <TextWidget text={captureLabel(kind)} style={{ fontSize: 16, fontWeight: "600", color: "#FFF0D9" }} />
         </FlexWidget>
       ))}
     </FlexWidget>

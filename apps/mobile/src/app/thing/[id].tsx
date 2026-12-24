@@ -14,7 +14,7 @@ import { TextLink } from "@/components/ui";
 import { LOOKUPS, useLookupMedia, WorkLookup, workOf } from "@/components/WorkLookup";
 import { api } from "@/lib/api";
 import { formatBirthday, formatDate, inDays, lastTime, PLACE_WORDS, plural, today, WORK_MEDIUM_WORDS } from "@/lib/format";
-import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useHasBack } from "@/lib/useHasBack";
 
@@ -266,7 +266,7 @@ function makeStyles(theme: Theme) {
       fontSize: 16,
     },
     kind: { color: theme.muted, fontSize: 13, fontWeight: "600" },
-    name: { color: theme.text, fontSize: 28, fontWeight: "700" },
+    name: { ...heading, color: theme.text, fontSize: 30, lineHeight: 38 },
     muted: { color: theme.muted, fontSize: 15, lineHeight: 21 },
     link: { color: theme.accent, fontSize: 15, fontWeight: "600" },
     card: {
@@ -281,7 +281,7 @@ function makeStyles(theme: Theme) {
     lastDate: { color: theme.text, fontSize: 22, fontWeight: "700" },
     body: { color: theme.text, fontSize: 15, lineHeight: 22 },
     section: { gap: space.sm },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
+    heading: { ...heading, color: theme.text },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
   });
 }

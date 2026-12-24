@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { dateOf, formatDate } from "@/lib/format";
 import { aboutItem } from "@/lib/lists";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { Cover } from "./Cover";
 import { TextLink } from "./ui";
 
@@ -78,7 +78,7 @@ function makeStyles(theme: Theme) {
   return StyleSheet.create({
     all: { gap: space.lg },
     list: { gap: space.sm },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700", alignSelf: "flex-start" },
+    heading: { ...heading, color: theme.text, alignSelf: "flex-start" },
     card: { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 16, paddingHorizontal: space.lg, paddingVertical: space.xs },
     row,
     rowDivided: { ...row, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },

@@ -38,8 +38,8 @@ await seen("In your log", true);
 await shot("tags-start-page");
 await link("Your tags", false).click();
 say("the start page leads to the tags", await seen("Clio puts these on what you write by itself") && path() === "/tags");
-say("the one in use is there, with what Clio takes it to be for", await has("#gift", true) && await has("A present that was given, received, made or bought for someone."));
-say("and the others Clio knows are named", await has("Clio knows #work, #health"));
+say("the one in use is there, with what Clio takes it to be for", await seen("#gift", true) && await has("A present that was given, received, made or bought for someone."));
+say("and the others Clio knows are named", await seen("Clio knows #work, #health"));
 await shot("tags-page");
 
 // ── One of your own ────────────────────────────────────────────────────────

@@ -47,8 +47,11 @@ export function Chip(props: { label: string; selected?: boolean; onPress: () => 
       accessibilityLabel={props.accessibilityLabel ?? props.label}
       {...isPicked(Boolean(props.selected))}
       style={({ pressed }) => ({
-        backgroundColor: props.selected ? theme.accent : theme.chip,
-        borderRadius: 999,
+        backgroundColor: props.selected ? theme.accent : theme.surface,
+        borderColor: props.selected ? theme.accent : theme.border,
+        borderWidth: 1,
+        borderRadius: 10,
+        maxWidth: "100%",
         paddingHorizontal: space.md,
         paddingVertical: space.sm,
         opacity: pressed ? 0.8 : 1,
@@ -70,6 +73,7 @@ export function Field({ label, grow, minHeight = 96, style, ...input }: TextInpu
   const theme = useTheme();
   const styles = makeStyles(theme);
   const [contentHeight, setContentHeight] = useState(0);
+  const [focused, setFocused] = useState(false);
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
@@ -77,6 +81,8 @@ export function Field({ label, grow, minHeight = 96, style, ...input }: TextInpu
         accessibilityLabel={label}
         placeholderTextColor={theme.muted}
         {...input}
+        onFocus={event => { setFocused(true); input.onFocus?.(event); }}
+        onBlur={event => { setFocused(false); input.onBlur?.(event); }}
         multiline={grow || input.multiline}
         // A phone's text box grows by itself. A browser's does not, so it is sized to what is in it.
         onContentSizeChange={
@@ -84,6 +90,7 @@ export function Field({ label, grow, minHeight = 96, style, ...input }: TextInpu
         }
         style={[
           styles.input,
+          focused && { borderColor: theme.accent },
           grow ? { minHeight, textAlignVertical: "top" } : null,
           grow && Platform.OS === "web" ? { height: Math.max(minHeight, contentHeight + 2) } : null,
           style,
@@ -95,14 +102,15 @@ export function Field({ label, grow, minHeight = 96, style, ...input }: TextInpu
 
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
-    field: { gap: space.xs },
-    label: { color: theme.muted, fontSize: 13, fontWeight: "600" },
+    field: { gap: 7 },
+    label: { color: theme.muted, fontSize: 14, lineHeight: 19, fontWeight: "600" },
     input: {
       borderWidth: 1,
       borderColor: theme.border,
-      backgroundColor: theme.background,
+      backgroundColor: theme.surface,
+      ...(Platform.OS === "web" ? { outlineStyle: "none" } as object : {}),
       color: theme.text,
-      borderRadius: 12,
+      borderRadius: 10,
       paddingHorizontal: space.md,
       paddingVertical: space.sm + 2,
       fontSize: 16,

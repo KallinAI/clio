@@ -5,7 +5,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { formatDay, plural } from "@/lib/format";
 import { typedTags } from "@/lib/tags";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { type AnsweredTrip, belongingTo, type TripChoice } from "@/lib/trips";
 import type { useButtonInSight } from "@/lib/useBringUp";
 import { Photos } from "./Photos";
@@ -98,7 +98,7 @@ function makeStyles(theme: Theme) {
     answered: { backgroundColor: theme.chip, borderRadius: 14, paddingHorizontal: space.lg, paddingVertical: space.md, gap: space.xs },
     naming: { gap: space.md },
     lines: { borderColor: theme.border, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
+    heading: { ...heading, color: theme.text },
     links: { flexDirection: "row", flexWrap: "wrap", columnGap: space.xl, rowGap: space.sm },
     link: { color: theme.accent, fontSize: 15, fontWeight: "600" },
     text: { color: theme.text, fontSize: 15, lineHeight: 22 },

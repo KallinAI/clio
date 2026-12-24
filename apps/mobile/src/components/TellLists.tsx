@@ -169,7 +169,7 @@ function WhatCame({ said, onUndone }: { said: LocalNote; onUndone: () => void })
 
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
-    block: { gap: space.sm },
+    block: { padding: space.lg, gap: space.md, borderRadius: 14, borderColor: theme.border, borderWidth: 1, backgroundColor: theme.surface },
     row: { flexDirection: "row", alignItems: "center", gap: space.xl, flexWrap: "wrap" },
     state: { flexDirection: "row", alignItems: "center", gap: space.md },
     small: { color: theme.muted, fontSize: 13, lineHeight: 18, flexShrink: 1 },

@@ -21,23 +21,24 @@ export interface PagePicture {
 /** What a link says where it is sent, when it is not to say what is behind it. */
 const NO_TITLE = "Something was shared with you";
 
-/** Paper, ink and the green of the app, by day and by night. */
+/** The journal's reading lights. The page remains self-contained. */
 const STYLE = `
-:root { color-scheme: light dark; --paper: #f6f4ef; --ink: #1d1b16; --quiet: #6f6a5f; --line: #d9d3c5; --mark: #2f5d50; }
-@media (prefers-color-scheme: dark) { :root { --paper: #14151a; --ink: #f1eee6; --quiet: #a29d91; --line: #33363f; --mark: #7fc4ae; } }
+:root { color-scheme: light dark; --paper: #fffcf6; --ink: #322720; --quiet: #88481e; --line: #ded3c3; --mark: #27584a; }
+@media (prefers-color-scheme: dark) { :root { --paper: #28211e; --ink: #f6ebd8; --quiet: #edbe80; --line: #55463a; --mark: #a7d5bf; } }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.125rem/1.65 Charter, "Bitstream Charter", "Iowan Old Style", "Sitka Text", Cambria, Georgia, serif; overflow-wrap: break-word; }
 main { max-width: 60rem; margin: 0 auto; padding: clamp(2.5rem, 9vw, 6rem) clamp(1.125rem, 5vw, 2.5rem) 6rem; }
 header, h2, .about, .text { max-width: 38rem; }
+header::before { content: ""; display: block; width: 3rem; height: 3px; margin-bottom: 1.75rem; background: var(--quiet); }
 h1 { font-size: clamp(2.25rem, 8vw, 3.75rem); line-height: 1.06; letter-spacing: -0.02em; font-weight: 600; margin: 0; text-wrap: balance; }
-.when { color: var(--quiet); margin: 1rem 0 0; }
+.when { color: var(--quiet); margin: 1rem 0 0; font: 600 0.875rem/1.5 system-ui, sans-serif; letter-spacing: 0.045em; }
 .intro { margin: 1.75rem 0 0; white-space: pre-line; font-size: 1.25rem; line-height: 1.6; }
 section { margin-top: clamp(3rem, 9vw, 5rem); border-top: 1px solid var(--line); padding-top: 1.25rem; }
 h2 { font-size: 1.375rem; line-height: 1.3; font-weight: 600; margin: 0; }
 article { margin-top: 1.5rem; }
 article + article { margin-top: 2.5rem; }
-.about { color: var(--mark); margin: 0; }
+.about { color: var(--mark); margin: 0; font: 500 1rem/1.55 system-ui, sans-serif; }
 .text { margin: 0.375rem 0 0; white-space: pre-line; }
 .photos { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; margin-top: 1rem; max-width: calc(var(--least) * 42rem); }
 .photos i { flex: 0 0 100%; height: 0; }

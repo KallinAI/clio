@@ -21,7 +21,7 @@ import { type DraftThing, toNewThing } from "@/lib/draftThing";
 import { type Facet, toggled } from "@/lib/facets";
 import { today } from "@/lib/format";
 import { facetGroups, fitsIn, howMany, pickerFor, ranksByAsking } from "@/lib/lists";
-import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { type MakeRoom, useBringUp } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
@@ -321,7 +321,7 @@ function makeStyles(theme: Theme) {
     content: { width: "100%", maxWidth: MAX_WIDTH, alignSelf: "center", padding: space.lg, gap: space.lg },
     spinner: { marginVertical: space.xl },
     top: { gap: space.xs },
-    name: { color: theme.text, fontSize: 28, fontWeight: "700" },
+    name: { ...heading, color: theme.text, fontSize: 30, lineHeight: 38 },
     body: { color: theme.text, fontSize: 15, lineHeight: 22 },
     links: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.lg },
     muted: { color: theme.muted, fontSize: 15, lineHeight: 21 },

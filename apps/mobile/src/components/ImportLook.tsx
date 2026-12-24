@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { formatDate, plural } from "@/lib/format";
 import { calledBy, comesIn, cut, sourceName, staysPut } from "@/lib/importText";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { Chip, TextLink } from "./ui";
 
 /** How many of each to show before "Show all". */
@@ -164,7 +164,7 @@ function Some<T>({ all, draw, theme }: { all: readonly T[]; draw: (one: T, index
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
     card: { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 16, padding: space.lg, gap: space.sm },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
+    heading: { ...heading, color: theme.text },
     label: { color: theme.muted, fontSize: 13, fontWeight: "600" },
     name: { color: theme.text, fontSize: 16, fontWeight: "600" },
     text: { color: theme.text, fontSize: 15, lineHeight: 22 },

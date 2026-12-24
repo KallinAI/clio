@@ -3,7 +3,7 @@ import { Link } from "expo-router";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { formatDate, listed, plural } from "@/lib/format";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { type Offer, Offers, pickedOf, StartWith, type Turned } from "./Offers";
 import { TextLink } from "./ui";
 
@@ -138,7 +138,7 @@ export function PhotoHistory(props: {
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
     card: { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 16, padding: space.lg, gap: space.md },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
+    heading: { ...heading, color: theme.text },
     text: { color: theme.text, fontSize: 15, lineHeight: 22 },
     muted: { color: theme.muted, fontSize: 15, lineHeight: 21 },
     link: { color: theme.accent, fontSize: 15, fontWeight: "600" },

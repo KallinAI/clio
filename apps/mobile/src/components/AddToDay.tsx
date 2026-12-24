@@ -8,7 +8,7 @@ import { BigButton } from "@/capture/ui";
 import type { CaptureKind } from "@/lib/capture";
 import { today } from "@/lib/format";
 import { keepWords, keptWords } from "@/lib/keep";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { prose, space, type Theme, useTheme } from "@/lib/theme";
 import { Field, TextLink } from "./ui";
 
 /**
@@ -44,7 +44,8 @@ export function AddToDay({ date, userId, hint }: { date: string; userId: string;
       <Field
         label={isToday ? "What happened?" : "What happened that day?"}
         grow
-        minHeight={92}
+        minHeight={132}
+        style={styles.writing}
         value={text}
         onChangeText={(words) => {
           if (add.isError) add.reset();
@@ -73,6 +74,7 @@ export function AddToDay({ date, userId, hint }: { date: string; userId: string;
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
     block: { gap: space.sm },
+    writing: { fontFamily: prose, fontSize: 18, lineHeight: 28, padding: space.lg },
     row: { flexDirection: "row", alignItems: "center", gap: space.xl, flexWrap: "wrap" },
     small: { color: theme.muted, fontSize: 13, lineHeight: 18 },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },

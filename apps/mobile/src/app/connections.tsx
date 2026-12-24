@@ -7,7 +7,7 @@ import { BigButton } from "@/capture/ui";
 import { Field, TextLink } from "@/components/ui";
 import { api } from "@/lib/api";
 import { listed, thisTimezone } from "@/lib/format";
-import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 
 /** Outside services that can add to a day. Each one is optional and can be taken away again. */
@@ -269,7 +269,7 @@ function makeStyles(theme: Theme) {
       padding: space.lg,
       gap: space.md,
     },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
+    heading: { ...heading, color: theme.text },
     text: { color: theme.text, fontSize: 15, lineHeight: 22 },
     on: { color: theme.accent, fontSize: 15, fontWeight: "600" },
     link: { color: theme.accent, fontSize: 15, fontWeight: "600" },

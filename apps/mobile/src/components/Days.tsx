@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { api, UNREACHABLE } from "@/lib/api";
 import { formatDay, plural, readDay, today } from "@/lib/format";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { Field, TextLink } from "./ui";
 
 /** How many past days the start screen lists, and from how far back. Any other is reached by its date, or from the log. */
@@ -28,24 +28,48 @@ export function Days() {
   if (days.error && !days.data && days.error.message === UNREACHABLE) return null;
   const listed = days.data ?? [];
   const since = addDays(now, -RECENT_DAYS);
-  const rows = [now, ...listed.map(({ date }) => date).filter((date) => date !== now && date >= since).slice(0, SHOWN)];
+  const week = Array.from({ length: 7 }, (_, day) => addDays(now, day - 6));
+  const rows = listed.filter(({ date }) => !week.includes(date) && date >= since).slice(0, SHOWN);
 
   return (
     <View style={styles.section}>
       <Text style={styles.heading}>Days</Text>
       {days.error ? <Text style={styles.muted}>{days.error.message}</Text> : null}
       <View style={styles.card}>
-        {rows.map((date, index) => {
-          const about = describe(listed.find((day) => day.date === date));
+        <View style={styles.week}>
+          {week.map(date => {
+            const current = date === now;
+            const day = listed.find(item => item.date === date);
+            return (
+              <Link key={date} href={{ pathname: "/day/[date]", params: { date } }} asChild>
+                <Pressable style={current ? styles.current : styles.day} accessibilityRole="link"
+                  accessibilityLabel={`${current ? "Today" : formatDay(date)}. ${describe(day)}`}>
+                  <Text style={[styles.weekday, current && styles.chosen]}>{formatDay(date).slice(0, 1)}</Text>
+                  <Text style={[styles.dayNumber, current && styles.chosen]}>{Number(date.slice(-2))}</Text>
+                  <View style={[styles.dot, day && { backgroundColor: current ? theme.onAccent : theme.warm }]} />
+                </Pressable>
+              </Link>
+            );
+          })}
+        </View>
+        <Link href={{ pathname: "/day/[date]", params: { date: now } }} asChild>
+          <Pressable style={styles.rowDivided} accessibilityRole="link" accessibilityLabel="Read today’s entries">
+            <Text style={styles.date}>Today · {formatDay(now, "short")}</Text>
+            <Text style={styles.muted}>{describe(listed.find(item => item.date === now))}</Text>
+          </Pressable>
+        </Link>
+        {rows.map(day => {
+          const { date } = day;
+          const about = describe(day);
           return (
             <Link key={date} href={{ pathname: "/day/[date]", params: { date } }} asChild>
               <Pressable
                 // One style, not a list: a link passes its child's style on in a way that breaks a list in the browser.
-                style={index > 0 ? styles.rowDivided : styles.row}
+                style={styles.rowDivided}
                 accessibilityRole="link"
-                accessibilityLabel={`${date === now ? "Today" : formatDay(date)}. ${about}`}
+                accessibilityLabel={`${formatDay(date)}. ${about}`}
               >
-                <Text style={styles.date}>{date === now ? `Today · ${formatDay(date, "short")}` : formatDay(date, "short")}</Text>
+                <Text style={styles.date}>{formatDay(date, "short")}</Text>
                 <Text style={styles.muted}>{about}</Text>
               </Pressable>
             </Link>
@@ -102,10 +126,18 @@ function AnotherDay({ styles }: { styles: ReturnType<typeof makeStyles> }) {
 }
 
 function makeStyles(theme: Theme) {
+  const day = { flex: 1, alignItems: "center", justifyContent: "center", gap: 3, paddingTop: 7, paddingBottom: 5, borderRadius: 10 } as const;
   const row = { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md, paddingVertical: space.md } as const;
   return StyleSheet.create({
-    section: { gap: space.sm },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700", marginTop: space.sm },
+    section: { gap: space.md },
+    heading: { ...heading, color: theme.text },
+    week: { flexDirection: "row", paddingVertical: space.md },
+    day,
+    current: { ...day, backgroundColor: theme.accent },
+    weekday: { color: theme.muted, fontSize: 11, fontWeight: "600" },
+    dayNumber: { fontSize: 16, color: theme.text, fontWeight: "500", fontVariant: ["tabular-nums"] },
+    chosen: { color: theme.onAccent },
+    dot: { width: 4, height: 4, borderRadius: 2 },
     card: {
       backgroundColor: theme.surface,
       borderColor: theme.border,
@@ -114,11 +146,10 @@ function makeStyles(theme: Theme) {
       paddingHorizontal: space.lg,
       paddingVertical: space.xs,
     },
-    row,
     rowDivided: { ...row, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },
     another: { gap: space.sm, paddingVertical: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },
     actions: { flexDirection: "row", gap: space.xl },
-    date: { color: theme.text, fontSize: 16, fontWeight: "600", flexShrink: 1 },
+    date: { color: theme.text, fontSize: 15, fontWeight: "500", flexShrink: 1 },
     muted: { color: theme.muted, fontSize: 14, lineHeight: 20 },
   });
 }

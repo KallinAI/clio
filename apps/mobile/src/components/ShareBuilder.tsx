@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { keepPageDraft } from "@/lib/drafts";
 import { formatDate, formatDay, listed, plural } from "@/lib/format";
 import { countOn, HOW_LONG, type PageDraft, photosBesides, sharedPhotoSource } from "@/lib/shares";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { type MakeRoom, useRoomToType } from "@/lib/useBringUp";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
 import { SharedPreview } from "./SharedPreview";
@@ -332,7 +332,7 @@ function makeStyles(theme: Theme) {
     muted: { color: theme.muted, fontSize: 15, lineHeight: 21 },
     note: { color: theme.muted, fontSize: 13, lineHeight: 18 },
     label: { color: theme.muted, fontSize: 13, fontWeight: "600" },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
+    heading: { ...heading, color: theme.text },
     day: { color: theme.text, fontSize: 16, fontWeight: "700", marginTop: space.sm },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
     chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },

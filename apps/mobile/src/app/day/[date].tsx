@@ -21,7 +21,7 @@ import { draftFor, keepDraft } from "@/lib/drafts";
 import { eitherOf, formatDay, today } from "@/lib/format";
 import { lookAgainIn, stillToCome, useRefreshWhenRead } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useBringUp, WIDE_FROM } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
@@ -337,7 +337,7 @@ function makeStyles(theme: Theme) {
     content: { width: "100%", maxWidth: 720, alignSelf: "center", padding: space.lg, gap: space.lg },
     contentWide: { maxWidth: 1180 },
     top: { gap: space.sm },
-    dayTitle: { color: theme.text, fontSize: 24, fontWeight: "700" },
+    dayTitle: { ...heading, color: theme.text, fontSize: 31, lineHeight: 38 },
     nav: { flexDirection: "row", gap: space.xl, flexWrap: "wrap" },
     spinner: { marginVertical: space.xl },
     stacked: { gap: space.lg },
@@ -346,7 +346,7 @@ function makeStyles(theme: Theme) {
     signalSide: { flex: 2 },
     column: { gap: space.sm },
     byHand: { flexDirection: "row", flexWrap: "wrap", columnGap: space.xl, rowGap: space.sm, paddingVertical: space.xs },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
+    heading: { ...heading, color: theme.text },
     muted: { color: theme.muted, fontSize: 15, lineHeight: 21, flexShrink: 1 },
     small: { color: theme.muted, fontSize: 13, lineHeight: 18, flexShrink: 1 },
     link: { color: theme.accent, fontSize: 15, fontWeight: "600" },

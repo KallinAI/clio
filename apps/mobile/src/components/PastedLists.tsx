@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { norm } from "@/lib/draftThing";
 import { formatBirthday, formatDate, plural, readBirthday } from "@/lib/format";
 import { aboutLine, fittingLists, type ReviewedList, sameSort, sortLabel, SORTS, usesOf, usualName, whatBecomes } from "@/lib/pasted";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { Chip, Field, TextLink } from "./ui";
 
 /** How many lines to show before "Show all". */
@@ -247,7 +247,7 @@ function makeStyles(theme: Theme) {
     all: { gap: space.lg },
     card: { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 16, padding: space.lg, gap: space.lg },
     skipped: { flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.lg },
-    heading: { color: theme.text, fontSize: 20, fontWeight: "700" },
+    heading: { ...heading, color: theme.text },
     label: { color: theme.muted, fontSize: 13, fontWeight: "600" },
     note: { color: theme.muted, fontSize: 14, lineHeight: 20 },
     name: { color: theme.text, fontSize: 16, fontWeight: "600" },
