@@ -50,9 +50,9 @@ services:
       CALENDAR_LOCAL_HOSTS: ${CALENDAR_LOCAL_HOSTS:-}
       # How Wikipedia can reach you about the films looked up there. They like to know, and are told nothing without it.
       LOOKUP_CONTACT: ${LOOKUP_CONTACT:-}
-      # The assistant that suggests entries from what you tell about a day. Claude needs only
-      # ANTHROPIC_API_KEY; a service with an OpenAI-style API needs MODEL_URL and MODEL_NAME.
-      # With none of these set the assistant is off and days are written by hand.
+      # The assistant that fills notes in. Claude needs only ANTHROPIC_API_KEY; a service with an
+      # OpenAI-style API needs MODEL_URL and MODEL_NAME. With both it is Claude, unless
+      # MODEL_PROVIDER says openai. With none of these set notes stay the way they are written.
       MODEL_PROVIDER: ${MODEL_PROVIDER:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       MODEL_NAME: ${MODEL_NAME:-}

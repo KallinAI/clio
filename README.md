@@ -11,13 +11,15 @@ It is named for Clio, the Greek Muse of history: the one who keeps the record of
 
 ## Progress
 
-Last updated 2026-12-24. Phases 0 to 6 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. Long notes that drift from one thing to the next are read much better since 2026-12-24. The run each night also takes who was there and where from the day's photos and the calendar, once those are connected. A photo you add to a note helps with that too: Clio finds it again in Immich and shows it once. A tag you say the purpose of finds the older entries it fits as well, for one yes. Clio finds trips by itself, from photos, a Timeline or just your words, and puts a tag on all of one with a tap. What has a tag can be shared as a page with a link, with more photos of those days when you want them. The pages have a public address of their own since the evening of 2026-12-23. The extras have begun: birthdays and holidays that are coming up are on the start page, a holiday with what you did on the last one, and the phone can say so a week ahead. Clio picks birthdays up from your notes.
+Last updated 2026-12-24. Phases 0 to 6 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and Clio works out the rest, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. Long notes that drift from one thing to the next are read much better since 2026-12-24, and short ones no longer overlook whoever they only name in passing. The run each night also takes who was there and where from the day's photos and the calendar, once those are connected. A photo you add to a note helps with that too: Clio finds it again in Immich and shows it once. A tag you say the purpose of finds the older entries it fits as well, for one yes. Clio finds trips by itself, from photos, a Timeline or just your words, and puts a tag on all of one with a tap. What has a tag can be shared as a page with a link, with more photos of those days when you want them. The pages have a public address of their own since the evening of 2026-12-23. The extras have begun: birthdays and holidays that are coming up are on the start page, a holiday with what you did on the last one, and the phone can say so a week ahead. Clio picks birthdays up from your notes.
+
+Nothing is half done right now. Whoever takes over, a person or a model, starts with [Picking this up](#picking-this-up).
 
 | Phase | Status | Still open |
 |---|---|---|
 | 0. Foundations: server, login, backups | Built | |
 | 1. Quick capture: notes, photos and voice from the phone | Built | Checked on an emulated phone, not yet on a real one |
-| 2. From notes to entries: the assistant, photos, calendar | Built | A week of real days, with photos and the calendar connected. Comparing the local model with cloud ones |
+| 2. From notes to entries: the assistant, photos, calendar | Built | A week of real days, with photos and the calendar connected. Comparing the local model with a stronger one, which waits for a key |
 | 3. Browse and search: pages, questions, covers | Built | Posters for films. Their year and director are looked up already |
 | 4. Lists and rankings | Built | |
 | 5. Bringing in old records | Built | The owner's own old notes, photos and Timeline |
@@ -28,6 +30,7 @@ What the first real day asked for, in this order:
 
 - [x] Clio reads a note better: whole paragraphs, your own words kept, no strangers from books and films, nobody "seen" who only came up in a plan or a memory, "4 stars" understood, fewer needless questions
 - [x] Long notes, the kind with a whole day in them: who and what is named in passing is found too, and whoever only wrote or was only talked about was not there. On notes that others made up, Clio finds nine of ten things now, where it was not quite eight
+- [x] Short notes too: "got the bus home w kit" says that you saw Kit, and a cat, a dog or the name of a restaurant is nobody. On 80 made-up notes Clio finds 55 of the 59 people who were there, where it was 45. The rules were made with those notes at hand, so new ones will come out a little worse
 - [x] A note is an entry right away and gets filled in by itself. No inbox, no day to finish, and any earlier day can be added to
 - [x] What Clio is not sure about waits as questions on one page, from all days
 - [x] A run each night: notes about one thing become one entry, which can be taken apart again, and the rest of the day answers questions like "Which Sam?" first
@@ -75,7 +78,7 @@ Waiting on the owner:
 - Bringing in old lists and old notes. The Goodreads library is in
 - Exporting the Timeline from their phone and picking the file on the Import page, which says how. No real one has been tried yet
 - Saying whether films should have posters too. That takes a free key from a film catalog
-- A key for a cloud model, to compare it with the local one
+- An Anthropic key. The owner wants to use a stronger model than the local one. Setting the key is all it takes, see step 5 under [Host it yourself](#host-it-yourself), and [Picking this up](#picking-this-up) says what to try first
 
 [PLAN.md](PLAN.md) is the full plan: scope, vocabulary, data model and what each phase must prove before it counts as done.
 
@@ -87,6 +90,7 @@ During the day:
 - Voice notes turned into text on your own machine
 - Every note is an entry in your log at once, in your own words. A moment later Clio has filled in who, where, what and how you liked it, and says that it did. One tap says it is right, another goes back to just your words
 - "Drove up to Duluth" knows the town you were in, and "Mom is still in Tucson" knows that you were not
+- Whoever a note only names in passing is found too, and it matters how: "got the bus home w kit" says that you saw Kit, "Kit is still in Denver" that you did not, and "texted Kit" is a message
 - A long note about a whole day becomes an entry for each main thing in it, with your own sentences shared out among them. It takes about fifteen seconds
 - Tags come from what a note says: "Got Mom a blanket" is a gift and "Oil change, $60" is about the car, with no # to type. The ones you use yourself come first, a plain dinner gets none, and one tap takes a wrong one off for good
 - A tag of your own, by saying what it is for: "dreams I had at night", or "presents I gave, not the ones I got". Clio goes by that from then on, and shows you the older entries it fits, to put it on all of them with one tap. A tag for things about space finds "Watched Gravity" as well. Any tag can also be left to you alone
@@ -169,7 +173,7 @@ Quick capture is built so that a note you saved is a note you keep:
 | `apps/server` | The API: Hono on Node 24, Drizzle on Postgres with pgvector, Better Auth |
 | `apps/mobile` | One Expo app (SDK 58, Expo Router) for Android, later iPhone, and the browser |
 | `deploy` | Dockerfile, Compose stack, backup and restore-test scripts |
-| `scripts` | Deploy, Android build and install, a throwaway server for emulator tests |
+| `scripts` | Deploy, Android build and install, a throwaway server to try the app with, and checks that click through it in a browser |
 | `fixtures` | A small sample in the import file format |
 
 The assistant is optional and off until you give the server a model. That can be a model on the server's own graphics card (`deploy/compose.model.yaml` runs one with [llama.cpp](https://github.com/ggml-org/llama.cpp)), an Anthropic API key for Claude, or the address of any other service with an OpenAI-style API. Without one, notes stay the way you wrote them.
@@ -178,7 +182,7 @@ It reads one note at a time and fills in a small form: who, where, what. It neve
 
 A question about the log works the other way round from a chatbot. The model never answers it: it only says what to look for, and the database finds that in your log. The page shows how the question was understood, so a wrong reading is easy to spot. The model sees the question and the names in it, not the log.
 
-The local model runs entirely on the graphics card or not at all: when the card is full it waits its turn instead of falling back to the processor. The default, Google's Gemma 4 E4B, takes a bit over 5 GB of the card while in use, reads a note in about a second and a half and a question in about one, and lets go of the card after five idle minutes.
+The local model runs entirely on the graphics card or not at all: when the card is full it waits its turn instead of falling back to the processor. The default, Google's Gemma 4 E4B, takes a bit over 5 GB of the card while in use. It reads a short note in about four seconds, tags included, a long one in about fifteen, and a question in about one, and it lets go of the card after five idle minutes.
 
 Photos stay in Immich. Clio reads a day's photos when you open the day, with a key that can only look, and an entry keeps a pointer to the ones it was made from. The key is stored encrypted with a secret that is not in the database.
 
@@ -205,7 +209,7 @@ pnpm --filter @clio/server fixture:load fixtures/sample.jsonl --email you@exampl
 pnpm --filter @clio/mobile web        # browser app on http://localhost:8081
 ```
 
-Until `SMTP_URL` is set, login codes are printed to the server's log instead of emailed. Without `TRANSCRIBE_URL`, recordings are kept and wait for a speech service. Without `ANTHROPIC_API_KEY` or `MODEL_URL`, days are written by hand. Without `IMMICH_URL`, days have no photos next to them. Without `SHARE_URL`, nothing can be shared; `.env.example` has a line to try it with.
+Until `SMTP_URL` is set, login codes are printed to the server's log instead of emailed. Without `TRANSCRIBE_URL`, recordings are kept and wait for a speech service. Without `ANTHROPIC_API_KEY` or `MODEL_URL`, notes stay the way you write them. Without `IMMICH_URL`, days have no photos next to them. Without `SHARE_URL`, nothing can be shared; `.env.example` has a line to try it with.
 
 ```bash
 pnpm typecheck
@@ -223,9 +227,9 @@ pnpm --filter @clio/server model:try MODEL_URL=... MODEL_NAME=...    # score a m
 4. `scripts/android-install.sh` builds the Android app and installs it on a connected phone.
 5. To have your notes filled in, pick one:
    - A model on the server's graphics card. Add `compose.model.yaml` to `COMPOSE_FILE` in `.env` and set `MODEL_URL=http://model:8080/v1` and `MODEL_NAME=gemma-4-e4b`, then `docker compose up -d`. The first start downloads 5 GB.
-   - Claude. `python3 set-secret.py ANTHROPIC_API_KEY < file-with-the-key`, then `docker compose up -d app`. The key is read from the file, so it never shows in a command line.
+   - Claude. `python3 set-secret.py ANTHROPIC_API_KEY < file-with-the-key`, then `docker compose up -d app`. The key is read from the file, so it never shows in a command line. From then on Claude reads everything, also when `MODEL_URL` and `MODEL_NAME` still name a model of your own. It is `claude-opus-5-6` unless `MODEL_NAME` names another Claude model. That one needs an account where Anthropic keeps requests for 30 days, which is the usual setting. `python3 set-setting.py MODEL_PROVIDER=openai` goes back to your own model and keeps the key. A key needs credit on its account. While there is none, notes wait, and the log says so.
 
-   `docker compose exec app node dist/cli/try-model.js --times 2` runs a set of made-up days through whichever model is set up (`--long` and `--rambling` take made-up notes instead) and counts what it got right.
+   The start of the app's log says which model fills notes in. `docker compose exec app node dist/cli/try-model.js --who` runs made-up notes through whichever model is set up and counts what it got right, without touching anybody's log. There are more sets like that one, see [Picking this up](#picking-this-up).
 
 6. To share pages, give them a public name of their own that leads to nothing else, such as `share.example.com`. Add `compose.proxy.yaml` and `compose.shares.yaml` to `COMPOSE_FILE`, set `SHARE_URL=https://share.example.com`, have your reverse proxy forward that name to `clio-shares:8080`, then `docker compose up -d`. A page's address is all that keeps it private, so if the proxy writes a log, leave the first part of the path out of it. Without `SHARE_URL` the app does not offer to share.
 
@@ -236,6 +240,95 @@ If you make the login page public, these are what guard it:
 - Sign-up is off. Only accounts you created can log in, and login mail is never sent to an address without an account.
 - One caller gets five code requests and ten guesses in five minutes. One inbox gets five login mails in fifteen minutes. A code stops working after three wrong guesses.
 - Uploaded files are never served as web pages.
+
+## Picking this up
+
+For whoever works on this next, a person or a model. `main` is what runs on the server, and nothing in it is half done.
+
+**Read in this order**
+
+1. This page, for what Clio does and how far it is.
+2. [CLAUDE.md](CLAUDE.md), for commands and conventions. It is long, and nearly every line was written after a mistake, so read the ones about a part before changing it.
+3. [PLAN.md](PLAN.md), for scope and vocabulary, and the section of the phase you work on. It also says what was tried and dropped, and what was left out on purpose.
+
+Two small files with settings are not in the repository: `.env`, and `apps/mobile/.env.production.local` with the address of the server, which the phone app gets when it is built. Each has a `.env.example` next to it.
+
+**How Clio reads a note**, since most of the refining happens there: the model fills in small forms, rules hold every answer against the note's own words, and what is left is saved like an entry of the owner's. All of it is in `apps/server/src/assist`. `fill.ts` takes one note after the other, `oldNote.ts` reads it (a short one in `readParts`, a long one in `readLong`), and `tagParts.ts` adds the tags with their details. What the model is asked stands next to the rules for its answer.
+
+**Checking a change**
+
+```bash
+pnpm db:dev                               # the server tests need it
+pnpm typecheck && pnpm test               # about 3,400 tests, half a minute
+pnpm --filter @clio/mobile build:web      # the browser app, when the app changed
+scripts/e2e/check.py                      # clicks through all of it in Chrome, on throwaway servers: two and a half minutes
+pnpm --filter @clio/server model:try --who --show MODEL_URL=... MODEL_NAME=...    # or with ANTHROPIC_API_KEY set
+```
+
+- A rule gets its examples first, with what is right, and on both sides: what it should catch, and what only looks like it.
+- A changed page or text needs its check in `scripts/e2e/checks`. What only the phone does is tried on the Android emulator, with `scripts/e2e/stack.sh` and `scripts/android-install.sh --e2e`.
+- Whatever changes what the model is asked, or what is made of its answer, is held against the made-up notes before and after. Scores move by a few points from run to run. `--show` prints what was made of each note, and `--unseen` takes the ones kept apart while the rules were made.
+- A gain on notes the rules were made with says little. What counts is new notes, written with their right answers by somebody who has not seen the rules, and tried once.
+
+<details>
+<summary>What the local model scores now, to hold another one against</summary>
+
+| Made-up set | `model:try` | Right | With `--unseen` |
+|---|---|---|---|
+| Days told in one go | | 140 of 141 facts | |
+| Parts of old notes | `--notes` | 145 of 150 | 68 of 70 |
+| Short notes, who was there | `--who` | 72 of 80 | |
+| Whole notes of a day | `--long` | 16 of 16 | 13 of 14 |
+| Notes with plans and memories in them | `--other-days` | 27 of 30 | 16 of 18 |
+| Long notes that drift | `--rambling` | 419 of 456 facts in the last 110 | |
+| Words about old photos | `--old-photos` | 24 of 24 | |
+| Towns | `--towns` | 53 of 53 | 25 of 26 |
+| Notes about one thing, joined | `--together` | 51 of 52 pairs, none wrongly | |
+| Tags | `--tags` | 199 of 214 | 55 of 56 |
+| Tags with a purpose in the owner's words | `--own-tags` | 31 of 35 | 29 of 36 |
+| Older entries for a tag | `--older` | 118 of 126 | 28 of 30 |
+| Old notes to tag | `--old-tags` | 205 of 207 | 113 of 121 |
+| Details of tags | `--details` | 60 of 63 | 26 of 28 |
+| Several presents in one note | `--each` | 34 of 35 | |
+| Lists that fill themselves | `--filled` | 31 of 31 | 18 of 18 |
+| Something for a list | `--lists` | 27 of 27 | 24 of 24 |
+| A day and a list in one breath | `--both` | 28 of 28 | 25 of 26 |
+| A new list | `--new-lists` | 40 of 41 | 28 of 28 |
+| Questions | `--questions` | 63 of 63 | 177 of 178 |
+| Questions with 480 books in the log | `--questions --library` | 107 of 109 | |
+| Questions about tags and their details | `--tag-questions` | 71 of 72 | 28 of 30 |
+
+</details>
+
+**What is weak**
+
+- Long notes that drift. In 40 that nobody had looked at, 163 of 181 things were found and 31 were made up, and 11 of the notes were right in every detail.
+- Names in small letters that are words as well ("hope won best speaker").
+- Somebody who was not there now and then counts as seen: "Kwame is in Rotterdam until Thursday", a cat that nothing in the note gives away, or a singer called by their first name.
+- "Mags" and "Margaret", or "Kels" and "Kelsey", are two people until you say otherwise. "NYC" and "New York" are two places.
+- A present for "her" or from "them" stays without a name.
+- What a note says about a list it was put on earlier: "got the milk" ticks nothing off.
+
+**Never tried for real**
+
+- Claude. The part that talks to Anthropic follows their documentation and has only met a stand-in.
+- A Google Timeline exported from a real phone, and calendars from iCloud or Outlook.
+- The app, its widget and its notifications on a real phone. All of it was tried on an emulated one.
+- The owner's own photos and calendar in the run each night.
+
+**What to do next**, in this order
+
+1. Set the key and run the sets above with Claude, `--who` first. A short note is about four small requests with 1,800 tokens in and 180 out, a long one about twelve with 5,300 and 900, and Claude's thinking comes on top. Notes are asked about with the effort set to `low` (in `anthropic.ts`), so compare that with `medium`. Where Claude does worse than the local model, look first whether a rule took away what it had right: the rules were made for the mistakes of a small model, and a stronger one may need fewer of them, and fewer steps.
+2. Decide who reads what. Either Claude reads every note, or the local model reads each right away and Claude goes over the week, which is the owner's idea. The second needs a setting for a second model, a list of what it changed, and a way back. [PLAN.md](PLAN.md#9-models) says what is there for it already.
+3. A week of real days with photos and the calendar connected. It is the last check of phase 2, and shows what the made-up notes do not.
+4. What the owner asks for after that. The list of what is left out so far is in [PLAN.md](PLAN.md#12-deferred).
+
+**What stays the way it is**
+
+- This repository is public. Nothing from the owner's log belongs in it: no names, words or numbers, and not the same story in other words either. Make examples up from scratch.
+- On the server, try things in the test account. The real log is in daily use, and `scripts/deploy.sh` backs it up before every update.
+- The model never writes the text of an entry and never answers a question by itself.
+- When in doubt, Clio leaves something out or asks. A wrong name in "when did I last see Grandma?" is worse than a missing one.
 
 ## Credits
 
