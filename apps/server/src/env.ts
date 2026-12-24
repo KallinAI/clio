@@ -16,8 +16,8 @@ const envSchema = z.object({
   SMTP_URL: z.string().optional(),
   MAIL_FROM: z.string().default("Forget Me Not <login@localhost>"),
   /**
-   * Accounts used for testing, comma separated. Their login mail is also printed to the server log,
-   * so automated checks can log in without anyone's inbox.
+   * Accounts used for testing, comma separated. Their login mail is only printed to the server log,
+   * so automated checks can log in without anything landing in an inbox.
    */
   TEST_ACCOUNT_EMAILS: z.string().default(""),
   /** Only for the tests that check the login limits themselves. */

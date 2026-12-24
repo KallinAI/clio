@@ -1,6 +1,7 @@
 import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { createAuthMiddleware } from "better-auth/api";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { magicLink } from "better-auth/plugins/magic-link";
 import type { Db } from "./db/client.ts";
@@ -14,6 +15,9 @@ export const APP_SCHEME = "forgetmenot";
 
 const DAY = 60 * 60 * 24;
 
+/** What has a code or a link made and mailed, and what that answers. */
+const ASKS_FOR_MAIL: Record<string, object> = { "/email-otp/send-verification-otp": { success: true }, "/sign-in/magic-link": { status: true } };
+
 /**
  * Login is by emailed code or emailed link. There is no password and no sign-up:
  * accounts are created ahead of time with the `user:create` command, and both
@@ -24,17 +28,11 @@ export function createAuth(deps: { db: Db; env: Env; mailer: Mailer; log?: (line
   const throttle = new SendThrottle();
 
   /**
-   * Sends login mail, but only to an address that has an account, and not if that
-   * address has been sent too much lately. Without the first check anyone on the
-   * internet could make this server email a stranger.
+   * Sends login mail, but only to an address that has an account. Without that
+   * check anyone on the internet could make this server email a stranger.
    */
   async function sendLoginMail(mail: { to: string; subject: string; text: string }): Promise<void> {
-    if (!(await findUserByEmail(db, mail.to))) return;
-    if (!throttle.allow(mail.to)) {
-      log(`Too many login emails were asked for ${mail.to}. Not sending another for a while.`);
-      return;
-    }
-    await mailer.send(mail);
+    if (await findUserByEmail(db, mail.to)) await mailer.send(mail);
   }
 
   return betterAuth({
@@ -51,6 +49,17 @@ export function createAuth(deps: { db: Db; env: Env; mailer: Mailer; log?: (line
       },
     }),
     emailAndPassword: { enabled: false },
+    hooks: {
+      // Too much mail for one address is held back here, before a code is made. A code that is made
+      // but not mailed would put an end to the last one that was, and give a stranger three more guesses.
+      before: createAuthMiddleware(async (ctx) => {
+        const answer = ASKS_FOR_MAIL[ctx.path];
+        const email: unknown = ctx.body?.email;
+        if (!answer || typeof email !== "string" || !(await findUserByEmail(db, email)) || throttle.allow(email)) return;
+        log(`Too many login emails were asked for ${email}. Not sending another for a while.`);
+        return ctx.json(answer);
+      }),
+    },
     session: { expiresIn: 90 * DAY, updateAge: DAY },
     // The login endpoints are reachable from the internet, so each address gets few tries.
     // Tests log in over and over from no address at all, so the limit is off there.
@@ -71,7 +80,10 @@ export function createAuth(deps: { db: Db; env: Env; mailer: Mailer; log?: (line
     plugins: [
       emailOTP({
         disableSignUp: true,
-        storeOTP: "hashed",
+        // Whoever asks again gets the same code again, so it does not matter which of two mails they take it from.
+        // For that it has to be readable, with AUTH_SECRET.
+        resendStrategy: "reuse",
+        storeOTP: "encrypted",
         expiresIn: 10 * 60,
         // Three wrong guesses and the code is dead.
         allowedAttempts: 3,

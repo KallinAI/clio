@@ -47,6 +47,7 @@ import {
   tripsAsked,
 } from "@forget-me-not/schema";
 import { type Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { createMiddleware } from "hono/factory";
 import { secureHeaders } from "hono/secure-headers";
@@ -176,6 +177,8 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
     }),
   );
 
+  // Open to everyone, so nothing that is far too long for a login is read into memory.
+  app.use("/api/auth/*", bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: "That is too long for a login." }, 413) }));
   app.all("/api/auth/*", (c) => auth.handler(c.req.raw));
 
   const requireUser = createMiddleware<Vars>(async (c, next) => {

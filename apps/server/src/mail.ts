@@ -76,8 +76,11 @@ export class FallbackMailer implements Mailer {
   }
 }
 
-/** Sends as usual, and for the listed test accounts also prints the message to the server log. */
-export class AlsoLogMailer implements Mailer {
+/**
+ * Sends as usual, but only prints to the server log what is for one of the listed test accounts.
+ * A check that logs in there must not put a code into an inbox where somebody is waiting for their own.
+ */
+export class TestAccountMailer implements Mailer {
   readonly #inner: Mailer;
   readonly #addresses: Set<string>;
   readonly #log: Mailer;
@@ -87,8 +90,7 @@ export class AlsoLogMailer implements Mailer {
     this.#log = log;
   }
   async send(mail: Mail): Promise<void> {
-    await this.#inner.send(mail);
-    if (this.#addresses.has(mail.to.toLowerCase())) await this.#log.send(mail);
+    await (this.#addresses.has(mail.to.toLowerCase()) ? this.#log : this.#inner).send(mail);
   }
 }
 
@@ -125,5 +127,5 @@ export function createMailer(env: Env): Mailer {
   const testAccounts = env.TEST_ACCOUNT_EMAILS.split(",")
     .map((address) => address.trim())
     .filter(Boolean);
-  return testAccounts.length > 0 ? new AlsoLogMailer(service, testAccounts) : service;
+  return testAccounts.length > 0 ? new TestAccountMailer(service, testAccounts) : service;
 }

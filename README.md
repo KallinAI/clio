@@ -48,7 +48,7 @@ What the first real day asked for, in this order:
 - [x] Tags for old notes that you paste, with their details, so an old gift is a gift too
 - [x] Everybody a note names is on its entry, also people who only come up, and authors and actors. With only a first name the app makes its best guess and asks in the review of the day whether that is right. Coming up in a note never counts as having seen somebody. Of 156 people in notes that somebody else made up, 147 were found. Notes from before get this by themselves
 - [x] Screenshots find their note. When you write that Omar is lending you his tent, the chat where he offered it is on that entry the next morning. It goes by the text that Immich has read in the picture, asks when it is not sure, and keeps none of that text. On days that others made up it finds or asks about six of ten. Now and then it puts one where it does not belong, and you take it off again
-- [x] A new name, Forget Me Not, with the flower as its logo: in the browser, on Android, in its mails, and in its address. The old addresses still work
+- [x] A new name, Forget Me Not, with the flower as its logo: in the browser, on Android, in its mails, and in its address. The old addresses lead there
 
 Phase 5, part by part:
 
@@ -264,7 +264,7 @@ The server publishes no port to the internet by itself. Put it behind something 
 If you make the login page public, these are what guard it:
 
 - Sign-up is off. Only accounts you created can log in, and login mail is never sent to an address without an account.
-- One caller gets five code requests and ten guesses in five minutes. One inbox gets five login mails in fifteen minutes. A code stops working after three wrong guesses.
+- One caller gets five code requests and ten guesses in five minutes. One inbox gets five login mails in fifteen minutes, and there is no code to guess at that was not mailed. A code stops working after three wrong guesses.
 - Uploaded files are never served as web pages.
 
 ## Picking this up

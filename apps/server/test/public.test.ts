@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { NoteDTO } from "@forget-me-not/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { AlsoLogMailer, MemoryMailer, SendThrottle } from "../src/mail.ts";
+import { MemoryMailer, SendThrottle, TestAccountMailer } from "../src/mail.ts";
 import { createUser } from "../src/users.ts";
 import { BASE_URL, createTestContext, type TestContext } from "./helpers.ts";
 
@@ -25,6 +25,12 @@ const askForCode = (email: string, address: string) =>
 const tryCode = (email: string, otp: string, address: string) =>
   t.post("/api/auth/sign-in/email-otp", { email, otp }, from(address));
 const codeIn = (text: string | undefined) => /\b(\d{6})\b/.exec(text ?? "")?.[1] ?? "";
+const mailedTo = (email: string) => t.mailer.sent.filter((mail) => mail.to === email).map((mail) => codeIn(mail.text));
+/** Whether there is a code right now that a guess could hit. A wrong guess is answered the same without one. */
+async function canBeGuessed(email: string): Promise<boolean> {
+  const { rows } = await t.pool.query<{ value: string }>("select value from verification where identifier = $1 and expires_at > now()", [`sign-in-otp-${email}`]);
+  return rows.some(({ value }) => Number(value.split(":").at(-1)) < 3);
+}
 
 describe("login from the internet", () => {
   it("stops one address from asking for code after code", async () => {
@@ -48,6 +54,61 @@ describe("login from the internet", () => {
     const before = t.mailer.sent.filter((mail) => mail.to === OWNER).length;
     for (let i = 0; i < 9; i++) expect((await askForCode(OWNER, `198.51.100.${i + 1}`)).status).toBe(200);
     expect(t.mailer.sent.filter((mail) => mail.to === OWNER).length - before).toBe(5);
+  });
+
+  it("sends the same code when you ask again, so either mail will do", async () => {
+    const email = "twice@example.com";
+    await createUser(t.db, { email, name: "Twice" });
+    for (const address of ["192.0.2.61", "192.0.2.62"]) expect((await askForCode(email, address)).status).toBe(200);
+    const [first, second, ...others] = mailedTo(email);
+    expect(others).toEqual([]);
+    expect(second).toBe(first);
+    expect((await tryCode(email, first ?? "", "192.0.2.61")).status).toBe(200);
+    // Once it was used, the next one is another.
+    expect((await tryCode(email, first ?? "", "192.0.2.62")).status).not.toBe(200);
+  });
+
+  it("has no code to guess at that nobody was mailed", async () => {
+    const email = "guessed-often@example.com";
+    await createUser(t.db, { email, name: "Guessed often" });
+    let guesses = 0;
+    for (let i = 0; i < 12; i++) {
+      const address = `198.51.100.${i + 101}`;
+      expect((await askForCode(email, address)).status).toBe(200);
+      for (let n = 0; n < 4; n++) {
+        if (await canBeGuessed(email)) guesses++;
+        expect((await tryCode(email, "not it", address)).status).not.toBe(200);
+      }
+    }
+    // Five mails, with three guesses at the code in each.
+    expect(mailedTo(email)).toHaveLength(5);
+    expect(guesses).toBe(15);
+  });
+
+  it("keeps the code you were mailed working, however often a stranger asks for one", async () => {
+    const email = "locked-out@example.com";
+    await createUser(t.db, { email, name: "Locked out" });
+    for (let i = 0; i < 8; i++) expect((await askForCode(email, `192.0.2.${i + 101}`)).status).toBe(200);
+    expect((await tryCode(email, mailedTo(email).at(-1) ?? "", "192.0.2.120")).status).toBe(200);
+  });
+
+  it("does not read what is far too long for a login", async () => {
+    for (const path of ["sign-in/email-otp", "email-otp/send-verification-otp"]) {
+      let taken = 0;
+      const body = new ReadableStream<Uint8Array>(
+        {
+          pull(to) {
+            to.enqueue(new Uint8Array(64 * 1024).fill(97));
+            if (++taken === 100) to.close();
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      const headers = { "content-type": "application/json", origin: BASE_URL, ...from("192.0.2.130") };
+      const res = await t.app.request(`/api/auth/${path}`, { method: "POST", headers, body, duplex: "half" } as RequestInit);
+      expect(res.status, path).toBe(413);
+      expect(taken, path).toBeLessThan(4);
+    }
   });
 
   it("kills a code after three wrong guesses, even if the fourth guess is right", async () => {
@@ -132,13 +193,13 @@ describe("mail helpers", () => {
     expect(throttle.allow("owner@example.com", start + 15 * 60_000 + 10)).toBe(true);
   });
 
-  it("prints a test account's mail to the log as well as sending it, and nobody else's", async () => {
+  it("prints a test account's mail to the log and puts it in nobody's inbox", async () => {
     const service = new MemoryMailer();
     const log = new MemoryMailer();
-    const mailer = new AlsoLogMailer(service, ["Test@Example.com"], log);
+    const mailer = new TestAccountMailer(service, ["Test@Example.com"], log);
     await mailer.send({ to: "test@example.com", subject: "s", text: "code 1" });
     await mailer.send({ to: "owner@example.com", subject: "s", text: "code 2" });
-    expect(service.sent.map((mail) => mail.to)).toEqual(["test@example.com", "owner@example.com"]);
+    expect(service.sent.map((mail) => mail.to)).toEqual(["owner@example.com"]);
     expect(log.sent.map((mail) => mail.to)).toEqual(["test@example.com"]);
   });
 });
